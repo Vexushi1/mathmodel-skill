@@ -432,7 +432,6 @@
 - `tests/case_memory_fixtures.py`
 - `tests/claim_evidence_smoke.py`
 - `tests/claim_fixture.py`
-- `tests/claim_schema_reference.py`
 - `tests/conformance_a2_smoke.py`
 - `tests/current_reading_behavior.py`
 - `tests/drawio_case.py`
@@ -443,14 +442,12 @@
 - `tests/fixtures/module06_v10210_source.md`
 - `tests/fixtures/p3a_global_policy_source_map.yaml`
 - `tests/fixtures/p3b_writing_role_source_map.yaml`
-- `tests/fixtures/phase_g_cumcm_runtime_golden.yaml`
 - `tests/fixtures/question_runtime_three_question.yaml`
 - `tests/fixtures/r2_answer_delivery/expected.json`
 - `tests/fixtures/r2_answer_delivery/input.json`
 - `tests/fixtures/r2_answer_delivery/python_primary.py`
 - `tests/fixtures/r2_answer_delivery/r2_answer_probe.m`
 - `tests/fixtures/r2_answer_delivery/submission_template.json`
-- `tests/fixtures/runtime_consistency_v10270_projection.yaml`
 - `tests/fixtures/skill_optimization_cases.yaml`
 - `tests/fixtures/solver_backends/input.json`
 - `tests/fixtures/solver_backends/python_auxiliary.py`
@@ -507,10 +504,8 @@
 - `tests/plot_render_smoke.py`
 - `tests/plot_v11_baseline_smoke.py`
 - `tests/r1_continuity_reference.py`
-- `tests/r2_answer_reference.py`
 - `tests/r3_concision_reference.py`
 - `tests/reading_plan_cases.py`
-- `tests/reading_plan_evidence.py`
 - `tests/reading_plan_observer.py`
 - `tests/shared_template_expectations.py`
 - `tests/solver_backend_hash_smoke.py`
@@ -643,7 +638,6 @@
 - `tests/test_read_stage.py`
 - `tests/test_reading_module06.py`
 - `tests/test_reading_plan.py`
-- `tests/test_reading_plan_evidence.py`
 - `tests/test_receipt_context_boundaries.py`
 - `tests/test_repository_hygiene.py`
 - `tests/test_result_io.py`
@@ -790,16 +784,12 @@
 - `tests/test_w3_proposition_body_limit.py`
 - `tests/v10270_action_observation.py`
 - `tests/v10270_runtime_measurement.py`
-- `tests/v1120_release_reference.py`
 - `tests/v11_business_baseline.py`
 - `tests/v11_evidence_observations.py`
 - `tests/v11_model_observations.py`
 - `tests/v11_plot_observations.py`
 - `tests/v11_reading_baseline.py`
 - `tests/v11_web_app_packet.py`
-- `tests/w2_numeric_display_reference.py`
-- `tests/w3_proposition_reference.py`
-- `tests/writing_slimming_reference.py`
 
 ## Current Maintenance Records
 
