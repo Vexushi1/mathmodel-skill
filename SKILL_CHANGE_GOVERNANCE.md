@@ -1,5 +1,5 @@
 ---
-governance_version: 1.0.8
+governance_version: 1.0.9
 applies_to_skill: ">=6.3.0,<12.0.0"
 status: active
 ---
@@ -69,6 +69,8 @@ status: active
 ---
 
 ## 4. 单一事实源
+
+修改或新建 Skill 应简洁明了、简明扼要，不堆砌免责声明、限定词或防御性措辞。直接写明触发条件、执行动作与交付要求。
 
 同一规则只能有一个权威定义位置。其他文件只能引用或给出简短摘要，不得复制完整规则。
 
