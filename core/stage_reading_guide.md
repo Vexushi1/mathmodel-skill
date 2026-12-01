@@ -119,10 +119,10 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `packs/artifact/review.md`
 - read_now: `templates/review/final_review_matrix.yaml`
 - read_now: `packs/artifact/algorithm_flow.md`
-- conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['## 5A. Cross-File Chapter Handoff']; when=current_cumcm_modular_latex_review
+- conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['## 5A. Cross-File Chapter Handoff']; when=current_shared_modular_latex_review
 - conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['### 13.0 CUMCM 图表的正文落点：先论证职责，后图型']; when=current_cumcm_review
-- conditional: `templates/latex/cumcm/hsk/template_manifest.yaml`; selector=['paper_skeleton']; when=current_cumcm_modular_latex_review
-- conditional: `core/writing_runtime_contract.yaml`; selector=['per_question_writing_capability_preflight']; when=current_cumcm_progressive_writing_review
+- conditional: `templates/latex/cumcm/hsk/template_manifest.yaml`; selector=['paper_skeleton']; when=current_shared_modular_latex_review
+- conditional: `core/writing_runtime_contract.yaml`; selector=['per_question_writing_capability_preflight']; when=current_shared_progressive_writing_review
 - conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review
 - conditional: `core/compile_profiles.yaml`; when=final_latex_pdf_review
 - conditional: `modules/05_writing/latex.md`; selector=['## 5. 图、表、命题和算法环境']; when=algorithm_presentation_review_in_scope

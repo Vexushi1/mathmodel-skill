@@ -289,6 +289,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `scripts/generate_mechanism_drawio.py`
 - `scripts/hsk_pack_submission.py`
 - `scripts/initialize_project.py`
+- `scripts/instantiate_latex_project.py`
 - `scripts/instantiate_model_paper_framework.py`
 - `scripts/latex_delivery.py`
 - `scripts/lint_skill.py`
@@ -402,10 +403,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `templates/latex/cumcm/hsk/sections/09_evaluation.tex`
 - `templates/latex/cumcm/hsk/sections/10_ai_tool_statement.tex`
 - `templates/latex/cumcm/hsk/template_manifest.yaml`
-- `templates/latex/diangong/main.tex`
-- `templates/latex/diangong/references.bib`
-- `templates/latex/mcm/main.tex`
-- `templates/latex/mcm/references.bib`
 - `templates/matlab/README.md`
 - `templates/matlab/data_process.m`
 - `templates/matlab/draw_mechanism_structure.m`
@@ -663,6 +660,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_runtime_health_coherence.py`
 - `tests/test_safe_yaml.py`
 - `tests/test_schemas.py`
+- `tests/test_shared_latex_template.py`
 - `tests/test_solver_backend_contract_alignment.py`
 - `tests/test_solver_backend_downstream_identity.py`
 - `tests/test_solver_backend_end_to_end.py`
