@@ -6,9 +6,6 @@ import unittest
 import yaml
 from jsonschema import Draft202012Validator
 
-from tests.claim_schema_reference import previous_c1_schema
-
-
 ROOT = Path(__file__).resolve().parents[1]
 DIGEST = "a" * 64
 
@@ -44,7 +41,7 @@ class ReviewReceiptSchemaTests(unittest.TestCase):
         state["review_receipts"] = {"protocol_version": "1.0.0", "records": [record or receipt()]}
         return state
 
-    def test_closed_optional_record_and_historical_projection(self):
+    def test_closed_optional_record(self):
         Draft202012Validator.check_schema(self.schema)
         self.assertEqual(self.schema["version"], "8.16.0")
         self.assertFalse(list(self.validator.iter_errors(self.example)))
@@ -52,7 +49,6 @@ class ReviewReceiptSchemaTests(unittest.TestCase):
         empty = self.candidate()
         empty["review_receipts"]["records"] = []
         self.assertFalse(list(self.validator.iter_errors(empty)))
-        self.assertEqual(previous_c1_schema(self.schema)["version"], "8.12.0")
 
     def test_partial_unknown_and_self_referential_records_rejected(self):
         bad = []
