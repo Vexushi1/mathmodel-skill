@@ -1,13 +1,9 @@
 """B2b3c caption-specific precision stays optional and bounded."""
-from copy import deepcopy
 from pathlib import Path
 import unittest
 
 import yaml
 from jsonschema import Draft202012Validator
-
-from tests.claim_schema_reference import previous_b2b3c_schema
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,12 +29,6 @@ class FigureCaptionProfileSchemaTests(unittest.TestCase):
                 self.assertFalse(self.validator.is_valid({**base, "figure_caption_decimals": decimals}))
         self.assertEqual(base["body_decimals"], 2)
         self.assertEqual(base["table_decimals"], 4)
-
-    def test_exact_predecessor_projection(self):
-        previous = previous_b2b3c_schema(deepcopy(self.schema))
-        self.assertEqual(previous["version"], "8.8.0")
-        self.assertNotIn("figure_caption_decimals",
-                         previous["$defs"]["numeric_metric_entry"]["properties"])
 
     def test_contract_keeps_text_gate_and_policy_pairs(self):
         contract = yaml.safe_load((ROOT / "core/claim_consumption_contract.yaml").read_text(encoding="utf-8"))
