@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -34,10 +35,19 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
         manifest = payloads[module.MANIFEST]
 
         active = section(index, "Active Runtime & Reference")
+        repository = section(index, "Repository Tests & Maintenance")
         maintenance = section(index, "Current Maintenance Records")
         migration = section(index, "Migration / Compatibility Records")
         historical = section(index, "Historical Maintenance Provenance")
         legacy = section(index, "Legacy Navigation")
+
+        entries = re.findall(r"^- `([^`]+)`", index, re.MULTILINE)
+        expected = [path.as_posix() for path in module.iter_files()]
+        self.assertCountEqual(entries, expected)
+        for relative in expected:
+            if Path(relative).parts[0] in {"tests", ".github"}:
+                self.assertIn(f"`{relative}`", repository)
+                self.assertNotIn(f"`{relative}`", active)
 
         current_reference = (
             "docs/v871_writing_reasoning_schema_version_policy.md",
@@ -74,6 +84,8 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
         for relative in migration_records:
             self.assertIn(f"`{relative}`", migration)
             self.assertNotIn(f"`{relative}`", active)
+        self.assertIn("`docs/v8_writing_migration.md`（正式读取：全文）", migration)
+        self.assertIn("`docs/semantic_state_runtime_refactor_plan.md`（正式读取：选段）", migration)
 
         for relative in historical_records:
             self.assertIn(f"`{relative}`", historical)
@@ -88,6 +100,8 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
 
     def test_docs_default_to_historical_unless_explicitly_promoted(self):
         module = load_generate_indexes()
+        for relative in ("tests/future_test.py", ".github/maintenance/future_note.md"):
+            self.assertEqual(module.skill_index_section(Path(relative)), "repository_maintenance")
         self.assertEqual(
             module.skill_index_section(Path("docs/future_maintenance_note.md")),
             "historical_provenance",
@@ -108,8 +122,8 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
     def test_index_intro_does_not_promote_maintenance_or_history_to_runtime_authority(self):
         module = load_generate_indexes()
         index = module.generated_payloads()[module.SKILL_INDEX]
-        self.assertIn("只有 **Active Runtime & Reference** 表示默认活动导航", index)
-        self.assertIn("不因此成为 Runtime Authority", index)
+        self.assertIn("测试与仓库维护单列", index)
+        self.assertIn("core/rule_corpus_sources.yaml", index)
         self.assertIn("MANIFEST", index)
 
 
