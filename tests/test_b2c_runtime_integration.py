@@ -4,7 +4,6 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import audit_latex_project  # noqa: E402
 import claim_consumption  # noqa: E402
+from instantiate_latex_project import instantiate  # noqa: E402
 import latex_delivery  # noqa: E402
 import render_paper  # noqa: E402
 import resolve_runtime  # noqa: E402
@@ -349,9 +349,6 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
             "paper_source"
         ]["entrypoint"]
         main = self.root / entrypoint
-        if real_compile:
-            from tests.test_b2b4_figure_integration import apply_cumcm_class
-            apply_cumcm_class(main)
         findings = audit_latex_project.audit_project(
             main, framework_path=self.root / "模型论文框架.md", require_framework=True,
         )
@@ -361,20 +358,10 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
             framework_path=self.root / "模型论文框架.md",
         )
         self.assertEqual(audit["status"], "passed", audit)
+        profile = latex_delivery.current_profile_config("cumcm")
+        sequence = profile["sequence"]
         if real_compile:
-            command = [
-                "xelatex", "-interaction=nonstopmode", "-halt-on-error",
-                "-file-line-error", "-recorder", main.name,
-            ]
-            for _ in range(2):
-                compiled = subprocess.run(
-                    command, cwd=main.parent, capture_output=True, text=True,
-                    encoding="utf-8", errors="replace", check=False,
-                )
-                self.assertEqual(
-                    compiled.returncode, 0,
-                    compiled.stdout[-3000:] + compiled.stderr[-3000:],
-                )
+            sequence = render_paper.compile_project(main.parent, main, profile, None, None, None)
         else:
             main.with_suffix(".pdf").write_bytes(b"%PDF-synthetic-B2c-proof-fixture")
             main.with_suffix(".log").write_text(
@@ -398,11 +385,9 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
                         else "../" + path.relative_to(self.root).as_posix()
                     )
                     recorder.write(f"INPUT {token}\n")
-        profile = latex_delivery.current_profile_config("cumcm")
         report = latex_delivery.write_compile_report(
-            project=main.parent, main=main, profile="cumcm", engine="xelatex",
-            bibliography="none", sequence=["xelatex", "xelatex"],
-            profile_config=profile,
+            project=main.parent, main=main, profile="cumcm", engine=profile["engine"],
+            bibliography=profile["bibliography"], sequence=sequence, profile_config=profile,
         )
         self.assertEqual(
             latex_delivery.verify_audit_report(
@@ -417,14 +402,50 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         )
         return audit, report
 
-    def test_live_1_5_gate_compile_proof_and_submission_package_replay(self):
-        selected = self.latex / "paper.tex"
-        (self.latex / "main.tex").replace(selected)
+    def instantiate_claim_paper(self):
+        previous = self.latex.rename(self.root.parent / "claim-fragments")
+        selected = Path(instantiate(self.latex, competition="CUMCM", edition="2026")["main"])
+        for fragment in previous.glob("*.tex"):
+            if fragment.name != "main.tex":
+                shutil.copyfile(fragment, self.latex / fragment.name)
+        metadata = self.latex / "config/metadata.tex"
+        author = metadata.read_text(encoding="utf-8")
+        for sample, value in (("XXX问题的XXX建模与分析", "稳态指标校验"), ("YYYY", "2026"),
+                              ("0000", "0123"), ("学校名称", "实验高校"), ("成员A", "张甲"),
+                              ("成员B", "李乙"), ("成员C", "王丙")):
+            author = author.replace(sample, value)
+        metadata.write_text(author, encoding="utf-8")
+        slots = {
+            "frontmatter/abstract": r"\begin{abstract}\input{abstract}\input{aux_abstract}\end{abstract}",
+            "sections/01_problem_statement": r"\section{问题重述}\subsection{问题背景}指标来自稳态工况。\subsection{问题提出}检验扰动。",
+            "sections/02_problem_analysis": r"\section{问题分析}\subsection{问题一的分析}用同一观测序列检验扰动。",
+            "sections/03_assumptions": r"\section{模型假设}各时刻采用同一量测单位。",
+            "sections/04_symbols": r"\section{符号说明}水平指标记为 $x$。",
+            "sections/06_question1": (r"\section{问题一模型建立及求解}\input{body}\input{result}"
+                                      r"\input{aux_body}\input{aux_context}"),
+            "sections/09_evaluation": r"\section{模型的评价与推广}数值精度分析参见文献~\cite{higham}。",
+            "sections/10_ai_tool_statement": r"\section*{AI工具使用声明}本参赛队在竞赛过程中未使用任何AI工具。",
+            "appendices/appendices": r"\begin{appendices}\section*{附录}\subsection{附录A}观测值见项目工作簿。\end{appendices}",
+        }
+        for section in (self.latex / "sections").glob("*.tex"):
+            if f"sections/{section.stem}" not in slots:
+                section.unlink()
+        (self.latex / "references.bib").write_text(
+            "@book{higham, author={Nicholas Higham}, title={Accuracy and Stability of Numerical Algorithms}, year={2002}}",
+            encoding="utf-8",
+        )
+        for stem, body in slots.items():
+            (self.latex / f"{stem}.tex").write_text(body + "\n", encoding="utf-8")
         self.state["paper_framework"]["claim_consumption_policy"]["paper_source"][
             "entrypoint"
-        ] = "final_latex/paper.tex"
+        ] = selected.relative_to(self.root).as_posix()
         self.save_projection()
         self.reload()
+
+        return selected
+
+    def test_live_1_5_gate_compile_proof_and_submission_package_replay(self):
+        selected = self.instantiate_claim_paper()
 
         gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
@@ -434,8 +455,8 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         audit, compile_report = self.proof()
         self.assertEqual(audit["audit_schema_version"], "2.0.0", audit)
         self.assertEqual(compile_report["report_schema_version"], "5.0.0", compile_report)
-        self.assertEqual(compile_report["main"], "paper.tex", compile_report)
-        self.assertEqual(compile_report["recorder"], "paper.fls", compile_report)
+        self.assertEqual(compile_report["main"], "hsk_main.tex", compile_report)
+        self.assertEqual(compile_report["recorder"], "hsk_main.fls", compile_report)
         proof = audit["claim_figure_gate"]
         self.assertEqual(proof["status"], "passed", proof)
         self.assertEqual(proof["policy_protocol_version"], "1.5.0", proof)
@@ -449,15 +470,15 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         )
 
         tampered_audit = deepcopy(audit)
-        tampered_audit["main"] = "../paper.tex"
+        tampered_audit["main"] = "../hsk_main.tex"
         audit_issues = latex_delivery.verify_audit_report(
             project=self.latex, main=selected, report=tampered_audit,
         )
         self.assertTrue(any("latex_audit_report.main" in issue
                             for issue in audit_issues), audit_issues)
         for field, value in (
-            ("main", "C:/outside/paper.tex"),
-            ("pdf", "../paper.pdf"),
+            ("main", "C:/outside/hsk_main.tex"),
+            ("pdf", "../hsk_main.pdf"),
         ):
             with self.subTest(tampered_compile_field=field):
                 tampered_compile = deepcopy(compile_report)
@@ -473,12 +494,12 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertEqual(bound_issues, [], bound_issues)
         self.assertEqual(
             {path.relative_to(self.root).as_posix() for path in bound},
-            {"final_latex/paper.fls", "final_latex/paper.log"},
+            {"final_latex/hsk_main.fls", "final_latex/hsk_main.log"},
         )
         required, requirement_issues = reproducibility_requirements(self.root, self.state)
         self.assertEqual(requirement_issues, [], requirement_issues)
-        self.assertIn("final_latex/paper.tex", required)
-        self.assertIn("final_latex/paper.pdf", required)
+        self.assertIn("final_latex/hsk_main.tex", required)
+        self.assertIn("final_latex/hsk_main.pdf", required)
         self.assertNotIn("final_latex/main.tex", required)
         self.assertNotIn("final_latex/main.pdf", required)
 
@@ -486,8 +507,8 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         with zipfile.ZipFile(package) as archive:
             packed = set(archive.namelist())
         self.assertTrue({
-            "final_latex/paper.tex", "final_latex/paper.pdf",
-            "final_latex/paper.fls", "final_latex/paper.log",
+            "final_latex/hsk_main.tex", "final_latex/hsk_main.pdf",
+            "final_latex/hsk_main.fls", "final_latex/hsk_main.log",
         }.issubset(packed), packed)
         self.assertNotIn("final_latex/main.tex", packed)
         self.assertNotIn("final_latex/main.pdf", packed)
@@ -498,6 +519,16 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         )
         self.assertEqual(sync_report["claim_paper_gate"]["status"], "passed", sync_report)
         self.assertEqual(sync_report["status"], "passed", sync_report)
+
+        metadata = self.latex / "config/metadata.tex"
+        author = metadata.read_text(encoding="utf-8")
+        metadata.write_text(author.replace("稳态指标校验", "Globally optimal at 999 MW"), encoding="utf-8")
+        rejected = claim_consumption.formal_paper_gate(self.root)
+        self.assertIn("unregistered strong wording candidates need review", rejected["issues"])
+        metadata.write_text(author, encoding="utf-8")
+        with (self.latex / "config/preamble.tex").open("a", encoding="utf-8") as preamble:
+            preamble.write(r"\everypar{\color{white}}")
+        self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
 
     def test_compile_report_main_must_match_selected_entrypoint_without_artifact_hint(self):
         report_path = self.latex / "compile_report.yaml"
@@ -527,11 +558,14 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("xelatex"), "XeLaTeX is not installed")
     def test_real_xelatex_1_5_selected_carrier_proof_and_package(self):
+        self.instantiate_claim_paper()
         gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
         audit, compile_report = self.proof(real_compile=True)
         self.assertEqual(audit["audit_schema_version"], "2.0.0", audit)
         self.assertEqual(compile_report["report_schema_version"], "5.0.0", compile_report)
+        self.assertFalse(compile_report["profile_override_used"])
+        self.assertTrue((self.latex / "hsk_main.bbl").is_file())
         package = self.package()
         package_report = validate_submission_package.validate_package(self.root, package)
         self.assertEqual(package_report["status"], "passed", package_report)
