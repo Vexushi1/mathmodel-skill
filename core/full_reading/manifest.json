@@ -499,28 +499,28 @@
     },
     {
       "path": "core/full_reading/volumes/099.md",
-      "bytes": 9127,
-      "sha256": "919a31f62243b9e1f50f2f013078e444d0553db01e119d3831c87ce4ee038eb5"
+      "bytes": 9076,
+      "sha256": "9c773b8dc665c69af318b41899e4ad7f9749f24228ddd8a22d73a728f290432d"
     },
     {
       "path": "core/full_reading/volumes/100.md",
-      "bytes": 11968,
-      "sha256": "314ffe3a92141183dae6812c04a99d1c3ebdf62dad168dd69001c68060ecf465"
+      "bytes": 12246,
+      "sha256": "b6e790c9234992962f67f00c44c76a3378240192ffa22b3cc4fd1c27cb8376d2"
     },
     {
       "path": "core/full_reading/volumes/101.md",
-      "bytes": 12134,
-      "sha256": "6217b9de2117e10d7a1df62415ccea90f91250464fe7dc0de0fdd7caa2af8b55"
+      "bytes": 12025,
+      "sha256": "de43669df62af13fed459f2d63cecace8db738b6e6f4fbc97d3db43d62677468"
     },
     {
       "path": "core/full_reading/volumes/102.md",
-      "bytes": 12235,
-      "sha256": "be45527fb20227b913d6319e1c13c2813446bcdfe6f9b1e4540a2133fa096c54"
+      "bytes": 12255,
+      "sha256": "6f6a17dac11b57a198276730b3d0a0bd89a89193bc9793676a23ba9ad4fdafc0"
     },
     {
       "path": "core/full_reading/volumes/103.md",
-      "bytes": 12229,
-      "sha256": "a7c1d45f5f65a2a9456604c0fb68af14c0d1169c54261d6a833416e43844e50b"
+      "bytes": 11990,
+      "sha256": "efd4a7158960ff7c074903ef52020a8fda26ae7e436adac4f2fb48aa293e3360"
     },
     {
       "path": "core/full_reading/volumes/104.md",
@@ -2865,19 +2865,19 @@
       "path": "templates/code/matlab/README.md",
       "role": "conditional_template",
       "aliases": [],
-      "bytes": 9008,
-      "sha256": "986f1bb0c978436489e8b4f86afb8ee3585131cf376d7d478229d1ba81c0bde2",
-      "git_blob_sha1": "309752d92255d69c077aef692f8c5a3fc6dd26dc",
+      "bytes": 8957,
+      "sha256": "8ea1cf1415abd9b9a0e4f7d124d7a4ab8940b9c21cd55e9fb02bea6b87f283ce",
+      "git_blob_sha1": "0f55d2563252d342ec6092b843dde5966570931a",
       "parts": [
         {
           "volume": "core/full_reading/volumes/099.md",
           "start": 0,
-          "end": 9008,
+          "end": 8957,
           "line_start": 1,
           "line_end": 50,
           "volume_start": 119,
-          "volume_end": 9127,
-          "sha256": "986f1bb0c978436489e8b4f86afb8ee3585131cf376d7d478229d1ba81c0bde2"
+          "volume_end": 9076,
+          "sha256": "8ea1cf1415abd9b9a0e4f7d124d7a4ab8940b9c21cd55e9fb02bea6b87f283ce"
         }
       ]
     },
@@ -2885,19 +2885,19 @@
       "path": "templates/code/starter/README.md",
       "role": "conditional_template",
       "aliases": [],
-      "bytes": 11692,
-      "sha256": "900ff0720275eef901e740cf07a4aaf907a09ecbd11b0daf6a1c23e1e343c61e",
-      "git_blob_sha1": "1128939508e61d3a9ab203c88d55ee903551a5f0",
+      "bytes": 11641,
+      "sha256": "3bf29fb2dca1decaa6e3aef1aaf7ba1f80347883a2f14457d1c4715cffa04904",
+      "git_blob_sha1": "c4a8a8bbc3e53107c20fb8be3f5ad02e8138d160",
       "parts": [
         {
           "volume": "core/full_reading/volumes/100.md",
           "start": 0,
-          "end": 11692,
+          "end": 11641,
           "line_start": 1,
           "line_end": 62,
           "volume_start": 121,
-          "volume_end": 11813,
-          "sha256": "900ff0720275eef901e740cf07a4aaf907a09ecbd11b0daf6a1c23e1e343c61e"
+          "volume_end": 11762,
+          "sha256": "3bf29fb2dca1decaa6e3aef1aaf7ba1f80347883a2f14457d1c4715cffa04904"
         }
       ]
     },
@@ -2912,32 +2912,32 @@
         {
           "volume": "core/full_reading/volumes/100.md",
           "start": 0,
-          "end": 28,
+          "end": 357,
           "line_start": 1,
-          "line_end": 2,
-          "volume_start": 11940,
-          "volume_end": 11968,
-          "sha256": "4b12caa16f56063cbc5ef66ceeda344434c58e244fbc478c9e570a8edcdc87ef"
+          "line_end": 4,
+          "volume_start": 11889,
+          "volume_end": 12246,
+          "sha256": "d097ec6d2ac07aa082ce532727b675bd4f72bfef40a6b88c2aab7c67fdd6421e"
         },
         {
           "volume": "core/full_reading/volumes/101.md",
-          "start": 28,
-          "end": 12034,
-          "line_start": 3,
-          "line_end": 118,
-          "volume_start": 128,
-          "volume_end": 12134,
-          "sha256": "a37cf25f7a804b05c9d2b19a820b76c66df6890027b0d7f75c006e1461cd5cd9"
+          "start": 357,
+          "end": 12253,
+          "line_start": 5,
+          "line_end": 122,
+          "volume_start": 129,
+          "volume_end": 12025,
+          "sha256": "523a85c86034f932b820586024a8fdccbaed2589fdc8d331adc8802aa604a9a0"
         },
         {
           "volume": "core/full_reading/volumes/102.md",
-          "start": 12034,
+          "start": 12253,
           "end": 13005,
-          "line_start": 119,
+          "line_start": 123,
           "line_end": 125,
           "volume_start": 133,
-          "volume_end": 1104,
-          "sha256": "392c317d83d2d5016a4194b551a7a80001c65dc6d774b68e665a3f0d5554d71a"
+          "volume_end": 885,
+          "sha256": "8e344863eb55127949bcd2cfbf66076884122a29de2999efc55e7d50bdbaf407"
         }
       ]
     },
@@ -2952,22 +2952,22 @@
         {
           "volume": "core/full_reading/volumes/102.md",
           "start": 0,
-          "end": 10980,
+          "end": 11219,
           "line_start": 1,
-          "line_end": 223,
-          "volume_start": 1255,
-          "volume_end": 12235,
-          "sha256": "69df85dc90516b3a759c21008610196f3e73c26d9313cab3afec6c512df3d263"
+          "line_end": 225,
+          "volume_start": 1036,
+          "volume_end": 12255,
+          "sha256": "0acf248af276e4caa7c973588d93652489fe81048ab929551c6d724e6ca39d82"
         },
         {
           "volume": "core/full_reading/volumes/103.md",
-          "start": 10980,
+          "start": 11219,
           "end": 23052,
-          "line_start": 224,
+          "line_start": 226,
           "line_end": 405,
           "volume_start": 157,
-          "volume_end": 12229,
-          "sha256": "d7f3538dbf33e24ce2c84b7f780cf459cad012d0428da036f375d4570c68e96e"
+          "volume_end": 11990,
+          "sha256": "ba3ad57ac9e0a2f92dc41aa1f72bf2eba630ed89ab345b6bf14ce7813a27e2e8"
         },
         {
           "volume": "core/full_reading/volumes/104.md",

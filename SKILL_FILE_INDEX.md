@@ -441,6 +441,8 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/claim_fixture.py`
 - `tests/claim_schema_reference.py`
 - `tests/conformance_a2_smoke.py`
+- `tests/current_reading_behavior.py`
+- `tests/drawio_case.py`
 - `tests/fixtures/claim_evidence/a2_baseline_provenance.json`
 - `tests/fixtures/claim_evidence/a2_baseline_synthetic.zip`
 - `tests/fixtures/defensive_writing_expression_cases.yaml`
@@ -496,6 +498,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/fixtures/writing_capability_preflight_cases.yaml`
 - `tests/fixtures/writing_reasoning_cases.yaml`
 - `tests/fixtures/writing_reasoning_voice_cases.yaml`
+- `tests/g1a_current_behavior.py`
 - `tests/g3a_plan_view_evidence.py`
 - `tests/g3b_reader_batch_probe.py`
 - `tests/g4a_resolver_parse_probe.py`
@@ -515,6 +518,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/r3_concision_reference.py`
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_evidence.py`
+- `tests/reading_plan_observer.py`
 - `tests/solver_backend_hash_smoke.py`
 - `tests/solver_backend_mixed_smoke.py`
 - `tests/test_actions_runtime_modernization.py`
@@ -581,6 +585,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_contract_closure.py`
 - `tests/test_copied_support_source_closure.py`
 - `tests/test_cumcm_2026_compliance.py`
+- `tests/test_current_reading_behavior.py`
 - `tests/test_current_skill_health.py`
 - `tests/test_e1_cross_module_acceptance.py`
 - `tests/test_e1_resource_measurement.py`
@@ -640,7 +645,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_question_scheduler.py`
 - `tests/test_question_scoped_semantic_governance.py`
 - `tests/test_question_scoped_sync.py`
-- `tests/test_r3_source_projection.py`
 - `tests/test_read_path_semantic_closure.py`
 - `tests/test_read_stage.py`
 - `tests/test_reading_module06.py`
