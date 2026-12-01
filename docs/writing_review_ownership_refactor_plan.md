@@ -230,13 +230,13 @@ template_inspection
 
 | ID | 场景/断言 | 关联测试和检查 |
 |---|---|---|
-| WR-01 | CUMCM **按当前 stage/question 的原有 read_now 和 conditional_reads** 渐进取读；不丢应读 §4/§5/§10/§11，不提前装载 05C/06，stage 顺序/read/write/gate 不变 | tests/test_v800_writing_runtime.py、test_reading_plan.py、test_reading_plan_evidence.py、test_p3b_writing_roles.py |
+| WR-01 | CUMCM **按当前 stage/question 的原有 read_now 和 conditional_reads** 渐进取读；不丢应读 §4/§5/§10/§11，不提前装载 05C/06，stage 顺序/read/write/gate 不变 | tests/test_v800_writing_runtime.py、test_reading_plan.py、[历史 test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、test_p3b_writing_roles.py |
 | WR-02 | 命题 planned/current、Algorithm stepwise/pseudocode 条件资源照常激活；missing 不静默 not_needed | test_v870_question_writing_capability_preflight.py、test_p3b_writing_roles.py |
 | WR-03 | 局部润色不预载/修改无关章节，跨问真实依赖才扩围 | test_v10262_ai_cleanup_prose_only.py、test_p3b_writing_roles.py |
 | WR-04 | Cleanup 不能改公式、中文推导、证明、伪代码、限制条件、数字/单位、术语、引用、caption、结构 | test_v10262_ai_cleanup_prose_only.py + 代表性正反例审阅 |
 | WR-05 | 防御性写作清理不得删除真实负面结果、题目规定比较或模型适用条件；不做关键词硬禁 | 新增窄范围表达用例，结合当前项目片段人工语义对照；不能宣称静态单测证明 LLM 语义保真 |
 | WR-06 | 工程词泄漏沿用 warning/保守诊断，排除合法文件名/代码/引用；不制造语言分数 | test_v800_surface_audit.py、相关 prose/latex audit 测试 |
-| WR-07 | Draft 读取 entry+content；Final 读取 entry+content+final；旧锚点、缺源/截断/兼容闭包完整 | test_reading_module06.py、test_reading_plan_evidence.py、test_p3b_writing_roles.py |
+| WR-07 | Draft 读取 entry+content；Final 读取 entry+content+final；旧锚点、缺源/截断/兼容闭包完整 | test_reading_module06.py、[历史 test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、test_p3b_writing_roles.py |
 | WR-08 | Review 原业务检查无遗漏，不靠复制/删除冻结历史规则骗过断言 | tests/module06_sources.py、tests/fixtures/module06_v10210_source.md、相关历史兼容测试 |
 | WR-09 | C1 review receipt 的来源文件、read-set、currentness 与变化失效正确；C2 消费不绕过 | test_review_receipts.py、test_review_receipt_consumption.py、test_review_receipt_schema.py |
 | WR-10 | 终审八类 coverage、每个 active question/claim/file、逐页 PDF 当前 SHA 全覆盖；旧检查未当前不得 passed | test_v820_final_review_compliance.py、LaTeX/Review 的原有用例 + 必要负例 |

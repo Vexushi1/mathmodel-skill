@@ -14,7 +14,7 @@
 | 跨问真实模型、Formula/Result/Claim 依赖 | Framework、Formula/Algorithm Trace、Paper Fragment Dependency Map、accepted Workbook | 写作、cross_question_increment、State stale 与 draft/final Review | 真实依赖和冲突必须追踪；保留 current 锚点/必要 seam 行 |
 | Chapter Handoff Map | 当前 Framework 的 writing-only 区 | Runtime/Protocol/Review，旧项目可能携带历史行 | 空表合法；仅增量记录需持续追踪的 seam；历史行可读 |
 | 缺 Manifest / 非 CUMCM | Runtime activation.non_cumcm_or_missing_manifest | scripts/resolve_runtime.py | 保留 full_reasoning_fallback，不改 resolver |
-| Reading Plan / 历史测试投影 | writing stages 的 read_now/run_now/write_now/gate | reading_plan.py、tests/reading_plan_evidence.py、Phase G golden | stage 输入输出与门禁数量保持；只登记精确 release carrier |
+| Reading Plan / 历史测试投影 | writing stages 的 read_now/run_now/write_now/gate | reading_plan.py、[历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py)、Phase G golden | stage 输入输出与门禁数量保持；只登记精确 release carrier |
 | Framework 实例化及校验 | Framework 模板与既有 State | instantiate/validate_model_paper_framework.py、Project State Schema | map 非 required，且不属于模型语义哈希；无需新字段或重算 |
 
 ## C2｜最小实现决定
@@ -36,7 +36,7 @@
 | modules/06_review/content_review.md | 原 assembled seam sweep 继续执行；空 map 不视为机械缺项；真实依赖必须闭合 |
 | tests/test_v810_cross_file_chapter_handoff.py | 新旧边界的结构回归，普通 seam 与真依赖不可混同 |
 | tests/test_v840_author_reasoning_writing.py、test_v830_editable_mechanism_diagram.py | 对 Protocol §5A 恰好两处授权修订做逆投影，保留原历史 SHA/Snapshot 及全部其他来源哈希 |
-| tests/reading_plan_evidence.py、test_v900_phase_g_competition_runtime.py | 仅放行真实 v10.26.1 release carrier，未登记的 route/read-set/gate 变化继续失败 |
+| [历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py)、test_v900_phase_g_competition_runtime.py | 仅放行真实 v10.26.1 release carrier，未登记的 route/read-set/gate 变化继续失败 |
 | core/writing_reasoning_contract.yaml、Template Manifest、scripts/resolve_runtime.py、reading_plan.py、Framework 校验器、State、数值/绘图、LaTeX Adapter、AI Cleanup | 已检查；无需本阶段业务变更；AI Cleanup 另行规划并在所有阶段修正结束后实施 |
 
 ## 审核边界与回滚
