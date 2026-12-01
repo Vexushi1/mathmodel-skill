@@ -6,7 +6,7 @@
 
 **充分读取是验收条件。** 新项目显式启用 `v11_full_read`，正式建模、正式单问和从咨询转入正式任务都先从同一固定提交读齐当版全部现行规范原文，再审题。跨会话、仅剩摘要或适用范围无法确定时，重取全套正文及完整当前《模型论文框架.md》。同一会话换阶段、小问、章节、新图或证据范围时，读取适用完整原文，保留前言、父级条件、例外及条件触发的来源。截断主动补读；条件未知时查明事实或按现合同保守扩大。维护和局部咨询按范围取读。普通用户无需为此新增启动校验、哈希比对或本地 checker。
 
-**实施顺序**　固定对照、CUMCM 唯一默认模板、首批现行验证与旧版重放拆分已完成。#370 完成数值模板 README 的三处维护说明精简，#372 精简逐问写作与共用审查的重复说明，#373 完成导航分区。#375 完成四个任务包、两份 README 和两处 A2 的八段重复说明精简；#376 完成三份 Schema 的历史投影拆分；#377 完成 P2 旧 solver 例外拆分。#378 已完成 claim、A2 与 integration 的历史投影拆分；#379 已补齐现行 P2 反例；#380 已迁移旧 P2 驱动、81 个历史方法及其辅助链。#381 已拆分 writer 测试；#382 已拆分 G1A 当前比较保护与旧比较测试。本批退出旧 G1A 比较器，保留现行捕获和比较；历史夹具待反向依赖核对后退出。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
+**实施顺序**　固定对照、CUMCM 唯一默认模板、首批现行验证与旧版重放拆分已完成。#370 完成数值模板 README 的三处维护说明精简，#372 精简逐问写作与共用审查的重复说明，#373 完成导航分区。#375 完成四个任务包、两份 README 和两处 A2 的八段重复说明精简；#376 完成三份 Schema 的历史投影拆分；#377 完成 P2 旧 solver 例外拆分。#378 已完成 claim、A2 与 integration 的历史投影拆分；#379 已补齐现行 P2 反例；#380 已迁移旧 P2 驱动、81 个历史方法及其辅助链。#381 已拆分 writer 测试；#382 已拆分 G1A 当前比较保护与旧比较测试。#383 已退出旧 G1A 比较器，保留现行捕获和比较。本批退出 23 份固定历史夹具。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
 
 **正文修改怎样验收**　措辞或注释精简，直接用原有用例对照固定参照和候选提交。读取来源、范围与顺序、适用条件、门禁或成品行为发生变化时，针对具体差异更新测试。旧版逐字还原从原发布提交取驱动、夹具与正文。PR 分列正式原文字节、分卷字节、测试净增减及对应行为用例。[首批实现与验收](https://github.com/Vexushi1/mathmodel-skill/pull/368)。
 
@@ -103,9 +103,9 @@
 
 七个起点位于 `tests/`：`writing_slimming_reference.py`、`w2_numeric_display_reference.py`、`w3_proposition_reference.py`、`v1120_release_reference.py`、`r1_continuity_reference.py`、`r2_answer_reference.py`、`r3_concision_reference.py`。七个模块登记的身份／重写路径去重后共 90 个，其中 86 个也是现行正式规范源。**待退出日常依赖的是这七个模块对旧版本的字节逆变换。它们提到的 86 个现行规范源继续受保护。**
 
-本批移出 W1、W2、W3、v11.2 与 R2 五个逆推模块；R1、R3 和来源区间夹具留给后续批次。
+#380 已移出 W1、W2、W3、v11.2 与 R2 五个逆推模块；R1、R3 留给后续批次。
 
-`tests/fixtures/*source_spans*.json` 在该固定提交有 22 份，包括 13 份 v10 文件和 9 份从 v11 候选开始的文件。这些夹具并非同时失去作用。v11.4 R3 仍为当前 CI 的直接输入，其他版本在历史及兼容断言中被读取。仅在现行保护已迁移、历史运行可用固定提交独立复算后，才从日常入口移出。另保留 `tests/fixtures/r2_answer_delivery/`，它给真实 Python／原生 MATLAB 答案交付提供样本。名字中的 R2 与历史反推文件相似，用途完全不同。
+基线有 22 份来源区间 JSON（13 份 v10、9 份 v11）和 1 份 G2 批准差异 JSON，共 204,681 B。23 份均与[固定历史夹具](https://github.com/Vexushi1/mathmodel-skill/tree/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/fixtures)的 Git blob 一致。#383 已完成现行比较器切换；本批经[主线依赖盘点](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46731908990)确认现行调用已解除，移出夹具及路径触发，固定重放命令保留。另保留 `tests/fixtures/r2_answer_delivery/`，它给真实 Python／原生 MATLAB 答案交付提供样本。名字中的 R2 与历史反推文件相似，用途完全不同。
 
 | 文件／调用 | 当期应保留 | 归档或改接方式 |
 |---|---|---|
@@ -132,7 +132,7 @@
 
 ## 4. 实施顺序、依赖与回滚
 
-**已合并（2026-12-02）。** #368–#382 已进入主线，后续实施基于 `d5c93761e855f90c34528f10b04a51d2f0e807eb`。#373 合并提交的 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478607)和 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478608)通过；#374 合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825873)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825887)通过。
+**已合并（2026-12-02）。** #368–#383 已进入主线，后续实施基于 `33c77ebde1b05fd3f131f8278ce24725bc8e73ea`。#373 合并提交的 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478607)和 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478608)通过；#374 合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825873)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825887)通过。
 
 - [#368](https://github.com/Vexushi1/mathmodel-skill/pull/368)：合并提交 `9dda894dfd4f76113ff5a7707f0d5ff16e520113`。最终 head `d2be57f5` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555055984)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555056010)通过。
 - [#369](https://github.com/Vexushi1/mathmodel-skill/pull/369)：合并提交 `0a474227dc14a578141a1617681b38c9dda1be36`。最终 head `46a7d287` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432122)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432116)通过。
@@ -150,7 +150,8 @@
 - [#379](https://github.com/Vexushi1/mathmodel-skill/pull/379)：现行 P2 测试由 7 个增至 10 个。合并提交 `fbfdd3eed7537a2cef868f55223936858c3502b2`；最终 head `cdd06f40` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46680754686)（双版本各 3224 项）及 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46680754853)通过；合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46686807817)与 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46686807918)通过。
 - [#380](https://github.com/Vexushi1/mathmodel-skill/pull/380)：P2 旧驱动及十个历史文件退出默认依赖，源码净减 456,907 B；原 81 个方法固定重放。合并提交 `a2dd901afcfffcb6265034c06bb425a203b75257`；最终 head `6dbab529` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46687987071)（双版本各 3143 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46687987417)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46694453177)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46694453269)通过。
 - [#381](https://github.com/Vexushi1/mathmodel-skill/pull/381)：保留 writer 三个当前方法，原六个方法固定重放。合并提交 `b9acd4bf1ec8965691cae343c1b3d5362880006d`；最终 head `28505559` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46695677929)（双版本各 3140 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46695678110)通过；[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46702268183)通过。
-- [#382](https://github.com/Vexushi1/mathmodel-skill/pull/382)：现行 G1A 六项验证保留，旧八项固定重放。合并提交 `d5c93761e855f90c34528f10b04a51d2f0e807eb`；最终 head `0ff0c543` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46703378372)（双版本各 3136 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46703377818)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46715383538)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46715383654)待复核。
+- [#382](https://github.com/Vexushi1/mathmodel-skill/pull/382)：现行 G1A 六项验证保留，旧八项固定重放。合并提交 `d5c93761e855f90c34528f10b04a51d2f0e807eb`；最终 head `0ff0c543` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46703378372)（双版本各 3136 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46703377818)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46715383538)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46715383654)通过。
+- [#383](https://github.com/Vexushi1/mathmodel-skill/pull/383)：旧 G1A 比较器退出，保留九个现行函数与六项测试。合并提交 `33c77ebde1b05fd3f131f8278ce24725bc8e73ea`；最终 head `9894d785` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46717471808)（双版本各 3136 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46717471892)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46730252960)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46730253209)待复核。
 
 每批在实施 PR 中记录改动与验收。下表只将已合并的工作记为完成；原始测量与 46 项清单保留基线口径。
 
@@ -160,7 +161,7 @@
 | 2　统一模板（已完成） | #369 已完成第 2.1 节的文件删除、登记、路由、编译和 CI。 | 从正常入口实例化唯一主稿；正式全读覆盖当版全部规范；逐页查看真实 PDF。 |
 | 3　精简实际读到的重复原文（已列明重复段落已合并） | #368 两句维护指针、#370 三处 README 维护说明及 #372 写作／共用审查精简已完成。#375 完成四个任务包的比较说明、两份 README 的辅助输入说明及两处 A2 条款精简，保留触发与完整 Authority 入口，复用现有测试 | 同题前后比正式正文、阶段初读/追加字节和成品；证明、算法、失效证据、跨问承接及真实图表去向分别跑反例。收益为负或语义不等价，恢复该条；不设统一 KB 上限 |
 | 4　纠正导航（已完成） | #373 将测试与维护条目单列，为兼容文档标明正式全文／选段读取，保留 888 个条目和规范语料 | 当批 379 条维护记录移出默认活动区；正式原文和分卷字节不变。分类变更不应给建模用户新增读取任务 |
-| 5　拆历史测试并切换 CI（分批进行） | #368 已拆分现行读取、图夹具与冻结重放，#372 完成 module06／P3B 拆分，#371 修复完整 CI 重复调度。#376 已拆分三份 Schema 测试的旧版投影，#377 完成 P2 旧 solver 例外拆分。#378 完成 claim、A2 与 integration 的历史投影拆分。#379 已补齐现行反例。#380 已退出旧 P2 驱动及其辅助链，81 个方法固定重放。#381 已保留 writer 三个现行方法，原六个方法固定重放。#382 完成 G1A 比较测试拆分。本批退出旧比较器，现行九函数及六项验证保留；23 份历史夹具与 R1/R3 后续退出。 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
+| 5　拆历史测试并切换 CI（分批进行） | #368 已拆分现行读取、图夹具与冻结重放，#372 完成 module06／P3B 拆分，#371 修复完整 CI 重复调度。#376 已拆分三份 Schema 测试的旧版投影，#377 完成 P2 旧 solver 例外拆分。#378 完成 claim、A2 与 integration 的历史投影拆分。#379 已补齐现行反例。#380 已退出旧 P2 驱动及其辅助链，81 个方法固定重放。#381 已保留 writer 三个现行方法，原六个方法固定重放。#382 完成 G1A 比较测试拆分。#383 已退出旧比较器，现行九函数及六项验证保留；本批退出 23 份历史夹具，R1/R3 随后退出。 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
 | 6　归档与发布复核（进行中） | #366 原始证据已留存，#373 合并后 main 已复核。继续逐组归档默认不再使用的旧逆推模块，核对各批最终 head 和合并后 main，完成版本与迁移说明；保留旧 tag、旧项目数据及只读重放入口 | 核对无现行动态/静态反向依赖；旧 pin 回放、普通新项目、正式单问、跨会话全读恢复和当版 PDF 全页终审均有实证。未实测的客户端收益不作发布承诺 |
 
 **独立修复项。** 实测二参数 `validate_chunk_coverage` 在可取得固定 Git 原文时收到坏块 [1,3]（只送第 1、3 行）与好块 [5,5]，会返回 `complete=false`、`missing_ranges=[]`。传入独立原文则返回 `missing_ranges=[[1,3]]`。现行 `read_stage.py` 采用后一入口。单独的小修应排除坏块、保留健康块、核验未知 pin/无独立字节兼容和等长替换。本项处理实际接口缺陷，可独立排期。索引纠错和夹具拆分无需等待它。若有批次改变分块读取，先补好反例再实施。
@@ -224,7 +225,7 @@ print("whole source file bytes", sum(source["bytes"] for source in sources))
 | [test_v840_author_reasoning_writing.py](../../tests/test_v840_author_reasoning_writing.py) | 拆分 | 保留四种数学事实、执行阶段和模板条件触发。五章历史 SHA / 适配器复原移历史。 |
 | [test_v900_phase_g_competition_runtime.py](../../tests/test_v900_phase_g_competition_runtime.py) | 保留 | 全部赛事从相同主稿起步；检查赛事事实、语言、读取覆盖以及缺失必要输入的处理。 |
 | [test_v900_phase_i_writer_retirement_readiness.py](../../tests/test_v900_phase_i_writer_retirement_readiness.py) | 拆分（已验收） | 保留 AST writer、structured identity 和当前 Schema/reader 三个方法；原六个方法固定重放，inventory 留给 release carrier。 |
-| [v10270_runtime_measurement.py](../../tests/v10270_runtime_measurement.py) | 拆分 | 保留观察/比较 provenance、取当前候选实测及真实行为。旧 G1A 源位移字节兼容层移历史。 |
+| [v10270_runtime_measurement.py](../../tests/v10270_runtime_measurement.py) | 拆分（已验收） | 保留观察/比较 provenance、取当前候选实测及真实行为。旧 G1A 源位移字节兼容层移历史。 |
 
 ### 第 2 层 · 26 个文件
 
@@ -241,7 +242,7 @@ print("whole source file bytes", sum(source["bytes"] for source in sources))
 | [test_review_receipt_schema.py](../../tests/test_review_receipt_schema.py) | 拆分 | 保留回执可选但封闭/部分/未知/自引用拒绝。首个方法还含历史投影，按断言拆。 |
 | [test_runtime_consistency_repairs.py](../../tests/test_runtime_consistency_repairs.py) | 拆分 | 保留实际用户请求的意图、停点、图片与资格。前代版本组合/逆投影切分。 |
 | [test_solver_backend_legacy_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_solver_backend_legacy_evidence.py) | 固定重放（已验收） | 两项均检验旧 P2 例外；现行读取以真实计划检测重复、顺序、哈希和来源差异，backend 身份、阶段角色仍由 integration／runtime_boundaries／downstream_identity 保护。 |
-| [test_v10270_runtime_measurement.py](../../tests/test_v10270_runtime_measurement.py) | 拆分 | 保留驱动/案例身份不同不可比较和暂停变化可见。旧 frozen baseline 与获准位移改归历史。 |
+| [test_v10270_runtime_measurement.py](../../tests/test_v10270_runtime_measurement.py) | 拆分（已验收） | 保留驱动/案例身份不同不可比较和暂停变化可见。旧 frozen baseline 与获准位移改归历史。 |
 | [test_v716_paper_writing_spec.py](../../tests/test_v716_paper_writing_spec.py) | 保留 | 模型/求解/验证分工，保留正文数学结论依据。 |
 | [test_v718_model_solution_writing_style.py](../../tests/test_v718_model_solution_writing_style.py) | 保留 | 正文和求解层级、有限适配与结构。 |
 | [test_v750_writing_reasoning_architecture.py](../../tests/test_v750_writing_reasoning_architecture.py) | 保留 | 公式/推导/指标边界与能力。 |
