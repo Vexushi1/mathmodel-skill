@@ -6,7 +6,7 @@
 
 **充分读取是验收条件。** 新项目显式启用 `v11_full_read`，正式建模、正式单问和从咨询转入正式任务都先从同一固定提交读齐当版全部现行规范原文，再审题。跨会话、仅剩摘要或适用范围无法确定时，重取全套正文及完整当前《模型论文框架.md》。同一会话换阶段、小问、章节、新图或证据范围时，读取适用完整原文，保留前言、父级条件、例外及条件触发的来源。截断主动补读；条件未知时查明事实或按现合同保守扩大。维护和局部咨询按范围取读。普通用户无需为此新增启动校验、哈希比对或本地 checker。
 
-**实施顺序**　固定对照、现行验证与旧版重放的首批拆分、CUMCM 唯一默认模板已完成。下一批先精简两份数值模板 README 的三处维护说明，再按实测处理逐问写作、草审和终审的重复说明，整理导航和剩余历史测试。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
+**实施顺序**　固定对照、CUMCM 唯一默认模板、首批现行验证与旧版重放拆分已完成。#370 完成数值模板 README 的三处维护说明精简，#372 精简逐问写作与共用审查的重复说明，#373 完成导航分区。本批处理四个任务包、两份 README 和两处 A2 的八段重复说明，提交验收中；随后继续剩余历史测试清理和发布复核。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
 
 **正文修改怎样验收**　措辞或注释精简，直接用原有用例对照固定参照和候选提交。读取来源、范围与顺序、适用条件、门禁或成品行为发生变化时，针对具体差异更新测试。旧版逐字还原从原发布提交取驱动、夹具与正文。PR 分列正式原文字节、分卷字节、测试净增减及对应行为用例。[首批实现与验收](https://github.com/Vexushi1/mathmodel-skill/pull/368)。
 
@@ -124,27 +124,32 @@
 2. `optimization-baseline.yml` 的 P1 以两个固定版本对比。P2、G1A 会把旧版与当期候选比较。后续还有 G1B 和实验探针。区分每一步是在验证当期行为、复现历史还是提供诊断。当前必需测试独立出结果，历史回放在维护者显式调度时仍能严格失败。保留单独开启的真实 MATLAB 渲染预览、产物和无写入检查。
 3. `refresh-generated.yml` 能在生成内容有变且为 full 模式时调度 Optimization。必须同时检查 bot、PR 事件、路径过滤和手动触发。同步维护 `test_ci_platform_policy.py`、`test_generated_workflow_hardening.py`、`test_p6b_matlab_preview_contract.py` 的有效保护。按治理调整适用的 Optimization 验收，保留同一最终提交上的正式 check 名称及验证责任。
 4. 冻结重放应有完整 Git 对象与独立干净工作树。#366 候选重放的比较端为 P1 左端 `8a92a792`、P1 右端兼 P2 左端 `0eecaf92`、G1A 左端 `5b7828ec`、候选 `81393802`。当前合并提交另为 `514acfda`。保存完整 SHA、tree、实际 checkout、驱动／案例／声明身份、环境、原始输出与复算命令。单靠 ZIP 或报告内的版本标签不足以运行依赖 Git blob 的检查。对历史计时记录 runner 及差异，不要求跨环境复出同一毫秒值。
-5. #366 的 `optimization-source-inputs` 与 `optimization-p2-evidence` 于本次复核时均未过期。GitHub 所列到期时间分别为北京时间 **2026-12-02 19:22:07**、**2027-02-23 19:22:01**。启动实施时先核实是否已真正取得所需旧报告及其摘要。过期则记录可重建和不可恢复的部分。本文没有归档这些产物，也不以一个链接代替留存证据。
+5. 已于 2026-12-01 取得 #366 的 `optimization-source-inputs` 与 `optimization-p2-evidence` 原始 ZIP，SHA-256 均与 GitHub artifact 记录一致（ID 分别为 `15017151154`、`15017351087`）。P2 原始报告已留存；来源包用于核对候选提交与 tree，固定重放仍使用完整 Git 对象。GitHub 所列到期时间分别为北京时间 **2026-12-02 19:22:07**、**2027-02-23 19:22:01**。
 
 [主 CI](../workflows/ci.yml) · [Optimization](../workflows/optimization-baseline.yml) · [生成后调度](../workflows/refresh-generated.yml) · [CI 收集与汇总](../../scripts/ci_unittest.py) · [已发布候选的运行](https://github.com/Vexushi1/mathmodel-skill/actions/runs/45603758892)
 
 ## 4. 实施顺序、依赖与回滚
 
-**已合并（2026-12-01）。** 后续实施从主线 `0a474227dc14a578141a1617681b38c9dda1be36` 起步。
+**已合并（2026-12-01）。** #368–#374 已进入主线，后续实施基于 `78351a5cf87d47b5e6c1904e92bb355ee9bfb678`。#373 合并提交的 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478607)和 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478608)通过；#374 合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825873)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825887)运行中。
 
 - [#368](https://github.com/Vexushi1/mathmodel-skill/pull/368)：合并提交 `9dda894dfd4f76113ff5a7707f0d5ff16e520113`。最终 head `d2be57f5` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555055984)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555056010)通过。
 - [#369](https://github.com/Vexushi1/mathmodel-skill/pull/369)：合并提交 `0a474227dc14a578141a1617681b38c9dda1be36`。最终 head `46a7d287` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432122)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432116)通过。
+- [#370](https://github.com/Vexushi1/mathmodel-skill/pull/370)：三处数值模板维护说明已精简，正式原文与分卷各减 838 B。合并提交 `df747555354ca2c35b64a08c9d4fc774692b3fd4`；最终 head `609cd90e` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46611811719)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46611811707)通过。
+- [#371](https://github.com/Vexushi1/mathmodel-skill/pull/371)：完整分片已启动时复用同提交运行，避免重复派发；完成状态仍核对正式汇总门。合并提交 `d26612de6c106631bd144a683d6d30ff0f806e79`；最终 head `ac860b3e` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46613712410)通过。
+- [#372](https://github.com/Vexushi1/mathmodel-skill/pull/372)：逐问写作与共用审查精简，正式原文减 846 B、分卷减 983 B、测试与夹具减 8,611 B；旧 module06／P3B 证明改由固定提交重放。合并提交 `34aa7ebf048add5f3f41c2dc592047a3fc858a66`；最终 head `fe1ec4ed` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46615231755)与 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46615231751)通过。
+- [#373](https://github.com/Vexushi1/mathmodel-skill/pull/373)：888 个索引条目完整保留，默认活动区由 792 条变为 413 条，379 条维护记录单列，正式原文及分卷不变。合并提交 `df16139a2e460e258bc31b62e8f210d77f5f6f8c`；最终 head `037b1872` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46615581957)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46615581814)通过。
+- [#374](https://github.com/Vexushi1/mathmodel-skill/pull/374)：治理第 4 节明确 Skill 写作简洁、直接说明触发、动作与交付，治理版本升为 1.0.9。合并提交 `78351a5cf87d47b5e6c1904e92bb355ee9bfb678`；最终 head `02996e6b` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46644789752)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46644794480)通过。
 
-每批在实施 PR 中记录改动与验收。下表只将已合并的工作记为完成。
+每批在实施 PR 中记录改动与验收。下表只将已合并的工作记为完成；原始测量与 46 项清单保留基线口径。
 
 | 批次 | 交付与主要动作 | 验收和回退 |
 |---|---|---|
-| 1　固定前后对照（已完成） | 已保存固定版本的读取范围、规范字节及当前能力样例。 | 对照正式读取、用户批准、工作簿及成品，核实每个退出来源。 |
+| 1　固定前后对照（已完成） | 已保存固定版本的读取范围、规范字节及当前能力样例；#366 原始产物已取得并核对 SHA。 | 对照正式读取、用户批准、工作簿及成品，核实每个退出来源。 |
 | 2　统一模板（已完成） | #369 已完成第 2.1 节的文件删除、登记、路由、编译和 CI。 | 从正常入口实例化唯一主稿；正式全读覆盖当版全部规范；逐页查看真实 PDF。 |
-| 3　精简实际读到的重复原文（下一批待验收） | 两句维护指针试点已完成。下一批仅精简两份数值模板 README 的三处维护说明，复用现有测试；随后分别处理逐问正文、草审、终审和第 2.2 节剩余候选 | 同题前后比正式正文、阶段初读/追加字节和成品；证明、算法、失效证据、跨问承接及真实图表去向分别跑反例。收益为负或语义不等价，恢复该条；不设统一 KB 上限 |
-| 4　纠正导航（待开展） | 调整索引生成器对测试、维护和正式委托资源的分区，保留完整覆盖。可在批次 1 后独立开展 | 按基线追踪 372 个误标导航条目。此批次单独比较分卷应无变动；分类变更不应给建模用户新增读取任务 |
-| 5　拆历史测试并切换 CI（首批已完成） | #368 已拆分现行读取、图夹具与冻结重放，并改接 Optimization。剩余调用方按第 3 节和附录逐项核验后拆分；继续保留当前行为保护与固定提交重放 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
-| 6　归档与发布复核（待开展） | 逐组归档默认不再使用的旧逆推模块。对照实际 GitHub 最终 head 和合并后 main；按治理发布唯一模板的版本与迁移说明。保留旧 tag、旧项目数据及只读重放入口 | 核对无现行动态/静态反向依赖；旧 pin 回放、普通新项目、正式单问、跨会话全读恢复和当版 PDF 全页终审均有实证。未实测的客户端收益不作发布承诺 |
+| 3　精简实际读到的重复原文（八段重复说明提交验收中） | #368 两句维护指针、#370 三处 README 维护说明及 #372 写作／共用审查精简已完成。本批处理四个任务包的比较说明、两份 README 的辅助输入说明及两处 A2 条款，保留触发与完整 Authority 入口，复用现有测试 | 同题前后比正式正文、阶段初读/追加字节和成品；证明、算法、失效证据、跨问承接及真实图表去向分别跑反例。收益为负或语义不等价，恢复该条；不设统一 KB 上限 |
+| 4　纠正导航（已完成） | #373 将测试与维护条目单列，为兼容文档标明正式全文／选段读取，保留 888 个条目和规范语料 | 当批 379 条维护记录移出默认活动区；正式原文和分卷字节不变。分类变更不应给建模用户新增读取任务 |
+| 5　拆历史测试并切换 CI（分批进行） | #368 已拆分现行读取、图夹具与冻结重放，#372 完成 module06／P3B 拆分，#371 修复完整 CI 重复调度。剩余调用方按第 3 节和附录逐项核验后拆分 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
+| 6　归档与发布复核（进行中） | #366 原始证据已留存，#373 合并后 main 已复核。继续逐组归档默认不再使用的旧逆推模块，核对各批最终 head 和合并后 main，完成版本与迁移说明；保留旧 tag、旧项目数据及只读重放入口 | 核对无现行动态/静态反向依赖；旧 pin 回放、普通新项目、正式单问、跨会话全读恢复和当版 PDF 全页终审均有实证。未实测的客户端收益不作发布承诺 |
 
 **独立修复项。** 实测二参数 `validate_chunk_coverage` 在可取得固定 Git 原文时收到坏块 [1,3]（只送第 1、3 行）与好块 [5,5]，会返回 `complete=false`、`missing_ranges=[]`。传入独立原文则返回 `missing_ranges=[[1,3]]`。现行 `read_stage.py` 采用后一入口。单独的小修应排除坏块、保留健康块、核验未知 pin/无独立字节兼容和等长替换。本项处理实际接口缺陷，可独立排期。索引纠错和夹具拆分无需等待它。若有批次改变分块读取，先补好反例再实施。
 
