@@ -156,4 +156,4 @@ v7.14 新生成的严格主质量轨迹应在 `运行配置` 中写入 `primary_
 
 ### 可选 A2 一致性绑定
 
-仅当本问本阶段显式启用 A2 时，现有交付/回执与同步流程消费 `core/model_code_conformance_contract.yaml#activation.integration`。结构核验不代替模型批准、真实运行或数值质量；不支持或待审查的结构不得伪装通过，未启用的项目维持原流程。
+本问本阶段显式启用 A2 时，按 `core/model_code_conformance_contract.yaml#activation.integration` 完成交付、回执与同步中的一致性绑定。

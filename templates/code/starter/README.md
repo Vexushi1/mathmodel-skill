@@ -51,7 +51,7 @@
 
 ## 可选辅助输入：回执 1.2
 
-项目级预处理已验收后，主求解或深化分析只将该 XLSX 路径及其普通 SHA 登入 `data_paths`、`data_sha256`。若另需未覆盖的独立附件，按 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs` 使用 1.2，成对登记 `auxiliary_data_paths` 与 `auxiliary_data_sha256`，排除主来源及已覆盖原始数据。辅助值实际进入模型；运行前后核对主数据、附件和源码。回执在工作簿“运行配置”按 JSON 文本写路径数组，摘要与交付配置一致。本节基础回执无辅助输入时用 1.1，项目级预处理本身用 1.0。旧读取器须拒绝不支持的 1.2 回执，不得略去附件或降版。
+项目级预处理已验收且需独立附件时，先读取 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs`，再实例化回执 1.2。`data_paths` 与 `data_sha256` 保留预处理 XLSX 身份；`auxiliary_data_paths` 与 `auxiliary_data_sha256` 成对绑定实际使用的附件。运行前后核对输入与源码，回执在“运行配置”写 JSON 路径数组和对应摘要。
 
 ## 两类条件式比较例子
 
