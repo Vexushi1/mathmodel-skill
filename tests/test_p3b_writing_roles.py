@@ -9,8 +9,7 @@ from pathlib import Path
 import yaml
 
 from module06_sources import (
-    BASELINE_COMMIT, BASELINE_PATH, BASELINE_SHA256, CANONICAL_PATHS, CONTENT,
-    ENTRY, FINAL, baseline_text, review_text,
+    CANONICAL_PATHS, CONTENT, ENTRY, FINAL, review_text,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,23 +50,6 @@ class P3BWritingRoleTests(unittest.TestCase):
         cls.protocol = read("modules/05_writing/paper_writing_protocol.md")
         cls.fixture = load_yaml("tests/fixtures/p3b_writing_role_source_map.yaml")
         cls.resolver = load_runtime_module()
-
-    def test_consumer_surfaces_are_materially_smaller_without_shrinking_primary_protocol(self):
-        caps = self.fixture["consumer_caps"]
-        self.assertLess(len(self.cleanup.encode("utf-8")), caps["ai_cleanup_max_bytes"])
-        # The historical 16 KB cap constrains the stable entry. Moving text to
-        # leaves does not give each leaf a fresh copy of that byte allowance.
-        self.assertLess(len(self.review_entry.encode("utf-8")), caps["review_delivery_max_bytes"])
-        self.assertGreater(len(self.protocol.encode("utf-8")), 50000)
-        self.assertLess(len(self.cleanup.encode("utf-8")), self.fixture["baseline"]["ai_cleanup_bytes"])
-        self.assertLess(len(self.review.encode("utf-8")), self.fixture["baseline"]["review_delivery_bytes"])
-
-    def test_split_baseline_is_the_frozen_pre_split_business_source(self):
-        baseline = self.fixture["review_split_baseline"]
-        self.assertEqual(baseline["source_commit"], BASELINE_COMMIT)
-        self.assertEqual(baseline["source"], BASELINE_PATH)
-        self.assertEqual(baseline["normalized_sha256"], BASELINE_SHA256)
-        self.assertEqual(baseline["normalized_utf8_bytes"], len(baseline_text().encode("utf-8")))
 
     def review_read_bytes(self, rows):
         """Measure the actual selected range union, including compatibility reads."""

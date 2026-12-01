@@ -41,12 +41,7 @@
 
 ### Core Derivation Body Closure Review
 
-消费 `formula_reasoning_chain.core_derivation_body_closure` 与 Protocol §7，不新建 Gate。只核对当前题实际存在的非显然链是否能在正文恢复：
-
-- 条件/规律到关键关系、方程、目标、约束或指标；
-- 关键假设、变换/化简及非平凡初边值、可行域；
-- 影响主结果的离散/误差关系、事件判据或 solver 前提；
-- 共享模型回指、后问增量及标准定理在本题中的适用条件与落点。
+消费 `formula_reasoning_chain.core_derivation_body_closure` 与 Protocol §7，不新建 Gate。按其适用条件核对当前题非显然链的正文可恢复性。
 
 普通代数可省；若缺失使模型成立、化简合法性、关键边界/可行域、solver 适用性或主要结论来源无法恢复，则按既有严重度处理，必要时 blocking。机器不能根据公式数量、篇幅、连接词或 citation 存在自动判定推导完整/正确。
 

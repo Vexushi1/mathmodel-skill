@@ -12,7 +12,7 @@
 
 默认作者执行顺序为：问题重述 → 问题分析 → 假设/符号/条件式数据与共享基础 → 按问题顺序逐问完成模型建立、模型求解、结果与验证 → 模型评价、按适用规则处理条件式披露、引用、结论与附录 → 最后根据 current 结果写摘要、标题和关键词 → draft semantic review → AI Cleanup → LaTeX 装配/审计/编译 → final review。成品中的摘要仍位于正文前部，但写作时不得早于 current 逐问答案和验证边界稳定。
 
-在某一问题章节内需要命题、引理、推论或证明时，写相关段落前条件加载完整 `core/writing_reasoning_contract.yaml` 与 `packs/artifact/proposition_proof.md`；Algorithm Trace 的呈现模式为 `stepwise` 或 `pseudocode` 时，写相关段落前条件加载完整 reasoning Authority、`packs/artifact/algorithm_flow.md` 与 LaTeX Adapter 的算法环境。`not_needed` 时不为展示复杂度强行生成伪代码。命题证明和伪代码都属于问题章节的受控分支，不能被 AI Cleanup 删除为“过细”，也不能只凭模板注释生成。
+问题章节需要命题、引理、推论或证明，或 Algorithm Trace 为 `stepwise/pseudocode` 时，按 §1.1 预检及 Runtime 的逐问条件分支读齐原文后再写。`not_needed` 时不为展示复杂度强行生成伪代码。命题证明和伪代码都属于问题章节的受控分支，不能被 AI Cleanup 删除为“过细”，也不能只凭模板注释生成。
 
 当模型建立理由、solver 前提、结构化简 provenance、关键数值参数选择或问题章节小节颗粒度难以写清时，可按需读取 `references/model_construction_solution_rationale_examples.md`。该文件只提供跨题型功能示例，不是默认算法、默认标题或项目事实源。
 
@@ -30,7 +30,7 @@
 
 进入任何“问题X模型建立及求解”正文前，必须先消费 `core/writing_runtime_contract.yaml#per_question_writing_capability_preflight` 与当前 `模型论文框架.md#逐问写作能力预检`。预检至少明确本问 Formula Roles、Core Model Summary、Proposition / Proof、Algorithm Presentation，以及当前需要条件加载的 Authority / Pack。
 
-`required / planned / current / stepwise / pseudocode` 等已记录项目状态必须在用户未再次提醒“公式汇总、命题、伪代码”时仍然生效。`missing` 不能静默改成 `not_applicable / not_needed`；`stale` 不能直接写成 current。若状态尚未裁决，先完成语义裁决，再生成该问正文。Preflight 只调度已有能力，不自动创造命题、算法或额外公式。
+用户未再次提醒能力名称时，也按该预检的项目状态与裁决执行。
 
 
 ## 2. 模板与写作职责
