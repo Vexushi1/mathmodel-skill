@@ -596,11 +596,11 @@ jobs:
           - name: MCM-ICM
             competition: MCM
             legacy_directory: mcm
-            legacy_xelatex: false
+            legacy_format: -pdf
           - name: Diangong
             competition: 电工杯
             legacy_directory: diangong
-            legacy_xelatex: true
+            legacy_format: -xelatex
     steps:
       - uses: actions/checkout@v7
         with:
@@ -694,8 +694,7 @@ jobs:
         with:
           root_file: main.tex
           working_directory: .latex-smoke/external
-          latexmk_use_xelatex: ${{ matrix.legacy_xelatex }}
-          args: -file-line-error -halt-on-error -interaction=nonstopmode
+          args: ${{ matrix.legacy_format }} -file-line-error -halt-on-error -interaction=nonstopmode
       - name: Verify legacy PDF and bibliography
         if: matrix.name != 'CUMCM'
         run: |
