@@ -38,7 +38,7 @@ REQUIRED = [
     "templates/code/hsk_pipeline/main_pipeline.py", "templates/matlab/q1_plot.m",
     "templates/figure/mechanism_drawio_spec.yaml", "templates/figure/mechanism_drawio_patterns.md",
     "templates/matlab/data_process.m", "templates/latex/cumcm/hsk/hsk_main.tex",
-    "templates/latex/diangong/main.tex", "templates/writing/caption_explanation.md",
+    "scripts/instantiate_latex_project.py", "templates/writing/caption_explanation.md",
     "scripts/resolve_runtime.py", "scripts/runtime_assurance.py", "scripts/resolve_workflow.py", "scripts/project_solver_backend.py", "scripts/validate_semantic_governance.py", "scripts/validate_model_approval.py", "scripts/sync_project.py",
     "scripts/validate_code_delivery.py", "scripts/validate_user_execution.py", "scripts/validate_numerical_evidence.py", "scripts/audit_latex_project.py",
     "scripts/audit_paper_prose.py", "scripts/audit_v8_writing_surface.py", "scripts/validate_template_manifest.py", "scripts/latex_delivery.py",
@@ -332,10 +332,9 @@ def check_repository_references(errors: list[str]) -> None:
     for name, spec in (competitions.get("profiles") or {}).items():
         stable = spec.get("stable") or {}
         _check_repo_reference(errors, stable.get("competition_pack"), f"competition.{name}.competition_pack")
-        _check_repo_reference(errors, stable.get("latex_template"), f"competition.{name}.latex_template")
-        profile = stable.get("compile_profile")
-        if profile is not None and profile not in known_compile_profiles:
-            errors.append(f"competition compile profile missing: {name} -> {profile}")
+    shared = competitions.get("default_latex_template") or {}
+    if shared.get("compile_profile") not in known_compile_profiles:
+        errors.append("shared starter compile profile is missing")
     for name, spec in (compile_profiles.get("profiles") or {}).items():
         directory = spec.get("template_directory")
         _check_repo_reference(errors, directory, f"compile_profiles.{name}.template_directory")
@@ -1097,30 +1096,22 @@ def check_project_state_and_framework(errors: list[str]) -> None:
 
 def check_competition_writing_runtime(errors: list[str]) -> None:
     payload = load_structured(ROOT / "config/competition_profiles.yaml") or {}
-    allowed_modes = {"template_first_progressive", "full_reasoning_fallback"}
-    for name, profile in (payload.get("profiles", {}) or {}).items():
-        stable = (profile or {}).get("stable", {}) or {}
-        runtime = stable.get("writing_runtime")
-        if not isinstance(runtime, dict):
-            errors.append(f"competition profile {name} must declare stable.writing_runtime")
-            continue
-        mode = runtime.get("mode")
-        if mode not in allowed_modes:
-            errors.append(f"competition profile {name} has unsupported writing_runtime mode: {mode!r}")
-            continue
-        if mode == "template_first_progressive":
-            manifest = str(runtime.get("template_manifest") or "")
-            supported = [str(item) for item in runtime.get("supported_intents", [])]
-            compact = [str(item) for item in runtime.get("compact_intents", [])]
-            if not manifest:
-                errors.append(f"competition profile {name} Template-First runtime lacks template_manifest")
-            elif not (ROOT / manifest).is_file():
-                errors.append(f"competition profile {name} Template-First manifest is missing: {manifest}")
-            if not supported:
-                errors.append(f"competition profile {name} Template-First runtime lacks supported_intents")
-            if not set(compact).issubset(set(supported)):
-                errors.append(f"competition profile {name} compact_intents must be a subset of supported_intents")
-
+    shared = payload.get("default_latex_template") or {}
+    directory = ROOT / str(shared.get("directory", ""))
+    for field in ("manifest", "entrypoint"):
+        path = ROOT / str(shared.get(field, ""))
+        if not path.is_file() or path.parent != directory:
+            errors.append(f"shared writing template {field} must exist inside its declared directory")
+    supported = shared.get("supported_intents") or []
+    compact = shared.get("compact_intents") or []
+    if "latex" not in supported or not set(compact) <= set(supported):
+        errors.append("shared writing template intents must include latex and all compact intents")
+    for name, profile in (payload.get("profiles") or {}).items():
+        stable = profile.get("stable") or {}
+        if {"latex_template", "compile_profile", "writing_runtime"} & stable.keys():
+            errors.append(f"competition {name} redeclares the shared template or toolchain")
+        if not stable.get("language") or not stable.get("competition_pack"):
+            errors.append(f"competition {name} lacks language or competition pack")
     resolver = read_text(ROOT / "scripts/resolve_runtime.py")
     for forbidden in ("COMPACT_WRITING_COMPETITIONS", "CUMCM_WRITING_PACKAGE_INTENTS"):
         if forbidden in resolver:
@@ -1252,7 +1243,6 @@ def check_templates(errors: list[str]) -> None:
     full_submission = read_text(ROOT / "packs/artifact/full_submission.md")
     caption_contract = read_text(ROOT / "templates/writing/caption_explanation.md")
     cumcm = read_text(ROOT / "templates/latex/cumcm/hsk/hsk_main.tex")
-    diangong = read_text(ROOT / "templates/latex/diangong/main.tex")
     prose_audit = read_text(ROOT / "scripts/audit_paper_prose.py")
     for token in ("MODEL → SOLVE → RESULT → VALIDATE", "Source → Derivation → Destination", "not_needed / stepwise / pseudocode", "Result → Validation Bridge", "页数只作为覆盖度诊断"):
         if token not in writing_protocol:
@@ -1302,22 +1292,13 @@ def check_templates(errors: list[str]) -> None:
     ):
         if token not in prose_audit:
             errors.append(f"paper prose audit lacks v7.7 structural/semantic token: {token}")
-    for name, text in (("CUMCM HSK", cumcm), ("Diangong", diangong)):
-        if "\n\\section{结论}\n" in text:
-            errors.append(f"{name} active template must not contain a default standalone conclusion section")
-        if "\\subsection{问题要求}" in text:
-            errors.append(f"{name} active template must use 问题提出 instead of 问题要求")
-        if "\\subsection{问题提出}" not in text:
-            errors.append(f"{name} active template lacks 问题提出")
-        required_result = ("\\subsection{模型求解结果与分析}" if name == "CUMCM HSK"
-                           else "\\subsection{求解结果}")
-        if required_result not in text:
-            errors.append(f"{name} active template lacks expected result heading {required_result}")
+    if "\n\\section{结论}\n" in cumcm or "\\subsection{问题要求}" in cumcm:
+        errors.append("shared template contains obsolete standalone conclusion or question heading")
+    for heading in ("问题提出", "模型求解结果与分析"):
+        if "\\subsection{" + heading + "}" not in cumcm:
+            errors.append(f"shared template lacks expected result heading {heading}")
     if "\\renewcommand{\\theproposition}{\\arabic{section}.\\arabic{proposition}}" not in cumcm:
         errors.append("CUMCM HSK template must force Arabic proposition numbering")
-    if "模板 v6.2.2" in diangong or "\\section{模型假设与符号说明}" in diangong:
-        errors.append("active Diangong template still contains stale v6 writing structure")
-
     for relative in ("SKILL.md", "README.md", "skills/mathmodel-skill/SKILL.md"):
         text = read_text(ROOT / relative)
         if "└─ 图表/" in text or "输出完整版代码、运行配置和说明" in text:

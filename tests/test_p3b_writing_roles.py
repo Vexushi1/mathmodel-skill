@@ -193,12 +193,16 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
         self.assertIn("不能因为“顺便润色”重写无关章节", self.cleanup)
 
-    def test_fw08_non_cumcm_and_docx_keep_full_reasoning_fallback(self):
+    def test_fw08_mcm_and_docx_consume_their_actual_carriers(self):
         mcm = self.resolver.resolve_runtime("latex", competition="MCM")
         docx = self.resolver.resolve_runtime("docx", competition="CUMCM")
-        for plan in (mcm, docx):
-            self.assertIn("core/writing_reasoning_contract.yaml", plan["load_order"])
-        self.assertNotIn("templates/latex/cumcm/hsk/template_manifest.yaml", mcm["load_order"])
+        manifest = "templates/latex/cumcm/hsk/template_manifest.yaml"
+        full = "core/writing_reasoning_contract.yaml"
+        self.assertIn(manifest, mcm["load_order"])
+        self.assertIn(full, mcm["load_order"])
+        self.assertEqual(mcm["writing_runtime"]["full_reasoning_authority_fallback"], full)
+        self.assertNotIn(manifest, docx["load_order"])
+        self.assertIn(full, docx["load_order"])
 
     def test_fw09_final_review_may_batch_but_must_cover_every_active_scope(self):
         self.assertIn("可按 physical file / question / check family 分批读取", self.review)

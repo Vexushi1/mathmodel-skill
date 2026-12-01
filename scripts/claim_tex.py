@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
+from prepare_cumcm_class import is_audited_cumcm_class
+
 MAX_FILES = 256
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 8 * 1024 * 1024
@@ -415,6 +417,94 @@ def _mask_nonrendered_arguments(text: str) -> str:
     return "".join(chars)
 
 
+CUMCM_LAYOUT_COMMANDS = {
+    "keywords", "footnote", "thanks", "noindent", "quad", "qquad",
+    "theta", "Omega", "min", "max", "min_", "max_", "ldots", "left", "right", "le", "ge", "in",
+    "toprule", "midrule", "bottomrule", "hline",
+}
+CUMCM_PREAMBLES = {  # Distributed Chinese and English configurations.
+    "296b19f7687c36691069ec2551c6b7986908995e6bb025a55f64c12ef2d76f2d",
+    "14c0874b6a400b9f68456aaace39f3fceffa097f384a63f9f76a57bc44c17df9",
+}
+CUMCM_TEAM_FIELD = re.compile(
+    r"\\(tihao|baominghao|schoolname|member[abc]|supervisor|yearinput|monthinput|dayinput)"
+    r"\s*\{([\w .·-]*|\\HSK(?:ProblemCode|TeamNumber|ContestYear|ContestMonth|ContestDay))\}"
+)
+CUMCM_LITERAL_FIELD_DEFINITION = re.compile(
+    r"^\s*\\newcommand\{(\\HSK(?:ProblemCode|TeamNumber|ContestYear|ContestMonth|ContestDay))\}"
+    r"\{(?:[0-9]+|[A-Z]|YYYY)\}\s*$", re.MULTILINE
+)
+
+
+def _cumcm_layout(
+    report: dict[str, Any], main: Path, root: Path, raw_by_path: dict[Path, bytes],
+) -> tuple[set[str], set[str]]:
+    """Preserve displayed title text and bind the bundled layout to its actual sources."""
+    commands, environments = set(), set()
+    class_file = main.parent / "cumcmthesis.cls"
+    main_code = report["files"][main.relative_to(root).as_posix()]["masked"]
+    classes = [m for m in LOCAL_SUPPORT_DECLARATION.finditer(main_code)
+               if m["command"] == "documentclass" and _active_command(main_code, m.start())]
+    if (len(classes) != 1 or classes[0]["targets"] != "cumcmthesis"
+            or not is_audited_cumcm_class(class_file, raw_by_path.get(class_file, b""))):
+        return commands, environments
+    prints_team = not re.search(r"(?:\[|,)\s*withoutpreface\s*(?:,|\])", classes[0].group())
+    commands.update(CUMCM_LAYOUT_COMMANDS)
+    environments.update(("appendices", "aligned"))
+    files, segments = report["files"], report["segments"]
+    preamble = main.parent / "config/preamble.tex"
+    preamble_name = preamble.relative_to(root).as_posix()
+    raw = raw_by_path.get(preamble, b"").replace(b"\r\n", b"\n")
+    executable_lines = b"\n".join(line for line in raw.split(b"\n") if not line.lstrip(b" \t").startswith(b"%"))
+    if (hashlib.sha256(executable_lines).hexdigest() in CUMCM_PREAMBLES
+            and not any(s["path"] == preamble_name and s["in_document"] for s in segments)):
+        # Package and file dependencies have already been traversed and fingerprinted.
+        entry = files[preamble_name]
+        entry["masked"] = re.sub(r"[^\r\n]", " ", entry["masked"])
+        environments.update(("hskproposition", "hskproof"))
+        commands.add("printbibliography")
+
+    titles, team_names = [], []
+    typeset_title = False
+    for segment in segments:
+        entry = files[segment["path"]]
+        code = entry["masked"]
+        start, end = segment["start"], segment["end"]
+        if segment["in_document"]:
+            if "\\maketitle" in code[start:end]:
+                depths, _ = _group_depths(code)
+                typeset_title |= any(depths[m.start()] == 0 and _active_command(code, m.start())
+                                     for m in re.compile(r"\\maketitle\b").finditer(code, start, end))
+            continue
+        depths, _ = _group_depths(code)
+        for title in re.compile(r"\\title\b").finditer(code, start, end):
+            if depths[title.start()] == 0 and _active_command(code, title.start()):
+                bounds = _balanced_group(code, title.end(), "{", "}")
+                if bounds and bounds[1] < end:
+                    titles.append(dict(segment, start=bounds[0], end=bounds[1], in_document=True))
+        if root / segment["path"] == main.parent / "config/metadata.tex":
+            data_macros = set(CUMCM_LITERAL_FIELD_DEFINITION.findall(code))
+            chars = list(code)
+            for field in CUMCM_TEAM_FIELD.finditer(code, start, end):
+                if depths[field.start()] or not _active_command(code, field.start()):
+                    continue
+                name, value = field.groups()
+                if name in {"schoolname", "membera", "memberb", "memberc", "supervisor"}:
+                    if value.startswith("\\"):
+                        continue
+                    if prints_team and value:
+                        team_names.append(dict(segment, start=field.start(2), end=field.end(2), in_document=True))
+                elif not (re.fullmatch(r"(?:[0-9]+|[A-Z]|YYYY)", value) or value in data_macros):
+                    continue
+                # The setter is structural. Keep displayed text and offsets intact.
+                _blank(chars, field.start(), field.end(1))
+            entry["masked"] = "".join(chars)
+    if typeset_title and len(titles) == 1:
+        segments.extend(titles + team_names)
+        commands.add("maketitle")
+    return commands, environments
+
+
 def scan_static_latex(project_root: Path, main_tex: Path, *,
                       selected_carrier: bool = False) -> dict[str, Any]:
     """Return a bounded read-only scan of literal, statically included TeX files.
@@ -701,6 +791,16 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                     issue("source_invalid_utf8", resolved, blocked=True)
                     break
                 masked, masking_issues = _mask_nonprose(text)
+                if is_audited_cumcm_class(resolved, raw):
+                    # The bundled layout has no paper prose. Keep its local package
+                    # declarations visible, with original source offsets and raw hash.
+                    chars = list(masked)
+                    end = 0
+                    for declaration in LOCAL_SUPPORT_DECLARATION.finditer(masked):
+                        _blank(chars, end, declaration.start())
+                        end = declaration.end()
+                    _blank(chars, end, len(chars))
+                    masked = "".join(chars)
                 support_relative = resolved.relative_to(root).as_posix()
                 report["files"][support_relative] = {
                     "text": text, "masked": masked,
@@ -715,6 +815,9 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                     issue(code_name, resolved, issue_offset)
                 if report["status"] != "scanned":
                     break
+    layout_commands, layout_environments = set(), set()
+    if selected_carrier and report["status"] == "scanned":
+        layout_commands, layout_environments = _cumcm_layout(report, main, root, raw_by_path)
     macro_definition_pattern = (SELECTED_MACRO_DEFINITION if selected_carrier
                                 else LEGACY_MACRO_DEFINITION)
     command_definition_pattern = (SELECTED_COMMAND_DEFINITION if selected_carrier
@@ -929,7 +1032,7 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                         continue
                     name = use.group("name")
                     if (name in defined_commands or name.lower() in rendering_names
-                            or name in SELECTED_LITERAL_BODY_COMMANDS):
+                            or name in SELECTED_LITERAL_BODY_COMMANDS or name in layout_commands):
                         continue
                     issue("opaque_macro_in_body", root / segment["path"],
                           use.start(), advisory=True, name=name,
@@ -938,7 +1041,8 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                         code, segment["start"], segment["end"]):
                     if (not _active_command(code, use.start())
                             or use.group("name") in defined_environments
-                            or use.group("name") in SELECTED_LITERAL_ENVIRONMENTS):
+                            or use.group("name") in SELECTED_LITERAL_ENVIRONMENTS
+                            or use.group("name") in layout_environments):
                         continue
                     issue("opaque_environment_in_body", root / segment["path"],
                           use.start(), advisory=True, name=use.group("name"),

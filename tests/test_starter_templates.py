@@ -95,8 +95,7 @@ class TestStarterTemplates(unittest.TestCase):
     def test_cleanup_has_no_recreatable_or_migrated_residual_files(self):
         self.assertFalse((ROOT / "state/.gitkeep").exists())
         self.assertTrue((ROOT / "state/project_state.example.yaml").is_file())
-        self.assertFalse((ROOT / "templates/latex/cumcm/cumcmthesis/example.pdf").exists())
-        self.assertTrue((ROOT / "templates/latex/cumcm/cumcmthesis/example.tex").is_file())
+        self.assertTrue((ROOT / "templates/latex/cumcm/cumcmthesis/cumcmthesis.cls").is_file())
         for name in ("hsk_find_project_root.m", "hsk_export_figure.m"):
             self.assertFalse((ROOT / "templates/matlab" / name).exists())
             self.assertTrue((ROOT / "legacy/matlab_compat" / name).is_file())

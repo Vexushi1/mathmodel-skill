@@ -573,27 +573,9 @@ def _audit_cumcm_heading_structure(main: str, body: str) -> list[Finding]:
     return findings
 
 
-def _bundled_template_manifest(template_manifest: Path) -> Path | None:
-    """Resolve a known template ID to the independent Skill reference.
-
-    Project copies select the template; their editable paper fragments do not
-    define the expected headings. Unknown templates do not inherit HSK rules.
-    """
-    canonical = CUMCM_TEMPLATE_MANIFEST
-    if template_manifest.resolve() == canonical.resolve():
-        return canonical
-    selected = yaml.safe_load(template_manifest.read_text(encoding="utf-8-sig")) or {}
-    if not isinstance(selected, dict) or not selected.get("template_id"):
-        return None
-    reference = yaml.safe_load(canonical.read_text(encoding="utf-8")) or {}
-    return canonical if selected["template_id"] == reference["template_id"] else None
-
-
-def _audit_selected_template_structure(main: str, template_manifest: Path) -> list[Finding]:
-    """Check the existing two structure findings against the independent template."""
-    template_manifest = _bundled_template_manifest(template_manifest)
-    if template_manifest is None:
-        return []
+def _audit_cumcm_template_structure(main: str) -> list[Finding]:
+    """Check the authored headings against the bundled CUMCM skeleton."""
+    template_manifest = CUMCM_TEMPLATE_MANIFEST
     manifest = yaml.safe_load(template_manifest.read_text(encoding="utf-8")) or {}
     slots = manifest.get("paper_skeleton", {}).get("ordered_slots", [])
     section_re = re.compile(r"\\section\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}")
@@ -629,7 +611,7 @@ def audit_text(text: str, *, template_manifest: Path | None = None) -> list[Find
     findings: list[Finding] = []
     findings.extend(_audit_cumcm_heading_structure(main, body))
     if template_manifest is not None:
-        findings.extend(_audit_selected_template_structure(main, template_manifest))
+        findings.extend(_audit_cumcm_template_structure(main))
 
     active_body, _ = _mask_nonprose(text)
     active_body = _document_body(active_body)
@@ -742,7 +724,7 @@ def audit_file(
         else:
             assembled = flatten_tex(main_file, files)
             main = _main_text_before_appendix(_document_body(assembled))
-            findings.extend(_audit_selected_template_structure(main, template_manifest))
+            findings.extend(_audit_cumcm_template_structure(main))
 
     bib_text = None
     if bib_path is not None:

@@ -70,7 +70,7 @@ jobs:
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
           latex=false
-          if grep -Eq '^(scripts/(audit_latex_project|audit_paper_prose|claim_tex)\.py|templates/latex/|tests/(test_v745_prose_audit|test_cumcm_2026_compliance)\.py)' "$paths"; then
+          if grep -Eq '^(scripts/(audit_latex_project|audit_paper_prose|claim_consumption|claim_tex|instantiate_latex_project|latex_delivery|prepare_cumcm_class|render_paper|validate_template_manifest)\.py|core/compile_profiles\.yaml|config/competition_profiles\.yaml|templates/latex/|tests/(test_b2b4_figure_integration|test_b2b5_continuous_acceptance|test_b2c_runtime_integration|test_v745_prose_audit|test_cumcm_2026_compliance)\.py)' "$paths"; then
             latex=true
           fi
           echo "latex=$latex" >> "$GITHUB_OUTPUT"
@@ -584,24 +584,8 @@ jobs:
   latex-smoke:
     needs: [test-plan, generated-files]
     if: needs.test-plan.outputs.full == 'true' || needs.test-plan.outputs.native_latex == 'true'
-    name: LaTeX ${{ matrix.name }}
+    name: LaTeX CUMCM
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: CUMCM
-            working_directory: templates/latex/cumcm/hsk
-            root_file: hsk_main.tex
-            xelatex: true
-          - name: MCM-ICM
-            working_directory: templates/latex/mcm
-            root_file: main.tex
-            xelatex: false
-          - name: Diangong
-            working_directory: templates/latex/diangong
-            root_file: main.tex
-            xelatex: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -609,30 +593,49 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Prepare CUMCM class
-        if: matrix.name == 'CUMCM'
+      - name: Assemble the CUMCM starter
         run: |
-          cp templates/latex/cumcm/cumcmthesis/cumcmthesis.cls templates/latex/cumcm/hsk/
-          python scripts/prepare_cumcm_class.py templates/latex/cumcm/hsk/cumcmthesis.cls
+          python -m pip install -r requirements-dev.txt
+          python scripts/instantiate_latex_project.py .latex-smoke/shared --competition CUMCM --edition 2026
+          test -s .latex-smoke/shared/cumcmthesis.cls
       - name: Compile template
         uses: xu-cheng/latex-action@v4
         with:
-          root_file: ${{ matrix.root_file }}
-          working_directory: ${{ matrix.working_directory }}
-          latexmk_use_xelatex: ${{ matrix.xelatex }}
+          root_file: hsk_main.tex
+          working_directory: .latex-smoke/shared
+          latexmk_use_xelatex: true
           args: -file-line-error -halt-on-error -interaction=nonstopmode
       - name: Reject unresolved references and fatal warnings
         shell: bash
         run: |
-          log="${{ matrix.working_directory }}/${{ matrix.root_file }}"
+          log=".latex-smoke/shared/hsk_main.tex"
           log="${log%.tex}.log"
           test -f "$log"
           ! grep -E "Undefined control sequence|LaTeX Error|Citation .* undefined|There were undefined references" "$log"
+      - name: Verify the inferred shared compile profile on the rendered paper
+        run: |
+          python scripts/render_paper.py .latex-smoke/shared --template-smoke --attest-existing
+          python - <<'PYTHON'
+          from pathlib import Path
+          import yaml
+          report = yaml.safe_load(Path(".latex-smoke/shared/compile_report.yaml").read_bytes())
+          assert (report["profile"], report["engine"], report["bibliography"]) == ("cumcm", "xelatex", "biber")
+          assert report["attestation_mode"] == "template_smoke"
+          PYTHON
+      - name: Upload electronic sample evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: latex-electronic-CUMCM
+          path: |
+            .latex-smoke/shared/hsk_main.pdf
+            .latex-smoke/shared/hsk_main.log
+            .latex-smoke/shared/compile_report.yaml
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Verify CUMCM 2026 electronic abstract-first PDF
-        if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          pdf="templates/latex/cumcm/hsk/hsk_main.pdf"
+          pdf=".latex-smoke/shared/hsk_main.pdf"
           test -f "$pdf"
           if ! command -v pdftotext >/dev/null 2>&1; then
             sudo apt-get update -qq
@@ -648,13 +651,12 @@ jobs:
           assert "问题重述" not in page, "Abstract must occupy the electronic first page"
           PY
       - name: Prepare CUMCM appendix-active smoke
-        if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          cp -a templates/latex/cumcm/hsk templates/latex/cumcm/hsk-appendix-smoke
+          cp -a .latex-smoke/shared .latex-smoke/print
           python - <<'PY'
           from pathlib import Path
-          root = Path("templates/latex/cumcm/hsk-appendix-smoke")
+          root = Path(".latex-smoke/print")
           main = root / "hsk_main.tex"
           source = main.read_text(encoding="utf-8")
           assert source.splitlines()[0] == r"\documentclass[withoutpreface]{cumcmthesis}"
@@ -683,26 +685,23 @@ jobs:
           )
           PY
       - name: Compile CUMCM appendix-active template
-        if: matrix.name == 'CUMCM'
         uses: xu-cheng/latex-action@v4
         with:
           root_file: hsk_main.tex
-          working_directory: templates/latex/cumcm/hsk-appendix-smoke
+          working_directory: .latex-smoke/print
           latexmk_use_xelatex: true
           args: -file-line-error -halt-on-error -interaction=nonstopmode
       - name: Reject appendix-active LaTeX errors
-        if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          log="templates/latex/cumcm/hsk-appendix-smoke/hsk_main.log"
+          log=".latex-smoke/print/hsk_main.log"
           test -f "$log"
-          test -f "templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf"
+          test -f ".latex-smoke/print/hsk_main.pdf"
           ! grep -E "Undefined control sequence|LaTeX Error|Citation .* undefined|There were undefined references" "$log"
       - name: Verify CUMCM appendix-active PDF heading text
-        if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          pdf="templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf"
+          pdf=".latex-smoke/print/hsk_main.pdf"
           # GitHub Ubuntu runner images do not guarantee poppler-utils.
           if ! command -v pdftotext >/dev/null 2>&1; then
             sudo apt-get update -qq
@@ -732,39 +731,38 @@ jobs:
           assert not any("附录附录" in line for line in lines)
           PY
       - name: Upload CUMCM appendix-active PDF evidence
-        if: matrix.name == 'CUMCM'
         uses: actions/upload-artifact@v7
         with:
           name: cumcm-appendix-active-pdf
-          path: templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf
+          include-hidden-files: true
+          path: .latex-smoke/print/hsk_main.pdf
           if-no-files-found: error
       - name: Collect LaTeX diagnostics
         if: failure()
         shell: bash
         run: |
-          log="${{ matrix.working_directory }}/${{ matrix.root_file }}"
+          log=".latex-smoke/shared/hsk_main.tex"
           log="${log%.tex}.log"
           {
-            echo "Template: ${{ matrix.name }}"
             echo "Expected log: $log"
             if test -f "$log"; then
               tail -n 200 "$log"
             else
               echo "Expected log was not created. Files in the working directory:"
-              find "${{ matrix.working_directory }}" -maxdepth 1 -type f -printf '%f\n' | sort
+              find ".latex-smoke/shared" -maxdepth 1 -type f -printf '%f\n' | sort
             fi
           } > latex-diagnostics.txt
       - name: Upload LaTeX diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: latex-diagnostics-${{ matrix.name }}
+          name: latex-diagnostics-CUMCM
           path: latex-diagnostics.txt
 
   production-latex-attestation:
     name: Production LaTeX attestation
     needs: [test-plan, generated-files]
-    if: needs.test-plan.outputs.full == 'true'
+    if: needs.test-plan.outputs.full == 'true' || needs.test-plan.outputs.native_latex == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:

@@ -154,8 +154,8 @@ class V5ReportTests(FigureProofFixture):
     def test_v5_report_replays_live_figure_gate_and_disallows_v4_fallback(self):
         with patch.object(claim_consumption, "formal_figure_gate", return_value=self.gate):
             report = delivery.write_compile_report(
-                project=self.latex, main=self.main, profile="mcm_icm",
-                engine="pdflatex", bibliography="none", sequence=["pdflatex"])
+                project=self.latex, main=self.main, profile="cumcm",
+                engine="xelatex", bibliography="none", sequence=["xelatex"])
             self.assertEqual(report["report_schema_version"], "5.0.0")
             self.assertEqual(report["status"], "passed", report)
             self.assertEqual(delivery.verify_compile_report(

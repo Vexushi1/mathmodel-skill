@@ -12,8 +12,6 @@
 | 时长 | 72 小时 (3 天, 与国赛相近) |
 | 队员 | 3 人 |
 | 语言 | 中文 |
-| LaTeX 编译器 | xelatex (中文) |
-| LaTeX 模板 | `templates/latex/diangong/` (无官方; 使用 ctex article) |
 | 引用格式 | GB/T 7714 |
 | 题号 | A / B (通常 2 道题, 选 1) |
 | 默认子问题数 | 6-8 (题量大于国赛) |
@@ -39,10 +37,7 @@
 | `empirical.json` | 占位 (n=0); 阈值估算 | seed |
 | `empirical_notes.md` | 缺数据说明 | seed |
 | `winning_patterns.md` | 一等奖共性 ~10 条 | seed |
-| `phrase_bank.md` | 工程语境中文句式 | seed |
 | `anti_patterns.md` | 反模式 ~10 条 | seed |
-| `abstract_template.md` | 4 段式摘要 (略简于国赛 5 段) | seed |
-| `paper_skeleton.md` | 25-30 页骨架 | seed |
 
 ## 数据来源声明
 

@@ -24,6 +24,18 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertTrue(result["pass"], result)
         self.assertTrue(all(item["delta"] == 0 for item in result["metrics"].values()))
 
+    def test_shared_draft_requires_the_actual_contest_and_no_assumed_edition(self):
+        reference = worker(ROOT, 18)
+        self.assertEqual(reference["id"], "cumcm_writing")
+        for field, value in (("competition", "MCM"), ("edition_rules_verified", True),
+                             ("language", "en"), ("entrypoint", "other/main.tex")):
+            with self.subTest(field=field):
+                candidate = deepcopy(reference)
+                candidate["plan"]["paper_template"][field] = value
+                result = compare_case(reference, candidate, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertIn(f"paper_template.{field}", result["resolver_differences"])
+
     def test_extra_gate_and_both_ordered_surfaces_fail(self):
         candidate = deepcopy(self.original)
         plan = candidate["plan"]

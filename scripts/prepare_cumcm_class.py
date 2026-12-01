@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 
 ORIGINAL_FONT_BLOCK = r"""% 设置字体
@@ -33,6 +34,19 @@ FALLBACK_FONT_BLOCK = r"""% 设置字体：优先使用竞赛常用字体，缺�
   {\setCJKfamilyfont{song}[AutoFakeBold]{SimSun}}
   {\setCJKfamilyfont{song}[AutoFakeBold]{FandolSong-Regular.otf}}
 \newcommand*{\song}{\CJKfamily{song}}"""
+
+
+def is_audited_cumcm_class(path: Path, data: bytes) -> bool:
+    """Recognize only the distributed class or its font patch, in LF or CRLF."""
+    if path.name != "cumcmthesis.cls":
+        return False
+    normalized = data.replace(b"\r\n", b"\n")
+    if data != normalized and data != normalized.replace(b"\n", b"\r\n"):
+        return False
+    fallback = FALLBACK_FONT_BLOCK.encode("utf-8")
+    if normalized.count(fallback) == 1:
+        normalized = normalized.replace(fallback, ORIGINAL_FONT_BLOCK.encode("utf-8"), 1)
+    return hashlib.sha256(normalized).hexdigest() == "6eb262856c676d81198b68277138984408dc9d0d6f92f4214190b942141c894c"
 
 
 def patch_cumcm_class(path: Path) -> bool:

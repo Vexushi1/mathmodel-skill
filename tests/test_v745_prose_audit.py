@@ -313,22 +313,6 @@ H1. 数据满足要求。
         findings = self.audit.audit_text(tex)
         self.assertTrue(any(x.code == "background_management_paragraph" for x in findings), findings)
 
-    def test_adopted_template_owns_top_level_structure(self):
-        tex = r"\begin{document}\section{模型假设与符号说明}说明。\section{结论}结论。\end{document}"
-        codes = {"standalone_conclusion", "merged_assumption_symbol_section"}
-        self.assertFalse(codes.intersection(item.code for item in self.audit.audit_text(tex)))
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / "assumptions.tex").write_text(r"\section{模型假设与符号说明}", encoding="utf-8")
-            (root / "conclusion.tex").write_text(r"\section{结论}", encoding="utf-8")
-            manifest = root / "template_manifest.yaml"
-            manifest.write_text(yaml.safe_dump({"paper_skeleton": {"ordered_slots": [
-                {"id": "assumptions", "source": "assumptions.tex"},
-                {"id": "conclusion", "source": "conclusion.tex"},
-            ]}}), encoding="utf-8")
-            self.assertFalse(codes.intersection(item.code for item in
-                self.audit.audit_text(tex, template_manifest=manifest)))
-
     def test_hsk_template_copy_cannot_redefine_fixed_headings(self):
         from audit_latex_project import audit_project
 
@@ -389,12 +373,12 @@ H1. 数据满足要求。
             # Recognize the original HSK assembly even without a manifest copy.
             for findings in (self.audit.audit_file(main), audit_project(main, formal=False)):
                 self.assertEqual(codes, {row.code for row in findings} & codes, findings)
-            # An explicitly different template is not subject to HSK-specific findings.
+            # Local metadata cannot disable the canonical section checks.
             (root / "template_manifest.yaml").write_text(
-                yaml.safe_dump({"template_id": "other_contest_template"}), encoding="utf-8",
+                yaml.safe_dump({"template_id": "project_metadata"}), encoding="utf-8",
             )
             for findings in (self.audit.audit_file(main), audit_project(main, formal=False)):
-                self.assertFalse(codes.intersection(row.code for row in findings), findings)
+                self.assertEqual(codes, {row.code for row in findings} & codes, findings)
             # An unidentified single-file paper is likewise not assumed to be HSK.
             (root / "template_manifest.yaml").unlink()
             main.write_text(

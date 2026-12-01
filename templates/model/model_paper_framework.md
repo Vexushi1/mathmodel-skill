@@ -122,7 +122,7 @@
 10. 求解、结果、局部验证和深化证据布局：
 11. 命题/证明、Citation Evidence、Terminology 与 Numeric Profile 的使用位置：
 12. 特殊结构例外（独立结论、对象图、问题关系图等）及依据：
-13. Template Override（无则写 `none`）：`template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`：
+13. CUMCM HSK 版式调整 Template Override（无则写 `none`）：`template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`：
 14. 各问 Writing Capability Preflight 的最近裁决与待补状态：
 
 ### 共享基础与跨问增量

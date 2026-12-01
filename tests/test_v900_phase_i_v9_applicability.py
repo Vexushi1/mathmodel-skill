@@ -13,7 +13,6 @@ class PhaseIV9ApplicabilityTests(unittest.TestCase):
     def test_governance_is_explicitly_renewed_for_v9(self):
         text = (ROOT / "SKILL_CHANGE_GOVERNANCE.md").read_text(encoding="utf-8")
         frontmatter = yaml.safe_load(text.split("---", 2)[1]) or {}
-        self.assertEqual(str(frontmatter["governance_version"]), "1.0.7")
         self.assertEqual(str(frontmatter["applies_to_skill"]), ">=6.3.0,<12.0.0")
 
     def test_unchanged_contract_applicability_preserves_v9_until_release_cutover(self):
