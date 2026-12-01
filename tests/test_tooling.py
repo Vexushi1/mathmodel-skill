@@ -36,11 +36,47 @@ class TestTooling(unittest.TestCase):
             self.assertTrue(profile["sequence"])
             self.assertIn(profile["engine"], {"xelatex", "pdflatex", "lualatex"})
             self.assertTrue(profile["project_main"])
-            template = ROOT / profile["template_directory"] / profile["template_main"]
-            self.assertTrue(template.is_file(), template)
-        self.assertIn("biber", payload["profiles"]["cumcm"]["sequence"])
-        mcm = (ROOT / "templates/latex/mcm/main.tex").read_text(encoding="utf-8")
-        self.assertIn(r"\nocite{example_reference}", mcm)
+        shipped = {name for name, profile in payload["profiles"].items() if "template_directory" in profile}
+        self.assertEqual(shipped, {"cumcm"})
+        shared = payload["profiles"]["cumcm"]
+        self.assertTrue((ROOT / shared["template_directory"] / shared["template_main"]).is_file())
+        self.assertEqual(shared["sequence"], ["xelatex", "biber", "xelatex", "xelatex"])
+        self.assertEqual(payload["profiles"]["mcm_icm"]["sequence"],
+                         ["pdflatex", "bibtex", "pdflatex", "pdflatex"])
+        self.assertEqual(payload["profiles"]["diangong"]["sequence"], shared["sequence"])
+
+    def test_actual_source_selects_shared_profile_or_validates_external_toolchain(self):
+        module = load_module("render_paper", ROOT / "scripts/render_paper.py")
+        profiles = module.load_profiles()
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "mcm"
+            project.mkdir()
+            main = project / "hsk_main.tex"
+            preamble = project / "preamble.tex"
+            main.write_text(r"\documentclass{cumcmthesis}\input{preamble}", encoding="utf-8")
+            preamble.write_text(r"\usepackage[backend=biber]{biblatex}", encoding="utf-8")
+            self.assertEqual(module.infer_profile(main, profiles), "cumcm")
+            requirements = module.detect_tex_requirements(main)
+            for alias in ("MCM", "电工杯"):
+                name = module.resolve_profile_name(alias, profiles)
+                config = profiles[name]
+                with self.assertRaisesRegex(SystemExit, "cumcmthesis"):
+                    module.validate_toolchain(requirements, name, config["engine"], config["bibliography"])
+
+            for alias, klass, bib, engine, backend in (
+                ("MCM", "article", r"\bibliography{references}", "pdflatex", "bibtex"),
+                ("电工杯", "ctexart", r"\usepackage[backend=biber]{biblatex}", "xelatex", "biber"),
+            ):
+                with self.subTest(alias=alias):
+                    main.write_text(r"\documentclass{" + klass + r"}\input{preamble}", encoding="utf-8")
+                    preamble.write_text(bib, encoding="utf-8")
+                    name = module.resolve_profile_name(alias, profiles)
+                    requirements = module.detect_tex_requirements(main)
+                    module.validate_toolchain(requirements, name, engine, backend)
+                    with self.assertRaisesRegex(SystemExit, "bibliography|biblatex"):
+                        module.validate_toolchain(requirements, name, engine, "none")
+            with self.assertRaisesRegex(SystemExit, "Unicode/CJK"):
+                module.validate_toolchain(requirements, "diangong", "pdflatex", "biber")
 
     def test_competition_profiles_separate_stable_and_edition_rules(self):
         payload = yaml.safe_load((ROOT / "config/competition_profiles.yaml").read_text(encoding="utf-8"))

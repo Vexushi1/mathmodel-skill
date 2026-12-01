@@ -28,6 +28,10 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 新增 docs/literature_p6_historical_case_catalog.json 与 scripts/literature_p6_benchmark.py，以 2024 COMAP 官方 MCM A/C、ICM D 为真实历史题来源目录。工具要求提供**真实原题与附件文件及哈希**、原模型/文献增强模型的独立设计产物和评审记录后，才可计算七轴描述性比较。模型质量收益以真实成对评估为据。评估协议与 P5 不加新 Gate 的裁决见 docs/literature_p6_evaluation_protocol.md。**2026-11-15 用户已明确取消历史题双条件质量收益实验**（Issue #323：not_planned），工具保留为独立只读维护资料，不是当前发布条件，也不属于日常新赛题的文献检索链。
 
+## 新建 LaTeX 论文
+
+各赛事共享 CUMCM HSK 模块化骨架。非国赛、未知或未填赛事的写作继续取得完整推理原文。按照项目或题面提供的赛事名称实例化，例如 `python scripts/instantiate_latex_project.py final_latex --competition MCM`。当届语言、篇幅、标识、声明及附件按已核实的项目资料落位。赛事未识别时可先起稿，在模型论文框架登记待核验项。已有或官方工程按实际主文件继续编译。固定旧版本的项目可继续使用原有 MCM/ICM 或电工杯工程，选择升级时保留已有源码与结果。
+
 ## 最短启动
 
 1. 网页、App 和插件共用启动合同。插件从 `SKILL.md` 或 `skills/mathmodel-skill/SKILL.md` 进入，两条路径均以同一固定提交的 `core/bootstrap.yaml` 和全局规则决定开场。

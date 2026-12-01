@@ -284,7 +284,7 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         )
         self.assertEqual(handoff["activation"]["single_file"], "not_applicable")
         self.assertEqual(
-            handoff["activation"]["non_cumcm_or_missing_manifest"],
+            handoff["activation"]["missing_manifest"],
             "full_reasoning_fallback",
         )
 

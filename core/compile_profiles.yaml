@@ -17,8 +17,6 @@ profiles:
     engine: pdflatex
     bibliography: bibtex
     sequence: [pdflatex, bibtex, pdflatex, pdflatex]
-    template_directory: templates/latex/mcm
-    template_main: main.tex
     project_main: main.tex
     main_aliases: [paper.tex]
   diangong:
@@ -26,13 +24,11 @@ profiles:
     engine: xelatex
     bibliography: biber
     sequence: [xelatex, biber, xelatex, xelatex]
-    template_directory: templates/latex/diangong
-    template_main: main.tex
     project_main: main.tex
     main_aliases: [paper.tex]
 rules:
   - The profile sequence is the source of truth for compilation.
-  - project_main is the expected filename in final_latex; template_main is the repository smoke-test entry.
+  - Only the shared CUMCM HSK profile ships a starter. The other profiles compile existing projects with their original toolchains.
   - Profiles may declare a machine-readable identity signature; when present, render_paper must reject a document whose actual template identity does not match that profile.
   - CUMCM and Chinese engineering papers use ASCII project paths and XeLaTeX.
   - Biber and BibTeX are not interchangeable; follow the selected profile.

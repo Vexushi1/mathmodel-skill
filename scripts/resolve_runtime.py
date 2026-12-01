@@ -11,7 +11,7 @@ import safe_yaml
 import stage_code as STAGE_CODE
 import question_scheduler as QUESTION_SCHEDULER
 
-from resolve_workflow import TAXONOMY_PATH, add_solver_resources, code_artifact_projection, legacy_to_axes, resolve_workflow, review_only_request, route_boundary_roles
+from resolve_workflow import TAXONOMY_PATH, add_solver_resources, code_artifact_projection, competition_profile, paper_template, legacy_to_axes, resolve_workflow, review_only_request, route_boundary_roles
 from reading_plan import build_reading_plan
 from state_transitions import dependency_cycles, dependency_edges
 from runtime_assurance import (
@@ -42,27 +42,6 @@ def _unique(items: Iterable[str | None]) -> list[str]:
     return list(dict.fromkeys(str(item) for item in items if item and str(item).strip()))
 
 
-def _resolve_competition_profile(
-    token: str, profiles: dict[str, Any]
-) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
-    normalized = token.strip().lower()
-    for name, config in (profiles.get("profiles", {}) or {}).items():
-        aliases = [name, *(config.get("aliases", []) or [])]
-        if normalized not in {str(item).strip().lower() for item in aliases}:
-            continue
-        stable = config.get("stable", {}) or {}
-        runtime_profile = stable.get("writing_runtime")
-        if not isinstance(runtime_profile, dict):
-            raise ValueError(
-                f"competition profile {name} lacks stable.writing_runtime; "
-                "declare template_first_progressive or full_reasoning_fallback"
-            )
-        return str(name), config, runtime_profile
-    # An unknown competition uses the generic writing authority already declared by
-    # the route. Competition-specific template-first behavior is an optional adapter.
-    return None
-
-
 def _apply_profile_writing_runtime(
     plan: dict[str, Any], *, profiles: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -75,7 +54,7 @@ def _apply_profile_writing_runtime(
     """
     intents = set(str(item) for item in plan.get("intents", []))
     competition = str(plan.get("competition") or "").strip()
-    if not intents or not competition:
+    if not intents or ("paper_template" not in plan and profiles is None):
         return plan
 
     # Template-first runtime is specific to the LaTeX adapter. Do not even load
@@ -90,22 +69,11 @@ def _apply_profile_writing_runtime(
         return plan
 
     profile_payload = profiles if profiles is not None else load_yaml(COMPETITION_PROFILES_PATH)
-    profile_result = _resolve_competition_profile(competition, profile_payload)
-    if profile_result is None:
-        # The generic route already loads full writing reasoning authority. Leave that
-        # route intact rather than failing because no competition-specific profile exists.
-        return plan
-    profile_name, _profile, runtime_profile = profile_result
-    mode = str(runtime_profile.get("mode") or "").strip()
-    if mode == "full_reasoning_fallback":
-        return plan
-    if mode != "template_first_progressive":
-        raise ValueError(
-            f"competition profile {profile_name} has unsupported writing_runtime.mode: {mode!r}"
-        )
-
-    supported = {str(item) for item in runtime_profile.get("supported_intents", [])}
-    compact_intents = {str(item) for item in runtime_profile.get("compact_intents", [])}
+    template = paper_template(competition or None, profile_payload)
+    runtime_profile = profile_payload["default_latex_template"]
+    profile_name = template["contest_profile"] or competition or "unspecified"
+    supported = set(runtime_profile.get("supported_intents", []))
+    compact_intents = set(runtime_profile.get("compact_intents", []))
     if not supported:
         raise ValueError(f"competition profile {profile_name} has no supported writing intents")
     if not compact_intents.issubset(supported):
@@ -115,7 +83,7 @@ def _apply_profile_writing_runtime(
     if not intents.intersection(supported):
         return plan
 
-    template_manifest = str(runtime_profile.get("template_manifest") or "").strip()
+    template_manifest = template["manifest"]
     if not template_manifest:
         raise ValueError(
             f"competition profile {profile_name} template_first_progressive mode requires template_manifest"
@@ -126,11 +94,12 @@ def _apply_profile_writing_runtime(
             "authority", "core/writing_reasoning_contract.yaml"
         )
     )
-    if not (ROOT / template_manifest).is_file():
+    missing = [path for path in (template_manifest, template["entrypoint"]) if not (ROOT / path).is_file()]
+    if missing:
         writing_sequence = runtime.get("template_first_progressive_authoring", {}) or {}
         chapter_handoff = writing_sequence.get("cross_file_chapter_handoff", {}) or {}
         activation = chapter_handoff.get("activation", {}) or {}
-        missing_manifest_policy = activation.get("non_cumcm_or_missing_manifest")
+        missing_manifest_policy = activation.get("missing_manifest")
         if missing_manifest_policy != "full_reasoning_fallback":
             raise ValueError(
                 f"competition profile {profile_name} template manifest does not exist and "
@@ -162,6 +131,7 @@ def _apply_profile_writing_runtime(
         plan["templates"] = [
             item for item in plan["load_order"] if item.startswith("templates/")
         ]
+        plan["paper_template"] = {**template, "status": "missing_source", "missing": missing}
         plan.pop("writing_runtime", None)
         return plan
 
@@ -181,10 +151,13 @@ def _apply_profile_writing_runtime(
         runtime_order.append(template_manifest)
     runtime_order = _unique(runtime_order)
 
-    compact = intents.issubset(compact_intents)
+    compact = (profile_name in runtime_profile.get("compact_profiles", [])
+               and intents.issubset(compact_intents))
     managed = set(runtime_order)
     if compact:
         managed.add(old_authority)
+    elif old_authority not in load_order:
+        load_order.append(old_authority)
     load_order = [item for item in load_order if item not in managed]
     insertion_point = load_order.index(default_policy) + 1 if default_policy in load_order else 0
     load_order[insertion_point:insertion_point] = runtime_order
@@ -193,10 +166,11 @@ def _apply_profile_writing_runtime(
     plan["load_order"] = load_order
     plan["contracts"] = [item for item in load_order if item.startswith("core/")]
     plan["templates"] = [item for item in load_order if item.startswith("templates/")]
+    plan["paper_template"] = template
     plan["writing_runtime"] = {
         "mode": "compact" if compact else "full_authority",
         "execution_mode": "template_first_progressive_authoring",
-        "competition": str(runtime_profile.get("competition_label") or profile_name),
+        "competition": (str(profile_name).upper() if profile_name == "cumcm" else competition or None),
         "contract": "core/writing_runtime_contract.yaml",
         "protocol": str(writing_module.get("protocol") or "modules/05_writing/paper_writing_protocol.md"),
         "template_manifest": template_manifest,
@@ -541,10 +515,8 @@ def resolve_runtime(
         state_competition = hydration.get("competition")
         profiles = load_yaml(COMPETITION_PROFILES_PATH)
         if state_competition:
-            state_profile = _resolve_competition_profile(str(state_competition), profiles)
-            explicit_profile = _resolve_competition_profile(competition, profiles)
-            state_name = state_profile[0] if state_profile else str(state_competition).strip().lower()
-            explicit_name = explicit_profile[0] if explicit_profile else competition.strip().lower()
+            state_name = competition_profile(str(state_competition), profiles)[0] or str(state_competition).strip().casefold()
+            explicit_name = competition_profile(competition, profiles)[0] or competition.strip().casefold()
             if state_name != explicit_name:
                 context_conflicts.append(
                     f"explicit competition {competition} differs from project state {state_competition}"
@@ -611,6 +583,7 @@ def resolve_runtime(
         solver_backend=None,
         project_result_prerequisites=project_result_prerequisites,
         figure_request=request,
+        paper_request=request,
     )
     if "figure_composition" in plan:
         intent_diagnostics["selected_intents"] = list(plan["intents"])
@@ -713,6 +686,15 @@ def resolve_runtime(
     # old module dependencies still know the v7 authority graph. Apply the v8 compact
     # projection afterwards so pure prose-generation routes do not preload that file.
     plan = _apply_profile_writing_runtime(plan)
+    if "paper_template" in plan and state_snapshot is not None:
+        project = (state_snapshot.payload() or {}).get("project", {})
+        recorded_contest = project.get("competition")
+        profiles = load_yaml(COMPETITION_PROFILES_PATH)
+        explicit_name = competition_profile(competition, profiles)[0] or str(competition or "").strip().casefold()
+        recorded_name = competition_profile(recorded_contest, profiles)[0] or str(recorded_contest or "").strip().casefold()
+        if recorded_name == explicit_name and project.get("competition_edition"):
+            context = paper_template(competition, profiles, project["competition_edition"])
+            plan["paper_template"].update(edition=context["edition"], edition_rules_verified=context["edition_rules_verified"])
     if state_snapshot is not None:
         import plot_backend
         plot = plot_backend.inspect_plotting(state_snapshot.payload())

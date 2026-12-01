@@ -17,7 +17,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from audit_latex_project import audit_project, write_audit_report
+from audit_latex_project import audit_project, discover_tex_graph, flatten_tex, write_audit_report
 from latex_delivery import write_compile_report
 from prepare_cumcm_class import patch_cumcm_class
 
@@ -124,14 +124,25 @@ def _strip_tex_comments(text: str) -> str:
 
 
 def detect_tex_requirements(main: Path) -> dict[str, bool]:
-    text = _strip_tex_comments(main.read_text(encoding="utf-8", errors="ignore"))
-    lowered = text.lower()
+    files, _ = discover_tex_graph(main)
+    text = flatten_tex(main, files)
+    classes = DOCUMENTCLASS_RE.search(text)
+    documentclass = classes.group(1).strip() if classes else None
+    packages = {}
+    for match in re.finditer(r"\\(?:usepackage|RequirePackage)\s*(?:\[([^]]*)\])?\s*\{([^}]+)\}", text):
+        for name in match.group(2).split(","):
+            packages[name.strip()] = match.group(1) or ""
+    biblatex = "biblatex" in packages or bool(re.search(r"\\addbibresource\s*(?:\[[^]]*\])?\s*\{", text))
+    bibtex_backend = bool(re.search(r"(?:^|,)\s*backend\s*=\s*bibtex\b", packages.get("biblatex", "")))
     return {
-        "cumcm": "cumcmthesis" in lowered,
-        "mcm": "mcmthesis" in lowered or "mcm/summary" in lowered,
-        "needs_xetex": any(token in lowered for token in ("fontspec", "xecjk", "ctexart", "ctexrep", "ctexbook")),
-        "uses_biber": "addbibresource" in lowered or "usepackage{biblatex}" in lowered,
-        "uses_bibtex": "\\bibliography{" in lowered or "usepackage{natbib}" in lowered,
+        "cumcm": documentclass == "cumcmthesis",
+        "mcm": documentclass == "mcmthesis" or any(
+            path.relative_to(main.parent.resolve()).with_suffix("").as_posix().lower() == "mcm/summary"
+            for path in files),
+        "needs_xetex": documentclass in {"cumcmthesis", "ctexart", "ctexrep", "ctexbook"}
+                       or bool({"fontspec", "xeCJK", "ctex"} & packages.keys()),
+        "uses_biber": biblatex and not bibtex_backend,
+        "uses_bibtex": bibtex_backend or bool(re.search(r"\\bibliography\s*\{", text)),
     }
 
 
@@ -161,7 +172,7 @@ def validate_profile_identity(main: Path, profile_name: str, profile_config: Map
 def infer_profile(main: Path, profiles: dict[str, dict[str, Any]]) -> str:
     requirements = detect_tex_requirements(main)
     lowered_path = main.as_posix().lower()
-    if requirements["cumcm"] or "cumcm" in lowered_path:
+    if requirements["cumcm"]:
         candidate = "cumcm"
     elif requirements["mcm"] or re.search(r"(^|[/_-])(mcm|icm)([/_.-]|$)", lowered_path):
         candidate = "mcm_icm"
@@ -178,13 +189,22 @@ def infer_profile(main: Path, profiles: dict[str, dict[str, Any]]) -> str:
     config = profiles[candidate]
     engine = str(config.get("engine", "")).lower()
     bibliography = str(config.get("bibliography", "none")).lower()
+    validate_toolchain(requirements, candidate, engine, bibliography)
+    return candidate
+
+
+def validate_toolchain(requirements: Mapping[str, bool], candidate: str,
+                       engine: str, bibliography: str) -> None:
+    if requirements["cumcm"] and candidate in {"mcm_icm", "diangong"}:
+        raise SystemExit(f"profile {candidate} targets an existing external project; use cumcm for cumcmthesis")
+    if requirements["mcm"] and candidate == "diangong":
+        raise SystemExit("profile diangong does not match documentclass mcmthesis")
     if requirements["needs_xetex"] and engine not in {"xelatex", "lualatex"}:
         raise SystemExit(f"profile {candidate} uses {engine}, but the document requires a Unicode/CJK engine")
     if requirements["uses_biber"] and bibliography != "biber":
         raise SystemExit(f"profile {candidate} uses {bibliography}, but the document loads biblatex/Biber")
-    if requirements["uses_bibtex"] and not requirements["uses_biber"] and bibliography == "biber":
-        raise SystemExit(f"profile {candidate} uses Biber, but the document declares a BibTeX-style bibliography")
-    return candidate
+    if requirements["uses_bibtex"] and bibliography != "bibtex":
+        raise SystemExit(f"profile {candidate} uses {bibliography}, but the document declares a BibTeX bibliography")
 
 
 def prepare_profile_files(project: Path, profile_name: str) -> None:
@@ -311,22 +331,28 @@ def main() -> int:
 
     project = Path(args.project).resolve()
     if not project.is_dir():
+        if project in {(ROOT / "templates/latex" / name).resolve() for name in ("mcm", "diangong")}:
+            raise SystemExit("retired template directory; create a shared starter with scripts/instantiate_latex_project.py DEST")
         raise SystemExit(f"project directory not found: {project}")
     profiles = load_profiles()
-    requested = args.profile or args.competition
-    profile_name = resolve_profile_name(requested, profiles)
+    explicit = resolve_profile_name(args.profile, profiles)
+    legacy_alias = resolve_profile_name(args.competition, profiles)
+    if explicit and legacy_alias and explicit != legacy_alias:
+        raise SystemExit("--profile and --competition select different compile profiles")
+    profile_name = explicit or legacy_alias
     main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
     profile_name = profile_name or infer_profile(main_tex, profiles)
     profile_config = profiles[profile_name]
     validate_profile_identity(main_tex, profile_name, profile_config)
+    bibliography = "bibtex" if args.bibtex else args.bibliography
+    effective_engine = args.engine or str(profile_config.get("engine", "xelatex"))
+    effective_bibliography = bibliography or str(profile_config.get("bibliography", "none"))
+    validate_toolchain(detect_tex_requirements(main_tex), profile_name, effective_engine, effective_bibliography)
     prepare_profile_files(project, profile_name)
     if args.clean and not args.attest_existing:
         clean_auxiliary(project, main_tex.stem)
 
     audit_report = create_audit_attestation(project, main_tex, template_smoke=args.template_smoke)
-    bibliography = "bibtex" if args.bibtex else args.bibliography
-    effective_engine = args.engine or str(profile_config.get("engine", "xelatex"))
-    effective_bibliography = bibliography or str(profile_config.get("bibliography", "none"))
     print(f"compile profile: {profile_name}")
     print(f"main tex: {main_tex.name}")
 

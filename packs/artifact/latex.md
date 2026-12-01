@@ -16,7 +16,7 @@
 
 ## 二、输入与工程契约
 
-- 中文国赛保留 `cumcmthesis` 模板体系；MCM/ICM、电工杯使用对应模板；
+- 新建各赛事论文按 `config/competition_profiles.yaml#default_latex_template` 实例化共享模块化工程；
 - 工程根目录、主文件、图片和文献数据库使用 ASCII 文件名与路径；
 - 正式结果图来自标准工作簿与项目选定的 Python/MATLAB 绘图脚本；
 - 当前模型、逐问结果摘要、图表映射、命题和 Citation Evidence 从 `模型论文框架.md` 恢复；
@@ -51,7 +51,7 @@
    └─ 最终 PDF
 ```
 
-当前仓库的**首个完整模块化实现是 CUMCM HSK 模板**。MCM/ICM 与电工杯现有单文件模板在本次改造中保持兼容，不为统一形式强制同步重构；后续若分别迁移，应各自通过对应模板回归和编译 smoke build。`core/output_contract.yaml#writing_policy` 明确保留旧单文件 LaTeX 工程兼容入口。
+默认工程的骨架和装配入口见 `templates/latex/cumcm/hsk/template_manifest.yaml`。赛事身份、语言及当届提交条件由项目材料核定。旧版 MCM/ICM、电工杯现有项目可继续使用原有主文件和编译配置，单文件项目按 `core/output_contract.yaml#writing_policy` 校验。
 
 CUMCM 工程使用仓库旧版 `cumcmthesis.cls` 时，`scripts/render_paper.py` 只执行已审计、幂等的字体回退补丁，不改其他模板宏定义。
 
@@ -122,9 +122,8 @@ model_review  -> final_latex/sections/09_evaluation.tex
 
 ## 三、编译契约
 
-- CUMCM：XeLaTeX → Biber → XeLaTeX → XeLaTeX；
-- MCM/ICM：pdfLaTeX → BibTeX → pdfLaTeX → pdfLaTeX，除非模板明确要求其他引擎；
-- 电工杯中文模板：XeLaTeX → Biber → XeLaTeX → XeLaTeX；
+- 采用共享工程的新稿均按 `cumcm` profile 执行 XeLaTeX → Biber → XeLaTeX → XeLaTeX；
+- 已有 MCM/ICM 工程若使用 pdfLaTeX 与 BibTeX，保留 `mcm_icm` 编译配置；电工杯既有 XeLaTeX 与 Biber 工程可沿用 `diangong`；
 - 未知工程无法可靠识别时显式指定 `--profile`；
 - 编译统一调用 `scripts/render_paper.py`，必要时先 `--clean`。
 
@@ -191,5 +190,5 @@ model_review  -> final_latex/sections/09_evaluation.tex
 - `scripts/render_paper.py` 自动生成的 `compile_report.yaml` 为 passed，当前 source bundle/PDF hash 与编译时记录一致；
 - 编译日志无 Error、未定义引用、缺失文献、缺图、字体错误和不可接受的 Overfull box；
 - 目录、页码、摘要、命题、图表和附录编号正确；
-- CUMCM、MCM/ICM、电工杯模板通过仓库 CI smoke build；
+- 共享工程的中文和英文实例均能完成仓库编译检查；
 - 助手已按 `modules/05_latex_compile_quality.md#终稿检查` 完成当前 PDF 逐页检查，正文数值、命题、图表和参考文献与当前框架/工作簿一致。

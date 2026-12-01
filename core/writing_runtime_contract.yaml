@@ -17,7 +17,7 @@ candidate_formal_reading:
     包括该问相关的图表登记。取齐规则只说明阅读范围；当前模型批准、有效结果、前序写作门与本次请求共同决定可写的内容。
   carrier: >-
     各赛事共用逐问证据与图表交接规则。适用的模板、实际生效的项目骨架和所请求载体决定写入位置；
-    缺赛事专属模板时按已有骨架或题目需要组织本章，必要证据不齐时可先交付有依据的提纲。
+    新建 LaTeX 工程使用共享骨架；已有或官方工程按实际入口落位。必要证据不齐时先交付有依据的提纲。
 
 required_runtime_inputs:
   - current_model_paper_framework
@@ -58,19 +58,20 @@ template_override_provenance:
 canonical_template:
   manifest: templates/latex/cumcm/hsk/template_manifest.yaml
   executable_entry: templates/latex/cumcm/hsk/hsk_main.tex
-  competition: CUMCM
+  selection_authority: config/competition_profiles.yaml#default_latex_template
   single_file_reference_status: adapted_verified
 
 applicability:
   compact_runtime_intents:
     - latex
-  compact_runtime_competitions:
-    - CUMCM
+  template_selection: config/competition_profiles.yaml#default_latex_template
+  compact_runtime_competitions: [CUMCM]
   fallback_for_other_competitions: core/writing_reasoning_contract.yaml
   rule: >-
-    只有具备当前 Template Manifest 的 CUMCM LaTeX 路由移除完整 reasoning 预载；
-    DOCX、MCM/ICM、电工杯及其他尚无独立 manifest 的载体继续加载完整 Authority，
-    不得错误套用 CUMCM 一级骨架。
+    各赛事的新建 LaTeX 论文使用共享模板，按章取得适用原文。赛事身份、语言和已核实的届次规则由项目材料与赛事配置决定。
+    CUMCM 普通 LaTeX 写作按既有条件分章取读。MCM/ICM、电工杯、认证杯、未知或未填赛事在采用共享骨架时仍取得完整推理原文。
+    模板清单或主入口缺失时标明缺件，读取完整推理原文；DOCX 沿用实际 Word 骨架并保留完整推理原文。
+    涉及命题、复杂算法、数学或证据冲突时按声明的触发条件补读完整 Authority。
 
 writing_module:
   protocol: modules/05_writing/paper_writing_protocol.md
@@ -272,7 +273,7 @@ template_first_progressive_authoring:
     activation:
       requires: modular_latex_with_multiple_active_physical_files
       single_file: not_applicable
-      non_cumcm_or_missing_manifest: full_reasoning_fallback
+      missing_manifest: full_reasoning_fallback
     order:
       authoring_order_source: stages
       assembled_order_source: templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton.ordered_slots+activation

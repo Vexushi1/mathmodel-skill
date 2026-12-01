@@ -73,6 +73,7 @@ entrypoints:
   resolve_legacy: python scripts/resolve_workflow.py
   project_solver_backend: python scripts/project_solver_backend.py
   project_plot_backend: python scripts/plot_backend.py
+  instantiate_latex_project: python scripts/instantiate_latex_project.py
   instantiate_framework: python scripts/instantiate_model_paper_framework.py
   semantic_governance: python scripts/validate_semantic_governance.py
   model_approval: python scripts/validate_model_approval.py

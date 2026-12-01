@@ -476,24 +476,6 @@ def _check_templates(errors: list[str]) -> None:
         if token not in profile:
             errors.append(f"publication profile registry lacks explicit compatibility token: {token}")
 
-    for name, relative in (
-        ("Diangong", "templates/latex/diangong/main.tex"),
-        ("MCM/ICM", "templates/latex/mcm/main.tex"),
-    ):
-        text = _ORIGINAL_READ_TEXT(ROOT / relative)
-        first_line = text.splitlines()[0] if text.splitlines() else ""
-        if re.search(r"\bv\d+\.\d+(?:\.\d+)?\b", first_line, flags=re.IGNORECASE):
-            errors.append(f"active {name} template header ambiguously carries an old release label")
-        if "current Skill release" not in text or "core/bootstrap.yaml" not in text:
-            errors.append(f"active {name} template must distinguish template lineage from current Skill release")
-
-    diangong = _ORIGINAL_READ_TEXT(ROOT / "templates/latex/diangong/main.tex")
-    active_diangong = _latex_executable_code(diangong)
-    if r"\section*{AI工具使用声明}" in active_diangong:
-        errors.append("Diangong generic template must not emit an unconditional AI-use disclosure")
-    if "本参赛队在论文撰写、程序开发与结果整理过程中合理使用了 AI" in active_diangong:
-        errors.append("Diangong generic template must not fabricate project AI-use facts")
-
     ai_scaffold = _ORIGINAL_READ_TEXT(_CUMCM_ROOT / "sections/10_ai_tool_statement.tex")
     if "本参赛队在论文撰写、程序开发与结果整理过程中合理使用了 AI" in ai_scaffold:
         errors.append("CUMCM AI-disclosure scaffold must not fabricate project AI-use facts")

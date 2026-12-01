@@ -70,7 +70,7 @@ jobs:
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
           latex=false
-          if grep -Eq '^(scripts/(audit_latex_project|audit_paper_prose|claim_tex)\.py|templates/latex/|tests/(test_v745_prose_audit|test_cumcm_2026_compliance)\.py)' "$paths"; then
+          if grep -Eq '^(scripts/(audit_latex_project|audit_paper_prose|claim_tex|instantiate_latex_project|render_paper)\.py|core/compile_profiles\.yaml|config/competition_profiles\.yaml|templates/latex/|tests/(test_v745_prose_audit|test_cumcm_2026_compliance)\.py)' "$paths"; then
             latex=true
           fi
           echo "latex=$latex" >> "$GITHUB_OUTPUT"
@@ -591,48 +591,123 @@ jobs:
       matrix:
         include:
           - name: CUMCM
-            working_directory: templates/latex/cumcm/hsk
-            root_file: hsk_main.tex
-            xelatex: true
+            competition: CUMCM
+            edition_args: --edition 2026
           - name: MCM-ICM
-            working_directory: templates/latex/mcm
-            root_file: main.tex
-            xelatex: false
+            competition: MCM
+            legacy_directory: mcm
+            legacy_xelatex: false
           - name: Diangong
-            working_directory: templates/latex/diangong
-            root_file: main.tex
-            xelatex: true
+            competition: 电工杯
+            legacy_directory: diangong
+            legacy_xelatex: true
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Prepare CUMCM class
-        if: matrix.name == 'CUMCM'
+      - name: Assemble shared starter for the actual contest
         run: |
-          cp templates/latex/cumcm/cumcmthesis/cumcmthesis.cls templates/latex/cumcm/hsk/
-          python scripts/prepare_cumcm_class.py templates/latex/cumcm/hsk/cumcmthesis.cls
+          python -m pip install -r requirements-dev.txt
+          python scripts/instantiate_latex_project.py .latex-smoke/shared --competition "${{ matrix.competition }}" ${{ matrix.edition_args }}
+          test -s .latex-smoke/shared/cumcmthesis.cls
       - name: Compile template
         uses: xu-cheng/latex-action@v4
         with:
-          root_file: ${{ matrix.root_file }}
-          working_directory: ${{ matrix.working_directory }}
-          latexmk_use_xelatex: ${{ matrix.xelatex }}
+          root_file: hsk_main.tex
+          working_directory: .latex-smoke/shared
+          latexmk_use_xelatex: true
           args: -file-line-error -halt-on-error -interaction=nonstopmode
       - name: Reject unresolved references and fatal warnings
         shell: bash
         run: |
-          log="${{ matrix.working_directory }}/${{ matrix.root_file }}"
+          log=".latex-smoke/shared/hsk_main.tex"
           log="${log%.tex}.log"
           test -f "$log"
           ! grep -E "Undefined control sequence|LaTeX Error|Citation .* undefined|There were undefined references" "$log"
+      - name: Verify the inferred shared compile profile on the rendered paper
+        run: |
+          python scripts/render_paper.py .latex-smoke/shared --template-smoke --attest-existing
+          python - <<'PYTHON'
+          from pathlib import Path
+          import yaml
+          report = yaml.safe_load(Path(".latex-smoke/shared/compile_report.yaml").read_bytes())
+          assert (report["profile"], report["engine"], report["bibliography"]) == ("cumcm", "xelatex", "biber")
+          assert report["attestation_mode"] == "template_smoke"
+          PYTHON
+      - name: Verify assembled non-CUMCM PDF and preserve evidence
+        if: matrix.name != 'CUMCM'
+        env:
+          SMOKE_CASE: ${{ matrix.name }}
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+          fi
+          pdftotext -enc UTF-8 -layout .latex-smoke/shared/hsk_main.pdf .latex-smoke/shared.txt
+          python - <<'PYTHON'
+          import os, re
+          from pathlib import Path
+          text = Path(".latex-smoke/shared.txt").read_text(encoding="utf-8")
+          compact = re.sub(r"\s+", "", text)
+          assert all(t not in compact for t in ("承诺书", "编号专用页", "AI工具使用声明", "全国大学生数学建模竞赛"))
+          if os.environ["SMOKE_CASE"] == "MCM-ICM":
+              assert "Abstract" in text and "ProblemStatement" in compact
+              assert "ModelandSolutionforQuestion1" in compact
+              assert not re.search(r"[\u3400-\u9fff]", text), "Chinese text leaked into the English paper"
+          else:
+              assert "关键词" in compact and "问题重述" in compact
+          PYTHON
+      - name: Restore a pre-migration project from its release
+        if: matrix.name != 'CUMCM'
+        env:
+          LEGACY_DIRECTORY: ${{ matrix.legacy_directory }}
+        run: |
+          mkdir -p .latex-smoke/external
+          git archive 514acfda7edd1b1f27ee749406a4b0d3fd418446:templates/latex/"$LEGACY_DIRECTORY" | tar -x -C .latex-smoke/external
+          if [[ "$LEGACY_DIRECTORY" == diangong ]]; then
+            python - <<'PYTHON'
+          from pathlib import Path
+          main = Path(".latex-smoke/external/main.tex")
+          source = main.read_text(encoding="utf-8")
+          marker = r"\printbibliography"
+          assert source.count(marker) == 1
+          main.write_text(source.replace(marker, r"\nocite{example_engineering}" + "\n" + marker), encoding="utf-8")
+          PYTHON
+          fi
+      - name: Compile the existing project
+        if: matrix.name != 'CUMCM'
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: main.tex
+          working_directory: .latex-smoke/external
+          latexmk_use_xelatex: ${{ matrix.legacy_xelatex }}
+          args: -file-line-error -halt-on-error -interaction=nonstopmode
+      - name: Verify legacy PDF and bibliography
+        if: matrix.name != 'CUMCM'
+        run: |
+          python scripts/render_paper.py .latex-smoke/external --competition "${{ matrix.competition }}" --template-smoke --attest-existing
+          test -s .latex-smoke/external/main.pdf
+          grep -Eq 'example_(reference|engineering)' .latex-smoke/external/main.bbl
+          ! grep -E 'Undefined control sequence|LaTeX Error|Citation .* undefined|There were undefined references' .latex-smoke/external/main.log
+      - name: Upload electronic sample evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: latex-electronic-${{ matrix.name }}
+          path: |
+            .latex-smoke/shared/hsk_main.pdf
+            .latex-smoke/shared/hsk_main.log
+            .latex-smoke/shared/compile_report.yaml
+            .latex-smoke/external/compile_report.yaml
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Verify CUMCM 2026 electronic abstract-first PDF
         if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          pdf="templates/latex/cumcm/hsk/hsk_main.pdf"
+          pdf=".latex-smoke/shared/hsk_main.pdf"
           test -f "$pdf"
           if ! command -v pdftotext >/dev/null 2>&1; then
             sudo apt-get update -qq
@@ -651,10 +726,10 @@ jobs:
         if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          cp -a templates/latex/cumcm/hsk templates/latex/cumcm/hsk-appendix-smoke
+          cp -a .latex-smoke/shared .latex-smoke/print
           python - <<'PY'
           from pathlib import Path
-          root = Path("templates/latex/cumcm/hsk-appendix-smoke")
+          root = Path(".latex-smoke/print")
           main = root / "hsk_main.tex"
           source = main.read_text(encoding="utf-8")
           assert source.splitlines()[0] == r"\documentclass[withoutpreface]{cumcmthesis}"
@@ -687,22 +762,22 @@ jobs:
         uses: xu-cheng/latex-action@v4
         with:
           root_file: hsk_main.tex
-          working_directory: templates/latex/cumcm/hsk-appendix-smoke
+          working_directory: .latex-smoke/print
           latexmk_use_xelatex: true
           args: -file-line-error -halt-on-error -interaction=nonstopmode
       - name: Reject appendix-active LaTeX errors
         if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          log="templates/latex/cumcm/hsk-appendix-smoke/hsk_main.log"
+          log=".latex-smoke/print/hsk_main.log"
           test -f "$log"
-          test -f "templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf"
+          test -f ".latex-smoke/print/hsk_main.pdf"
           ! grep -E "Undefined control sequence|LaTeX Error|Citation .* undefined|There were undefined references" "$log"
       - name: Verify CUMCM appendix-active PDF heading text
         if: matrix.name == 'CUMCM'
         shell: bash
         run: |
-          pdf="templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf"
+          pdf=".latex-smoke/print/hsk_main.pdf"
           # GitHub Ubuntu runner images do not guarantee poppler-utils.
           if ! command -v pdftotext >/dev/null 2>&1; then
             sudo apt-get update -qq
@@ -736,13 +811,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: cumcm-appendix-active-pdf
-          path: templates/latex/cumcm/hsk-appendix-smoke/hsk_main.pdf
+          include-hidden-files: true
+          path: .latex-smoke/print/hsk_main.pdf
           if-no-files-found: error
       - name: Collect LaTeX diagnostics
         if: failure()
         shell: bash
         run: |
-          log="${{ matrix.working_directory }}/${{ matrix.root_file }}"
+          log=".latex-smoke/shared/hsk_main.tex"
           log="${log%.tex}.log"
           {
             echo "Template: ${{ matrix.name }}"
@@ -751,7 +827,7 @@ jobs:
               tail -n 200 "$log"
             else
               echo "Expected log was not created. Files in the working directory:"
-              find "${{ matrix.working_directory }}" -maxdepth 1 -type f -printf '%f\n' | sort
+              find ".latex-smoke/shared" -maxdepth 1 -type f -printf '%f\n' | sort
             fi
           } > latex-diagnostics.txt
       - name: Upload LaTeX diagnostics

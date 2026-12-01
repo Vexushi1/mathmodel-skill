@@ -120,6 +120,7 @@ python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.y
 ## LaTeX、评分与打包
 
 - `latex_delivery.py`：计算并核验 formal source bundle、audit report、compile profile、编译日志与 PDF 的证明链哈希；供正式编译和同步门复用。
+- `instantiate_latex_project.py`：将共享工程实例化到新目录，例如 `python scripts/instantiate_latex_project.py final_latex --competition MCM`。可按已核实的项目资料传入 `--edition`、`--language` 与 `--appendix`；已有项目沿用实际工程。
 - `render_paper.py`：助手按 `core/compile_profiles.yaml` 执行正式 LaTeX audit → compile → compile-report 链，无需在正常编译前重复独立 audit；模板 manifest 校验仍是独立内部检查，模板 smoke build 不等价于正式交付证明。
 - `prepare_cumcm_class.py`：为 CUMCM CI/编译准备 class 依赖。
 - `score_submission.py`：按 `config/review_weights.json` 执行评委式评分；Hard 否决不能被总分掩盖。

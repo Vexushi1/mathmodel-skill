@@ -45,7 +45,7 @@
 
 `framework_sync` 只有在请求明确限于结果摘要、当前框架已绑定、模型与主结果已验证且依赖可恢复时，才启用事实同步读取。模型变更、语义风险、混合意图或缺证据回退完整路径；事实同步不得修改 SIB、参数、假设、审批或自动消除下游 stale。纯图样式返修还必须具有现有图审批登记、脚本和图束哈希；否则不启用样式快捷路径。
 
-普通 CUMCM 写作直接委托现有 progressive authoring 和逐问 preflight，不再定义章节顺序。旧 CLI 与 `load_order`、依赖闭包、校验门、暂停点均保持兼容。`planned_*_bytes` 只是计划初始读取量，不包含后续条件读取，不代表实际 token、运行耗时或整任务节省。
+采用共享 LaTeX 模板的写作直接委托现有 progressive authoring 和逐问 preflight，不再定义章节顺序。旧 CLI 与 `load_order`、依赖闭包、校验门、暂停点均保持兼容。`planned_*_bytes` 只是计划初始读取量，不包含后续条件读取，不代表实际 token、运行耗时或整任务节省。
 
 ## 项目工作记忆
 
@@ -142,7 +142,7 @@ pseudocode → 循环、分支、筛选、修复、接受/拒绝或终止逻辑�
 
 默认写作链在 `figure_evidence` 后进入 LaTeX。`writing_docx` 只由显式 DOCX/Word 请求加载，不是 LaTeX 前置。
 
-正式开场后，普通 CUMCM LaTeX 的当前写作步骤加载 `templates/latex/cumcm/hsk/template_manifest.yaml`、`core/writing_runtime_contract.yaml`、`modules/05_writing/paper_writing_protocol.md` 与 `modules/05_writing/latex.md` Adapter，不预载完整 reasoning。命题、复杂 Algorithm Trace、Model/Solver/Validator、优化语义、跨问依赖、Claim Strength 冲突或终审再补读 `core/writing_reasoning_contract.yaml`；MCM/ICM、电工杯与 DOCX 在拥有各自 Template Manifest 前继续使用完整 Authority 回退。`packs/artifact/algorithm_flow.md` 与命题 Pack 仅承担按需呈现细则；AI cleanup、DOCX、review 与其他 Artifact Packs 是 consumer，不重新定义规则。
+正式开场后，CUMCM 普通 LaTeX 写作在当前步骤加载 `templates/latex/cumcm/hsk/template_manifest.yaml`、`core/writing_runtime_contract.yaml`、`modules/05_writing/paper_writing_protocol.md` 与 `modules/05_writing/latex.md` Adapter，不预载完整 reasoning。命题、复杂 Algorithm Trace、Model/Solver/Validator、优化语义、跨问依赖、Claim Strength 冲突或终审再补读 `core/writing_reasoning_contract.yaml`；其他赛事、未知与未填赛事获得同一共享模板及完整 reasoning 原文；共享清单或主入口缺失时记录缺件并读取完整 Authority。DOCX 使用实际 Word 骨架和完整 reasoning 原文。`packs/artifact/algorithm_flow.md` 与命题 Pack 仅承担按需呈现细则；AI cleanup、DOCX、review 与其他 Artifact Packs 是 consumer，不重新定义规则。
 
 `prose/BibTeX/framework audit` 是 AI cleanup 后、最终编译前的非破坏性检查步骤：
 

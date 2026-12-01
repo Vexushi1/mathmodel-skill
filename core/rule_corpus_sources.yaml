@@ -123,8 +123,6 @@ members:
   - templates/latex/cumcm/hsk/sections/09_evaluation.tex
   - templates/latex/cumcm/hsk/sections/10_ai_tool_statement.tex
   - templates/latex/cumcm/hsk/template_manifest.yaml
-  - templates/latex/diangong/main.tex
-  - templates/latex/mcm/main.tex
   - templates/matlab/README.md
   - templates/model/assumption_audit.md
   - templates/model/constraint_violation.md
@@ -300,8 +298,6 @@ excluded:
   - knowledge/case_memory/sources.json
   - state/project_state.example.yaml
   - templates/latex/cumcm/hsk/references.bib
-  - templates/latex/diangong/references.bib
-  - templates/latex/mcm/references.bib
   maintenance_and_history:
   - docs/ai_cleanup_prose_only_implementation_audit.md
   - docs/cumcm_cross_file_handoff_c_consumer_audit.md
@@ -429,6 +425,7 @@ excluded:
   - scripts/generate_indexes.py
   - scripts/generate_mechanism_drawio.py
   - scripts/hsk_pack_submission.py
+  - scripts/instantiate_latex_project.py
   - scripts/instantiate_model_paper_framework.py
   - scripts/initialize_project.py
   - scripts/latex_delivery.py

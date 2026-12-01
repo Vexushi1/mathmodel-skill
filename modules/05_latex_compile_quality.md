@@ -22,10 +22,9 @@ CUMCM 工程若尚未包含 `cumcmthesis.cls`，`render_paper.py` 从仓库已�
 
 ## 竞赛编译链
 
-- CUMCM：XeLaTeX → Biber → XeLaTeX → XeLaTeX，日志应显示 `This is XeTeX`；
-- MCM/ICM：pdfLaTeX → BibTeX → pdfLaTeX → pdfLaTeX，除非模板明确改为其他引擎；
-- 电工杯中文模板：XeLaTeX → Biber → XeLaTeX → XeLaTeX；
-- 未知竞赛先读取模板所用文献宏包与字体方案，再显式选择 profile；不得默认套用 CUMCM。
+- 共享 LaTeX 工程的中英文实例使用 XeLaTeX → Biber → XeLaTeX → XeLaTeX，日志应显示 `This is XeTeX`。
+- 已有或官方工程按实际主文件的文献宏包与字体方案选择配置。既有 MCM/ICM 的 pdfLaTeX/BibTeX 链和电工杯的 XeLaTeX/Biber 链保留兼容。
+- 无法识别已有工程时明确指定适用的 `--profile`。赛事名称、语言和编译引擎分别核定。
 
 ## 字体回退
 

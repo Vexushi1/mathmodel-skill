@@ -210,16 +210,18 @@ class TestWritingReadabilityW4Acceptance(unittest.TestCase):
             "core/writing_reasoning_contract.yaml",
         )
         rule = applicability["rule"]
-        for token in ("DOCX", "MCM/ICM", "电工杯", "不得错误套用 CUMCM 一级骨架"):
+        for token in ("DOCX", "共享模板", "清单或主入口缺失", "证据冲突"):
             self.assertIn(token, rule)
 
         docx = (ROOT / "modules/05_writing/docx.md").read_text(encoding="utf-8")
         self.assertIn("Heading 1 / Heading 2 / Heading 3", docx)
         self.assertIn("禁止 Heading 4 及以上", docx)
 
-        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        for token in ("name: CUMCM", "name: MCM-ICM", "name: Diangong"):
-            self.assertIn(token, ci)
+        profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))["profiles"]
+        shipped = [name for name, profile in profiles.items() if profile.get("template_directory")]
+        self.assertEqual(shipped, ["cumcm"])
+        self.assertEqual(profiles["mcm_icm"]["bibliography"], "bibtex")
+        self.assertEqual(profiles["diangong"]["bibliography"], "biber")
 
     def test_t18_hard_structural_errors_remain_blocking(self):
         tex = r"""

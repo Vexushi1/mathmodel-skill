@@ -1,0 +1,85 @@
+"""Exercise the shared project creator with actual section sources and project facts."""
+from pathlib import Path
+import json
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from audit_latex_project import discover_tex_graph, flatten_tex
+from instantiate_latex_project import instantiate
+from resolve_runtime import resolve_runtime
+
+
+class SharedLatexProjectTests(unittest.TestCase):
+    def test_contest_language_and_edition_are_independent_of_the_class(self):
+        for contest, edition, expected_language, national in (
+            ("CUMCM", "2026", "zh-CN", True), ("CUMCM", None, "zh-CN", False),
+            ("MCM", "2026", "en", False), ("电工杯", "2026", "zh-CN", False),
+            ("认证杯", None, "zh-CN", False), ("Example Contest", None, "zh-CN", False),
+            (None, None, "zh-CN", False),
+        ):
+            with self.subTest(contest=contest, edition=edition), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "draft"
+                report = instantiate(root, competition=contest, edition=edition)
+                self.assertEqual(report["competition"], contest)
+                self.assertEqual(report["language"], expected_language)
+                self.assertEqual(report["edition_rules_verified"], national)
+                self.assertEqual(report["status"], "draft")
+                line = (root / "config/metadata.tex").read_text(encoding="utf-8").splitlines()[0]
+                recorded = json.loads(line.removeprefix("% Paper context: "))
+                self.assertEqual((recorded["competition"], recorded["edition"], recorded["language"]),
+                                 (contest, edition, expected_language))
+                main = Path(report["main"])
+                graph, issues = discover_tex_graph(main)
+                self.assertEqual(issues, [])
+                active = {p.relative_to(main.parent).as_posix() for p in graph}
+                self.assertIn("frontmatter/abstract.tex", active)
+                self.assertIn("sections/06_question1.tex", active)
+                self.assertEqual("sections/10_ai_tool_statement.tex" in active, national)
+                self.assertEqual("appendices/appendices.tex" in active, national)
+                self.assertIn(r"\documentclass[withoutpreface]{cumcmthesis}", main.read_text(encoding="utf-8"))
+                if expected_language == "en":
+                    active_source = flatten_tex(main, graph)
+                    self.assertIn(r"\section{Problem Statement}", active_source)
+                    self.assertIn(r"\section{Model and Solution for Question 1}", active_source)
+                    self.assertIn(r"\renewcommand{\figurename}{Figure}", active_source)
+                    self.assertNotIn("示例方法文献", (root / "references.bib").read_text(encoding="utf-8"))
+                    for relative in ("frontmatter/abstract.tex", "config/metadata.tex", "sections/06_question1.tex"):
+                        self.assertNotRegex((root / relative).read_text(encoding="utf-8"), "[一-鿿]")
+
+    def test_real_project_state_prevents_relabeling_and_preserves_existing_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "state").mkdir()
+            state = project / "state/project_state.yaml"
+            state.write_text(yaml.safe_dump({"project": {"competition": "MCM", "competition_edition": "2025"}}))
+            original = state.read_bytes()
+            draft = project / "final_latex"
+            with self.assertRaisesRegex(ValueError, "competition differs"):
+                instantiate(draft, competition="CUMCM")
+            with self.assertRaisesRegex(ValueError, "edition differs"):
+                instantiate(draft, edition="2026")
+            self.assertFalse(draft.exists())
+            report = instantiate(draft, appendix=True)
+            self.assertEqual((report["competition"], report["edition"], report["language"]), ("MCM", "2025", "en"))
+            self.assertTrue(report["appendix_active"])
+            self.assertIn("Appendix", (draft / "appendices/appendices.tex").read_text())
+            main = Path(report["main"])
+            main.write_text("existing paper")
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                instantiate(draft)
+            self.assertEqual(main.read_text(), "existing paper")
+            self.assertEqual(state.read_bytes(), original)
+
+    def test_word_only_and_nonwriting_routes_do_not_select_a_latex_paper(self):
+        for intent, request in (("docx", None), ("review", "只审查 Word 论文，不修改任何文件"),
+                                ("figures", None), ("new_problem_design", None)):
+            with self.subTest(intent=intent):
+                plan = resolve_runtime(intent, request=request, competition="CUMCM")
+                self.assertNotIn("paper_template", plan)
+                self.assertNotIn("writing_runtime", plan)
