@@ -19,7 +19,8 @@ class SharedLatexProjectTests(unittest.TestCase):
     def test_contest_language_and_edition_are_independent_of_the_class(self):
         for contest, edition, expected_language, national in (
             ("CUMCM", "2026", "zh-CN", True), ("CUMCM", None, "zh-CN", False),
-            ("MCM", "2026", "en", False), ("电工杯", "2026", "zh-CN", False),
+            ("MCM", "2026", "en", False), ("美赛", None, "en", False),
+            ("MCM/ICM", None, "en", False), ("电工杯", "2026", "zh-CN", False),
             ("认证杯", None, "zh-CN", False), ("Example Contest", None, "zh-CN", False),
             (None, None, "zh-CN", False),
         ):

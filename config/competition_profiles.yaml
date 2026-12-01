@@ -22,7 +22,7 @@ default_latex_template:
 
 profiles:
   cumcm:
-    aliases: [国赛, CUMCM, cumcm]
+    aliases: [国赛, 全国大学生数学建模竞赛, CUMCM, cumcm]
     stable:
       competition_pack: packs/competition/cumcm.md
       language: zh-CN
@@ -53,7 +53,7 @@ profiles:
         body_max_pages: 30
 
   mcm_icm:
-    aliases: [MCM, ICM, mcm, icm]
+    aliases: [美赛, 美国大学生数学建模竞赛, MCM/ICM, MCM, ICM]
     stable:
       competition_pack: packs/competition/mcm_icm.md
       language: en
