@@ -516,6 +516,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_evidence.py`
 - `tests/reading_plan_observer.py`
+- `tests/shared_template_expectations.py`
 - `tests/solver_backend_hash_smoke.py`
 - `tests/solver_backend_mixed_smoke.py`
 - `tests/test_actions_runtime_modernization.py`

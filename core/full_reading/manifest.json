@@ -384,8 +384,8 @@
     },
     {
       "path": "core/full_reading/volumes/076.md",
-      "bytes": 12111,
-      "sha256": "ce21644bf1d995efa99deda5845e1d2ec1e7d56ca84f51144707cfded344b458"
+      "bytes": 12115,
+      "sha256": "42564ecd438911864eddbef3f7d1136b1c8431d2cbfffd53596315eda216e3c7"
     },
     {
       "path": "core/full_reading/volumes/077.md",
@@ -454,8 +454,8 @@
     },
     {
       "path": "core/full_reading/volumes/090.md",
-      "bytes": 11862,
-      "sha256": "f4eb0dbfbef0a5630d4c79b62012bcc6ef264758823d271c92b0516efa36a176"
+      "bytes": 12009,
+      "sha256": "0c5e85e22f1d0a183e7b3870f767e3cc2d5c58da06880515a226a10328510ce3"
     },
     {
       "path": "core/full_reading/volumes/091.md",
@@ -2135,19 +2135,19 @@
       "path": "modules/05_writing/latex.md",
       "role": "module",
       "aliases": [],
-      "bytes": 8271,
-      "sha256": "b816714e5d181486040b09957ae7a0bc46dd5a8e8e6400e97e7a9f8fb0d7db3c",
-      "git_blob_sha1": "e610e6d97a5d075ee64e6396d1a107e8a47d3a6a",
+      "bytes": 8275,
+      "sha256": "49057466bd680e73e1fa7d728bd88b98a623174301264ae7b2b86999be80c89a",
+      "git_blob_sha1": "39ba0cda19fc270d79e986d4c9ea68a98f6bf836",
       "parts": [
         {
           "volume": "core/full_reading/volumes/076.md",
           "start": 0,
-          "end": 8271,
+          "end": 8275,
           "line_start": 1,
           "line_end": 128,
           "volume_start": 97,
-          "volume_end": 8368,
-          "sha256": "b816714e5d181486040b09957ae7a0bc46dd5a8e8e6400e97e7a9f8fb0d7db3c"
+          "volume_end": 8372,
+          "sha256": "49057466bd680e73e1fa7d728bd88b98a623174301264ae7b2b86999be80c89a"
         }
       ]
     },
@@ -2165,8 +2165,8 @@
           "end": 3612,
           "line_start": 1,
           "line_end": 26,
-          "volume_start": 8499,
-          "volume_end": 12111,
+          "volume_start": 8503,
+          "volume_end": 12115,
           "sha256": "cdb9fc24225aab813382a2addc5d9611c74321b84b29eeadd2687f57ad19d43b"
         },
         {
@@ -2425,19 +2425,19 @@
       "path": "packs/artifact/latex.md",
       "role": "conditional_pack",
       "aliases": [],
-      "bytes": 11763,
-      "sha256": "481e33f9f0f40144c9ab6735d915e0ebfa16ea8004cfbd64fcb05ab45eb7a300",
-      "git_blob_sha1": "4958d258ac1adb08942e8068eea5ce47abff781b",
+      "bytes": 11910,
+      "sha256": "552d5b13924f41b57bf7c6c3ea44429fad6fee34ddde701a438eac017536c330",
+      "git_blob_sha1": "f8d786df7da14de1f9f6122a3b051fc711158bc3",
       "parts": [
         {
           "volume": "core/full_reading/volumes/090.md",
           "start": 0,
-          "end": 11763,
+          "end": 11910,
           "line_start": 1,
           "line_end": 194,
           "volume_start": 99,
-          "volume_end": 11862,
-          "sha256": "481e33f9f0f40144c9ab6735d915e0ebfa16ea8004cfbd64fcb05ab45eb7a300"
+          "volume_end": 12009,
+          "sha256": "552d5b13924f41b57bf7c6c3ea44429fad6fee34ddde701a438eac017536c330"
         }
       ]
     },
