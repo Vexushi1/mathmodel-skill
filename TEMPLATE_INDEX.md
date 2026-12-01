@@ -37,10 +37,7 @@
 - `templates/figure/per_question_mechanism_plan.md`
 - `templates/figure/result_figure_contract.md`
 - `templates/figure/result_figure_qa.md`
-- `templates/latex/cumcm/cumcmthesis/.gitignore`
-- `templates/latex/cumcm/cumcmthesis/README.md`
 - `templates/latex/cumcm/cumcmthesis/cumcmthesis.cls`
-- `templates/latex/cumcm/cumcmthesis/example.tex`
 - `templates/latex/cumcm/hsk/README.md`
 - `templates/latex/cumcm/hsk/appendices/appendices.tex`
 - `templates/latex/cumcm/hsk/config/commands.tex`
@@ -48,8 +45,6 @@
 - `templates/latex/cumcm/hsk/config/preamble.tex`
 - `templates/latex/cumcm/hsk/frontmatter/abstract.tex`
 - `templates/latex/cumcm/hsk/hsk_main.tex`
-- `templates/latex/cumcm/hsk/reference/a196_framework_notes.md`
-- `templates/latex/cumcm/hsk/reference/example_mm_r1.tex`
 - `templates/latex/cumcm/hsk/references.bib`
 - `templates/latex/cumcm/hsk/sections/01_problem_statement.tex`
 - `templates/latex/cumcm/hsk/sections/02_problem_analysis.tex`
