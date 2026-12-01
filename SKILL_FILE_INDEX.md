@@ -10,6 +10,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 
 - `.codex-plugin/plugin.json`
 - `.gitattributes`
+- `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
