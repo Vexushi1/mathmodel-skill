@@ -56,17 +56,35 @@ def add_solver_resources(plan: dict[str, Any], backends: Iterable[str]) -> None:
     plan["templates"] = [path for path in plan["load_order"] if path.startswith("templates/")]
 
 
-def resolve_competition_pack(token: str | None, profiles: dict[str, Any]) -> str | None:
-    if not token:
-        return None
-    normalized = token.strip().lower()
+def competition_profile(token: str | None, profiles: dict[str, Any]) -> tuple[str | None, dict]:
+    normalized = (token or "").strip().casefold()
     for name, config in profiles.get("profiles", {}).items():
         aliases = [name, *config.get("aliases", [])]
-        if normalized in {str(item).lower() for item in aliases}:
-            return config.get("stable", {}).get("competition_pack")
-    # Competition-specific packs are optional adapters. The caller already has a
-    # generic pack fallback; an unknown competition must not block mathematical work.
-    return None
+        if normalized and normalized in {str(item).strip().casefold() for item in aliases}:
+            return name, config
+    return None, {}
+
+
+def resolve_competition_pack(token: str | None, profiles: dict[str, Any]) -> str | None:
+    _, config = competition_profile(token, profiles)
+    return config.get("stable", {}).get("competition_pack")
+
+
+def paper_template(token: str | None, profiles: dict[str, Any], edition: str | None = None) -> dict[str, Any]:
+    shared = profiles.get("default_latex_template")
+    required = ("directory", "manifest", "entrypoint", "compile_profile", "default_language")
+    if not isinstance(shared, dict) or any(not shared.get(key) for key in required):
+        raise ValueError("default_latex_template requires a directory, manifest, entrypoint, compile profile and language")
+    profile, config = competition_profile(token, profiles)
+    rules = config.get("edition_rules", {})
+    edition = str(edition) if edition else None
+    verified = bool(edition and edition == str(rules.get("edition")) and rules.get("verification_status") == "verified")
+    return {
+        "edition": edition, "edition_rules_verified": verified,
+        **{key: shared[key] for key in ("directory", "manifest", "entrypoint", "compile_profile")},
+        "competition": token, "contest_profile": profile,
+        "language": config.get("stable", {}).get("language") or shared["default_language"],
+    }
 
 
 # Commands must start a clause. A workflow mentioned as the object of a review
@@ -716,6 +734,7 @@ def resolve_workflow(
     solver_backend: str | None = None,
     project_result_prerequisites: tuple[str, ...] = (),
     figure_request: str | None = None,
+    paper_request: str | None = None,
     router_path: Path = ROUTER_PATH,
     manifest_path: Path = MANIFEST_PATH,
     taxonomy_path: Path = TAXONOMY_PATH,
@@ -969,6 +988,15 @@ def resolve_workflow(
         "pause_state": pause_state,
         "task_code_execution_allowed": False,
     }
+    if "modules/05_writing/latex.md" in plan["load_order"]:
+        profiles = load_yaml(competition_path)
+        supported = profiles.get("default_latex_template", {}).get("supported_intents", [])
+        explicit = router["paper_carrier_disambiguation"]["explicit_keywords"]
+        carrier_request = (paper_request or request or "").casefold()
+        word_only = any(re.search(r"(?<![a-z0-9_])" + re.escape(token.casefold()) + r"(?![a-z0-9_])", carrier_request)
+                        for token in explicit["docx"]) and not any(token.casefold() in carrier_request for token in explicit["latex"])
+        if set(supported).intersection(resolved_intents) and not (word_only and "latex" not in resolved_intents):
+            plan["paper_template"] = paper_template(competition, profiles)
     if composition:
         plan["figure_composition"] = composition
     if resource_fallbacks:

@@ -63,7 +63,10 @@ class TestV790RuntimeClosure(unittest.TestCase):
         compile_profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
         competition = yaml.safe_load((ROOT / "config/competition_profiles.yaml").read_text(encoding="utf-8"))
         self.assertEqual(compile_profiles["profiles"]["cumcm"]["template_directory"], "templates/latex/cumcm/hsk")
-        self.assertEqual(competition["profiles"]["cumcm"]["stable"]["latex_template"], "templates/latex/cumcm/hsk/")
+        shared = competition["default_latex_template"]
+        self.assertEqual(shared["directory"], "templates/latex/cumcm/hsk")
+        self.assertEqual(shared["entrypoint"], "templates/latex/cumcm/hsk/hsk_main.tex")
+        self.assertTrue(all("latex_template" not in p["stable"] for p in competition["profiles"].values()))
         pack = (ROOT / "packs/competition/cumcm.md").read_text(encoding="utf-8")
         module = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
         self.assertIn("templates/latex/cumcm/hsk/", pack)

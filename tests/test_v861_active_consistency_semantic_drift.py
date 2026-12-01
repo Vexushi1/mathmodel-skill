@@ -93,17 +93,6 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         adaptive = self.reasoning["model_establishment_solution_narrative"]["within_question_subsection_architecture"]["adaptive_separation"]
         self.assertEqual(adaptive, {"authority": "Paper Writing Protocol §2.2"})
 
-    def test_a196_is_provenance_not_runtime_model_or_solver_authority(self):
-        isolation = self.manifest["reference_semantic_isolation"]
-        self.assertEqual(isolation["a196_role"], "provenance_and_chapter_topology_only")
-        self.assertFalse(isolation["runtime_writing_semantic_authority"])
-        self.assertFalse(isolation["runtime_internal_subsection_authority"])
-        self.assertFalse(isolation["model_or_solver_selection_authority"])
-        reasoning_text = (ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8").lower()
-        router_text = (ROOT / "core/workflow_router.yaml").read_text(encoding="utf-8").lower()
-        self.assertNotIn("a196", reasoning_text)
-        self.assertNotIn("a196", router_text)
-
     def test_output_contract_exposes_v86_reasoning_owners_without_copying_rules(self):
         policy = self.output["writing_policy"]
         self.assertEqual(

@@ -219,10 +219,9 @@
 - **L1 critic** 在 issues 数组中可以直接引用反模式编号 (e.g., "命中 A1: 摘要无定量结果")
 - 命中 ≥2 项 high-severity 反模式 → block, 必须修
 
-## 与 phrase_bank / winning_patterns 的双向引用 (P3-3)
+## 对应的样本观察
 
-- A1/A2/A5 (摘要类) ↔ `phrase_bank.md` §12 (5 段 anchor) ↔ `winning_patterns.md` §1 (5 段式骨架)
-- A4 (关键词低质量) / H1 (套话批判) / H3 (推广空泛) ↔ `phrase_bank.md` §10 (危险句式)
+- A1/A2/A5 (摘要类) ↔ `winning_patterns.md` §1 (摘要观察)
 - B1 (假设无支撑) ↔ `winning_patterns.md` §6
 - C1 (无改进) ↔ `winning_patterns.md` §4 (命名变体)
 - F2 (仅 OAT) ↔ `winning_patterns.md` §7 (多变量灵敏度)

@@ -2,16 +2,9 @@
 
 本目录从 v8.0.0 起承担 **CUMCM HSK 论文结构与 LaTeX 渲染的 Template Authority**。模板决定论文固定骨架、一级章节顺序、问题章节一级标题、LaTeX 工程组织和确定性渲染方式；Writing Skill 只负责数学叙事、公式承接、求解说明、结果解释和验证表达，不再重复维护模板已经能够确定的结构。
 
-当前 canonical template 已完成两类参考吸收：
-
-- `reference/example_mm_r1.tex`：由用户提供的 LaTeX 文件去除题目专属正文后形成的版式适配参考，主要吸收页面、标题层级、摘要、三线表、代码和附录组织；其来源与存储校验和记录在 manifest；
-- `reference/a196_framework_notes.md`：用户提供优秀论文 A196 的章节框架提炼，主要吸收“问题重述 → 问题分析 → 模型假设 → 符号说明 → 模型准备 → 各问题独立建立与求解 → 模型评价 → 参考文献 → 附录”的论文组织。
-
-只吸收结构和表达组织，不复制参考论文的正文、公式、图表、算法、参数或结果。A196 及其他 reference 文件只承担 provenance / chapter-topology 参考，不是当前写作语义、模型/solver 选择、AI 披露事实或问题内部标题的运行时 Authority；相关决策必须回到 active Template Manifest、Competition Profile、Writing Reasoning、Paper Writing Protocol 与 Final Review Authority。
-
 - Template Manifest：`template_manifest.yaml`
 - HSK 主入口：`hsk_main.tex`
-- 原 `cumcmthesis` 资源：`../cumcmthesis/`
+- 文档类：`../cumcmthesis/cumcmthesis.cls`
 - 全局配置：`config/`
 - 摘要：`frontmatter/abstract.tex`
 - 正文章节：`sections/`
@@ -20,9 +13,9 @@
 
 运行时第一次读取本目录时只检查 `template_manifest.yaml`、`hsk_main.tex`、active/conditional slot 和目标子文件，不直接照着注释生成正文。实际作者顺序由 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 管理：先逐章写问题重述、问题分析、假设/符号/准备和各问题，再写模型评价并按核验后的竞赛规则与真实项目事实处理条件式 AI disclosure、引用和附录，最后根据 current 结果回写摘要、标题和关键词；随后依次执行初稿语义审查、去 AI、装配/编译和最终终审。
 
-## 1. v8 推荐章节框架
+## 1. 章节框架
 
-新模板参考优秀论文 A196 的整体组织，但保持 HSK 的自适应规则：
+按实际题目启用可选章节：
 
 ```text
 摘要 / 关键词
@@ -188,7 +181,7 @@ final_latex/
 
 ## 6. 结果与验证的局部闭环
 
-参考优秀论文的组织方式，主结果和验证默认留在对应问题内部：
+主结果和验证默认留在对应问题内部：
 
 ```text
 本问模型
@@ -206,7 +199,7 @@ final_latex/
 
 正文子文件不得声明 `\documentclass`、`\begin{document}` 或 `\end{document}`，也不得重复加载全局宏包。公式、图、表、命题的 label 在整个工程内必须唯一，跨文件 `\ref` / `\eqref` / `\cite` 按同一文档处理。
 
-所有 `\input` / `\include` 路径统一相对于 `main.tex` 所在工程根目录书写。项目路径、主文件名和图片名使用 ASCII，并确保 `cumcmthesis.cls` 位于可搜索路径。
+所有 `\input` / `\include` 路径均相对于 `hsk_main.tex` 所在目录。项目路径、主文件名和图片名使用 ASCII，并确保 `cumcmthesis.cls` 位于可搜索路径。
 
 ## 8. 审计与编译
 

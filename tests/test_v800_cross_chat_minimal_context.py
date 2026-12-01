@@ -51,10 +51,14 @@ class TestV800CrossChatMinimalContext(unittest.TestCase):
         self.assertEqual(plan["writing_runtime"]["mode"], "full_authority")
         self.assertTrue(plan["writing_runtime"]["full_reasoning_authority_preloaded"])
 
-    def test_non_cumcm_latex_keeps_full_authority_without_cumcm_manifest(self):
+    def test_mcm_latex_uses_shared_manifest_and_preloads_full_reasoning(self):
         plan = self.runtime.resolve_runtime("latex", competition="MCM")
         self.assertIn("core/writing_reasoning_contract.yaml", plan["load_order"])
-        self.assertNotIn("templates/latex/cumcm/hsk/template_manifest.yaml", plan["load_order"])
+        self.assertTrue(plan["writing_runtime"]["full_reasoning_authority_preloaded"])
+        self.assertIn("templates/latex/cumcm/hsk/template_manifest.yaml", plan["load_order"])
+        self.assertTrue(plan["writing_runtime"]["fallback_triggers"])
+        self.assertEqual(plan["writing_runtime"]["full_reasoning_authority_fallback"],
+                         "core/writing_reasoning_contract.yaml")
 
     def test_docx_keeps_full_authority_without_cumcm_template_projection(self):
         plan = self.runtime.resolve_runtime("docx", competition="CUMCM")

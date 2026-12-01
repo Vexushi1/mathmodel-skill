@@ -52,7 +52,7 @@ class TestV760WritingGovernance(unittest.TestCase):
             ROOT / "packs/artifact/proposition_proof.md",
             ROOT / "templates/writing/docx_check.md",
             ROOT / "templates/latex/cumcm/hsk/hsk_main.tex",
-            ROOT / "templates/latex/diangong/main.tex",
+            ROOT / "templates/latex/cumcm/hsk/sections/09_evaluation.tex",
         ]
         combined = "\n".join(path.read_text(encoding="utf-8") for path in files)
         self.assertNotIn("优点数必须大于缺点数", combined)

@@ -46,10 +46,6 @@
     {"id": "judge_30s",       "label": "评委 30 秒派", "weight": 1.5, "focus": "首屏即抓 + 摘要 + 结果图"}
   ],
   "anti_pattern_path": "competitions/cumcm/anti_patterns.md",
-  "phrase_bank_path": "competitions/cumcm/phrase_bank.md",
   "winning_patterns_path": "competitions/cumcm/winning_patterns.md",
-  "abstract_template_path": "competitions/cumcm/abstract_template.md",
-  "paper_skeleton_path": "competitions/cumcm/paper_skeleton.md",
-  "latex_template_dir": "templates/latex/cumcm/cumcmthesis",
   "citation_format": "GB/T 7714"
 }

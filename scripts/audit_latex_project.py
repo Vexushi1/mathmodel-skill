@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 
 from audit_paper_prose import (
-    CUMCM_TEMPLATE_MANIFEST, Finding, _bundled_template_manifest, audit_bibliography,
+    CUMCM_TEMPLATE_MANIFEST, Finding, audit_bibliography,
     audit_framework_consistency, audit_text, overall_status,
 )
 from claim_consumption import formal_figure_gate, formal_text_gate
@@ -396,12 +396,11 @@ def audit_cumcm_2026_compliance(main_file: Path, flattened: str) -> list[Finding
 
 
 def _adopted_template_manifest(main_file: Path, files: list[Path]) -> Path | None:
-    """Select the independent reference for an explicitly adopted or recognizable template."""
+    """Locate the CUMCM reference for a paper or a recognizable assembly."""
     root = main_file.parent
-    local = root / "template_manifest.yaml"
-    if local.is_file():
-        return _bundled_template_manifest(local)
     canonical = CUMCM_TEMPLATE_MANIFEST
+    if (root / "template_manifest.yaml").is_file():
+        return canonical
     manifest = yaml.safe_load(canonical.read_text(encoding="utf-8")) or {}
     slots = {slot["id"]: slot for slot in manifest["paper_skeleton"]["ordered_slots"]}
     active = set(path.resolve() for path in files)

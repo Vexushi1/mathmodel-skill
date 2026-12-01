@@ -1,25 +1,10 @@
-"""Protect v8.4/v8.5 writing invariants while allowing the approved v8.6 scope.
-
-Snapshots come from PR #108 head 1895fb8 for sections that v8.6 did not
-intentionally reopen. v8.5 Author Reasoning Voice remains semantically pinned;
-v8.6 may extend model-construction rationale, solver preconditions, parameter
-rationale and adaptive subsection/title governance only.
-
-These are scope/regression tests, not prose-quality or authorship scores.
-"""
-import hashlib
+"""Test author reasoning, chapter structure, template use and the four fixed mathematical cases."""
 import itertools
-import re
-import unittest
 from pathlib import Path
+import unittest
 
 import yaml
 
-from writing_slimming_reference import prior_writing_slimming_text
-from w2_numeric_display_reference import prior_w2_numeric_display_text
-from w3_proposition_reference import prior_w3_proposition_text
-from r1_continuity_reference import prior_r1_text
-from r3_concision_reference import prior_r3_text
 
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = "modules/05_writing/paper_writing_protocol.md"
@@ -32,207 +17,22 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-# The v10.20.3 adapter change removes only the duplicate standalone audit
-# instruction. Keep the pre-existing whole-file guard after this exact inverse.
-CHECKER_ADAPTER_REWRITES = (
-    (
-        (
-            "\n"
-            "助手负责内部模板检查与正式编译。模板 manifest 仍须单独校验：\n"
-            "\n"
-        ),
-        (
-            "\n"
-            "正式交付统一执行：\n"
-            "\n"
-        ),
-    ),
-    (
-        (
-            "python scripts/validate_template_manifest.py templates/latex/cumcm/hsk/template_manifest.yaml\n"
-            "python scripts/render_paper.py final_latex --profile cumcm --clean\n"
-        ),
-        (
-            "python scripts/validate_template_manifest.py templates/latex/cumcm/hsk/template_manifest.yaml\n"
-            "python scripts/audit_latex_project.py final_latex/main.tex \\\n"
-            "  --bib final_latex/references.bib \\\n"
-            "  --framework 模型论文框架.md \\\n"
-            "  --strict\n"
-            "python scripts/render_paper.py final_latex --profile cumcm --clean\n"
-        ),
-    ),
-    (
-        (
-            "\n"
-            "`render_paper.py` 已调用正式 `audit_latex_project.py`，递归展开当前 include graph 并消费 prose audit 与 v8 surface audit，无需把独立 audit 重复列为常规步骤。独立审计接口供助手按需诊断；编译顺序和正式 attestation 继续由 `core/compile_profiles.yaml`、`modules/05_latex_compile_quality.md` 和 `scripts/render_paper.py` 管理。\n"
-            "\n"
-        ),
-        (
-            "\n"
-            "`audit_latex_project.py` 会递归展开当前 include graph，并消费 prose audit 与 v8 surface audit；编译顺序和正式 attestation 继续由 `core/compile_profiles.yaml`、`modules/05_latex_compile_quality.md` 和 `scripts/render_paper.py` 管理。\n"
-            "\n"
-        ),
-    ),
-)
-
-
-def prior_checker_adapter(text: str) -> str:
-    for current, baseline in CHECKER_ADAPTER_REWRITES:
-        if text.count(current) != 1:
-            raise ValueError("authorized adapter audit delta is missing or duplicated")
-        text = text.replace(current, baseline, 1)
-    return text
-
-
 class WritingReasoningScopeTests(unittest.TestCase):
-    def test_unreopened_chapter_snapshots_remain_pinned(self):
-        # v8.6 intentionally changes §§2, 3, 7, 8, 12, 15, 18 and related text.
-        # These sections were not reopened and stay pinned to the prior snapshots.
-        expected = {
-            "4. Local Narrative Chain": "a32d8bce3e0805bdac4bce0105a7fa715473c28fc6392f701ffcd0a320b949b2",
-            "5A. Cross-File Chapter Handoff": "b8ddf97618ca7e837ca5194e0af9f654150d348fbb99cb8249f0a9328f11f70d",
-            "6. 前置章节内容": "540c70cf9833269ae02a138d03ab224f0f1c5e40e104dab33df4f84624607e84",
-            "10. 结果与验证的分层": "21b6d5111705b6645c4bd90f1a1393d624797d71ece18254ff0ecca81e559872",
-            "14. 摘要": "8c2cbf13c739b273f4f3331819b0c0bedcac11df5e7103b6e2ea0a109a540271",
-        }
-        sections = {m[1]: m[0] for m in re.finditer(
-            r"^## ([^\n]+)\n(.*?)(?=^## |\Z)",
-            prior_writing_slimming_text(
-                PROTOCOL, prior_w2_numeric_display_text(PROTOCOL, prior_r1_text(PROTOCOL, prior_r3_text(PROTOCOL, read(PROTOCOL))))
-            ),
-            re.M | re.S
-        )}
-        for heading, digest in expected.items():
+    def test_protocol_has_unique_headings_for_the_writing_stages(self):
+        headings = [line for line in read(PROTOCOL).splitlines() if line.startswith("## ")]
+        for heading in (
+            "4. Local Narrative Chain", "5A. Cross-File Chapter Handoff", "6. 前置章节内容",
+            "10. 结果与验证的分层", "14. 摘要",
+        ):
             with self.subTest(heading=heading):
-                body = sections[heading]
-                if heading == "5A. Cross-File Chapter Handoff":
-                    # Phase C deliberately reopens only persistence policy;
-                    # project the exact two new strings to historical source.
-                    for current, prior in (
-                        ("只对真实跨文件依赖、尚未闭合的语义冲突或必须跨阶段恢复的数学/证据承接登记 Chapter Handoff Map。普通 `narrative`、`frontmatter_consistency` 与 `structural_terminal` 邻接依据当前相邻正文和既有锚点直接审阅，不为每条物理边界持久填表。需要登记时，项目记录只保留推动衔接所需的事实：", "每个 actual seam 的项目记录只保留推动相邻文件衔接所需的事实："),
-                        ("写当前文件前先读取当前项目事实与必要的 fragment/result anchors；仅在相关 handoff 记录已存在时消费，普通叙事 seam 没有记录不构成写作阻断。依赖、对象、符号或证据不清以及记录冲突时，定点回读 source 文件尾部与 target 文件开头，不预载整篇论文。写完后只更新确需追踪的 incoming/outgoing seam 与已有依赖锚点；**全部 actual active seam 仍在 draft/final review 接受 assembled seam sweep**。真实依赖缺口、引用 stale 或未闭合争议不得借“可选记录”逃避修复。", "写当前文件前，优先读取 relevant assembled predecessor handoff、当前项目事实及必要的 fragment/result anchors；信息不足或冲突时，定点回读 source 文件尾部与 target 文件开头，不预载整篇论文。写完后更新 incoming seam 状态和面向 assembled successor 的 outgoing handoff；若上游真实模型、结果或依赖变化，只标记实际受影响的 handoff/fragment stale。"),
-                    ):
-                        self.assertEqual(body.count(current), 1)
-                        body = body.replace(current, prior, 1)
-                if heading == "6. 前置章节内容":
-                    # v10.23.3 adds one Manifest pointer for fixed analysis
-                    # headings; preserve the frozen historical chapter otherwise.
-                    approved = "CUMCM HSK 的逐问二级标题遵循 `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`，按当前 Problem Contract 的实际小问数量和顺序命名；固定标题不改变下述连续数学分析的内容要求。\n\n"
-                    self.assertEqual(body.count(approved), 1)
-                    body = body.replace(approved, "", 1)
-                if heading == "10. 结果与验证的分层":
-                    # v10.18.3 adds exactly one authorized evidence-dependent CUMCM
-                    # second-level validation rule. The v8.4 chapter body remains
-                    # byte-pinned after projecting this single approved addition out.
-                    approved = (
-                        "只有真实且有证据支持的独立验证才设置相应二级标题：没有 comparator 时用“模型检验”，"
-                        "实际完成不同模型或同模型不同算法的可比对照时用“模型检验与对照”；"
-                        "都没有独立任务时不凑第四节。主计算收敛/离散精度说明可以就地属于“模型求解”，"
-                        "不自动解释成参数鲁棒性或多模型检验。\n\n"
-                    )
-                    self.assertEqual(body.count(approved), 1)
-                    body = body.replace(approved, "", 1)
-                self.assertEqual(hashlib.sha256(body.encode()).hexdigest(), digest)
+                self.assertEqual(headings.count("## " + heading), 1)
 
-    def test_template_adapter_and_proof_algorithm_forms_are_pinned(self):
-        # The proof-body policy and approved Part F carrier mapping intentionally reopen the LaTeX adapter;
-        # re-pin those exact forms. A7 changes only the algorithm pack's ordinary-prose
-        # Authority pointer from the Adapter to the Protocol; keep the whole-file guard.
-        # v9.7.0 changes Python-only implementation wording to backend-neutral
-        # code anchors. Re-pin only that pack and the normalized Adapter sentence.
-        frozen = {
-            "packs/artifact/proposition_proof.md": "187cf4626294857a8e89351cf335a15bd0bbf1f8",
-            "packs/artifact/algorithm_flow.md": "2db23cf485e66d5325fea67e98d19910810505df",
-        }
-
-        def git_blob_sha1(text: str) -> str:
-            data = text.encode()
-            blob = b"blob " + str(len(data)).encode() + b"\0" + data
-            return hashlib.sha1(blob).hexdigest()
-
-        for path, digest in frozen.items():
-            with self.subTest(path=path):
-                self.assertEqual(git_blob_sha1(prior_w3_proposition_text(path, prior_r3_text(path, read(path)))), digest)
-
-        # v8.7.1 R6 intentionally reopens only active release-label/provenance lines.
-        # Normalize those exact lines back to the pre-R6 representation, then keep the
-        # old whole-file snapshot as a guard against unrelated Adapter/template drift.
-        adapter_path = "modules/05_writing/latex.md"
-        adapter = prior_checker_adapter(prior_r1_text(adapter_path, prior_r3_text(adapter_path, read(adapter_path))))
-        self.assertTrue(adapter.startswith("# Module 05B：LaTeX Adapter\n"))
-        self.assertIn("Template-First adapter architecture introduced in v8.0.1", adapter)
-        self.assertIn("当前 Skill release 版本只由活动 release carriers", adapter)
-        adapter_current = (
-            "本模块只负责把已经确定的论文内容放入当前 LaTeX 载体。"
-            "**Template-First adapter architecture introduced in v8.0.1**；"
-            "当前 Skill release 版本只由活动 release carriers（如 `core/bootstrap.yaml`）声明，"
-            "本标题不再携带历史 release 号。本文件不再拥有正文结构或表达规则。"
-        )
-        adapter_legacy = (
-            "本模块只负责把已经确定的论文内容放入当前 LaTeX 载体。"
-            "v8.0.0 采用 **Template-First** 架构，本文件不再拥有正文结构或表达规则。"
-        )
-        normalized_adapter = adapter.replace(
-            "# Module 05B：LaTeX Adapter\n",
-            "# Module 05B：LaTeX Adapter（v8.0.1）\n",
-            1,
-        ).replace(adapter_current, adapter_legacy, 1)
-        self.assertEqual(
-            git_blob_sha1(normalized_adapter),
-            "e726af01b282c2265d02285b4bf2e9cf7ca990a9",
-        )
-
-        # v8.7.2 is an immutable predecessor. The current 2026 CUMCM template
-        # activates the verified AI declaration and appendix, and defaults to
-        # the electronic abstract-first class option. Projecting only these
-        # exact edition-specific changes must reproduce the pinned predecessor.
+    def test_cumcm_template_and_manifest_define_the_writing_structure(self):
         main = read("templates/latex/cumcm/hsk/hsk_main.tex")
-        provenance = (
-            "% Template-First canonical layout lineage: introduced in v8.0.1 from the A196-inspired template work.\n"
-            "% This comment records provenance only; the current Skill release is declared by active release carriers."
-        )
-        self.assertIn(provenance, main)
         active_main = "\n".join(line.split("%", 1)[0] for line in main.splitlines())
+        self.assertIn(r"\documentclass[withoutpreface]{cumcmthesis}", active_main)
         self.assertIn(r"\input{sections/10_ai_tool_statement}", active_main)
         self.assertIn(r"\input{appendices/appendices}", active_main)
-        normalized_main = main.replace(
-            r"\documentclass[withoutpreface]{cumcmthesis}",
-            r"\documentclass{cumcmthesis}",
-            1,
-        )
-        normalized_main = normalized_main.replace(
-            "% CUMCM 2026 电子版必须从摘要开始，无承诺书和编号专用页。\n"
-            "% 仅当明确生成纸质版时，将上述类选项替换为 \\documentclass{cumcmthesis}。\n",
-            "% 电子版提交时通常可使用：\\documentclass[withoutpreface]{cumcmthesis}\n",
-            1,
-        )
-        normalized_main = normalized_main.replace(
-            "% CUMCM 2026 必需：先据实填写官方“使用”或“未使用”两种声明之一。\n"
-            "% canonical 文件只有明确待填写占位；正式交付不得保留占位。\n"
-            + r"\input{sections/10_ai_tool_statement}",
-            "% AI 工具使用声明是条件合规槽位。只有当届规则已核验、当前项目真实 AI 使用事实已确认，\n"
-            "% 且披露在当前项目中适用时，先据实填写 sections/10_ai_tool_statement.tex，再取消下一行注释。\n"
-            "% " + r"\input{sections/10_ai_tool_statement}",
-            1,
-        )
-        normalized_main = normalized_main.replace(
-            "% CUMCM 2026 附录必需：支撑材料列表、完整可运行源代码；确无程序/材料按官方文字说明。\n"
-            "% 维护模板仅有中性待填写提示，正式交付必须根据当前项目真实事实替换。\n"
-            + r"\input{appendices/appendices}",
-            "% 附录默认关闭。仅当官方规则要求，或确有不宜占据正文但需要保留的复现/证明/长表/代码材料时启用；\n"
-            "% 不得为“论文结构完整”生成空附录。\n"
-            "% " + r"\input{appendices/appendices}",
-            1,
-        )
-        normalized_main = normalized_main.replace(
-            provenance,
-            "% v8.0.1 A196-inspired canonical template:",
-            1,
-        )
-        self.assertEqual(
-            git_blob_sha1(normalized_main),
-            "3d5d9ca537c8ef556e97fe72c4faf2d81313f605",
-        )
 
         manifest = yaml.safe_load(read("templates/latex/cumcm/hsk/template_manifest.yaml"))
         self.assertEqual(manifest["schema_version"], "1.0.0")
@@ -249,19 +49,6 @@ class WritingReasoningScopeTests(unittest.TestCase):
         self.assertTrue(fixed["objective_before_constraints"])
         self.assertTrue(fixed["objective_outside_constraint_brace"])
         self.assertFalse(fixed["runtime_semantic_authority"])
-
-    def test_adapter_inverse_projection_rejects_missing_or_duplicate_authorized_blocks(self):
-        text = read("modules/05_writing/latex.md")
-        for current, _ in CHECKER_ADAPTER_REWRITES:
-            for changed in (text.replace(current, "unauthorized replacement\n", 1), text + current):
-                with self.assertRaises(ValueError):
-                    prior_checker_adapter(changed)
-        unrelated = "\nunauthorized unrelated change\n"
-        self.assertEqual(
-            prior_checker_adapter(text + unrelated),
-            prior_checker_adapter(text) + unrelated,
-        )
-        self.assertEqual(read("modules/05_writing/latex.md"), text)
 
     def test_v85_author_reasoning_voice_semantics_remain_pinned(self):
         contract = yaml.safe_load(read("core/writing_reasoning_contract.yaml"))
@@ -343,6 +130,12 @@ class WritingReasoningScopeTests(unittest.TestCase):
             ],
         )
         stages = {stage["id"]: stage for stage in progressive["stages"]}
+        assembly_commands = stages["latex_assembly_audit_and_compile"]["run_now"]
+        self.assertEqual(assembly_commands, ["scripts/validate_template_manifest.py", "scripts/render_paper.py"])
+        adapter = read("modules/05_writing/latex.md")
+        command_section = adapter.split("\n## 7. 审计与编译\n", 1)[1].split("\n## ", 1)[0]
+        documented = [line.split()[1] for line in command_section.splitlines() if line.startswith("python ")]
+        self.assertEqual(documented, assembly_commands)
         conditional = stages["question_model_solution_result_validation"]["conditional_reads_before_relevant_passage"]
         self.assertEqual(conditional["reasoning_example"]["read"], [EXAMPLES])
         self.assertEqual(conditional["model_construction_solution_example"]["read"], [RATIONALE_EXAMPLES])

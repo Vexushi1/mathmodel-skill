@@ -15,7 +15,6 @@ from typing import Any
 
 import yaml
 
-from r3_concision_reference import R3_ADDITIONAL_READ_SHIFTS
 
 BASELINE = "5b7828ec0ae41dc97c095cd62d43f889596bd646"
 SCHEMA = 1
@@ -125,6 +124,11 @@ def measure_one(root: Path, case: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": case["id"],
         "behavior": projection(plan),
+        **({"paper_template": plan["paper_template"]} if "paper_template" in plan else {}),
+        "read_source_sha256": {
+            group: [row.get("sha256") for row in (plan.get("reading_plan") or {}).get(group, [])]
+            for group in ("read_now", "conditional")
+        },
         "source_identity": {
             "authority_sha256": evidence.get("sha256"),
             "sources": evidence.get("sources"),
@@ -160,18 +164,24 @@ def collect(root: Path, corpus: Path, driver: Path | None = None) -> dict[str, A
     }
 
 
-def differences(a: Any, b: Any, prefix: str = "") -> list[dict[str, Any]]:
+def differences(a: Any, b: Any, prefix: str = "", *, strict: bool = False) -> list[dict[str, Any]]:
     if isinstance(a, dict) and isinstance(b, dict):
         result: list[dict[str, Any]] = []
         for key in sorted(set(a) | set(b)):
-            result.extend(differences(a.get(key), b.get(key), f"{prefix}.{key}" if prefix else key))
+            location = f"{prefix}.{key}" if prefix else key
+            if strict and (key not in a or key not in b):
+                result.append({"path": location, "before_present": key in a, "after_present": key in b,
+                               "before": a.get(key), "after": b.get(key)})
+            else:
+                result.extend(differences(a.get(key), b.get(key), location, strict=strict))
         return result
     if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         result = []
         for index, (left, right) in enumerate(zip(a, b)):
-            result.extend(differences(left, right, f"{prefix}[{index}]"))
+            result.extend(differences(left, right, f"{prefix}[{index}]", strict=strict))
         return result
-    return [] if a == b else [{"path": prefix, "before": a, "after": b}]
+    equal = a == b and (not strict or type(a) is type(b))
+    return [] if equal else [{"path": prefix, "before": a, "after": b}]
 
 
 def approved_changes(path: Path | None) -> list[dict[str, Any]]:
@@ -391,6 +401,7 @@ def approved_source_span_migrations(path: Path | None, *, source_root: Path | No
 def _validate_legacy_profile_shifts(rules, root, *, writing_draft=False, w3_proposition_cap=False,
                                     r1_continuity=False, r3_concision=False):
     """Only physical ranges of these additional legacy-profile reads can move."""
+    from r3_concision_reference import R3_ADDITIONAL_READ_SHIFTS
     paths = ["core/bootstrap.yaml", "core/global_preprocessing_contract.yaml",
              "core/hsk_core_policy.md", "core/state_transition_contract.yaml",
              "core/writing_runtime_contract.yaml", "modules/04_figure_evidence.md",
@@ -678,6 +689,83 @@ def compare(before: dict[str, Any], after: dict[str, Any],
     }
 
 
+def compare_current(before, after, reference_root, source_root):
+    """Compare live behavior at two measured endpoints without consulting migration history."""
+    from g1a_current_behavior import (
+        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, yaml_identity,
+    )
+
+    from shared_template_expectations import PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft, expected_ranges, word_review_expected
+
+    if before["source_commit"] != REFERENCE:
+        raise ValueError("current comparison requires the frozen v11.4.0 reference")
+    reference = VerifiedCheckout(reference_root, before["source_commit"])
+    candidate = VerifiedCheckout(source_root, after["source_commit"])
+    corpus = "tests/fixtures/v10270_runtime_cases.yaml"
+    expected_driver = digest(Path(__file__).read_bytes())
+    expected_corpus = digest(reference.source(corpus))
+    ids = [row["id"] for row in load_cases(reference.root / corpus)]
+    for report in (before, after):
+        if (report["schema_version"] != SCHEMA or report["driver_sha256"] != expected_driver
+                or report["cases_sha256"] != expected_corpus):
+            raise ValueError("current comparison driver, corpus or schema identity differs")
+        if [row["id"] for row in report["cases"]] != ids:
+            raise ValueError("current comparison case membership or order differs")
+
+    reference_schema = reference.source(STATE_SCHEMA)
+    current_schema = candidate.source(STATE_SCHEMA)
+    schema_changed = (reference_schema != current_schema and
+                      yaml_identity(reference_schema) != yaml_identity(current_schema))
+    results = []
+    coverage_cache = {}
+    for old, new in zip(before["cases"], after["cases"]):
+        left, old_paths = current_case(old, reference, coverage_cache)
+        right, new_paths = current_case(new, candidate, coverage_cache)
+        if new["id"] in {"two_carrier_legacy_protected", "natural_language_two_actions_probe"}:
+            left["paper_template"] = expected_cumcm_draft(candidate)
+        if "paper_template" in new:
+            right["paper_template"] = new["paper_template"]
+        # A Word-only review has its own complete ordering and conditional sources.
+        # Compare these directly to the current contract. Retain every unrelated field.
+        word_review = new["id"] == "review_word_readonly"
+        if word_review:
+            left.update(load_order=WORD_REVIEW_LOAD, writing_mode=None, writing_stage_ids=[],
+                        conditional=word_review_expected(reference, candidate))
+            for projected, observed in zip(right["conditional"], new["behavior"]["conditional"]):
+                projected["ranges"] = observed["ranges"]
+        # For identical blobs the observed physical ranges must remain exactly equal.
+        # Changed blobs retain independently checked physical evidence in both captures.
+        for group in GROUPS:
+            if word_review and group == "conditional":
+                continue  # The expected source content was checked in its own checkout above.
+            for i, (a, b) in enumerate(zip(left[group], right[group])):
+                if a["path"] != b["path"]:
+                    continue
+                old_sha = old["read_source_sha256"][group][i]
+                new_sha = new["read_source_sha256"][group][i]
+                if old_sha == new_sha:
+                    a["ranges"] = old["behavior"][group][i]["ranges"]
+                    b["ranges"] = new["behavior"][group][i]["ranges"]
+                elif word_review and a["path"] == PROTOCOL:
+                    a["ranges"] = expected_ranges(reference, candidate, PROTOCOL, a["selectors"])
+                    b["ranges"] = new["behavior"][group][i]["ranges"]
+        deltas = differences(left, right, strict=True)
+        deltas.extend(differences(old_paths, new_paths, "authority_paths"))
+        results.append({
+            "id": old["id"], "behavior_deltas": deltas,
+            "source_identity_before": old["source_identity"],
+            "source_identity_after": new["source_identity"],
+        })
+    failures = sum(len(row["behavior_deltas"]) for row in results) + int(schema_changed)
+    return {
+        "schema_version": SCHEMA, "method": "current_behavior_against_pinned_reference",
+        "status": "blocked" if failures else "pass", "unapproved_delta_count": failures,
+        "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
+        "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
+        "state_schema_semantics_changed": schema_changed, "cases": results,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -693,24 +781,33 @@ def main() -> int:
     comp.add_argument("--source-root", type=Path,
                       help="Checkout containing the candidate report's actual authority bytes")
     comp.add_argument("--output", type=Path, required=True)
+    live = sub.add_parser("compare-current")
+    live.add_argument("--baseline-report", type=Path, required=True)
+    live.add_argument("--candidate-report", type=Path, required=True)
+    live.add_argument("--reference-root", type=Path, required=True)
+    live.add_argument("--source-root", type=Path, required=True)
+    live.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.action == "capture":
         result = collect(args.root, args.cases)
     else:
         before = json.loads(args.baseline_report.read_text(encoding="utf-8"))
         after = json.loads(args.candidate_report.read_text(encoding="utf-8"))
-        if args.source_root is not None and git_head(args.source_root) != after.get("source_commit"):
+        if args.action == "compare-current":
+            result = compare_current(before, after, args.reference_root, args.source_root)
+        elif args.source_root is not None and git_head(args.source_root) != after.get("source_commit"):
             raise ValueError("authority checkout differs from measured candidate commit")
-        result = compare(
-            before, after, approved_changes(args.approvals),
-            approved_source_span_migrations(args.source_span_migrations, source_root=args.source_root),
-        )
+        else:
+            result = compare(
+                before, after, approved_changes(args.approvals),
+                approved_source_span_migrations(args.source_span_migrations, source_root=args.source_root),
+            )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")
     print(json.dumps({"action": args.action, "output": str(args.output),
                       "status": result.get("status", "captured"), "cases": len(result["cases"])}))
-    return 1 if args.action == "compare" and result["status"] != "pass" else 0
+    return 1 if args.action != "capture" and result["status"] != "pass" else 0
 
 
 if __name__ == "__main__":

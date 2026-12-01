@@ -31,16 +31,29 @@ def load_module(name: str, path: Path):
 class TestTooling(unittest.TestCase):
     def test_compile_profiles_are_complete_and_entry_driven(self):
         payload = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
-        for name in ("cumcm", "mcm_icm", "diangong"):
-            profile = payload["profiles"][name]
-            self.assertTrue(profile["sequence"])
-            self.assertIn(profile["engine"], {"xelatex", "pdflatex", "lualatex"})
-            self.assertTrue(profile["project_main"])
-            template = ROOT / profile["template_directory"] / profile["template_main"]
-            self.assertTrue(template.is_file(), template)
-        self.assertIn("biber", payload["profiles"]["cumcm"]["sequence"])
-        mcm = (ROOT / "templates/latex/mcm/main.tex").read_text(encoding="utf-8")
-        self.assertIn(r"\nocite{example_reference}", mcm)
+        self.assertEqual(set(payload["profiles"]), {"cumcm"})
+        shared = payload["profiles"]["cumcm"]
+        self.assertTrue((ROOT / shared["template_directory"] / shared["template_main"]).is_file())
+        self.assertEqual(shared["sequence"], ["xelatex", "biber", "xelatex", "xelatex"])
+
+    def test_current_profile_checks_the_class_and_its_bibliography(self):
+        renderer = load_module("render_paper", ROOT / "scripts/render_paper.py")
+        profiles = renderer.load_profiles()
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            main = project / "main.tex"
+            main.write_text(r"\documentclass{cumcmthesis}\input{preamble}", encoding="utf-8")
+            (project / "preamble.tex").write_text(r"\usepackage[backend=biber]{biblatex}", encoding="utf-8")
+            self.assertEqual(renderer.infer_profile(main, profiles), "cumcm")
+            with self.assertRaisesRegex(SystemExit, "bibliography|biblatex"):
+                renderer.validate_toolchain(renderer.detect_tex_requirements(main), "cumcm", "xelatex", "none")
+            main.write_text(r"\documentclass{article}", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "cumcmthesis"):
+                renderer.infer_profile(main, profiles)
+            default = project / profiles["cumcm"]["template_main"]
+            default.write_text(r"\documentclass{cumcmthesis}", encoding="utf-8")
+            self.assertEqual(renderer.resolve_main(project, None, profiles["cumcm"]), default)
+            self.assertEqual(renderer.resolve_main(project, "main.tex", profiles["cumcm"]), main)
 
     def test_competition_profiles_separate_stable_and_edition_rules(self):
         payload = yaml.safe_load((ROOT / "config/competition_profiles.yaml").read_text(encoding="utf-8"))
@@ -136,19 +149,6 @@ class TestTooling(unittest.TestCase):
         self.assertIn("legacy/README.md", active)
         self.assertFalse(any(path.startswith("legacy/") and path != "legacy/README.md" for path in active))
         self.assertFalse(module.is_active_path(Path(".tmp_unittest.log")))
-
-    def test_render_paper_refuses_ambiguous_profile_and_uses_profile_main(self):
-        module = load_module("render_paper", ROOT / "scripts/render_paper.py")
-        profiles = module.load_profiles()
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            main = root / "main.tex"
-            main.write_text("\\documentclass{article}\n\\begin{document}\ntest\n\\end{document}\n", encoding="utf-8")
-            with self.assertRaisesRegex(SystemExit, "cannot safely infer"):
-                module.infer_profile(main, profiles)
-            hsk = root / "hsk_main.tex"
-            hsk.write_text(main.read_text(encoding="utf-8"), encoding="utf-8")
-            self.assertEqual(module.resolve_main(root, None, profiles["cumcm"]), main)
 
     def test_review_scorer_uses_active_weights(self):
         module = load_module("score_submission", ROOT / "scripts/score_submission.py")

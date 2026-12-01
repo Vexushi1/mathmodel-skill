@@ -703,13 +703,13 @@ class ReadingPlanTests(unittest.TestCase):
                 self.assertNotIn("templates/latex/cumcm/hsk/template_manifest.yaml", paths)
                 conditional = reading["conditional"]
                 self.assertTrue(any(row["path"] == "templates/latex/cumcm/hsk/template_manifest.yaml"
-                                    and row["when"] == "current_cumcm_modular_latex_review"
+                                    and row["when"] == "current_shared_modular_latex_review"
                                     for row in conditional))
                 self.assertTrue(any(row["path"] == "modules/05_latex_compile_quality.md"
                                     and row["when"] == "final_latex_pdf_review"
                                     for row in conditional))
                 self.assertTrue(any(row["path"] == "modules/05_writing/paper_writing_protocol.md"
-                                    and row["when"] == "current_cumcm_modular_latex_review"
+                                    and row["when"] == "current_shared_modular_latex_review"
                                     for row in conditional))
                 self.assertEqual(reading["machine_dependencies"], plan["assurance"]["dependency_closure"])
                 self.assertEqual(reading["authority_fingerprint"], plan["assurance"]["authority_fingerprint"])

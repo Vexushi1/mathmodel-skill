@@ -108,10 +108,7 @@
 
 | 文件/目录 | 用途 |
 |---|---|
-| `templates/latex/cumcm/cumcmthesis/` | 国赛 `cumcmthesis` 原模板，必须保留 |
 | `templates/latex/cumcm/hsk/hsk_main.tex` | HSK 国赛 LaTeX 起稿文件 |
-| `templates/latex/mcm/main.tex` | MCM/ICM 英文论文起稿 |
-| `templates/latex/diangong/main.tex` | 电工杯论文起稿 |
 
 ## 8. 图表参考资产
 

@@ -8,7 +8,7 @@ v11.4.0 保留正式任务的启动方式升级为固定来源、完整规范读
 
 模型双审、用户明确批准、用户本地 full-fidelity 数值执行、工作簿复核与 LaTeX/PDF 终审继续按对应阶段完成。已有项目沿用固定版本；主动升级后从当前模型、批准和实际结果接续。
 
-HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构化简、最小充分的 `proposed_model_spec`、独立 Model Reviewer / Devil's Advocate、`awaiting_model_approval` 到用户明确批准后的 `locked_model_spec`，以及数值求解、证据绘图、论文和终稿交付。每问保留自己的数学模型、算法、源码与结果；数值求解语言与科研绘图语言分别在项目根统一选择；一个竞赛的所有结果图只使用一次选定的 Python 或 MATLAB 后端，保留原 Figure 设计 Authority 和历史 MATLAB 项目。后端选择、迁移和数值验收以各项目的实际记录为准。 竞赛专属 Pack、模板与 profile 是可选适配器；缺失时回退通用规则。建模方案和框架草稿不触发仅适用于论文终稿或提交包的正式交付门禁。
+HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构化简、最小充分的 `proposed_model_spec`、独立 Model Reviewer / Devil's Advocate、`awaiting_model_approval` 到用户明确批准后的 `locked_model_spec`，以及数值求解、证据绘图、论文和终稿交付。每问保留自己的数学模型、算法、源码与结果；数值求解语言与科研绘图语言分别在项目根统一选择；一个竞赛的所有结果图只使用一次选定的 Python 或 MATLAB 后端，保留原 Figure 设计 Authority 和历史 MATLAB 项目。后端选择、迁移和数值验收以各项目的实际记录为准。 赛事资料用于核对语言与提交要求。建模方案和框架草稿不触发仅适用于论文终稿或提交包的正式交付门禁。
 
 ## 文献研究：模型设计实际研究与显式只读核验
 
@@ -27,6 +27,10 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 ## P6 历史赛题成对评估（独立工具留档；收益实验已取消）
 
 新增 docs/literature_p6_historical_case_catalog.json 与 scripts/literature_p6_benchmark.py，以 2024 COMAP 官方 MCM A/C、ICM D 为真实历史题来源目录。工具要求提供**真实原题与附件文件及哈希**、原模型/文献增强模型的独立设计产物和评审记录后，才可计算七轴描述性比较。模型质量收益以真实成对评估为据。评估协议与 P5 不加新 Gate 的裁决见 docs/literature_p6_evaluation_protocol.md。**2026-11-15 用户已明确取消历史题双条件质量收益实验**（Issue #323：not_planned），工具保留为独立只读维护资料，不是当前发布条件，也不属于日常新赛题的文献检索链。
+
+## 新建 LaTeX 论文
+
+各赛事共享 CUMCM HSK 模块化骨架。非国赛、未知或未填赛事的写作继续取得完整推理原文。执行 `python scripts/instantiate_latex_project.py final_latex` 创建论文工程。当届语言、篇幅、标识、声明及附件按已核实的项目资料落位。赛事未识别时可先起稿，在模型论文框架登记待核验项。已有项目沿用固定版本。
 
 ## 最短启动
 

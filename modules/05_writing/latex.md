@@ -2,14 +2,14 @@
 
 本模块只负责把已经确定的论文内容放入当前 LaTeX 载体。**Template-First adapter architecture introduced in v8.0.1**；当前 Skill release 版本只由活动 release carriers（如 `core/bootstrap.yaml`）声明，本标题不再携带历史 release 号。本文件不再拥有正文结构或表达规则。
 
-Template-First 不等于一开始就读取本 Adapter 并生成全文。普通 CUMCM 新论文先按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 检查 manifest/main，再逐章读取 Writing Protocol 并完成内容；本 Adapter 到命题/伪代码的载体需要或 `latex_assembly_audit_and_compile` 阶段才读取。AI Cleanup 和编译规则也不得提前支配问题重述、问题分析或模型建立及求解的内容取舍。
+Template-First 不等于一开始就读取本 Adapter 并生成全文。采用共享模板的新论文先按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 检查 manifest/main，再逐章读取 Writing Protocol 并完成内容；本 Adapter 到命题/伪代码的载体需要或 `latex_assembly_audit_and_compile` 阶段才读取。AI Cleanup 和编译规则也不得提前支配问题重述、问题分析或模型建立及求解的内容取舍。
 
 权威边界：
 
-- `templates/latex/cumcm/hsk/template_manifest.yaml`：CUMCM 固定骨架、一级顺序、问题一级标题和模板文件组合；
+- `templates/latex/cumcm/hsk/template_manifest.yaml`：共享模块化骨架、一级顺序、问题一级标题和模板文件组合；
 - `modules/05_writing/paper_writing_protocol.md`：普通正文的数学叙事、段落承接、solver 说明、结果解释和验证组织；
 - `core/writing_reasoning_contract.yaml`：跨题型复杂语义、Model / Solver / Validator、命题、Algorithm Trace、Claim Strength 等完整 Authority；
-- `core/writing_runtime_contract.yaml`：普通 CUMCM LaTeX 写作的最小加载和完整 Authority 回退条件；
+- `core/writing_runtime_contract.yaml`：CUMCM 普通写作的按章取读条件，以及其他赛事、未知赛事和缺件时适用的完整推理读取要求；
 - 当前 `模型论文框架.md`、按 `core/user_execution_contract.yaml#result_handoff` 核对的工作簿和图表映射：项目事实与证据。
 
 若上述来源冲突，先修复上游事实或 Authority；Adapter 不通过调整排版掩盖数学、结果或证据冲突。
@@ -36,23 +36,17 @@ Template-First 不等于一开始就读取本 Adapter 并生成全文。普通 C
 
 ## 2. 模板实例化
 
-中文国赛正式项目复制完整目录：
+从 CUMCM HSK 创建论文工程：
 
-```text
-templates/latex/cumcm/hsk/
+```bash
+python scripts/instantiate_latex_project.py final_latex
 ```
 
-到项目的：
-
-```text
-final_latex/
-```
-
-随后把 `hsk_main.tex` 重命名为 `main.tex`。不要只复制单一主文件；固定结构由 `template_manifest.yaml` 管理，正文子文件按 `main.tex` 工程根目录解析。
+读取生成的 `final_latex/hsk_main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
 
 数据章和模型准备章均为条件插槽。是否启用只取决于当前项目事实和 manifest 的 activation 条件，不因示例文件存在而自动启用。
 
-用户明确要求偏离模板时，先在 `模型论文框架.md#当前写作选择` 记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。改变一级结构或官方格式的 proposed override 必须经用户确认；与当届官方格式冲突且当前交付仍受该格式约束时拒绝应用。
+在 CUMCM HSK 内调整版式时，在 `模型论文框架.md#当前写作选择` 记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。
 
 ## 3. 槽位填充接口
 
@@ -106,7 +100,7 @@ Adapter 接收 Writing Protocol 已组织好的内容，并放入 manifest 指�
 
 ## 6. 工程规则
 
-- `main.tex` 只编排，正文按一级章或完整小问拆分；
+- `hsk_main.tex` 只编排，正文按一级章或完整小问拆分；
 - `\input` / `\include` 路径相对工程根目录；
 - 主文件、子文件、图片与导出资源使用稳定 ASCII 文件名；
 - label 在整个工程唯一；
@@ -129,6 +123,5 @@ python scripts/render_paper.py final_latex --profile cumcm --clean
 ## 8. v7 兼容索引（非 Authority）
 
 - v7 核心模型收束模式的可读映射由 `core/writing_reasoning_contract.yaml#v8_compatibility` 唯一定义；
-- v7 已填写的单文件或旧子文件布局不自动重排、不自动重命名，也不覆盖正文；
 - v7 将本文件称为“正文结构与表达权威”的说法已废弃，替代项分别是 Template Manifest、Paper Writing Protocol 与本 Adapter；
 - 完整迁移边界见 `docs/v8_writing_migration.md`。

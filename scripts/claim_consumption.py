@@ -830,7 +830,7 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
         _, contract = _read_yaml(ROOT, CONTRACT, 2 * 1024 * 1024, observed['skill'])
         schema = safe_yaml.safe_load(bounded._read(ROOT, SCHEMA, 2 * 1024 * 1024, observed['skill']).decode('utf-8'))
         _, claim_contract = _read_yaml(ROOT, CLAIM_CONTRACT, 2 * 1024 * 1024, observed['skill'])
-        for path in ('scripts/claim_consumption.py', 'scripts/claim_tex.py',
+        for path in ('scripts/claim_consumption.py', 'scripts/claim_tex.py', 'scripts/prepare_cumcm_class.py',
                      'scripts/validate_project_state.py', safe_yaml.SOURCE_RELATIVE_PATH):
             bounded._read(ROOT, path, 2 * 1024 * 1024, observed['skill'])
         if contract.get('version') != '1.8.0':

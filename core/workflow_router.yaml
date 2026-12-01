@@ -17,8 +17,8 @@ load_policy:
   - Load model_approval_contract for model-design routes that can propose/lock a model and for task-code routes that must verify current Human Model Approval.
   - Load user_execution_contract for model-design backend selection and code-generation/returned-workbook boundaries; load code_quality_contract only when engineering checks are needed.
   - Primary numerical-verification rules are loaded declaratively through runtime-assurance dependency closure only for model design, primary solve, or primary workbook receipt.
-  - Load writing_reasoning_contract for model-design, proposition, algorithm-presentation, non-CUMCM writing fallback and final-review routes that create, revise or formally inspect complex mathematical semantics; ordinary CUMCM LaTeX writing uses the compact writing runtime and loads the full authority only when a declared fallback trigger occurs.
-  - Ordinary CUMCM LaTeX writing consumes paper_writing_protocol as the prose authority, template_manifest as the structural authority and modules/05_writing/latex.md only as the adapter; figure and workbook routes do not preload them.
+  - Load writing_reasoning_contract for model-design, proposition, algorithm-presentation, missing-template writing fallback and final-review routes that create, revise or formally inspect complex mathematical semantics; ordinary CUMCM LaTeX writing uses compact reading with the declared fallback triggers. Other or unknown competitions retain the full reasoning source while using the shared template.
+  - Ordinary LaTeX writing with the shared template consumes paper_writing_protocol as the prose authority, template_manifest as the structural authority and modules/05_writing/latex.md only as the adapter; figure and workbook routes do not preload them.
   - Writing and figure routes inherit current project semantics from 模型论文框架.md and their stage authority; do not preload unrelated code/preprocessing contracts.
 
 project_memory_contract:
@@ -556,16 +556,16 @@ reading_policy:
       conditional:
         - path: modules/05_writing/paper_writing_protocol.md
           headings: ['## 5A. Cross-File Chapter Handoff']
-          when: current_cumcm_modular_latex_review
+          when: current_shared_modular_latex_review
         - path: modules/05_writing/paper_writing_protocol.md
           headings: ['### 13.0 CUMCM 图表的正文落点：先论证职责，后图型']
           when: current_cumcm_review
         - path: templates/latex/cumcm/hsk/template_manifest.yaml
           yaml_paths: [paper_skeleton]
-          when: current_cumcm_modular_latex_review
+          when: current_shared_modular_latex_review
         - path: core/writing_runtime_contract.yaml
           yaml_paths: [per_question_writing_capability_preflight]
-          when: current_cumcm_progressive_writing_review
+          when: current_shared_progressive_writing_review
         - path: modules/05_latex_compile_quality.md
           headings: ['## 终稿检查']
           when: final_latex_pdf_review

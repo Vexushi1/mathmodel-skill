@@ -182,7 +182,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `core/full_reading/volumes/123.md`
 - `core/full_reading/volumes/124.md`
 - `core/full_reading/volumes/125.md`
-- `core/full_reading/volumes/126.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`
@@ -290,6 +289,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `scripts/generate_mechanism_drawio.py`
 - `scripts/hsk_pack_submission.py`
 - `scripts/initialize_project.py`
+- `scripts/instantiate_latex_project.py`
 - `scripts/instantiate_model_paper_framework.py`
 - `scripts/latex_delivery.py`
 - `scripts/lint_skill.py`
@@ -377,10 +377,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `templates/figure/per_question_mechanism_plan.md`
 - `templates/figure/result_figure_contract.md`
 - `templates/figure/result_figure_qa.md`
-- `templates/latex/cumcm/cumcmthesis/.gitignore`
-- `templates/latex/cumcm/cumcmthesis/README.md`
 - `templates/latex/cumcm/cumcmthesis/cumcmthesis.cls`
-- `templates/latex/cumcm/cumcmthesis/example.tex`
 - `templates/latex/cumcm/hsk/README.md`
 - `templates/latex/cumcm/hsk/appendices/appendices.tex`
 - `templates/latex/cumcm/hsk/config/commands.tex`
@@ -388,8 +385,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `templates/latex/cumcm/hsk/config/preamble.tex`
 - `templates/latex/cumcm/hsk/frontmatter/abstract.tex`
 - `templates/latex/cumcm/hsk/hsk_main.tex`
-- `templates/latex/cumcm/hsk/reference/a196_framework_notes.md`
-- `templates/latex/cumcm/hsk/reference/example_mm_r1.tex`
 - `templates/latex/cumcm/hsk/references.bib`
 - `templates/latex/cumcm/hsk/sections/01_problem_statement.tex`
 - `templates/latex/cumcm/hsk/sections/02_problem_analysis.tex`
@@ -403,10 +398,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `templates/latex/cumcm/hsk/sections/09_evaluation.tex`
 - `templates/latex/cumcm/hsk/sections/10_ai_tool_statement.tex`
 - `templates/latex/cumcm/hsk/template_manifest.yaml`
-- `templates/latex/diangong/main.tex`
-- `templates/latex/diangong/references.bib`
-- `templates/latex/mcm/main.tex`
-- `templates/latex/mcm/references.bib`
 - `templates/matlab/README.md`
 - `templates/matlab/data_process.m`
 - `templates/matlab/draw_mechanism_structure.m`
@@ -442,6 +433,8 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/claim_fixture.py`
 - `tests/claim_schema_reference.py`
 - `tests/conformance_a2_smoke.py`
+- `tests/current_reading_behavior.py`
+- `tests/drawio_case.py`
 - `tests/fixtures/claim_evidence/a2_baseline_provenance.json`
 - `tests/fixtures/claim_evidence/a2_baseline_synthetic.zip`
 - `tests/fixtures/defensive_writing_expression_cases.yaml`
@@ -497,6 +490,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/fixtures/writing_capability_preflight_cases.yaml`
 - `tests/fixtures/writing_reasoning_cases.yaml`
 - `tests/fixtures/writing_reasoning_voice_cases.yaml`
+- `tests/g1a_current_behavior.py`
 - `tests/g3a_plan_view_evidence.py`
 - `tests/g3b_reader_batch_probe.py`
 - `tests/g4a_resolver_parse_probe.py`
@@ -516,6 +510,8 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/r3_concision_reference.py`
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_evidence.py`
+- `tests/reading_plan_observer.py`
+- `tests/shared_template_expectations.py`
 - `tests/solver_backend_hash_smoke.py`
 - `tests/solver_backend_mixed_smoke.py`
 - `tests/test_actions_runtime_modernization.py`
@@ -582,6 +578,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_contract_closure.py`
 - `tests/test_copied_support_source_closure.py`
 - `tests/test_cumcm_2026_compliance.py`
+- `tests/test_current_reading_behavior.py`
 - `tests/test_current_skill_health.py`
 - `tests/test_e1_cross_module_acceptance.py`
 - `tests/test_e1_resource_measurement.py`
@@ -641,7 +638,6 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_question_scheduler.py`
 - `tests/test_question_scoped_semantic_governance.py`
 - `tests/test_question_scoped_sync.py`
-- `tests/test_r3_source_projection.py`
 - `tests/test_read_path_semantic_closure.py`
 - `tests/test_read_stage.py`
 - `tests/test_reading_module06.py`
@@ -660,6 +656,7 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `tests/test_runtime_health_coherence.py`
 - `tests/test_safe_yaml.py`
 - `tests/test_schemas.py`
+- `tests/test_shared_latex_template.py`
 - `tests/test_solver_backend_contract_alignment.py`
 - `tests/test_solver_backend_downstream_identity.py`
 - `tests/test_solver_backend_end_to_end.py`

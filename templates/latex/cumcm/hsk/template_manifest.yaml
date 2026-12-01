@@ -9,40 +9,6 @@ authoring_execution_pointer: core/writing_runtime_contract.yaml#template_first_p
 canonical_template:
   entry: hsk_main.tex
   format: modular_latex
-  external_reference_exemplar: reference/example_mm_r1.tex
-  external_reference_status: adapted_verified
-  framework_reference: reference/a196_framework_notes.md
-  framework_reference_status: imported_verified
-  framework_profile: a196_inspired_question_local_closure
-  note: >-
-    v8.0.0 以仓库模块化 HSK CUMCM 工程作为 executable canonical template。
-    用户提供的 example_mm_r1.tex 用于版式、标题层级、摘要、表格、代码与附录等参考；
-    用户提供的优秀论文 A196 只用于提炼章节组织，不复制其正文、公式、图表或题目专属内容。
-    正式 CUMCM 问题章节保持“问题X模型建立及求解”，不沿用 reference exemplar 中
-    “模型的建立与求解”统一一级章的旧组织。
-
-reference_provenance:
-  user_template_source:
-    original_name: example_mm_r1.tex
-    source_sha256: 3d94e9679814c1888f73b075e8de143ab3976162bfda3604cfd2c7990a79f193
-    stored_adaptation: reference/example_mm_r1.tex
-    stored_sha256: 58e852add7ad04924d5dcad77948044331c3a0d5d0b7ac5ddfdcf608db2538f1
-    use_boundary: visual_and_latex_infrastructure_only
-  framework_source:
-    original_name: A196.pdf
-    source_sha256: c2c656954b60381a0eb9f923cbe8bd7b0fab5a9c2fe9527b02451787a8d0ed0a
-    stored_notes: reference/a196_framework_notes.md
-    stored_sha256: 2c29e9005f646a6382aabbfa8cc21cd351c71e6a4ad707871e5e33536f659cbe
-    use_boundary: chapter_topology_only
-
-reference_semantic_isolation:
-  a196_role: provenance_and_chapter_topology_only
-  runtime_writing_semantic_authority: false
-  runtime_internal_subsection_authority: false
-  model_or_solver_selection_authority: false
-  rule: >-
-    A196/reference materials may explain provenance and chapter topology, but runtime subsection decisions,
-    model/solver selection and prose semantics remain owned by the active Template/Writing Authorities.
 
 authority_boundary:
   template_owns:
@@ -88,7 +54,6 @@ authority_boundary:
     - replace_progressive_chapter_authoring_order
 
 paper_skeleton:
-  architecture_reference: a196_inspired
   ordered_slots:
     - id: abstract
       source: frontmatter/abstract.tex
@@ -188,7 +153,6 @@ cumcm_question_section:
   title_pattern: "问题{N}模型建立及求解"
   title_locked: true
   internal_structure: adaptive
-  architecture_reference: a196_question_local_closure
   functional_slots:
     - model
     - solve
