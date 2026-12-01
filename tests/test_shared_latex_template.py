@@ -25,7 +25,7 @@ class SharedLatexProjectTests(unittest.TestCase):
             (None, None, "zh-CN", False),
         ):
             with self.subTest(contest=contest, edition=edition), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp) / "draft"
+                root = Path(tmp).resolve() / "draft"
                 report = instantiate(root, competition=contest, edition=edition)
                 self.assertEqual(report["competition"], contest)
                 self.assertEqual(report["language"], expected_language)
