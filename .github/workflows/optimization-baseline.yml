@@ -337,6 +337,7 @@ jobs:
           python tests/reading_plan_evidence.py --baseline $p1 --candidate $PWD.Path --candidate-ref $head --output $out
           $driver = 'tests/v10270_runtime_measurement.py'
           $cases = 'tests/fixtures/v10270_runtime_cases.yaml'
+          # Replay the retired comparator and fixtures from the fixed checkout.
           $before = Join-Path $out 'historical-g1a-before.json'
           $after = Join-Path $out 'historical-g1a-after.json'
           python $driver capture --root $control --cases $cases --output $before
