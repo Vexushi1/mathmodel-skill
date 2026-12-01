@@ -1,0 +1,178 @@
+"""Compare live P2 resolver and reading behavior across two independently verified checkouts."""
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+
+import yaml
+
+from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
+from reading_plan_cases import CASES
+from reading_plan_observer import collect
+
+
+def checkout_identity(root, expected=None):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+    head = git("rev-parse", "HEAD")
+    if expected and head != expected:
+        raise ValueError(f"checkout commit differs: expected {expected}, found {head}")
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise ValueError(f"uncommitted files in observed checkout: {root}")
+    return {"commit": head, "tree": git("rev-parse", "HEAD^{tree}")}
+
+
+def differences(left, right, path=""):
+    """List differing fields, retaining list order, missing keys, and JSON scalar types."""
+    if type(left) is not type(right):
+        return [path]
+    if isinstance(left, dict):
+        result = []
+        for key in sorted(left.keys() | right.keys()):
+            child = f"{path}.{key}" if path else key
+            result.extend(differences(left[key], right[key], child)
+                          if key in left and key in right else [child])
+        return result
+    if isinstance(left, list):
+        result = [f"{path}.length"] if len(left) != len(right) else []
+        for i, (a, b) in enumerate(zip(left, right)):
+            result.extend(differences(a, b, f"{path}[{i}]"))
+        return result
+    return [] if left == right else [path]
+
+
+def remove_verified_hash(record, key, path, checkout):
+    if record.pop(key) != sha256(checkout.source(path)):
+        raise ValueError(f"{path}: {key} differs from observed Git bytes")
+
+
+def check_skill_row(row, checkout, other):
+    path = row["path"]
+    raw = checkout.source(path)
+    remove_verified_hash(row, "sha256", path, checkout)
+    coverage = read_coverage(row, raw)
+    lines = raw.decode("utf-8").splitlines(keepends=True)
+    count = sum(len("".join(lines[start - 1:end]).encode("utf-8")) for start, end in row["ranges"])
+    if row.pop("source_bytes") != len(raw) or row.pop("planned_bytes") != count:
+        raise ValueError(f"{path}: source or planned byte count differs from actual ranges")
+    if checkout.blobs[path] != other.blobs.get(path):
+        row["ranges"] = coverage
+    manifest = row.get("reading_source_manifest")
+    if manifest is not None:
+        remove_verified_hash(manifest, "sha256", manifest["path"], checkout)
+
+
+def checked_metrics(record, checkout, reading):
+    plan = record["plan"]
+    declared = set(plan["load_order"])
+    canonical = set(declared)
+    manifest = yaml.load(checkout.source("core/module_manifest.yaml"), Loader=LOADER)
+    roles = manifest["modules"]["review_delivery"]["reading_sources"]
+    entry, content, final = (roles[role] for role in ("entry", "content", "final"))
+    if entry in declared or final in declared:
+        canonical.update((entry, content, final))
+    elif content in declared:
+        canonical.add(entry)
+    expected = {
+        "legacy_declared_resource_bytes": sum(len(checkout.source(path)) for path in declared),
+        "canonical_resource_bytes": sum(len(checkout.source(path)) for path in canonical),
+        "planned_skill_read_bytes": sum(row["planned_bytes"] for row in reading["read_now"] if row["origin"] == "skill"),
+        "planned_project_read_bytes": sum(row["planned_bytes"] for row in reading["read_now"] if row["origin"] == "project"),
+    }
+    if record["legacy_declared_bytes"] != expected["legacy_declared_resource_bytes"]:
+        raise ValueError("observer legacy byte count differs from Git inventory")
+    for key, value in expected.items():
+        observed = reading["metrics"].pop(key)
+        if type(observed) is not int or observed != value:
+            raise ValueError(f"{key}: reported {observed}, independently counted {value}")
+    return expected
+
+
+def checked_behavior(record, checkout, other):
+    plan = deepcopy(record["plan"])
+    reading = plan.pop("reading_plan")
+    fingerprint = plan["assurance"]["authority_fingerprint"]
+    if fingerprint != reading["authority_fingerprint"]:
+        raise ValueError("reading and assurance authority fingerprints differ")
+    paths = checkout.verify_fingerprint(fingerprint["sources"], fingerprint["sha256"])
+    for fp in (fingerprint, reading["authority_fingerprint"]):
+        del fp["sha256"]
+        fp["sources"] = paths
+    metrics = checked_metrics(record, checkout, reading)
+    for group in ("read_now", "conditional"):
+        for row in reading[group]:
+            if row["origin"] == "skill":
+                check_skill_row(row, checkout, other)
+            elif row["origin"] != "project":
+                raise ValueError(f"unexpected reading origin: {row['origin']}")
+    for tool in reading["tool_interfaces"]:
+        remove_verified_hash(tool, "implementation_sha256", tool["path"], checkout)
+    navigation = reading["project_backend_navigation"]
+    if navigation is not None:
+        remove_verified_hash(navigation, "source_sha256", navigation["path"], checkout)
+        check_skill_row(navigation["authority"], checkout, other)
+    return plan, reading, metrics
+
+
+def compare_case(first, second, baseline, candidate):
+    result = {"id": first["id"]}
+    try:
+        a, ar, am = checked_behavior(first, baseline, candidate)
+        b, br, bm = checked_behavior(second, candidate, baseline)
+        result["resolver_differences"] = differences(a, b)
+        result["reading_differences"] = differences(ar, br)
+        result["authority_version_differences"] = differences(first["authority_versions"], second["authority_versions"])
+        result["metrics"] = {key: {"baseline": am[key], "candidate": bm[key], "delta": bm[key] - am[key]}
+                             for key in am}
+        result["pass"] = not any(result[k] for k in ("resolver_differences", "reading_differences",
+                                                      "authority_version_differences"))
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        result.update({"pass": False, "invalid_observation": str(exc)})
+    return result
+
+
+def compare(before, after, baseline, candidate):
+    case_ids = [case[0] for case in CASES]
+    if any([row["id"] for row in data] != case_ids for data in (before, after)):
+        raise ValueError("missing, duplicated or reordered P2 case IDs")
+    return [compare_case(first, second, baseline, candidate) for first, second in zip(before, after)]
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("baseline", "candidate", "output"):
+        parser.add_argument(f"--{key}", type=Path, required=True)
+    args = parser.parse_args()
+    baseline, candidate = args.baseline.resolve(), args.candidate.resolve()
+    first = checkout_identity(baseline, REFERENCE)
+    second = checkout_identity(candidate)
+    old, new = VerifiedCheckout(baseline, first["commit"]), VerifiedCheckout(candidate, second["commit"])
+    before, after = collect(baseline), collect(candidate)
+    cases = compare(before, after, old, new)
+    checkout_identity(baseline, first["commit"])
+    checkout_identity(candidate, second["commit"])
+    output = args.output
+    output.mkdir(parents=True, exist_ok=True)
+    write_json(output / "p2-baseline-plans.json", before)
+    write_json(output / "p2-candidate-plans.json", after)
+    drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py",
+               "g1a_current_behavior.py")
+    report = {"schema_version": 1, "baseline": first, "candidate": second,
+              "drivers_sha256": {name: sha256(Path(__file__).with_name(name).read_bytes()) for name in drivers},
+              "changed_authority_sources": [p for p in old.authorities if old.blobs[p] != new.blobs.get(p)],
+              "pass": all(row["pass"] for row in cases), "cases": cases}
+    write_json(output / "p2-comparison.json", report)
+    print(json.dumps({"pass": report["pass"], "cases": len(cases), "failed": [c["id"] for c in cases if not c["pass"]],
+                      "baseline": first["commit"], "candidate": second["commit"]}))
+    return 0 if report["pass"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -27,7 +27,8 @@ import reading_plan_evidence as plan_evidence
 from reading_plan_cases import build_project
 from test_v900_semantic_identity_binding import identity, structured_question, framework
 from test_sync_project import write_state, framework_text
-from test_v830_editable_mechanism_diagram import base_spec, GENERATOR
+import generate_mechanism_drawio as GENERATOR
+from drawio_case import base_spec
 
 
 def file_bytes(root):
