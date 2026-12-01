@@ -662,7 +662,6 @@
 - `tests/test_solver_backend_downstream_identity.py`
 - `tests/test_solver_backend_end_to_end.py`
 - `tests/test_solver_backend_integration.py`
-- `tests/test_solver_backend_legacy_evidence.py`
 - `tests/test_solver_backend_preprocessing.py`
 - `tests/test_solver_backend_runtime_boundaries.py`
 - `tests/test_solver_backend_runtime_resume.py`
