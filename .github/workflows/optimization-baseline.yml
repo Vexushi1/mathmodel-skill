@@ -343,7 +343,7 @@ jobs:
           python $driver capture --root $PWD.Path --cases $cases --output $after
           python $driver compare --baseline-report $before --candidate-report $after --approvals tests/fixtures/v10270_g2_approved_deltas.json --source-span-migrations tests/fixtures/v1140_r3_source_spans.json --source-root $PWD.Path --output (Join-Path $out 'historical-g1a-comparison.json')
           python -m unittest discover -s tests -p test_v840_author_reasoning_writing.py -k FixedWritingTrialFactsTests -k '*.test_v8*' -k test_runtime_keeps -k test_unreopened_chapter -k test_adapter_inverse
-          foreach ($pattern in @('test_v830_editable_mechanism_diagram.py', 'test_r3_source_projection.py', 'test_v10280_source_span_migration.py', 'test_runtime_consistency_repairs.py', 'test_module06_preservation.py', 'test_p3b_writing_roles.py', 'test_b2b3_caption_schema.py', 'test_w3_proposition_body_limit.py', 'test_review_receipt_schema.py')) {
+          foreach ($pattern in @('test_v830_editable_mechanism_diagram.py', 'test_r3_source_projection.py', 'test_v10280_source_span_migration.py', 'test_runtime_consistency_repairs.py', 'test_module06_preservation.py', 'test_p3b_writing_roles.py', 'test_b2b3_caption_schema.py', 'test_w3_proposition_body_limit.py', 'test_review_receipt_schema.py', 'test_solver_backend_legacy_evidence.py')) {
             python -m unittest discover -s tests -p $pattern
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
