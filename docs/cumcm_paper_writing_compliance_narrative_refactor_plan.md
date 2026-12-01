@@ -164,7 +164,7 @@ core/bootstrap.yaml
 
 这是**基于既有机制的减重**，不是删除所有衔接能力。
 
-**C1 定位真实消费者**：复核 `paper_writing_protocol.md` §4/§5/§5A/§11/§12、`writing_runtime_contract.yaml#cross_file_chapter_handoff`、`templates/model/model_paper_framework.md#Chapter Handoff Map`、`modules/06_review/content_review.md`、`scripts/resolve_runtime.py`、`tests/test_v810_cross_file_chapter_handoff.py`、`tests/reading_plan_evidence.py`、runtime goldens 与 framework validator（如有实际读取）。对每个字段/状态写明产生者、消费时机、真正防范的失败，找不到必要消费者则不得将其继续设为必填。
+**C1 定位真实消费者**：复核 `paper_writing_protocol.md` §4/§5/§5A/§11/§12、`writing_runtime_contract.yaml#cross_file_chapter_handoff`、`templates/model/model_paper_framework.md#Chapter Handoff Map`、`modules/06_review/content_review.md`、`scripts/resolve_runtime.py`、`tests/test_v810_cross_file_chapter_handoff.py`、[历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py)、runtime goldens 与 framework validator（如有实际读取）。对每个字段/状态写明产生者、消费时机、真正防范的失败，找不到必要消费者则不得将其继续设为必填。
 
 **C2 最小方案优先：**
 - 普通正文的行文连接、相邻段落、同一问 RESULT→深化分析、跨问纯措辞：**即时上下文生成 + draft/final 语义审阅**，不持久登记每个 seam。
@@ -417,7 +417,7 @@ Handoff 减重必须逐项分析产生者、消费者、真实 stale 传播与�
 | 条件预处理 | `preprocessing_decision=project_level` 才有 `preprocessing_python_plot_script` 或 `preprocessing_matlab_script` | 外部官方支撑包只收集当前实际选用的 `data_process.py/.m`；`not_needed/question_local` 不要求预处理目录 |
 | 正式提交读集 | `scripts/submission_requirements.py` 已检查所选图源及 validated SHA，`scripts/validate_submission_package.py` 仍验证内部证明 ZIP | A2 区分“对外独立论文 + 条件支撑 ZIP”和内部 ZIP，不能削弱 Run Receipt、accepted 源、Figure bundle、哈希与依赖有效性 |
 | 原始/已验收源码边界 | `core/output_contract.yaml#project_sync.source_identity_lifecycle` 区分 current source 和 accepted run | 附录代码必须绑定实际 accepted 运行版本或明确差异，不得用新交付源码假装已复现旧数值；改图源/代码令论文编译证明 stale，却不自动触发 03A/03B 重算 |
-| 受控 Reading Plan | `scripts/reading_plan.py#_figure_binding`、`_project_reads` 改为后端感知；`tests/reading_plan_evidence.py` 将 v10.24.0 作为审批准入载体 | B/C 改 `writing_runtime_contract.yaml`、阅读配置或 Handoff 时先判断具体 read_now/读集变化；只批准真实窄变更，保留历史 P2 negative regression，禁止直接覆盖 golden 使漂移失去可见性 |
+| 受控 Reading Plan | `scripts/reading_plan.py#_figure_binding`、`_project_reads` 改为后端感知；[历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) 将 v10.24.0 作为审批准入载体 | B/C 改 `writing_runtime_contract.yaml`、阅读配置或 Handoff 时先判断具体 read_now/读集变化；只批准真实窄变更，保留历史 P2 negative regression，禁止直接覆盖 golden 使漂移失去可见性 |
 | 已发布绘图 CI | `.github/workflows/ci.yml` 新增 Windows 3.10/3.14 Python Figure rendering | 后续写作 PR 不应移除/跳过双后端实际测试；保留 CUMCM/MCM/Diangong 与 Production LaTeX attestation |
 | **附录 CI 确定性冲突** | `.github/workflows/ci.yml` 当前 `Prepare CUMCM appendix-active smoke` 断言注释 token `% \\input{appendices/appendices}` 精确一次，并填固定 A/B | **A1 必须修改该 CI 生产者与检查逻辑**。当 2026 正式模板默认活动附录时，旧 `assert source.count(marker)==1` 会直接失败；新 smoke 应覆盖一级无材料说明、仅 A、多材料，且验证活动装配与真实 PDF |
 | 03B 结果深化边界 | `modules/03_result_analysis.md` 的 Analysis Necessity Gate | Phase B 只改变证据驱动叙事；没有独立深化证据时不得因为论文要衔接就强制生成 03B；300 与 1200 次比较应明确容差与关键决策变量，不能凭曲线平缓宣称全局最优 |

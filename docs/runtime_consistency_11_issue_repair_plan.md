@@ -503,7 +503,7 @@ python scripts/read_stage.py
 | 意图、动作与载体 | `tests/test_router_contract.py`、`tests/test_v712_runtime_assurance.py`、`tests/test_v10182_paper_routing.py` |
 | 后端及产物闭环 | `tests/test_project_plot_backend.py`、`tests/test_read_path_semantic_closure.py`、`tests/test_contract_closure.py` |
 | 正文与阶段读取 | `tests/test_read_stage.py`、`tests/test_reading_plan.py`、`tests/test_reading_module06.py`、`tests/test_stage_reading_lifecycle.py` |
-| 导航与来源 | `tests/test_stage_reading_guide_lifecycle.py`、`tests/test_reading_plan_evidence.py`、`tests/reading_plan_cases.py` |
+| 导航与来源 | `tests/test_stage_reading_guide_lifecycle.py`、[历史 tests/test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、`tests/reading_plan_cases.py` |
 | 原生项目快照/同步 | `tests/test_sync_project.py`、`tests/test_sync_project_source_read_set.py`、`tests/test_project_state_read_snapshot.py` |
 | 机制图 | `tests/test_v830_editable_mechanism_diagram.py` |
 | 资源回退/写作兼容 | `tests/test_v900_phase_g_competition_runtime.py` |
@@ -665,7 +665,7 @@ python scripts/read_stage.py
 - I01 的边界复核覆盖生成审查报告、审阅后的同步动作，以及“求解评分模型”的数学请求；评分相关审阅识别收窄到论文/代码/报告语境，避免把模型中的评分对象当成只读审阅动作。
 - 本次不改变用户项目或持久工作簿格式，不迁移求解/绘图后端，不替代 Human Approval、accepted workbook 或图片人工审阅。
 - 正式验收只使用 GitHub 的最终 head 证据；受管文件交由 refresh-generated。开发阶段先专项，冻结后完整验证。
-- 历史保护不通过重置 Golden 或删除断言处理：工作簿契约仅逆向还原两处经过审查的交接措辞后检查原 blob hash；P2 历史对比用 `tests/fixtures/runtime_consistency_v10270_projection.yaml` 公开记录精确指纹扩展、条件产物及 mechanism 差异，其他字段仍须逐一相等。新增反例确认无关源 hash、顺序、门禁、产物和 scope 的变化不会被抹掉。
+- 历史保护不通过重置 Golden 或删除断言处理：工作簿契约仅逆向还原两处经过审查的交接措辞后检查原 blob hash；P2 历史对比用 [历史 tests/fixtures/runtime_consistency_v10270_projection.yaml](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/fixtures/runtime_consistency_v10270_projection.yaml) 公开记录精确指纹扩展、条件产物及 mechanism 差异，其他字段仍须逐一相等。新增反例确认无关源 hash、顺序、门禁、产物和 scope 的变化不会被抹掉。
 - 开发诊断：新行为复现、已有读取器、图表/路由/内容保护等专项已运行；19 个既有 P2 场景在登记本次必要差异后没有未登记变化。它们不替代远端正式检查。
 - 开发阶段曾发现并修正 lint 的旧 scope allowlist、旧 MATLAB-only 测试断言及工作簿措辞逆投影位置；生成文件在源码 head 上暂时落后须等待 refresh-generated，不能借手工改 hash 通过。
 - 首轮完整 Windows 回归补齐了四处旧 MATLAB-only 文案断言（整体标题与 Contract 参数范围）；仅同步双后端表述，原标题约束、参数范围约束及其他断言保留。

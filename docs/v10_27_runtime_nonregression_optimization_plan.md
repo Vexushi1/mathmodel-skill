@@ -197,14 +197,14 @@ flowchart TD
 | 通道 | 现行来源 | 必须保持的合同 | 新方案 |
 |---|---|---|---|
 | **L：Legacy/P1** | `tests/fixtures/skill_optimization_cases.yaml`（16 例），`tests/optimization_baseline.py`，既有 Optimization workflow | 当前 `cases_sha256`、`measurement_driver_sha256`、Authority 指纹及字节对照约束；原正式测量驱动/历史批准证据 | 不改旧用例和驱动；旧报告按原流程独立回归 |
-| **P：P2 Reading** | `tests/reading_plan_cases.py`（19 例），`tests/reading_plan_evidence.py` 及历史 `approved_*` projection | 既有合法窄读/Full fallback 反例和精确受保护差异 | 不通过全局放宽 approved projection 实现新优化 |
+| **P：P2 Reading** | `tests/reading_plan_cases.py`（19 例），[历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) 及历史 `approved_*` projection | 既有合法窄读/Full fallback 反例和精确受保护差异 | 不通过全局放宽 approved projection 实现新优化 |
 | **N：新增 v10.27.0→Candidate** | 待建立的单独 case corpus、单独测量驱动 | 以 **同一份新 corpus/driver** 分别在 `5b7828ec` baseline 和 candidate worktree 执行，并固定输入快照 | 逐字段比较业务行为、读取覆盖与成本；批准差异显式登记 |
 
 **严禁**：将新增 G1 用例塞进旧 16/19 文件后直接和旧 driver 结果互比；不满足 `cases_sha256`/`measurement_driver_sha256` 就把旧比较器改成宽松通过；把源码合法更改带来的 Authority SHA 变化一律判为业务错误，或者一律豁免实际 Gate/资格差异。
 
 N 通道建议包含 `baseline_commit, candidate_commit, driver_sha256, cases_sha256, fixture_sha256, runtime_environment, behavior_before/after, field_diff, approved_behavior_deltas, unapproved_behavior_deltas, authority_fingerprint_before/after, source_read_coverage, measured_costs`。改变新测量器自身时，应在**同一新协议版本**下重新测量基线与候选，不能把不可比数据拼成回归。
 
-现有 `.github/workflows/optimization-baseline.yml` 使用独立历史 worktree 和 `tests/reading_plan_evidence.py` 比较器：除非明确需要新增 N 通道 CI，默认**不改**现有 workflow 调度、正式 check 名称、P1/ P2 比较断言。新基线对照仅作增量，不能替代旧正式 Optimization CI。
+现有 `.github/workflows/optimization-baseline.yml` 使用独立历史 worktree 和 [历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) 比较器：除非明确需要新增 N 通道 CI，默认**不改**现有 workflow 调度、正式 check 名称、P1/ P2 比较断言。新基线对照仅作增量，不能替代旧正式 Optimization CI。
 
 **G1A PASS**：旧 L/P 独立维持；新 N 能在相同输入、相同 driver 下复现两边数据；Authority 改动以来源身份与业务语义两个维度分别核查。G1A 不代表 F01 已复现，也不证明新模型质量。
 
@@ -360,7 +360,7 @@ N 通道建议包含 `baseline_commit, candidate_commit, driver_sha256, cases_sh
 ### 13.0 历史兼容基线与新测量协议（R1 强制）
 
 - **L（旧 16 例）**：`tests/fixtures/skill_optimization_cases.yaml` 的原语义、case+driver SHA、旧 `compare()` 的一致性前提不变。新 case/驱动不得与旧历史数据混算。
-- **P（P2 19 例）**：`tests/reading_plan_cases.py` 和 `tests/reading_plan_evidence.py` 的 approved projection 及既有 Full 负例保留，不得大量增补例外掩盖新偏差。
+- **P（P2 19 例）**：`tests/reading_plan_cases.py` 和 [历史 tests/reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) 的 approved projection 及既有 Full 负例保留，不得大量增补例外掩盖新偏差。
 - **N（新的 10.27.0 对照）**：新 driver 与新 case corpus 必须同版本地作用在 baseline 与 candidate 两个 worktree；输出明确来源 SHA 变化与业务行为差异，`approved_behavior_deltas` 精确到 case+字段，`unapproved_behavior_deltas` 必须为 0。
 - 原 CI `optimization-baseline.yml` 的 existing worktree/driver/test顺序保持；新增 N 不能替代 L/P、正式检查或人工专业验收。历史比较器严格性不得降低。
 
@@ -369,7 +369,7 @@ N 通道建议包含 `baseline_commit, candidate_commit, driver_sha256, cases_sh
 | 修改对象 | 最低专项测试及新增断言 |
 |---|---|
 | Intent / Router | `tests/test_router_contract.py`、`tests/test_v10182_paper_routing.py`、`tests/test_runtime_consistency_repairs.py`；动作完整性、否定句、显式优先、单/多意图、Gate/pause |
-| Reading Plan | `tests/test_reading_plan.py`、`tests/test_reading_plan_evidence.py`、`tests/test_stage_reading_lifecycle.py`；`read_now/conditional`、保守回退、来源闭包、双后端 |
+| Reading Plan | `tests/test_reading_plan.py`、[历史 tests/test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、`tests/test_stage_reading_lifecycle.py`；`read_now/conditional`、保守回退、来源闭包、双后端 |
 | Stage Reader | `tests/test_read_stage.py`、`tests/test_read_path_semantic_closure.py`；commit、源 SHA、UTF-8/CRLF、chunk 缺失/重叠、snapshot、旧 plan |
 | State / stale | `tests/test_v900_state_transitions.py`、`tests/test_project_state_read_snapshot.py`、`tests/test_project_transaction_read_set.py`、`tests/test_sync_project_source_read_set.py`；typed dep、代际、事务、纯变化 |
 | 数值与后端 | `tests/test_solver_backend_runtime_resume.py`、`tests/test_project_plot_backend.py`、`tests/test_solver_backend_source_closure.py`；Python/MATLAB 求解×绘图 2×2 |

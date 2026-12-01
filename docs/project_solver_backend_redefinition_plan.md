@@ -566,6 +566,8 @@ tests/test_solver_backend_source_closure.py
 tests/test_solver_backends.py
 ```
 
+固定重放源码：[test_solver_backend_legacy_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_solver_backend_legacy_evidence.py)。
+
 部分阅读两个文件的剩余范围不能标成已读：CHANGELOG 95—639；lint_skill_checks 1—789、861—1294、1416—1443。其他 426 个文本仅清单/主题扫描，15 个二进制未内容审读。某些按猜测大小写/路径发起的本地展开曾失败，已按清单纠正后重读；过长展开也已拆分，失败调用没有记入全文覆盖。
 
 ## 附录 B. 固定版本源码定位

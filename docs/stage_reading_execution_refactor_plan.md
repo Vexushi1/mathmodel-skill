@@ -380,7 +380,7 @@ modules/06_review/final_delivery.md      拟新增：仅终稿的上下文、覆
 - Module 06 的旧检查保全、旧引用／锚点真实展开、draft/final 消费、八类 family 和 05D 所有权。
 - 新正文缺失、旧锚点无目标／多目标、只读入口未读正文、正文改变但入口未变，以及 partial review 冒充 full 的失败场景；新正文变化须触发 C1／C2 真实当前性失效。
 
-现有测试重点复用 tests/test_reading_plan.py、test_reading_plan_evidence.py、test_read_path_semantic_closure.py、test_v800_writing_runtime.py、test_router_contract.py、test_p3b_writing_roles.py、test_v830_editable_mechanism_diagram.py；关联核 test_v820_final_review_compliance.py、章节能力／seam／理由保全测试、test_review_receipts.py、test_review_receipt_consumption.py 与 Phase G 闭包。再按实际需要新增少量有独立价值的测试。不要只写与实现同形的快照或措辞测试。
+现有测试重点复用 tests/test_reading_plan.py、[历史 test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、test_read_path_semantic_closure.py、test_v800_writing_runtime.py、test_router_contract.py、test_p3b_writing_roles.py、test_v830_editable_mechanism_diagram.py；关联核 test_v820_final_review_compliance.py、章节能力／seam／理由保全测试、test_review_receipts.py、test_review_receipt_consumption.py 与 Phase G 闭包。再按实际需要新增少量有独立价值的测试。不要只写与实现同形的快照或措辞测试。
 
 ### 9.2 真实使用场景与预期观察
 

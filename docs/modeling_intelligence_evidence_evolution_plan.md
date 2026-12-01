@@ -690,7 +690,7 @@ Skill 版本、Project State Schema 版本、SIB 版本、RUN_RECEIPT 协议、�
 - `tests/test_authority_single_source.py`、`tests/test_contract_closure.py`、`tests/test_router_contract.py`；
 - `tests/test_schemas.py`、`tests/test_result_state_semantics.py`、`tests/test_sync_project.py`；
 - `tests/test_project_state_read_snapshot.py`、`tests/test_project_transaction_read_set.py`、`tests/test_sync_project_source_read_set.py`；
-- `tests/test_reading_plan.py`、`tests/test_reading_plan_evidence.py`、`tests/test_read_path_semantic_closure.py`；
+- `tests/test_reading_plan.py`、[历史 tests/test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py)、`tests/test_read_path_semantic_closure.py`；
 - `tests/test_solver_backend_source_closure.py`、`tests/test_solver_backend_downstream_identity.py`、`tests/test_solver_backend_end_to_end.py`；
 - `tests/test_python_matlab_ownership.py`、`tests/test_p5b_run_receipt.py`、`tests/test_p7_conditional_analysis_appendix.py`；
 - `tests/test_framework_project_memory_contract.py`、`tests/test_audit_a6_latex_boundaries.py`、`tests/test_audit_package_completeness.py`。

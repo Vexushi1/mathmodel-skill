@@ -6,7 +6,7 @@
 
 **充分读取是验收条件。** 新项目显式启用 `v11_full_read`，正式建模、正式单问和从咨询转入正式任务都先从同一固定提交读齐当版全部现行规范原文，再审题。跨会话、仅剩摘要或适用范围无法确定时，重取全套正文及完整当前《模型论文框架.md》。同一会话换阶段、小问、章节、新图或证据范围时，读取适用完整原文，保留前言、父级条件、例外及条件触发的来源。截断主动补读；条件未知时查明事实或按现合同保守扩大。维护和局部咨询按范围取读。普通用户无需为此新增启动校验、哈希比对或本地 checker。
 
-**实施顺序**　固定对照、CUMCM 唯一默认模板、首批现行验证与旧版重放拆分已完成。#370 完成数值模板 README 的三处维护说明精简，#372 精简逐问写作与共用审查的重复说明，#373 完成导航分区。#375 完成四个任务包、两份 README 和两处 A2 的八段重复说明精简；#376 完成三份 Schema 的历史投影拆分；#377 完成 P2 旧 solver 例外拆分。本批分离 claim、A2 与 integration 三份测试中的历史投影。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
+**实施顺序**　固定对照、CUMCM 唯一默认模板、首批现行验证与旧版重放拆分已完成。#370 完成数值模板 README 的三处维护说明精简，#372 精简逐问写作与共用审查的重复说明，#373 完成导航分区。#375 完成四个任务包、两份 README 和两处 A2 的八段重复说明精简；#376 完成三份 Schema 的历史投影拆分；#377 完成 P2 旧 solver 例外拆分。#378 已完成 claim、A2 与 integration 的历史投影拆分；#379 已补齐现行 P2 反例。本批迁移旧 P2 驱动、81 个历史方法及其辅助链。现行正文直接写明触发条件、动作和交付。每项要求由一处说明，其他入口按需指向它。全读保留完整原文；体积按实际变化记录。继续使用项目统一的数值后端并保留可选能力。
 
 **正文修改怎样验收**　措辞或注释精简，直接用原有用例对照固定参照和候选提交。读取来源、范围与顺序、适用条件、门禁或成品行为发生变化时，针对具体差异更新测试。旧版逐字还原从原发布提交取驱动、夹具与正文。PR 分列正式原文字节、分卷字节、测试净增减及对应行为用例。[首批实现与验收](https://github.com/Vexushi1/mathmodel-skill/pull/368)。
 
@@ -103,12 +103,14 @@
 
 七个起点位于 `tests/`：`writing_slimming_reference.py`、`w2_numeric_display_reference.py`、`w3_proposition_reference.py`、`v1120_release_reference.py`、`r1_continuity_reference.py`、`r2_answer_reference.py`、`r3_concision_reference.py`。七个模块登记的身份／重写路径去重后共 90 个，其中 86 个也是现行正式规范源。**待退出日常依赖的是这七个模块对旧版本的字节逆变换。它们提到的 86 个现行规范源继续受保护。**
 
+本批移出 W1、W2、W3、v11.2 与 R2 五个逆推模块；R1、R3 和来源区间夹具留给后续批次。
+
 `tests/fixtures/*source_spans*.json` 在该固定提交有 22 份，包括 13 份 v10 文件和 9 份从 v11 候选开始的文件。这些夹具并非同时失去作用。v11.4 R3 仍为当前 CI 的直接输入，其他版本在历史及兼容断言中被读取。仅在现行保护已迁移、历史运行可用固定提交独立复算后，才从日常入口移出。另保留 `tests/fixtures/r2_answer_delivery/`，它给真实 Python／原生 MATLAB 答案交付提供样本。名字中的 R2 与历史反推文件相似，用途完全不同。
 
 | 文件／调用 | 当期应保留 | 归档或改接方式 |
 |---|---|---|
 | `tests/module06_sources.py` | 17 个直接测试调用方中 14 个只用 `review_text()`，当前评审源由入口及两份叶文档组成。1 个仅取历史函数，2 个混用 | 抽出只读当前文本的小夹具，先改 14 处 import。不要为多个旧版本继续给同一辅助函数增加条件 |
-| `tests/reading_plan_evidence.py`、`test_reading_plan_evidence.py` | 将 19 个场景中仍由现行规则要求的动作、资源、范围、暂停点等接入正常入口。81 个测试方法按断言核去向。外部测试还会借用其场景构造 | `compare` 串接多代批准映射，部分逆向函数以驱动所在目录读取文件。历史重放必须绑定被测 checkout，分隔当期测试夹具与历史比较 |
+| `tests/reading_plan_observer.py`、`current_reading_behavior.py` | 当前 19 个场景保留动作、资源、范围、资格和暂停点；现行反例覆盖元数据、产物资格、输出及写作两份运行镜像 | 原 `test_reading_plan_evidence.py` 的 81 个方法及旧驱动在固定提交 `81393802` 完整重放；辅助链退出默认收集 |
 | `tests/test_runtime_consistency_repairs.py` | 30 项中 12 项动作／路由、3 项当前读取、5 项图表行为留在默认回归 | 前 10 项是历史投影。拆类后移走不必要的顶层 import。混合测试仍要逐断言核对 |
 | `tests/test_v10280_source_span_migration.py`、`v10270_runtime_measurement.py` | 36 项迁移测试中，第 406–429 行的“整节读全”有现行业务价值。以真实选择器校验目标键、父条件、相邻节与实际字节 | 旧 2055→2059 行及跨版本摘要留在冻结重放。固定版本内部的哈希核对继续保留 |
 | `test_optimization_baseline.py`、G1B 观察驱动 | 无批准禁求解、已有有效批准后等待用户运行、恢复只读、显式意图优先、渐进写作必须能独立失败 | G1B 结尾将缺少正向动作记为诊断，对安全冲突才返回非零。把真正必需的动作交给现行测试，并保留合法延迟与等待 |
@@ -116,7 +118,7 @@
 
 **可复现的误拦。** 状态 Schema 末尾只加一行注释，YAML 语义相同，旧检查先因摘要变化报错。即使临时更新摘要仍因 2059 行限制失败。在 `core/output_contract.yaml` 的 `per_question` 前加空行，生产选择器仍为 `exact`，选中原文逐字节相同，区间从 [470,516] 移到 [471,517]，R3 逆变换却拒绝。现行测试要接受新提交里合法移动的原文，同时能拒绝同一提交中的伪造、截断或缺段。
 
-[历史来源范围检查](../../tests/v10270_runtime_measurement.py) · [场景比较器](../../tests/reading_plan_evidence.py) · [整节读取测试](../../tests/test_v10280_source_span_migration.py#L406-L429) · [现行答案交付](../../tests/test_solver_backend_end_to_end.py)
+[历史来源范围检查](../../tests/v10270_runtime_measurement.py) · [场景比较器](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) · [整节读取测试](../../tests/test_v10280_source_span_migration.py) · [现行答案交付](../../tests/test_solver_backend_end_to_end.py)
 
 ### 3.3 CI 与冻结重放
 
@@ -130,7 +132,7 @@
 
 ## 4. 实施顺序、依赖与回滚
 
-**已合并（2026-12-01）。** #368–#378 已进入主线，后续实施基于 `9880dc83c64d19fb9e15b0934d7add91d81625f6`。#373 合并提交的 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478607)和 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478608)通过；#374 合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825873)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825887)通过。
+**已合并（2026-12-02）。** #368–#379 已进入主线，后续实施基于 `fbfdd3eed7537a2cef868f55223936858c3502b2`。#373 合并提交的 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478607)和 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46640478608)通过；#374 合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825873)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46649825887)通过。
 
 - [#368](https://github.com/Vexushi1/mathmodel-skill/pull/368)：合并提交 `9dda894dfd4f76113ff5a7707f0d5ff16e520113`。最终 head `d2be57f5` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555055984)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46555056010)通过。
 - [#369](https://github.com/Vexushi1/mathmodel-skill/pull/369)：合并提交 `0a474227dc14a578141a1617681b38c9dda1be36`。最终 head `46a7d287` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432122)与 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46576432116)通过。
@@ -144,7 +146,8 @@
 - [#376](https://github.com/Vexushi1/mathmodel-skill/pull/376)：三份 Schema 测试保留现行 9 个方法，旧 11 个方法在固定提交重放。合并提交 `b154ff7a1cfedb9614bcdbef5ec2eb4c9b6e0b07`；最终 head `be4f5af3` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46656729376)及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46656729558)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46662934915)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46662934887)通过。
 
 - [#377](https://github.com/Vexushi1/mathmodel-skill/pull/377)：旧 solver 两个方法转入固定重放，现行读取增加重复加载与指纹反例。合并提交 `4644af17f152a530e99bb0bc1cad220e32d3fc39`；最终 head `d525eb35` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46664447652)及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46664447448)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46669776707)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46669776625)通过。
-- [#378](https://github.com/Vexushi1/mathmodel-skill/pull/378)：claim、A2 与 integration 保留 15 个现行方法，补 1 个 Schema 方法，旧 24 个方法固定重放。合并提交 `9880dc83c64d19fb9e15b0934d7add91d81625f6`；最终 head `aeba382d` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46671452996)（双版本各 3221 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46671453089)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46678827337)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46678826878)待复核。
+- [#378](https://github.com/Vexushi1/mathmodel-skill/pull/378)：claim、A2 与 integration 保留 15 个现行方法，补 1 个 Schema 方法，旧 24 个方法固定重放。合并提交 `9880dc83c64d19fb9e15b0934d7add91d81625f6`；最终 head `aeba382d` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46671452996)（双版本各 3221 项）及 [Optimization／历史重放](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46671453089)通过；[main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46678827337)通过，[main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46678826878)通过。
+- [#379](https://github.com/Vexushi1/mathmodel-skill/pull/379)：现行 P2 测试由 7 个增至 10 个。合并提交 `fbfdd3eed7537a2cef868f55223936858c3502b2`；最终 head `cdd06f40` 的[完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46680754686)（双版本各 3224 项）及 [Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46680754853)通过；合并后 [main 生成](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46686807817)与 [main 完整 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46686807918)待复核。
 
 每批在实施 PR 中记录改动与验收。下表只将已合并的工作记为完成；原始测量与 46 项清单保留基线口径。
 
@@ -154,7 +157,7 @@
 | 2　统一模板（已完成） | #369 已完成第 2.1 节的文件删除、登记、路由、编译和 CI。 | 从正常入口实例化唯一主稿；正式全读覆盖当版全部规范；逐页查看真实 PDF。 |
 | 3　精简实际读到的重复原文（已列明重复段落已合并） | #368 两句维护指针、#370 三处 README 维护说明及 #372 写作／共用审查精简已完成。#375 完成四个任务包的比较说明、两份 README 的辅助输入说明及两处 A2 条款精简，保留触发与完整 Authority 入口，复用现有测试 | 同题前后比正式正文、阶段初读/追加字节和成品；证明、算法、失效证据、跨问承接及真实图表去向分别跑反例。收益为负或语义不等价，恢复该条；不设统一 KB 上限 |
 | 4　纠正导航（已完成） | #373 将测试与维护条目单列，为兼容文档标明正式全文／选段读取，保留 888 个条目和规范语料 | 当批 379 条维护记录移出默认活动区；正式原文和分卷字节不变。分类变更不应给建模用户新增读取任务 |
-| 5　拆历史测试并切换 CI（分批进行） | #368 已拆分现行读取、图夹具与冻结重放，#372 完成 module06／P3B 拆分，#371 修复完整 CI 重复调度。#376 已拆分三份 Schema 测试的旧版投影，#377 完成 P2 旧 solver 例外拆分。#378 完成 claim、A2 与 integration 的历史投影拆分。本批先补现行 P2 元数据、产物资格、写作双镜像反例；旧 81 项驱动与依赖在完整迁移核对后退出。 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
+| 5　拆历史测试并切换 CI（分批进行） | #368 已拆分现行读取、图夹具与冻结重放，#372 完成 module06／P3B 拆分，#371 修复完整 CI 重复调度。#376 已拆分三份 Schema 测试的旧版投影，#377 完成 P2 旧 solver 例外拆分。#378 完成 claim、A2 与 integration 的历史投影拆分。#379 已补齐现行反例。本批将旧 P2 的 81 个方法接入固定重放，移出旧 reader、Schema 逆推、W1/W2/W3/v11.2/R2 辅助链和两份夹具。R1/R3、G1A 和 writer 留待后续。 | 当期消失的每条断言均有承接或可复算的旧证明。Windows 两版本各四片、实际 checkout 和汇总齐全；同一 head 上按治理检查 MATLAB、LaTeX、生成文件及适用 Optimization。漏断言或少分片就回退该批 |
 | 6　归档与发布复核（进行中） | #366 原始证据已留存，#373 合并后 main 已复核。继续逐组归档默认不再使用的旧逆推模块，核对各批最终 head 和合并后 main，完成版本与迁移说明；保留旧 tag、旧项目数据及只读重放入口 | 核对无现行动态/静态反向依赖；旧 pin 回放、普通新项目、正式单问、跨会话全读恢复和当版 PDF 全页终审均有实证。未实测的客户端收益不作发布承诺 |
 
 **独立修复项。** 实测二参数 `validate_chunk_coverage` 在可取得固定 Git 原文时收到坏块 [1,3]（只送第 1、3 行）与好块 [5,5]，会返回 `complete=false`、`missing_ranges=[]`。传入独立原文则返回 `missing_ranges=[[1,3]]`。现行 `read_stage.py` 采用后一入口。单独的小修应排除坏块、保留健康块、核验未知 pin/无独立字节兼容和等长替换。本项处理实际接口缺陷，可独立排期。索引纠错和夹具拆分无需等待它。若有批次改变分块读取，先补好反例再实施。
@@ -208,9 +211,9 @@ print("whole source file bytes", sum(source["bytes"] for source in sources))
 
 | 文件（均在 `tests/`） | 处置 | 拆改时核对 |
 |---|---|---|
-| [claim_schema_reference.py](../../tests/claim_schema_reference.py) | 候选归档 | 只在测试环境逆推前代 schema 并比对固定摘要。先以真实旧记录、非法输入复核兼容约束及六个直接消费者。 |
+| [claim_schema_reference.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/claim_schema_reference.py) | 固定重放（本批） | 当前 Schema 约束由三份 Schema 测试及 claim/A2/integration 的现行方法保护；前代摘要在固定提交重放。 |
 | [module06_sources.py](../../tests/module06_sources.py) | 拆分 | 当前 review_text 与历史重建共用顶层导入，抽出当前三叶读取，重建移历史层。 |
-| [reading_plan_evidence.py](../../tests/reading_plan_evidence.py) | 拆分 | 抽离候选当前解析、只读实例及异常判定。旧版 carrier/按案许可及逆投影固定回放。 |
+| [reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/reading_plan_evidence.py) | 固定重放（本批） | 当前 19 场景使用 reading_plan_observer/current_reading_behavior；旧 carrier、按案许可及逆投影从固定提交取回。 |
 | [test_module06_preservation.py](../../tests/test_module06_preservation.py) | 拆分 | 保留当前入口/两叶职责唯一、缺章/重复拒绝。前代十一章逐字复原移历史。 |
 | [test_r3_source_projection.py](https://github.com/Vexushi1/mathmodel-skill/blob/514acfda7edd1b1f27ee749406a4b0d3fd418446/tests/test_r3_source_projection.py) | 已退出默认回归（#368） | 当前完整范围由当前 reader 测试保护；旧逐字投影从固定提交重放。 |
 | [test_v10280_source_span_migration.py](../../tests/test_v10280_source_span_migration.py) | 拆分 | 保留当前语义锚、整段覆盖、来源/选择器错配负例，重写为直接针对当前 reader。冻结前代 JSON 和范围复原移历史。 |
@@ -226,12 +229,12 @@ print("whole source file bytes", sum(source["bytes"] for source in sources))
 |---|---|---|
 | [g3a_plan_view_evidence.py](../../tests/g3a_plan_view_evidence.py) | 拆分 | G3-A明确是维护性 presentation 实验。只读证据可按需保留。先保留 source/gate 行不丢的当前测试。 |
 | [test_b2b3_caption_schema.py](../../tests/test_b2b3_caption_schema.py) | 拆分 | 保留可选精度字段与范围、现行 gate 配对。predecessor schema 投影移历史。 |
-| [test_claim_contract.py](../../tests/test_claim_contract.py) | 拆分 | 保留 decimal 词法/显式只读 gate 及非默认激活。旧 schema/carrier 守卫移历史。 |
-| [test_conformance_a2_contract.py](../../tests/test_conformance_a2_contract.py) | 拆分 | 保留当前凭证、未知绑定/布尔修订以及执行权限边界。旧 A1/A2 carrier 与整份 schema 摘要移历史。 |
-| [test_conformance_integration.py](../../tests/test_conformance_integration.py) | 拆分 | 保留政策运行期间变动阻断、MATLAB/模型与代码证据、只读审查。前代整个 schema/hash 及 carrier 移历史。 |
+| [test_claim_contract.py](../../tests/test_claim_contract.py) | 拆分（已验收） | 现行 5 个方法；保留 decimal 词法/显式只读 gate 及非默认激活。旧 schema/carrier 守卫移历史。 |
+| [test_conformance_a2_contract.py](../../tests/test_conformance_a2_contract.py) | 拆分（已验收） | 现行 4 个方法；保留当前凭证、未知绑定/布尔修订以及执行权限边界。旧 A1/A2 carrier 与整份 schema 摘要移历史。 |
+| [test_conformance_integration.py](../../tests/test_conformance_integration.py) | 拆分（已验收） | 现行 7 个方法；保留政策运行期间变动阻断、MATLAB/模型与代码证据、只读审查。前代整个 schema/hash 及 carrier 移历史。 |
 | [test_content_packs.py](../../tests/test_content_packs.py) | 保留 | 实测 pack 职责、可选比较、图表与论文证据。 |
 | [test_p3b_writing_roles.py](../../tests/test_p3b_writing_roles.py) | 拆分 | 保留条件阅读、评审/清理职责、全页审阅。前代文档冻结/快照大小与业务断言分开。 |
-| [test_reading_plan_evidence.py](../../tests/test_reading_plan_evidence.py) | 拆分 | 历史投影专测可归档。将不得豁免的 gate/资格、额外产物与新增 opt-in 范围改为当前输出断言，另有测试复用其 .pair()。 |
+| [test_reading_plan_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_reading_plan_evidence.py) | 固定重放（本批） | 81 个原方法完整重放；当前元数据、资格、门禁、产物与写作镜像由现行方法保护，旧 .pair() 调用已移出。 |
 | [test_review_receipt_schema.py](../../tests/test_review_receipt_schema.py) | 拆分 | 保留回执可选但封闭/部分/未知/自引用拒绝。首个方法还含历史投影，按断言拆。 |
 | [test_runtime_consistency_repairs.py](../../tests/test_runtime_consistency_repairs.py) | 拆分 | 保留实际用户请求的意图、停点、图片与资格。前代版本组合/逆投影切分。 |
 | [test_solver_backend_legacy_evidence.py](https://github.com/Vexushi1/mathmodel-skill/blob/813938026bbfb0ea86ca1354b35aa015fcd9475f/tests/test_solver_backend_legacy_evidence.py) | 固定重放（已验收） | 两项均检验旧 P2 例外；现行读取以真实计划检测重复、顺序、哈希和来源差异，backend 身份、阶段角色仍由 integration／runtime_boundaries／downstream_identity 保护。 |
