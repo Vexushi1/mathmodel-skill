@@ -425,6 +425,7 @@
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
+- `.github/workflows/inverse-tail-inventory.yml`
 - `.github/workflows/optimization-baseline.yml`
 - `.github/workflows/refresh-generated.yml`
 - `tests/analysis_comparison_smoke.py`
