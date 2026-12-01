@@ -155,10 +155,10 @@ class TestV800WritingRuntime(unittest.TestCase):
         self.assertNotEqual(default_semantics, candidate_semantics)
 
         # The same handoff must reach the chapter author on the active carrier, including
-        # an explicit DOCX request and a contest without a dedicated template.
+        # an explicit DOCX request and a contest using the shared template with full reasoning.
         protocol = "modules/05_writing/paper_writing_protocol.md"
         for intent, competition, progressive in (("latex", "CUMCM", True),
-                                                  ("latex", "certification cup", False),
+                                                  ("latex", "certification cup", True),
                                                   ("docx", "certification cup", False)):
             with self.subTest(intent=intent, competition=competition):
                 plan = self.runtime.resolve_runtime(intent, competition=competition,
@@ -166,8 +166,17 @@ class TestV800WritingRuntime(unittest.TestCase):
                                                     source_commit=commit)
                 surface = "writing_stage" if progressive else "read_now"
                 stage = "question_model_solution_result_validation" if progressive else None
-                if not progressive:
-                    self.assertNotIn("templates/latex/cumcm/hsk/template_manifest.yaml", plan["templates"])
+                manifest = "templates/latex/cumcm/hsk/template_manifest.yaml"
+                if progressive:
+                    self.assertIn(manifest, plan["templates"])
+                    if competition == "certification cup":
+                        self.assertTrue(plan["writing_runtime"]["full_reasoning_authority_preloaded"])
+                        reasoning = "core/writing_reasoning_contract.yaml"
+                        rows = [r for r in plan["reading_plan"]["read_now"] if r["path"] == reasoning]
+                        self.assertEqual(len(rows), 1)
+                        self.assertEqual(rows[0]["planned_bytes"], (ROOT / reasoning).stat().st_size)
+                else:
+                    self.assertNotIn(manifest, plan["templates"])
                 args = (plan, ROOT, commit, surface, protocol)
                 first = read_stage.extract(*args, stage_id=stage, chunk_lines=4096)
                 texts = [first["returned_chunk"]["text"]]
