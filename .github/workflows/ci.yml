@@ -620,8 +620,10 @@ jobs:
           cat >> .latex-smoke/shared/sections/06_question1.tex <<'TEX'
           \begin{figure}[htbp]\centering\rule{20mm}{3mm}
           \caption{Measured fixture response}\end{figure}
-          \begin{table}[htbp]\centering\begin{tabular}{cc}Input & Output\\ 1 & 2\end{tabular}
-          \caption{Observed fixture values}\end{table}
+          \begin{table}[htbp]\centering
+          \caption{Observed fixture values}
+          \begin{tabular}{cc}\toprule Input & Output\\\midrule 1 & 2\\\bottomrule\end{tabular}
+          \end{table}
           TEX
       - name: Compile template
         uses: xu-cheng/latex-action@v4
@@ -666,7 +668,7 @@ jobs:
               assert "Abstract" in text and "ProblemStatement" in compact
               assert "ModelandSolutionforQuestion1" in compact
               assert re.search(r"Figure[\d.:-]+Measuredfixtureresponse", compact), "English figure caption missing"
-              assert re.search(r"Table[\d.:-]+Observedfixturevalues", compact), "English table caption missing"
+              assert re.search(r"Table[\d.:-]+ObservedfixturevaluesInputOutput", compact), "English table caption must precede its headers"
               assert not re.search(r"[\u3400-\u9fff]", text), "Chinese text leaked into the English paper"
           else:
               assert "关键词" in compact and "问题重述" in compact
