@@ -2,19 +2,13 @@
 
 当前 Skill 版本：11.4.0
 
-本索引按使用语义分区。只有 **Active Runtime & Reference** 表示默认活动导航；
-Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenance，不因此成为 Runtime Authority。
-历史归档正文仍通过 `legacy/README.md` 追溯；所有本索引文件是否进入 MANIFEST 仍由 `iter_files()` 独立决定。
+本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。
+兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。
 
 ## Active Runtime & Reference
 
 - `.codex-plugin/plugin.json`
 - `.gitattributes`
-- `.github/maintenance/context-and-regression-cleanup-plan.md`
-- `.github/pull_request_template.md`
-- `.github/workflows/ci.yml`
-- `.github/workflows/optimization-baseline.yml`
-- `.github/workflows/refresh-generated.yml`
 - `.gitignore`
 - `AGENTS.md`
 - `CHANGELOG.md`
@@ -426,6 +420,14 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `templates/writing/caption_explanation.md`
 - `templates/writing/code_appendix_description.md`
 - `templates/writing/docx_check.md`
+
+## Repository Tests & Maintenance
+
+- `.github/maintenance/context-and-regression-cleanup-plan.md`
+- `.github/pull_request_template.md`
+- `.github/workflows/ci.yml`
+- `.github/workflows/optimization-baseline.yml`
+- `.github/workflows/refresh-generated.yml`
 - `tests/analysis_comparison_smoke.py`
 - `tests/audit_auxiliary_smoke.py`
 - `tests/case_memory_fixtures.py`
@@ -825,9 +827,9 @@ Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenanc
 - `docs/phase_i_v9_applicability_renewal.md`
 - `docs/phase_i_v9_release_carrier_transition.md`
 - `docs/phase_i_v9_release_closure.md`
-- `docs/semantic_state_runtime_refactor_plan.md`
+- `docs/semantic_state_runtime_refactor_plan.md`（正式读取：选段）
 - `docs/v11_0_0_migration.md`
-- `docs/v8_writing_migration.md`
+- `docs/v8_writing_migration.md`（正式读取：全文）
 - `docs/v970_solver_backends_migration.md`
 
 ## Historical Maintenance Provenance
