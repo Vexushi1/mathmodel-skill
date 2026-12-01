@@ -35,7 +35,7 @@ matlab -batch "cd('C:/项目/问题一求解'); q1_analysis"
 
 正式绘图继续使用 `templates/matlab/q1_plot.m`；求解入口不生成正式图，绘图入口不重算核心结果。静态检查、Code Analyzer、真实 MATLAB 运行与用户项目数值验收分别报告。
 
-维护合成验证入口为 `tests/test_solver_backend_end_to_end.py` 与 `tests/matlab/run_solver_backend_smoke.m`。`tests/solver_backend_mixed_smoke.py` 与 `tests/matlab/run_solver_backend_mixed_smoke.m` 中双向跨问混合及同问 Python 主求解接 MATLAB 深化的场景仅用于 v9 历史兼容与 v10 当前路径拒绝回归，不授权新项目逐问或逐阶段混用数值后端。测试只运行独立临时目录中复制并实例化的微型数学例子，不运行用户赛题，也不把静态检查或 skipped 的 MATLAB job 当作运行通过。
+历史逐阶段后端记录按原合同读取；新项目的所有问题与主求解、深化分析统一使用项目后端。
 
 ## 可选辅助输入：回执 1.2
 
@@ -47,4 +47,4 @@ matlab -batch "cd('C:/项目/问题一求解'); q1_analysis"
 
 正式用户实例先完成当前范围审查、冻结检验计划、代码交付，再用户执行；两个新协议字段回显到现有运行配置，绑定主簿、数据和全源码 bundle。共同评价及表列服从 Module 03B 与 workbook Authority；多模型表呈报冻结留出点，同模型多算法表呈报全部声明评价点，负结果不能伪装运行失败或删去。
 
-维护入口 `tests/analysis_comparison_smoke.py --backend matlab --matlab-command <新进程命令>` 只运行合成维护案例。正式 GitHub MATLAB job 必须显式调用它，普通 Python discovery 不会自动执行新 `.m` 文件。MATLAB 实际运行、Schema／receipt 接受和用户项目批准分别报告。
+MATLAB 实际运行、Schema／receipt 接受和用户项目批准分别报告。
