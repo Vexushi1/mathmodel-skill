@@ -48,8 +48,16 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertIn("load_order[0]", result["resolver_differences"])
         self.assertIn("conditional[0].path", result["reading_differences"])
 
+        candidate = deepcopy(self.original)
+        order = candidate["plan"]["load_order"]
+        order.insert(1, order[0])
+        result = self.observe(candidate)
+        self.assertFalse(result["pass"], result)
+        self.assertIn("load_order.length", result["resolver_differences"])
+
     def test_both_fingerprints_must_match_git_and_its_order(self):
-        for mutation, expected in (("digest", "differs from Git"), ("order", "membership or order")):
+        for mutation, expected in (("digest", "differs from Git"), ("order", "membership or order"),
+                                   ("duplicate", "membership or order")):
             with self.subTest(mutation=mutation):
                 candidate = deepcopy(self.original)
                 plan = candidate["plan"]
@@ -57,8 +65,10 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                     rows = projection["authority_fingerprint"]["sources"]
                     if mutation == "digest":
                         rows[0]["sha256"] = "0" * 64
-                    else:
+                    elif mutation == "order":
                         rows.reverse()
+                    else:
+                        rows.insert(1, deepcopy(rows[0]))
                 result = self.observe(candidate)
                 self.assertFalse(result["pass"], result)
                 self.assertIn(expected, result["invalid_observation"])
