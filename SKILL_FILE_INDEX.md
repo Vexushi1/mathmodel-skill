@@ -425,7 +425,6 @@
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
-- `.github/workflows/inverse-tail-inventory.yml`
 - `.github/workflows/optimization-baseline.yml`
 - `.github/workflows/refresh-generated.yml`
 - `tests/analysis_comparison_smoke.py`
@@ -481,8 +480,6 @@
 - `tests/plot_patterns_smoke.py`
 - `tests/plot_render_smoke.py`
 - `tests/plot_v11_baseline_smoke.py`
-- `tests/r1_continuity_reference.py`
-- `tests/r3_concision_reference.py`
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_observer.py`
 - `tests/shared_template_expectations.py`
