@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -168,6 +170,56 @@ class TestGeneratedWorkflowHardening(unittest.TestCase):
         self.assertIn('.name == "Python 3.10"', script)
         self.assertIn('.name == "Windows Python 3.14"', script)
         self.assertIn('.conclusion == "success"', script)
+
+    def test_full_run_evidence_before_and_after_aggregate_registration(self):
+        script = next(step["run"] for step in self.jobs["refresh-feature-branch"]["steps"]
+                      if step.get("name") == "Commit generated metadata and validate final head")
+        job_filter = script.split('jq -e --arg run_status "$run_status" \'', 1)[1].split("' <<< \"$run_jobs\"", 1)[0]
+        run_filter = script.split('jq -r --arg sha "$final_head" \'', 1)[1].split("' <<< \"$runs\"", 1)[0]
+        gates = ["Python 3.10", "Windows Python 3.14"]
+        shards = [f"Windows Python {version} shard {index}" for version in ("3.10", "3.14") for index in range(4)]
+
+        def jobs(names, status="in_progress", conclusion=None):
+            return [dict(name=name, status=status, conclusion=conclusion) for name in names]
+
+        cases = [
+            ("no jobs yet", "in_progress", [], False),
+            ("targeted only", "in_progress", jobs(["Windows Python targeted checks"]), False),
+            ("first 3.10 shard queued", "in_progress", jobs(shards[:1], "queued"), True),
+            ("first 3.14 shard running", "in_progress", jobs(shards[4:5]), True),
+            ("first shard finished", "in_progress", jobs(shards[:1], "completed", "success"), True),
+            ("shards finished before aggregates", "in_progress", jobs(shards, "completed", "success"), True),
+            ("one aggregate registered", "in_progress", jobs(shards + gates[:1]), True),
+            ("both aggregates pending", "in_progress", jobs(gates, "queued"), True),
+            ("both aggregates passed", "completed", jobs(gates, "completed", "success"), True),
+            ("completed without aggregates", "completed", jobs(shards, "completed", "success"), False),
+            ("completed with one aggregate", "completed", jobs(gates[:1], "completed", "success"), False),
+            ("completed with pending aggregates", "completed", jobs(gates), False),
+            ("duplicate aggregate", "in_progress", jobs(gates[:1] * 2), False),
+            ("not a configured shard", "in_progress", jobs(["Windows Python 3.14 shard 4"]), False),
+            ("draft gates skipped", "completed", jobs(gates, "completed", "skipped"), False),
+        ]
+        for conclusion in ("failure", "cancelled", "skipped", "timed_out"):
+            for name in (shards[1], gates[0]):
+                cases.append((f"{name} {conclusion}", "in_progress",
+                              jobs(shards[:1]) + jobs([name], "completed", conclusion), False))
+        for label, status, evidence, expected in cases:
+            with self.subTest(case=label):
+                result = subprocess.run(["jq", "-e", "--arg", "run_status", status, job_filter],
+                                        input=json.dumps({"jobs": evidence}), text=True, capture_output=True)
+                self.assertIn(result.returncode, (0, 1), result.stderr)
+                self.assertEqual(result.returncode == 0, expected, result.stdout)
+
+        for sha, status, conclusion, expected in (
+            ("current", "queued", None, True), ("current", "in_progress", None, True),
+            ("current", "completed", "success", True), ("old", "in_progress", None, False),
+            ("current", "completed", "failure", False), ("current", "completed", "cancelled", False),
+        ):
+            with self.subTest(sha=sha, status=status, conclusion=conclusion):
+                run = dict(id=17, head_sha=sha, status=status, conclusion=conclusion)
+                result = subprocess.run(["jq", "-r", "--arg", "sha", "current", run_filter],
+                                        input=json.dumps({"workflow_runs": [run]}), text=True, capture_output=True, check=True)
+                self.assertEqual(result.stdout.strip(), f"17\t{status}" if expected else "")
 
 
 class FullReadingOutputLifecycleTests(unittest.TestCase):

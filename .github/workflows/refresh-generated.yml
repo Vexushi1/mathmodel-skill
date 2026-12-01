@@ -72,16 +72,31 @@ jobs:
           if jq -e 'any(.[]; .draft == false)' <<< "$pull_requests" >/dev/null; then mode=full; fi
           dispatch=true
           if [[ "$generated_changed" == false && "$mode" == full ]]; then
-            runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f event=pull_request -f "head_sha=$final_head" -f per_page=100)
-            # A successful draft run has skipped full gates; it is not acceptance.
-            while read -r run_id; do
-              run_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")
-              if jq -e '[.jobs[] | select(.name == "Python 3.10" or .name == "Windows Python 3.14")] | length == 2 and all(.[]; (.status != "completed" or .conclusion == "success"))' <<< "$run_jobs" >/dev/null; then
-                echo "The ready PR already has a current-head full validation path."
-                dispatch=false
-                break
-              fi
-            done < <(jq -r --arg sha "$final_head" '.workflow_runs[] | select(.head_sha == $sha and (.status == "queued" or .status == "in_progress" or (.status == "completed" and .conclusion == "success"))) | .id' <<< "$runs")
+            # Job registration can lag the ready_for_review event and shard startup.
+            for attempt in 1 2 3; do
+              runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f event=pull_request -f "head_sha=$final_head" -f per_page=100)
+              while read -r run_id run_status; do
+                run_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")
+                # Live full shards precede aggregates; completed runs still need both successful gates.
+                if jq -e --arg run_status "$run_status" '
+                  def reusable: .status == "queued" or .status == "in_progress" or (.status == "completed" and .conclusion == "success");
+                  [.jobs[] | select(.name == "Python 3.10" or .name == "Windows Python 3.14")] as $gates |
+                  [.jobs[] | select(.name | test("^Windows Python 3\\.(10|14) shard [0-3]$"))] as $shards |
+                  ($gates | map(.name) | sort == ["Python 3.10", "Windows Python 3.14"]) as $both_gates |
+                  ($gates + $shards | all(.[]; reusable)) and
+                  (if $run_status == "completed" then
+                    $both_gates and ($gates | all(.[]; .status == "completed" and .conclusion == "success"))
+                  else
+                    $both_gates or ($shards | length > 0)
+                  end)' <<< "$run_jobs" >/dev/null; then
+                  echo "Reusing current-head full validation run ${run_id} (${run_status})."
+                  dispatch=false
+                  break
+                fi
+              done < <(jq -r --arg sha "$final_head" '.workflow_runs[] | select(.head_sha == $sha and (.status == "queued" or .status == "in_progress" or (.status == "completed" and .conclusion == "success"))) | [.id, .status] | @tsv' <<< "$runs")
+              if [[ "$dispatch" == false || "$attempt" == 3 ]]; then break; fi
+              sleep 5
+            done
             if [[ "$dispatch" == true ]]; then
               echo "No current-head full gate evidence found; dispatching full acceptance."
             fi
