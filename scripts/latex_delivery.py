@@ -22,6 +22,8 @@ from typing import Any, Iterable, Mapping
 
 import yaml
 
+from prepare_cumcm_class import is_audited_cumcm_class
+
 INCLUDE_RE = re.compile(r"\\(?:input|include)\s*\{([^{}]+)\}")
 CONDITIONAL_INPUT_RE = re.compile(r"\\(?:InputIfFileExists|IfFileExists)\s*\{([^{}]*)\}")
 INCLUDEONLY_RE = re.compile(r"\\includeonly\s*\{([^{}]*)\}")
@@ -142,7 +144,7 @@ def _resolve_support_input(root: Path, token: str) -> Path | None:
     return None
 
 
-def _discover_local_support_files(root: Path, seed_text: str) -> tuple[set[Path], str]:
+def _discover_local_support_files(root: Path, seed_text: str, *, v5_graphics: bool = False) -> tuple[set[Path], str]:
     discovered: set[Path] = set()
     queue = list(_declared_support_files(root, seed_text))
     for token in CONDITIONAL_INPUT_RE.findall(seed_text):
@@ -155,7 +157,11 @@ def _discover_local_support_files(root: Path, seed_text: str) -> tuple[set[Path]
         if path in discovered:
             continue
         discovered.add(path)
-        code = executable_tex(path.read_text(encoding="utf-8-sig", errors="strict"))
+        raw = path.read_bytes()
+        code = executable_tex(raw.decode("utf-8-sig"))
+        # V5 checks each literal image at its stated path and verifies the recorder.
+        if v5_graphics and is_audited_cumcm_class(path, raw):
+            code = GRAPHICSPATH_RE.sub("", code)
         texts.append(code)
         for candidate in _declared_support_files(root, code):
             if candidate.resolve() not in discovered:
@@ -304,7 +310,7 @@ def _v5_source_bundle_files(
     project, root, approved = _v5_graphic_context(main, project_root, allowed_external_graphics)
     files = set(source_bundle_files(main, bib_path))  # Preserve the v4 local-source discovery.
     visited, combined = _discover_tex_graph(main)
-    support_files, support_text = _discover_local_support_files(root, combined)
+    support_files, support_text = _discover_local_support_files(root, combined, v5_graphics=True)
     _v5_check_local_source_aliases(root, visited | support_files, bib_path)
     code = "\n".join((combined, support_text))
     if re.search(r"\\graphicspath\b", code):

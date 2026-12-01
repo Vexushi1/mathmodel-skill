@@ -9,7 +9,7 @@
 - `old_stage_0_9/`：更早的评分、反馈层和状态系统；
 - `v616_sources/`：v6.1.6 入口文件快照；
 - `reference_details/`：已被后续活动模块吸收的详细旧协议与模型资料；
-- `writing_phrase_corpus/`：竞赛句式、经验笔记与反例语料，仅可人工查阅，不得作为当前写作 Authority 自动套写；
+- `writing_phrase_corpus/`：历史竞赛样本统计、写作观察与反例；
 - `competition_data/`：旧经验参数、rubric overlay 与历史统计数据；
 - `config/`：旧评分/维度配置，仅作历史追溯，活动运行链不得读取；
 - `tools/`：已退出默认运行链的一次性下载、抽取、语料处理与维护脚本；

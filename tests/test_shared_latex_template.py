@@ -44,14 +44,15 @@ class SharedLatexProjectTests(unittest.TestCase):
                 self.assertEqual("sections/10_ai_tool_statement.tex" in active, national)
                 self.assertEqual("appendices/appendices.tex" in active, national)
                 self.assertIn(r"\documentclass[withoutpreface]{cumcmthesis}", main.read_text(encoding="utf-8"))
+                source = ROOT / report["directory"]
+                for relative in ("frontmatter/abstract.tex", "sections/06_question1.tex", "references.bib"):
+                    self.assertEqual((root / relative).read_bytes(), (source / relative).read_bytes())
                 if expected_language == "en":
-                    active_source = flatten_tex(main, graph)
-                    self.assertIn(r"\section{Problem Statement}", active_source)
-                    self.assertIn(r"\section{Model and Solution for Question 1}", active_source)
-                    self.assertIn(r"\renewcommand{\figurename}{Figure}", active_source)
-                    self.assertNotIn("示例方法文献", (root / "references.bib").read_text(encoding="utf-8"))
-                    for relative in ("frontmatter/abstract.tex", "config/metadata.tex", "sections/06_question1.tex"):
-                        self.assertNotRegex((root / relative).read_text(encoding="utf-8"), "[一-鿿]")
+                    question = root / "sections/06_question1.tex"
+                    question.write_text(r"\section{Demand forecast}Peak demand reaches 20 MW.", encoding="utf-8")
+                    assembled = flatten_tex(main, graph)
+                    self.assertIn("Peak demand reaches 20 MW.", assembled)
+                    self.assertIn(r"\renewcommand{\figurename}{Figure}", assembled)
 
     def test_real_project_state_prevents_relabeling_and_preserves_existing_work(self):
         with tempfile.TemporaryDirectory() as tmp:

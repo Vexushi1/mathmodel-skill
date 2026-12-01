@@ -10,7 +10,7 @@ import subprocess
 import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
-from shared_template_expectations import expected_cumcm_draft
+from shared_template_expectations import expected_cumcm_draft, expected_ranges
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
@@ -126,6 +126,12 @@ def compare_case(first, second, baseline, candidate):
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
             result["current_expectations"] = ["shared CUMCM draft with no supplied edition"]
+        if first["id"] == "facts_current":
+            path = "core/writing_reasoning_contract.yaml"
+            for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):
+                if expected["path"] == actual["path"] == path:
+                    expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
+                    actual["ranges"] = observed["ranges"]
         result["resolver_differences"] = differences(a, b)
         result["reading_differences"] = differences(ar, br)
         result["authority_version_differences"] = differences(first["authority_versions"], second["authority_versions"])

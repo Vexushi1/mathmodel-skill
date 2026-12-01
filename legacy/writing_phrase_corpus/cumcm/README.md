@@ -9,8 +9,6 @@
 | 时长 | 72 小时 (3 天) |
 | 队员 | 3 人 (建模 / 编程 / 写作) |
 | 语言 | 中文 |
-| LaTeX 编译器 | xelatex |
-| LaTeX 模板 | `templates/latex/cumcm/cumcmthesis/` |
 | 引用格式 | GB/T 7714 |
 | 题号 | A / B / C / D / E (近年 F 并入 B) |
 | 默认子问题数 | 4 (IQR [3, 5]) |
@@ -25,14 +23,10 @@
 | `empirical.json` | 91 篇 p25/p50/p75 实测分位 | feedback_layer1_critic, score_artifact |
 | `empirical_notes.md` | 实测数据人读说明 + 91 篇出处 | 文档参考 |
 | `winning_patterns.md` | 一等奖共性 10 条 | stage 8 (anchor) |
-| `phrase_bank.md` | 中文学术句式库 | stage 8 |
 | `anti_patterns.md` | 32 条反模式 | stage 9 (逐条对照) |
-| `distilled_phrases.md` | 段落模板 | stage 8 |
 | `distilled_naming.md` | 命名变体 | stage 3 |
-| `distilled_structures.md` | 章节结构模板 | stage 8 |
+| `distilled_structures.md` | 国赛样本的篇幅与结构统计 | 文档参考 |
 | `distilled_formats.md` | 格式细节 | stage 8/9 |
-| `abstract_template.md` | 5 段式摘要模板 + 完整示例 | stage 8 |
-| `paper_skeleton.md` | 22-25 页 LaTeX 骨架 | stage 8 |
 
 ## 数据来源
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -59,9 +60,8 @@ class TestV800TemplateAuthority(unittest.TestCase):
         self.assertEqual(question["functional_slots"], ["model", "solve", "result", "validate"])
         self.assertIn(r"\section{问题一模型建立及求解}", self.question)
 
-    def test_a196_inspired_skeleton_keeps_model_preparation_and_local_closure(self):
+    def test_skeleton_keeps_model_preparation_and_local_closure(self):
         skeleton = self.manifest["paper_skeleton"]
-        self.assertEqual(skeleton["architecture_reference"], "a196_inspired")
         slots = {slot["id"]: slot for slot in skeleton["ordered_slots"]}
         self.assertIn("model_preparation", slots)
         self.assertFalse(slots["model_preparation"]["required"])
@@ -109,19 +109,12 @@ class TestV800TemplateAuthority(unittest.TestCase):
         errors = self.validator.validate_template_manifest(MANIFEST_PATH)
         self.assertEqual(errors, [], errors)
 
-    def test_reference_exemplars_are_imported_and_present(self):
-        canonical = self.manifest["canonical_template"]
-        self.assertEqual(canonical["external_reference_status"], "adapted_verified")
-        self.assertEqual(canonical["framework_reference_status"], "imported_verified")
-        external = ROOT / "templates/latex/cumcm/hsk" / canonical["external_reference_exemplar"]
-        framework = ROOT / "templates/latex/cumcm/hsk" / canonical["framework_reference"]
-        self.assertTrue(external.is_file())
-        self.assertTrue(framework.is_file())
-        self.assertNotIn("AI工具使用声明", external.read_text(encoding="utf-8"))
-        provenance = self.manifest["reference_provenance"]
-        for key in ("source_sha256", "stored_sha256"):
-            self.assertRegex(provenance["user_template_source"][key], r"^[0-9a-f]{64}$")
-            self.assertRegex(provenance["framework_source"][key], r"^[0-9a-f]{64}$")
+    def test_cumcm_is_the_only_paper_template(self):
+        templates = ROOT / "templates/latex"
+        starters = {p for p in templates.rglob("*.tex")
+                    if re.search(r"^\s*\\documentclass(?:\[|\{)", p.read_text(encoding="utf-8"), re.M)}
+        self.assertEqual(starters, {MAIN_PATH})
+        self.assertEqual(list(templates.rglob("template_manifest.yaml")), [MANIFEST_PATH])
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ class TestActionsRuntimeModernization(unittest.TestCase):
         self.assertEqual(jobs["unit-matrix"]["name"], "Python ${{ matrix.python-version }}")
         self.assertEqual(jobs["windows-unit"]["name"], "Windows Python 3.14")
         self.assertEqual(jobs["matlab-solver-smoke"]["name"], "MATLAB R2024b native solver contracts")
-        self.assertEqual(jobs["latex-smoke"]["name"], "LaTeX ${{ matrix.name }}")
+        self.assertEqual(jobs["latex-smoke"]["name"], "LaTeX CUMCM")
         self.assertEqual(jobs["production-latex-attestation"]["name"], "Production LaTeX attestation")
         self.assertEqual(jobs["generated-files"]["name"], "Generated file contract")
 

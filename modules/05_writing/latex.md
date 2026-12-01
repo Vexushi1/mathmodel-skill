@@ -36,17 +36,17 @@ Template-First 不等于一开始就读取本 Adapter 并生成全文。采用�
 
 ## 2. 模板实例化
 
-用 `scripts/instantiate_latex_project.py` 将完整共享工程及其 class 依赖实例化到新的项目目录。例如英文美赛草稿：
+从 CUMCM HSK 创建论文工程：
 
 ```bash
-python scripts/instantiate_latex_project.py final_latex --competition MCM
+python scripts/instantiate_latex_project.py final_latex
 ```
 
-读取生成的 `final_latex/hsk_main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`；已有或官方提供的工程使用其实际入口和依赖。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
+读取生成的 `final_latex/hsk_main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
 
 数据章和模型准备章均为条件插槽。是否启用只取决于当前项目事实和 manifest 的 activation 条件，不因示例文件存在而自动启用。
 
-用户明确要求偏离模板时，先在 `模型论文框架.md#当前写作选择` 记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。改变一级结构或官方格式的 proposed override 必须经用户确认；与当届官方格式冲突且当前交付仍受该格式约束时拒绝应用。
+在 CUMCM HSK 内调整版式时，在 `模型论文框架.md#当前写作选择` 记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。
 
 ## 3. 槽位填充接口
 
@@ -100,7 +100,7 @@ Adapter 接收 Writing Protocol 已组织好的内容，并放入 manifest 指�
 
 ## 6. 工程规则
 
-- `main.tex` 只编排，正文按一级章或完整小问拆分；
+- `hsk_main.tex` 只编排，正文按一级章或完整小问拆分；
 - `\input` / `\include` 路径相对工程根目录；
 - 主文件、子文件、图片与导出资源使用稳定 ASCII 文件名；
 - label 在整个工程唯一；
@@ -123,6 +123,5 @@ python scripts/render_paper.py final_latex --profile cumcm --clean
 ## 8. v7 兼容索引（非 Authority）
 
 - v7 核心模型收束模式的可读映射由 `core/writing_reasoning_contract.yaml#v8_compatibility` 唯一定义；
-- v7 已填写的单文件或旧子文件布局不自动重排、不自动重命名，也不覆盖正文；
 - v7 将本文件称为“正文结构与表达权威”的说法已废弃，替代项分别是 Template Manifest、Paper Writing Protocol 与本 Adapter；
 - 完整迁移边界见 `docs/v8_writing_migration.md`。

@@ -168,10 +168,10 @@ A0 没有预冻秒数/RSS 阈值，资源报告记录 measurement 并保留 `not
 
 ### 7.3 用户提供的版式参考与 A196 笔记
 
-| 材料 | 当前来源事实 | 状态 |
+| 材料 | 当期来源事实 | 状态 |
 |---|---|---|
-| `templates/latex/cumcm/hsk/reference/example_mm_r1.tex` | 标注 user-provided visual/layout reference；非当前 executable competition class。Git blob `6694bf11d94449f692a7c19b8db7cead95e3432e`；原字节 SHA `58e852add7ad04924d5dcad77948044331c3a0d5d0b7ac5ddfdcf608db2538f1` | 作者/权利与公开再分发授权未附证；`not_assessed` |
-| `templates/latex/cumcm/hsk/reference/a196_framework_notes.md` | 自述来自用户上传 A196.pdf，仅章节结构笔记、不复制正文/公式/图表/数据。Git blob `a12f4c673ecbda0780e220c43b1f107d46b0f061`；原字节 SHA `2c29e9005f646a6382aabbfa8cc21cd351c71e6a4ad707871e5e33536f659cbe` | 笔记与原论文权利分开；未认证原论文公开再分发授权 |
+| 当期单文件版式样例 | 标注 user-provided visual/layout reference；非当前 executable competition class。Git blob `6694bf11d94449f692a7c19b8db7cead95e3432e`；原字节 SHA `58e852add7ad04924d5dcad77948044331c3a0d5d0b7ac5ddfdcf608db2538f1` | 作者/权利与公开再分发授权未附证；`not_assessed` |
+| 当期 A196 章节笔记 | 自述来自用户上传 A196.pdf，仅章节结构笔记、不复制正文/公式/图表/数据。Git blob `a12f4c673ecbda0780e220c43b1f107d46b0f061`；原字节 SHA `2c29e9005f646a6382aabbfa8cc21cd351c71e6a4ad707871e5e33536f659cbe` | 笔记与原论文权利分开；未认证原论文公开再分发授权 |
 
 ### 7.4 历史论文目录与当前合成库
 

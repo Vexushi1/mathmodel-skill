@@ -193,13 +193,13 @@ class TestA6LatexBoundaries(unittest.TestCase):
             (root / "main.log").write_text("synthetic successful log\n")
             recorder = main.with_suffix(".fls")
             recorder.write_bytes(b"\xff\xfeinvalid UTF8")
-            report = delivery.write_compile_report(project=root, main=main, profile="mcm_icm",
-                engine="pdflatex", bibliography="none", sequence=["pdflatex"])
+            report = delivery.write_compile_report(project=root, main=main, profile="cumcm",
+                engine="xelatex", bibliography="none", sequence=["xelatex"])
             self.assertEqual(report["status"], "failed")
             self.assertTrue(any("实际编译输入证明无法重建" in item for item in report["dependency_issues"]))
             main.write_text(r"\InputIfFileExists{\DynamicFile}{}{}")
-            report = delivery.write_compile_report(project=root, main=main, profile="mcm_icm",
-                engine="pdflatex", bibliography="none", sequence=["pdflatex"])
+            report = delivery.write_compile_report(project=root, main=main, profile="cumcm",
+                engine="xelatex", bibliography="none", sequence=["xelatex"])
             self.assertEqual(report["status"], "failed")
             self.assertIsNone(report["source_bundle_sha256"])
             self.assertTrue(any("source bundle无法重建" in item for item in report["audit_issues"]))
@@ -242,8 +242,8 @@ class TestA6LatexBoundaries(unittest.TestCase):
             framework.write_text("# framework", encoding="utf-8")
             findings = project_audit.audit_project(main, framework_path=framework)
             project_audit.write_audit_report(main_file=main, findings=findings, framework_path=framework)
-            report = delivery.write_compile_report(project=root, main=main, profile="mcm_icm",
-                engine="pdflatex", bibliography="none", sequence=["pdflatex"])
+            report = delivery.write_compile_report(project=root, main=main, profile="cumcm",
+                engine="xelatex", bibliography="none", sequence=["xelatex"])
             def verify():
                 return delivery.verify_compile_report(project=root, main=main, pdf=root / "main.pdf", report=report)
             self.assertEqual(verify(), [])

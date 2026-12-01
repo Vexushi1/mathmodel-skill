@@ -217,12 +217,6 @@ class TestWritingReadabilityW4Acceptance(unittest.TestCase):
         self.assertIn("Heading 1 / Heading 2 / Heading 3", docx)
         self.assertIn("禁止 Heading 4 及以上", docx)
 
-        profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))["profiles"]
-        shipped = [name for name, profile in profiles.items() if profile.get("template_directory")]
-        self.assertEqual(shipped, ["cumcm"])
-        self.assertEqual(profiles["mcm_icm"]["bibliography"], "bibtex")
-        self.assertEqual(profiles["diangong"]["bibliography"], "biber")
-
     def test_t18_hard_structural_errors_remain_blocking(self):
         tex = r"""
 \begin{document}

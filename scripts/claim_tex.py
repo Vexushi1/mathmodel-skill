@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
+from prepare_cumcm_class import is_audited_cumcm_class
+
 MAX_FILES = 256
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 8 * 1024 * 1024
@@ -701,6 +703,16 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                     issue("source_invalid_utf8", resolved, blocked=True)
                     break
                 masked, masking_issues = _mask_nonprose(text)
+                if is_audited_cumcm_class(resolved, raw):
+                    # The bundled layout has no paper prose. Keep its local package
+                    # declarations visible, with original source offsets and raw hash.
+                    chars = list(masked)
+                    end = 0
+                    for declaration in LOCAL_SUPPORT_DECLARATION.finditer(masked):
+                        _blank(chars, end, declaration.start())
+                        end = declaration.end()
+                    _blank(chars, end, len(chars))
+                    masked = "".join(chars)
                 support_relative = resolved.relative_to(root).as_posix()
                 report["files"][support_relative] = {
                     "text": text, "masked": masked,

@@ -695,7 +695,7 @@ def compare_current(before, after, reference_root, source_root):
         GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, yaml_identity,
     )
 
-    from shared_template_expectations import WORD_REVIEW_LOAD, expected_cumcm_draft, word_review_expected
+    from shared_template_expectations import PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft, expected_ranges, word_review_expected
 
     if before["source_commit"] != REFERENCE:
         raise ValueError("current comparison requires the frozen v11.4.0 reference")
@@ -730,7 +730,9 @@ def compare_current(before, after, reference_root, source_root):
         word_review = new["id"] == "review_word_readonly"
         if word_review:
             left.update(load_order=WORD_REVIEW_LOAD, writing_mode=None, writing_stage_ids=[],
-                        conditional=word_review_expected(old["behavior"]["conditional"], reference, candidate))
+                        conditional=word_review_expected(reference, candidate))
+            for projected, observed in zip(right["conditional"], new["behavior"]["conditional"]):
+                projected["ranges"] = observed["ranges"]
         # For identical blobs the observed physical ranges must remain exactly equal.
         # Changed blobs retain independently checked physical evidence in both captures.
         for group in GROUPS:
@@ -743,6 +745,9 @@ def compare_current(before, after, reference_root, source_root):
                 new_sha = new["read_source_sha256"][group][i]
                 if old_sha == new_sha:
                     a["ranges"] = old["behavior"][group][i]["ranges"]
+                    b["ranges"] = new["behavior"][group][i]["ranges"]
+                elif word_review and a["path"] == PROTOCOL:
+                    a["ranges"] = expected_ranges(reference, candidate, PROTOCOL, a["selectors"])
                     b["ranges"] = new["behavior"][group][i]["ranges"]
         deltas = differences(left, right, strict=True)
         deltas.extend(differences(old_paths, new_paths, "authority_paths"))

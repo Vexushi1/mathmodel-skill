@@ -57,10 +57,6 @@
     {"id": "judge_30s",       "label": "评委 30 秒视角", "weight": 1.4, "focus": "摘要 + 结果图 + 工程建议"}
   ],
   "anti_pattern_path": "competitions/diangong/anti_patterns.md",
-  "phrase_bank_path": "competitions/diangong/phrase_bank.md",
   "winning_patterns_path": "competitions/diangong/winning_patterns.md",
-  "abstract_template_path": "competitions/diangong/abstract_template.md",
-  "paper_skeleton_path": "competitions/diangong/paper_skeleton.md",
-  "latex_template_dir": "templates/latex/diangong",
   "citation_format": "GB/T 7714"
 }

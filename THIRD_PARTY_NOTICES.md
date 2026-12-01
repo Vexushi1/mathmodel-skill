@@ -18,7 +18,7 @@ follow their existing contracts; this policy concerns repository publication.
 
 ## CUMCMThesis
 
-The directory `templates/latex/cumcm/cumcmthesis/` contains a bundled copy or derivative snapshot of the CUMCMThesis project maintained by its original authors and contributors. The class file identifies itself as `cumcmthesis` and retains its original notices, version header and documentation.
+The directory `templates/latex/cumcm/cumcmthesis/` contains a bundled copy or derivative snapshot of the CUMCMThesis project maintained by its original authors and contributors. The class file identifies itself as `cumcmthesis` and retains its original notices and version header.
 
 - Upstream project name: CUMCMThesis
 - Upstream reference: [latexstudio/CUMCMThesis](https://github.com/latexstudio/CUMCMThesis)
@@ -44,8 +44,6 @@ Current material inventory:
 | Material | Recorded source and permission boundary |
 |---|---|
 | `assets/nature_figure/chart-atlas/` (10 PNG) and `gallery/` (5 PNG) | Visual reference purposes are documented. Per-image author, source and redistribution permission have not been established; directory names do not establish provenance. |
-| `templates/latex/cumcm/hsk/reference/example_mm_r1.tex` | Described as a user-provided layout reference. Authorship and public redistribution authorization are not attached; user provision alone is not MIT licensing. |
-| `templates/latex/cumcm/hsk/reference/a196_framework_notes.md` | Described as chapter-structure notes from a user-uploaded A196.pdf, without copied body text, formulas, figures or data. Notes and the original paper's rights remain separate; public redistribution permission for the paper is not certified. |
 | `legacy/papers/` | Currently contains only README and historical download-report Markdown files. The historical 91-PDF acquisition record does not describe current bundled PDFs. |
 | `knowledge/case_memory/sources.json` and `cases.json` | Seven source/card records declare independently authored synthetic content under repository MIT. Admission checks preserve those declarations and exact source bindings; they are not independent rights or privacy certification. |
 

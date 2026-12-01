@@ -52,10 +52,6 @@
     {"id": "policy",        "label": "Policy / Stakeholder",  "weight": 1.2, "focus": "Letter 可读性 + 实操建议", "_note": "D/E/F 题加权"}
   ],
   "anti_pattern_path": "competitions/mcm/anti_patterns.md",
-  "phrase_bank_path": "competitions/mcm/phrase_bank.md",
   "winning_patterns_path": "competitions/mcm/winning_patterns.md",
-  "abstract_template_path": "competitions/mcm/abstract_template.md",
-  "paper_skeleton_path": "competitions/mcm/paper_skeleton.md",
-  "latex_template_dir": "templates/latex/mcm",
   "citation_format": "IEEE or APA"
 }

@@ -112,7 +112,7 @@ python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.y
 - `review_receipt_consumption.py`：C2 显式 `review_receipt_policy` 的有界门禁消费内核，供原模型批准门和提交阶段同步/包检查复用；仅报告所声明 gate、小问和对象的回执资格，不产生回执、不执行审查命令，也不授予 Human Model Approval、数值复现或最终交付。协议见 `core/review_receipt_consumption_contract.yaml`。
 - `validate_project_state.py`：校验 `state/project_state.yaml` 的机器状态、分类兼容、哈希和 stale 语义。
 - `validate_model_paper_framework.py`：校验 current `模型论文框架.md` 的 compact/full 结构、命题预算、Terminology/Numeric/Title/Paper Fragment 记录以及 Algorithm Trace 的确定性闭环。对 `stepwise/pseudocode` 检查关联 Algorithm ID、必填字段、模式/current 状态和已求解后的 实际代码锚点；`not_needed` 不要求算法框。该脚本不从步骤文字推断算法正确性、收敛性或与实现的数学等价性。
-- `audit_latex_project.py`：正式 LaTeX 项目审计入口。递归展开 active `\input/\include`、检查 fragment/source-file 工程闭环，再委托 `audit_paper_prose.py` 完成 prose/structure/BibTeX/framework 审查；兼容单文件工程自然退化为单文件模式。助手按需独立诊断并持久化正式证明时使用 `--mode formal --require-framework --write-report --strict`，正常编译由 `render_paper.py` 调用。
+- `audit_latex_project.py`：正式 LaTeX 项目审计入口。递归展开 active `\input/\include`、检查 fragment/source-file 工程闭环，再委托 `audit_paper_prose.py` 完成 prose/structure/BibTeX/framework 审查。助手按需独立诊断并持久化正式证明时使用 `--mode formal --require-framework --write-report --strict`，正常编译由 `render_paper.py` 调用。
 - `audit_paper_prose.py`：底层非破坏性成稿审计实现；结果分为 `blocking / review_required / warning`。它保留维护级直接调用能力，但不是活动 LaTeX route 的默认入口。机器不推断数学正确性、定理适用性、术语语义等价、参数最优性或 citation 是否真正支持 claim。
 
 正文结构与表达由 `modules/05_writing/paper_writing_protocol.md` 管理，`modules/05_writing/latex.md` 只负责 LaTeX 载体适配；跨竞赛 Formula Trace、Algorithm Trace、Hard/Default/Recommendation、命题、Terminology、Numeric Style、Title Claim、深化证据处置、Paragraph Necessity、Paper Fragment stale 与 Citation Evidence 由 `core/writing_reasoning_contract.yaml` 管理。脚本只执行可确定性检查，不建立第二套正文规则。
@@ -120,7 +120,7 @@ python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.y
 ## LaTeX、评分与打包
 
 - `latex_delivery.py`：计算并核验 formal source bundle、audit report、compile profile、编译日志与 PDF 的证明链哈希；供正式编译和同步门复用。
-- `instantiate_latex_project.py`：将共享工程实例化到新目录，例如 `python scripts/instantiate_latex_project.py final_latex --competition MCM`。可按已核实的项目资料传入 `--edition`、`--language` 与 `--appendix`；已有项目沿用实际工程。
+- `instantiate_latex_project.py`：将共享工程实例化到新目录，例如 `python scripts/instantiate_latex_project.py final_latex`。可按已核实的项目资料传入 `--edition`、`--language` 与 `--appendix`；正文按目标语言填写。
 - `render_paper.py`：助手按 `core/compile_profiles.yaml` 执行正式 LaTeX audit → compile → compile-report 链，无需在正常编译前重复独立 audit；模板 manifest 校验仍是独立内部检查，模板 smoke build 不等价于正式交付证明。
 - `prepare_cumcm_class.py`：为 CUMCM CI/编译准备 class 依赖。
 - `score_submission.py`：按 `config/review_weights.json` 执行评委式评分；Hard 否决不能被总分掩盖。

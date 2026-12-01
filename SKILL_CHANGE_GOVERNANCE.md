@@ -1,5 +1,5 @@
 ---
-governance_version: 1.0.7
+governance_version: 1.0.8
 applies_to_skill: ">=6.3.0,<12.0.0"
 status: active
 ---
@@ -222,6 +222,8 @@ refactor/<topic>
 
 ## 9. 测试与验收
 
+现行测试从真实入口核对行为与产物。措辞、注释或行号变动复用原用例。行为变化只补能检出该差异的最小用例。旧版逐字校验在原发布提交按需重跑。
+
 ### 9.1 分层验证与正式平台
 
 开发分支 push 与 draft PR 优先在 GitHub Actions 安排受影响的专项测试及基础静态/生成检查。PR 冻结为 ready 时（包括 `ready_for_review` 事件）、显式 full dispatch 和 main push 执行正式完整验证；专项成功不能代替冻结验收。源码或生成文件提交发生变化后，必须对新的最终 head 重新验收。
@@ -230,7 +232,7 @@ refactor/<topic>
 
 已提交的耗时种子仅用于确定性文件分片调度，保存来源 commit、run、Python 版本和原始报告哈希。完整执行但门禁失败的历史报告也可提供度量，不能保存或复用 PASS。Python 3.14 度量用于 3.10 时仅作运行时长估计；各版本仍按当前 head 独立完成全部覆盖与正式验收。新增文件用种子的平均秒数/测试作调度估计；汇总从当前 checkout 重读种子并核对内容哈希、实际权重与分组。
 
-最终 head 还须通过 Static contract lint、Generated file contract、MATLAB native contract、LaTeX templates、Production LaTeX attestation 及适用的 Optimization baseline 等远端检查。所有分片无论成功或失败均保存日志及逐项/文件/收集耗时；报告每版本 wall time 与所有分片总 runner time，实测后才说明收益，不用解析微基准替代完整回归证据。
+最终 head 还须通过 Static contract lint、Generated file contract、MATLAB native contract、LaTeX CUMCM、Production LaTeX attestation 及适用的 Optimization baseline 等远端检查。所有分片无论成功或失败均保存日志及逐项/文件/收集耗时；报告每版本 wall time 与所有分片总 runner time，实测后才说明收益，不用解析微基准替代完整回归证据。
 
 Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git 来源快照等工具作业；作业内部调用 Python helper 不构成 Linux Python 正式兼容承诺。不得在没有明确兼容目标与验收依据时无限扩展完整 Python 矩阵，也不得在其他 workflow 隐藏执行 Linux 整仓完整 unittest。
 
@@ -252,7 +254,7 @@ Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git �
 - 同步器或状态：`tests.test_sync_project`、`tests.test_schemas`；
 - 工作簿：`tests.test_result_io` 与 artifact checker 测试；
 - MATLAB：模板静态测试与真实表头唯一匹配，涉及原生执行时核对 native job；
-- LaTeX：对应竞赛模板编译与未定义引用检查；
+- LaTeX：编译 CUMCM HSK，检查成品与引用；
 - 目录或产物契约：contract closure 和 structure 测试；
 - 版本升级：版本一致性和远端生成索引检查。
 

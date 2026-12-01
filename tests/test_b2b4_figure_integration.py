@@ -18,8 +18,16 @@ import latex_delivery as delivery
 import hsk_pack_submission as packager
 import sync_project as synchronizer
 import validate_submission_package as package_validator
+from render_paper import prepare_profile_files
 from artifact_fingerprint import combined_hash
 from submission_requirements import bound_compile_files, reproducibility_requirements
+
+
+def apply_cumcm_class(main):
+    source = main.read_text(encoding="utf-8")
+    if r"\documentclass{article}" in source:
+        main.write_text(source.replace(r"\documentclass{article}", r"\documentclass[withoutpreface]{cumcmthesis}"), encoding="utf-8")
+    prepare_profile_files(main.parent, "cumcm")
 
 
 class FigureFormalChainIntegrationTests(unittest.TestCase):
@@ -220,6 +228,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         main.write_text(main.read_text(encoding='utf-8').replace(
             '\\documentclass{article}', '\\documentclass{article}\n\\usepackage{graphicx}'),
             encoding='utf-8')
+        apply_cumcm_class(main)
         self.save_projection()
         self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
         audit = latex_audit.write_audit_report(
@@ -231,9 +240,9 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
             compiled = subprocess.run(command, cwd=self.latex, capture_output=True, text=True,
                                       encoding='utf-8', errors='replace', check=False)
             self.assertEqual(compiled.returncode, 0, compiled.stdout[-3000:] + compiled.stderr[-3000:])
-        profile = delivery.current_profile_config('diangong')
+        profile = delivery.current_profile_config('cumcm')
         report = delivery.write_compile_report(
-            project=self.latex, main=main, profile='diangong', engine='xelatex',
+            project=self.latex, main=main, profile='cumcm', engine='xelatex',
             bibliography='none', sequence=['xelatex', 'xelatex'], profile_config=profile)
         self.assertEqual(report['status'], 'passed', report)
         self.assertEqual(delivery.verify_compile_report(

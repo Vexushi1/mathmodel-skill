@@ -12,8 +12,6 @@ Mathematical / Interdisciplinary Contest in Modeling (COMAP)。
 | 时长 | 96 小时 (4 天) |
 | 队员 | 3 人 |
 | 语言 | English |
-| LaTeX 编译器 | pdflatex (亦可 xelatex) |
-| LaTeX 模板 | `templates/latex/mcm/` |
 | 引用格式 | IEEE / APA (任选, 内部一致即可) |
 | 题号 | A / B / C (MCM) + D / E / F (ICM) |
 | 默认子问题数 | 4-5 (题目通常含 3-5 个 subtask + 1 个 letter) |
@@ -38,10 +36,7 @@ Mathematical / Interdisciplinary Contest in Modeling (COMAP)。
 | `empirical.json` | 占位 (n=0); 阈值取自 COMAP judge guidelines | seed |
 | `empirical_notes.md` | 缺数据说明 + 阈值出处 | seed |
 | `winning_patterns.md` | Outstanding 共性 ~10 条 | seed |
-| `phrase_bank.md` | 英文学术句式 + Letter 模板 | seed |
 | `anti_patterns.md` | MCM 反模式 ~15 条 | seed |
-| `abstract_template.md` | 1-page Summary + Letter 双模板 | seed |
-| `paper_skeleton.md` | 25-40 页骨架 | seed |
 
 ## 数据来源声明
 

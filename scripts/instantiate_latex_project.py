@@ -14,23 +14,6 @@ from resolve_workflow import COMPETITION_PATH, ROOT, competition_profile, load_y
 from validate_template_manifest import validate_template_manifest
 
 
-# Translations of authoring headings, in the order chosen by the shared source files.
-# Body text is authored for the actual question. Chinese example models are not draft findings.
-HEADINGS_EN = {
-    "问题重述": "Problem Statement", "问题背景": "Background", "问题提出": "Objectives",
-    "问题分析": "Problem Analysis", "问题一的分析": "Analysis of Question 1",
-    "问题二的分析": "Analysis of Question 2", "模型假设": "Assumptions", "符号说明": "Notation",
-    "数据预处理": "Data Preparation", "数据问题与处理必要性": "Data Quality",
-    "处理方法与验证": "Processing and Verification", "模型准备": "Model Preliminaries",
-    "共享机理与基础关系": "Common Mechanisms", "公共判定关系或约束来源": "Shared Constraints",
-    "问题一模型建立及求解": "Model and Solution for Question 1",
-    "问题二模型建立及求解": "Model and Solution for Question 2",
-    "问题三模型建立及求解": "Model and Solution for Question 3",
-    "优化模型的建立": "Model Formulation", "扩展模型的建立": "Extended Model",
-    "模型求解": "Solution Method", "模型求解结果与分析": "Results and Analysis",
-    "模型的评价与推广": "Model Evaluation", "模型的优点": "Strengths",
-    "模型的不足与改进方向": "Limitations and Improvements",
-}
 ENGLISH_LAYOUT = r"""
 \renewcommand{\abstractname}{Abstract}
 \renewcommand{\figurename}{Figure}
@@ -45,31 +28,6 @@ ENGLISH_LAYOUT = r"""
 
 def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
-
-
-def adapt_english(root: Path, main: Path) -> None:
-    write(root / "config/metadata.tex", "\\title{Mathematical Modeling Report}\n")
-    preamble = root / "config/preamble.tex"
-    text = preamble.read_text(encoding="utf-8").replace("{命题}", "{Proposition}").replace("证明：", "Proof.")
-    write(preamble, text + ENGLISH_LAYOUT)
-    write(root / "frontmatter/abstract.tex",
-          "\\begin{abstract}\n% Summarize the question, method and actual findings here.\n"
-          "\\keywords{Enter keywords here}\n\\end{abstract}\n")
-    for path in sorted((root / "sections").glob("*.tex")):
-        if path.name == "10_ai_tool_statement.tex":
-            continue
-        headings = re.findall(r"^(\\(?:sub)*section)\{([^{}]+)\}", path.read_text(encoding="utf-8"), re.M)
-        if not headings:
-            raise ValueError(f"missing source headings in {path.name}")
-        lines = []
-        for command, label in headings:
-            if label not in HEADINGS_EN:
-                raise ValueError(f"no English label for {path.name}: {label}")
-            lines.append(f"{command}{{{HEADINGS_EN[label]}}}\n")
-        write(path, "\n".join(lines))
-    text = main.read_text(encoding="utf-8").replace("title={参考文献}", "title={References}")
-    write(main, text)
-    write(root / "references.bib", "% Add the sources actually cited in the paper.\n")
 
 
 def instantiate(destination: Path, *, competition=None, edition=None, language=None, appendix=False) -> dict:
@@ -143,7 +101,8 @@ def instantiate(destination: Path, *, competition=None, edition=None, language=N
             write(draft / "appendices/appendices.tex",
                   f"\\begin{{appendices}}\n\\section*{{{heading}}}\n% Add actual supporting material.\n\\end{{appendices}}\n")
         if language == "en":
-            adapt_english(draft, main)
+            preamble = draft / "config/preamble.tex"
+            write(preamble, preamble.read_text(encoding="utf-8") + ENGLISH_LAYOUT)
         # Preserve the selection in an existing compiled source even for drafts without State.
         metadata = draft / "config/metadata.tex"
         context = {"competition": competition, "edition": edition or None, "language": language,

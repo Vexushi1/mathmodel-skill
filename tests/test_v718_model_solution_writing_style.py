@@ -241,7 +241,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertIn("narrative_quality_from_connector_words_only", audit["must_not_claim"])
         self.assertIn("heading_quality_from_character_count_only", audit["must_not_claim"])
 
-    def test_reference_papers_do_not_become_runtime_templates(self):
+    def test_solver_narrative_uses_the_shared_prose_rules(self):
         anti_template = "\n".join(
             self.contract["model_establishment_solution_narrative"]["anti_template_boundary"]
         )
@@ -249,9 +249,6 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertEqual(self.contract["scope"]["anti_template_boundary"], ["正文避免无必要地连续重复句式；摘要已规定的固定句式除外。"])
         self.assertIn("first_use_chain", self.contract["solver_justification"])
         self.assertIn("alternative_method_rule", self.contract["solver_justification"])
-        combined = self.contract_text + "\n" + self.protocol + "\n" + self.cleanup
-        self.assertNotIn("A066", combined)
-        self.assertNotIn("A196", combined)
 
     def test_no_modeling_or_runtime_gate_schema_expansion(self):
         forbidden_tokens = (

@@ -152,7 +152,7 @@
 ### AUD-10 · P1 · LaTeX 实际输入依赖未完全绑定编译证据
 
 - **证据：已真实编译复现。** 本地 `.sty` 用标准 `\InputIfFileExists` 载入 `values.cfg`；PDF 显示系数 2。随后 cfg 改为 3、不重编译，source hash 不变，旧 audit/compile verification 均返回空 issues。
-- **定位与编译条件：** `scripts/latex_delivery.py:21,133–150,330–334,447–456`。合成无文献工程通过 `render_paper.py --profile mcm_icm --bibliography none --runs 1 --clean` 显式参数编译，未更改竞赛默认 profile。
+- **定位与编译条件：** `scripts/latex_delivery.py:21,133–150,330–334,447–456`。合成无文献工程在当时固定版本下以显式文献和轮次参数编译。
 - **影响：** 源码已变化但旧 PDF 仍被当前证明链接受；文件存在且主 tex hash 没变不足以证明来源一致。
 - **最小修改：** `scripts/latex_delivery.py` 的依赖发现与 `audit_latex_project.py` / `render_paper.py` 协作，覆盖支持的静态输入，并利用编译实际输入记录核对工程内依赖。遇到无法证明的动态路径，不得标记正式 current/passed，并提示补全来源绑定；避免声称正则能解析全部 TeX。
 - **验收：** `.tex/.sty/.cls/.cfg/.def` 条件/嵌套本地依赖、增删/修改、工程外依赖边界、源文件与 PDF 绑定；修改任何实际本地输入后旧报告必须失效。记录实际编译命令、profile 与 source bundle。

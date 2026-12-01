@@ -1,9 +1,13 @@
 """Business expectations for the shared starter and a Word-only, read-only review."""
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+
 import yaml
 
-from g1a_current_behavior import LOADER, read_coverage, sha256
+from g1a_current_behavior import LOADER, sha256
 
 
 TEMPLATE = "templates/latex/cumcm/hsk"
@@ -52,28 +56,29 @@ def expected_cumcm_draft(checkout):
             "edition": None, "edition_rules_verified": False}
 
 
-def word_review_expected(old_rows, reference, candidate):
-    """Return the entire expected conditional projection using independently checked Git sources."""
-    expected = []
-    for path, selectors, when in WORD_CONDITIONAL:
-        coverage = "whole_file"
-        if selectors:
-            if path == ADAPTER:
-                # This adapter's introduction changed to describe the common template.
-                # Read its introduction and entire target up to the next sibling heading.
-                raw = candidate.source(path)
-                heading = selectors["headings"][0].encode()
-                first = raw.index(b"\n## ") + 1
-                if raw.count(b"\n" + heading + b"\n") != 1:
-                    raise ValueError("shared adapter target heading is missing or ambiguous")
-                start = raw.index(b"\n" + heading + b"\n") + 1
-                stop = raw.find(b"\n## ", start + len(heading))
-                coverage = sha256(raw[:first] + raw[start:stop + 1 if stop >= 0 else len(raw)])
-            else:
-                rows = [r for r in old_rows if r["path"] == path and r["selectors"] == selectors]
-                if len(rows) != 1:
-                    raise ValueError(f"reference lacks a unique accepted selection: {path}")
-                coverage = read_coverage(rows[0], reference.source(path))
-        expected.append({"path": path, "selectors": selectors, "origin": "skill", "resolution": "exact",
-                         "when": when, "ranges": coverage})
-    return expected
+def expected_ranges(reference, candidate, path, selectors):
+    """Apply the pinned reader to the candidate's verified bytes, independently of its plan."""
+    raw = candidate.source(path)
+    if not selectors:
+        return [[1, len(raw.splitlines())]]
+    reference.source("scripts/reading_plan.py")
+    query = """import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from reading_plan import SourceReader
+print(json.dumps(SourceReader(Path(sys.argv[2])).describe(json.load(sys.stdin))))
+"""
+    captured = subprocess.check_output(
+        [sys.executable, "-I", "-c", query, str(reference.root / "scripts"), str(candidate.root)],
+        input=json.dumps({"path": path, **selectors}), text=True,
+    )
+    row = json.loads(captured)
+    if row["sha256"] != sha256(raw) or row["resolution"] != "exact":
+        raise ValueError(f"cannot resolve the complete selection from Git: {path}")
+    return row["ranges"]
+
+
+def word_review_expected(reference, candidate):
+    return [{"path": path, "selectors": selectors, "origin": "skill", "resolution": "exact",
+             "when": when, "ranges": expected_ranges(reference, candidate, path, selectors)}
+            for path, selectors, when in WORD_CONDITIONAL]

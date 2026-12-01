@@ -109,7 +109,7 @@ def resolve_main(
             if value:
                 candidates.append(project / str(value))
         candidates.extend(project / str(name) for name in profile.get("main_aliases", []))
-    candidates.extend(project / name for name in ("main.tex", "paper.tex", "hsk_main.tex"))
+    candidates.extend(project / name for name in ("hsk_main.tex", "main.tex", "paper.tex"))
     detected = [path for path in dict.fromkeys(candidates) if path.is_file()]
     if detected:
         return detected[0]
@@ -136,9 +136,6 @@ def detect_tex_requirements(main: Path) -> dict[str, bool]:
     bibtex_backend = bool(re.search(r"(?:^|,)\s*backend\s*=\s*bibtex\b", packages.get("biblatex", "")))
     return {
         "cumcm": documentclass == "cumcmthesis",
-        "mcm": documentclass == "mcmthesis" or any(
-            path.relative_to(main.parent.resolve()).with_suffix("").as_posix().lower() == "mcm/summary"
-            for path in files),
         "needs_xetex": documentclass in {"cumcmthesis", "ctexart", "ctexrep", "ctexbook"}
                        or bool({"fontspec", "xeCJK", "ctex"} & packages.keys()),
         "uses_biber": biblatex and not bibtex_backend,
@@ -147,12 +144,7 @@ def detect_tex_requirements(main: Path) -> dict[str, bool]:
 
 
 def validate_profile_identity(main: Path, profile_name: str, profile_config: Mapping[str, Any]) -> None:
-    """Reject known-profile/template mismatches before materialization or compilation.
-
-    Identity checks are declared by ``core/compile_profiles.yaml``. Profiles without a
-    declared identity remain compatibility profiles; profiles with an identity must match
-    the actual main document rather than only sharing an engine/bibliography sequence.
-    """
+    """Check the main source against its declared document class."""
     identity = profile_config.get("identity") or {}
     if not isinstance(identity, Mapping):
         raise SystemExit(f"compile profile {profile_name} has invalid identity metadata")
@@ -165,25 +157,15 @@ def validate_profile_identity(main: Path, profile_name: str, profile_config: Map
     if actual_class != expected_class:
         raise SystemExit(
             f"compile profile {profile_name} requires documentclass {expected_class}, "
-            f"but {main.name} declares {actual_class or '<missing>'}; choose the matching profile/template"
+            f"but {main.name} declares {actual_class or '<missing>'}"
         )
 
 
 def infer_profile(main: Path, profiles: dict[str, dict[str, Any]]) -> str:
     requirements = detect_tex_requirements(main)
-    lowered_path = main.as_posix().lower()
-    if requirements["cumcm"]:
-        candidate = "cumcm"
-    elif requirements["mcm"] or re.search(r"(^|[/_-])(mcm|icm)([/_.-]|$)", lowered_path):
-        candidate = "mcm_icm"
-    elif "diangong" in lowered_path or "电工" in main.as_posix():
-        candidate = "diangong"
-    else:
-        raise SystemExit(
-            "cannot safely infer compile profile; specify --profile. "
-            "Unknown LaTeX projects must not default to MCM/ICM."
-        )
-
+    candidate = "cumcm"
+    if not requirements["cumcm"]:
+        raise SystemExit("CUMCM HSK requires documentclass cumcmthesis")
     if candidate not in profiles:
         raise SystemExit(f"inferred profile is unavailable: {candidate}")
     config = profiles[candidate]
@@ -195,10 +177,6 @@ def infer_profile(main: Path, profiles: dict[str, dict[str, Any]]) -> str:
 
 def validate_toolchain(requirements: Mapping[str, bool], candidate: str,
                        engine: str, bibliography: str) -> None:
-    if requirements["cumcm"] and candidate in {"mcm_icm", "diangong"}:
-        raise SystemExit(f"profile {candidate} targets an existing external project; use cumcm for cumcmthesis")
-    if requirements["mcm"] and candidate == "diangong":
-        raise SystemExit("profile diangong does not match documentclass mcmthesis")
     if requirements["needs_xetex"] and engine not in {"xelatex", "lualatex"}:
         raise SystemExit(f"profile {candidate} uses {engine}, but the document requires a Unicode/CJK engine")
     if requirements["uses_biber"] and bibliography != "biber":
@@ -331,8 +309,6 @@ def main() -> int:
 
     project = Path(args.project).resolve()
     if not project.is_dir():
-        if project in {(ROOT / "templates/latex" / name).resolve() for name in ("mcm", "diangong")}:
-            raise SystemExit("retired template directory; create a shared starter with scripts/instantiate_latex_project.py DEST")
         raise SystemExit(f"project directory not found: {project}")
     profiles = load_profiles()
     explicit = resolve_profile_name(args.profile, profiles)

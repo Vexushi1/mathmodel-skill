@@ -214,6 +214,8 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
 
     def proof(self, *, real_compile=False):
         main = self.latex / 'main.tex'
+        if real_compile:
+            figure_fixture.apply_cumcm_class(main)
         findings = latex_audit.audit_project(
             main, framework_path=self.root / '模型论文框架.md', require_framework=True)
         self.assertEqual(findings, [], findings)
@@ -241,9 +243,9 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
                     token = path.relative_to(self.latex).as_posix() if path.is_relative_to(self.latex) \
                         else '../' + path.relative_to(self.root).as_posix()
                     recorder.write(f'INPUT {token}\n')
-        profile = delivery.current_profile_config('diangong')
+        profile = delivery.current_profile_config('cumcm')
         report = delivery.write_compile_report(
-            project=self.latex, main=main, profile='diangong', engine='xelatex',
+            project=self.latex, main=main, profile='cumcm', engine='xelatex',
             bibliography='none', sequence=['xelatex', 'xelatex'], profile_config=profile)
         self.assert_current_proof(audit, report)
         return audit, report

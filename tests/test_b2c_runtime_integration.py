@@ -249,8 +249,8 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
         )
         with patch.object(claim_consumption, "formal_paper_gate", return_value=self.gate):
             report = latex_delivery.write_compile_report(
-                project=self.main.parent, main=self.main, profile="mcm_icm",
-                engine="pdflatex", bibliography="none", sequence=["pdflatex"],
+                project=self.main.parent, main=self.main, profile="cumcm",
+                engine="xelatex", bibliography="none", sequence=["xelatex"],
             )
             issues = latex_delivery.verify_compile_report(
                 project=self.main.parent, main=self.main, pdf=pdf, report=report,
@@ -349,6 +349,9 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
             "paper_source"
         ]["entrypoint"]
         main = self.root / entrypoint
+        if real_compile:
+            from tests.test_b2b4_figure_integration import apply_cumcm_class
+            apply_cumcm_class(main)
         findings = audit_latex_project.audit_project(
             main, framework_path=self.root / "模型论文框架.md", require_framework=True,
         )
@@ -395,9 +398,9 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
                         else "../" + path.relative_to(self.root).as_posix()
                     )
                     recorder.write(f"INPUT {token}\n")
-        profile = latex_delivery.current_profile_config("diangong")
+        profile = latex_delivery.current_profile_config("cumcm")
         report = latex_delivery.write_compile_report(
-            project=main.parent, main=main, profile="diangong", engine="xelatex",
+            project=main.parent, main=main, profile="cumcm", engine="xelatex",
             bibliography="none", sequence=["xelatex", "xelatex"],
             profile_config=profile,
         )

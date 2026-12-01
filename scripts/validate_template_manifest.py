@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import re
 from pathlib import Path
 
@@ -31,14 +30,6 @@ def _normalize_tex_source(source: str) -> str:
     if not path.suffix:
         path = path.with_suffix(".tex")
     return path.as_posix()
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _strip_tex_comments(text: str) -> str:
@@ -164,32 +155,6 @@ def validate_template_manifest(path: str | Path) -> list[str]:
         entry_path = template_root / entry
         if not entry_path.exists():
             errors.append(f"canonical template entry missing: {entry}")
-
-    for key in ("external_reference_exemplar", "framework_reference"):
-        reference = canonical.get(key)
-        status = canonical.get(key.replace("exemplar", "status")) if key == "external_reference_exemplar" else canonical.get("framework_reference_status")
-        if status in {"imported_verified", "adapted_verified"}:
-            if not reference:
-                errors.append(f"{key} must be declared when status is {status}")
-            elif not (template_root / reference).exists():
-                errors.append(f"verified reference missing: {reference}")
-
-    provenance = manifest.get("reference_provenance", {}) or {}
-    for record_name, path_key in (
-        ("user_template_source", "stored_adaptation"),
-        ("framework_source", "stored_notes"),
-    ):
-        record = provenance.get(record_name, {}) or {}
-        relative = record.get(path_key)
-        expected = str(record.get("stored_sha256", "")).lower()
-        if not relative or not expected:
-            errors.append(f"reference_provenance.{record_name} requires {path_key} and stored_sha256")
-            continue
-        stored = template_root / relative
-        if not stored.is_file():
-            errors.append(f"stored reference missing: {relative}")
-        elif _sha256(stored) != expected:
-            errors.append(f"stored reference sha256 mismatch: {relative}")
 
     skeleton = manifest.get("paper_skeleton", {}).get("ordered_slots", []) or []
     for slot in skeleton:
