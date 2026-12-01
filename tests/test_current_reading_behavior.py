@@ -3,6 +3,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+import yaml
+
 from current_reading_behavior import VerifiedCheckout, compare, compare_case
 from reading_plan_observer import worker
 
@@ -98,6 +100,100 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         result = self.observe(candidate)
         self.assertFalse(result["pass"], result)
         self.assertIn("project_sources[0].status", result["reading_differences"])
+
+    def test_current_authority_metadata_matches_git_and_rejects_drift(self):
+        sources = {
+            "skill": ("core/bootstrap.yaml", "skill_version"),
+            "project_state": ("core/project_state.schema.yaml", "version"),
+            "claim_consumption": ("core/claim_consumption_contract.yaml", "version"),
+            "state_transition": ("core/state_transition_contract.yaml", "version"),
+            "writing_reasoning": ("core/writing_reasoning_contract.yaml", "schema_version"),
+            "runtime_assurance": ("core/runtime_assurance_contract.yaml", "version"),
+            "review_receipt_consumption": ("core/review_receipt_consumption_contract.yaml", "version"),
+        }
+        expected = {name: str(yaml.safe_load(self.checkout.source(path))[key])
+                    for name, (path, key) in sources.items()}
+        self.assertEqual(self.original["authority_versions"], expected)
+        for field, value in (("skill", "unregistered"), ("runtime_assurance", None),
+                             ("case_memory_retrieval", "unregistered")):
+            with self.subTest(field=field):
+                candidate = deepcopy(self.original)
+                versions = candidate["authority_versions"]
+                if value is None:
+                    del versions[field]
+                else:
+                    versions[field] = value
+                result = self.observe(candidate)
+                self.assertFalse(result["pass"], result)
+                self.assertIn(field, result["authority_version_differences"])
+
+    def test_artifact_qualification_and_output_changes_fail(self):
+        reference = self.original["plan"]
+        artifact = reference["assurance"]["artifact_assurance"]
+        self.assertIn("accepted_solution_workbook", artifact["effective_artifacts"])
+        self.assertGreater(len(reference["available_after_modules"]), 1)
+        for mode in ("status", "evidence", "effective", "extra", "missing", "order"):
+            with self.subTest(mode=mode):
+                candidate = deepcopy(self.original)
+                plan = candidate["plan"]
+                assurance = plan["assurance"]
+                artifacts = assurance["artifact_assurance"]
+                if mode == "status":
+                    assurance["status"] = "review_required" if assurance["status"] == "pass" else "pass"
+                    expected = "assurance.status"
+                elif mode == "evidence":
+                    index = next(i for i, row in enumerate(artifacts["evidence"])
+                                 if row["artifact"] == "accepted_solution_workbook" and row["status"] == "verified")
+                    artifacts["evidence"][index]["status"] = "hash_mismatch"
+                    expected = f"assurance.artifact_assurance.evidence[{index}].status"
+                elif mode == "effective":
+                    artifacts["effective_artifacts"].remove("accepted_solution_workbook")
+                    expected = "assurance.artifact_assurance.effective_artifacts.length"
+                else:
+                    outputs = plan["available_after_modules"]
+                    if mode == "extra":
+                        outputs.append("invented_artifact")
+                    elif mode == "missing":
+                        outputs.pop()
+                    else:
+                        outputs.reverse()
+                    expected = "available_after_modules[0]" if mode == "order" else "available_after_modules.length"
+                result = self.observe(candidate)
+                self.assertFalse(result["pass"], result)
+                self.assertIn(expected, result["resolver_differences"])
+
+    def test_current_writing_runtime_rejects_changes_to_either_mirror(self):
+        reference = worker(ROOT, 18)
+        runtime = reference["plan"]["writing_runtime"]
+        self.assertEqual(runtime, reference["plan"]["runtime_plan"]["writing_runtime"])
+        self.assertFalse(runtime["full_reasoning_authority_preloaded"])
+        self.assertGreater(len(runtime["fallback_triggers"]), 1)
+        for mirror in ("writing_runtime", "runtime_plan.writing_runtime"):
+            for mode in ("extra", "duplicate", "missing", "order", "preload", "stage"):
+                with self.subTest(mirror=mirror, mode=mode):
+                    candidate = deepcopy(reference)
+                    plan = candidate["plan"]
+                    current = (plan["writing_runtime"] if mirror == "writing_runtime"
+                               else plan["runtime_plan"]["writing_runtime"])
+                    triggers = current["fallback_triggers"]
+                    if mode == "extra":
+                        triggers.append("unregistered_fallback_reason")
+                    elif mode == "duplicate":
+                        triggers.append(triggers[0])
+                    elif mode == "missing":
+                        triggers.pop()
+                    elif mode == "order":
+                        triggers.reverse()
+                    elif mode == "preload":
+                        current["full_reasoning_authority_preloaded"] = True
+                    else:
+                        current["authoring_sequence"][0]["read_now"].append("unregistered_source")
+                    result = compare_case(reference, candidate, self.checkout, self.checkout)
+                    self.assertFalse(result["pass"], result)
+                    field = ("full_reasoning_authority_preloaded" if mode == "preload" else
+                             "authoring_sequence[0].read_now" if mode == "stage" else "fallback_triggers")
+                    self.assertTrue(any(path.startswith(f"{mirror}.{field}")
+                                        for path in result["resolver_differences"]), result)
 
     def test_missing_case_fails_as_incomplete(self):
         with self.assertRaisesRegex(ValueError, "P2 case IDs"):
