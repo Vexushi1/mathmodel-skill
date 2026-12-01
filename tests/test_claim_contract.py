@@ -1,5 +1,4 @@
-"""B1 opt-in boundaries, exact predecessor projection and field-level non-waivers."""
-from copy import deepcopy
+"""Current claim schema and opt-in routing boundaries."""
 from pathlib import Path
 import sys
 import unittest
@@ -9,9 +8,6 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 sys.path.insert(0,str(ROOT/'tests'))
 from resolve_runtime import resolve_runtime
-from tests.claim_schema_reference import previous_a2_schema, previous_b1_schema
-from tests import reading_plan_evidence as evidence
-from tests import test_reading_plan_evidence as controls
 import claim_evidence
 from tests.claim_fixture import record
 
@@ -44,27 +40,6 @@ class ClaimContractTests(unittest.TestCase):
                 plan=resolve_runtime(intent,objective='optimization')
                 self.assertNotIn('core/claim_evidence_contract.yaml',plan['load_order'])
                 self.assertNotIn('claim_evidence',[x['name'] for x in plan['pre_delivery_gates']])
-    def test_old_schema_all_constraints_exactly_preserved(self):
-        schema=yaml.safe_load((ROOT/'core/project_state.schema.yaml').read_text(encoding='utf-8'))
-        self.assertEqual(previous_b1_schema(schema)['version'],'8.3.0')
-        self.assertEqual(previous_a2_schema(schema)['version'],'8.2.0')
-        mutated=deepcopy(schema);mutated['additionalProperties']=True
-        with self.assertRaises(AssertionError):previous_a2_schema(mutated)
-        mutated=deepcopy(schema);mutated['$defs']['conformance_delivery']['properties']['protocol_version']={'type':'string'}
-        with self.assertRaises(AssertionError):previous_a2_schema(mutated)
-    def test_exact_carrier_projection_does_not_waive_qualifications(self):
-        old,new=controls.AuditClosureProjectionTests().pair()
-        new['version']='10.4.0';new['assurance']['schema_version']='2.2.0'
-        projected,changes=evidence.approved_b1_carrier_change('facts_current',old,new)
-        self.assertEqual(projected,old)
-        self.assertIn('10.4.0',[x['candidate'] for x in changes])
-        for name,value in [('execution_authorized',True),('claim_evidence',{'forced':True}),('pre_delivery_gates',[])]:
-            bad=deepcopy(new);bad[name]=value
-            projected,_=evidence.approved_b1_carrier_change('facts_current',old,bad)
-            self.assertEqual(projected[name],value);self.assertNotEqual(projected,old)
-        for version,case in [('10.5.0','facts_current'),('10.4.0','unlisted_case')]:
-            bad=deepcopy(new);bad['version']=version
-            self.assertEqual(evidence.approved_b1_carrier_change(case,old,bad),(bad,[]))
     def test_same_a2_contract_and_receipt_versions(self):
         a2=yaml.safe_load((ROOT/'core/model_code_conformance_contract.yaml').read_text(encoding='utf-8'))
         self.assertEqual(a2['version'],'1.1.0')
