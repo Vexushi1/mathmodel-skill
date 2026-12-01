@@ -61,6 +61,7 @@ CURRENT_MAINTENANCE_DOCS = {
 }
 SKILL_INDEX_SECTION_ORDER = (
     ("active_runtime_reference", "Active Runtime & Reference"),
+    ("repository_maintenance", "Repository Tests & Maintenance"),
     ("current_maintenance", "Current Maintenance Records"),
     ("migration_compatibility", "Migration / Compatibility Records"),
     ("historical_provenance", "Historical Maintenance Provenance"),
@@ -136,6 +137,8 @@ def skill_index_section(relative: Path) -> str:
     """Classify active-package files for navigation without changing manifest coverage."""
     if relative == Path("legacy/README.md"):
         return "legacy_navigation"
+    if relative.parts and relative.parts[0] in {"tests", ".github"}:
+        return "repository_maintenance"
     if not relative.parts or relative.parts[0] != "docs":
         return "active_runtime_reference"
     if relative in CURRENT_REFERENCE_DOCS:
@@ -152,7 +155,7 @@ def skill_index_section(relative: Path) -> str:
     return "historical_provenance"
 
 
-def skill_index_text(files: list[Path], version: str) -> str:
+def skill_index_text(files: list[Path], version: str, normative_docs: dict[str, str] | None = None) -> str:
     """Render the Skill index as semantic navigation sections.
 
     Classification changes only index presentation. iter_files()/MANIFEST continue
@@ -168,9 +171,8 @@ def skill_index_text(files: list[Path], version: str) -> str:
         "",
         f"当前 Skill 版本：{version}",
         "",
-        "本索引按使用语义分区。只有 **Active Runtime & Reference** 表示默认活动导航；",
-        "Maintenance / Migration / Historical 分区仅保留维护、兼容与 provenance，不因此成为 Runtime Authority。",
-        "历史归档正文仍通过 `legacy/README.md` 追溯；所有本索引文件是否进入 MANIFEST 仍由 `iter_files()` 独立决定。",
+        "本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。",
+        "兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。",
         "",
     ]
     for key, title in SKILL_INDEX_SECTION_ORDER:
@@ -178,7 +180,10 @@ def skill_index_text(files: list[Path], version: str) -> str:
         if not members:
             continue
         lines.extend([f"## {title}", ""])
-        lines.extend(f"- `{path.as_posix()}`" for path in members)
+        for path in members:
+            scope = (normative_docs or {}).get(path.as_posix())
+            suffix = f"（正式读取：{scope}）" if scope else ""
+            lines.append(f"- `{path.as_posix()}`{suffix}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -489,6 +494,13 @@ def generated_payloads() -> dict[Path, str]:
         sys.path.pop(0)
     existing = existing_full_reading_outputs()
     full_reading = full_reading_payloads(ROOT)
+    corpus_manifest = json.loads(full_reading.get(ROOT / FULL_READING / "manifest.json", "{}"))
+    normative_docs = {
+        source["path"]: ("全文" if sum(part["end"] - part["start"] for part in source["parts"])
+                         == source["bytes"] else "选段")
+        for source in corpus_manifest.get("sources", [])
+        if source["path"].startswith("docs/")
+    }
     guide_sources = (
         ROOT / "core" / "workflow_router.yaml",
         ROOT / "core" / "writing_runtime_contract.yaml",
@@ -535,7 +547,7 @@ def generated_payloads() -> dict[Path, str]:
         ) + "\n"
         files = sorted(set(files) | {case_relative}, key=lambda item: item.as_posix())
     template_files = template_index_files(files)
-    skill_payload = skill_index_text(files, version)
+    skill_payload = skill_index_text(files, version, normative_docs)
     template_payload = index_text("HSK Active Template Index", template_files, version)
     legacy_skill_payload = compatibility_pointer(SKILL_INDEX.name)
     legacy_template_payload = compatibility_pointer(TEMPLATE_INDEX.name)
