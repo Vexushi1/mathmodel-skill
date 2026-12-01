@@ -421,6 +421,35 @@ class ChunkCoverageTests(unittest.TestCase):
                         self.assertFalse(result["complete"], result)
                         self.assertEqual(result["byte_verification"], "failed")
                         self.assertEqual(result["missing_ranges"], [[1, 2]])
+                truncated = dict(first, text=lines[0])
+                forged = dict(last, text=lines[-1][:-1] + "假")
+                self.assertEqual(len(forged["text"].encode()), len(last["text"].encode()))
+                for options in ({}, {"expected_source": original}):
+                    for returned, missing in (
+                        ([truncated, last], [[1, 2]]),
+                        ([first, forged], [[4, 4]]),
+                        ([truncated, forged], ranges),
+                        ([truncated], ranges),
+                        ([dict(first, source_commit=None), last], [[1, 2]]),
+                    ):
+                        with self.subTest(options=bool(options), missing=missing, returned=returned):
+                            checked = READING.validate_chunk_coverage(ranges, returned, **options)
+                            self.assertFalse(checked["complete"], checked)
+                            self.assertEqual(checked["missing_ranges"], missing)
+                            self.assertEqual(checked["byte_verification"], "failed")
+                mixed = READING.validate_chunk_coverage(
+                    ranges, [truncated, dict(last, source_commit=new_pin)])
+                self.assertFalse(mixed["complete"], mixed)
+                self.assertIn("source identity differs across chunks", mixed["issues"])
+                unknown_chunks = [dict(chunk, source_commit="0" * 40) for chunk in (first, last)]
+                intact = READING.validate_chunk_coverage(ranges, unknown_chunks)
+                self.assertTrue(intact["complete"], intact)
+                self.assertEqual(intact["byte_verification"], "unavailable")
+                unknown_chunks[0]["text"] = lines[0]
+                damaged = READING.validate_chunk_coverage(ranges, unknown_chunks)
+                self.assertFalse(damaged["complete"], damaged)
+                self.assertEqual(damaged["missing_ranges"], [[1, 2]])
+                self.assertEqual(damaged["byte_verification"], "unavailable")
                 unknown = READING.validate_chunk_coverage([[1, 2]], [dict(first, source_commit="0" * 40)])
                 self.assertTrue(unknown["complete"], unknown)
                 self.assertEqual(unknown["byte_verification"], "unavailable")
@@ -448,6 +477,8 @@ class ChunkCoverageTests(unittest.TestCase):
         result = READING.validate_chunk_coverage([[1, 3]], [self.chunk(1, 3, "one\ntwo")])
         self.assertFalse(result["complete"])
         self.assertTrue(any("line count mismatch" in issue for issue in result["issues"]))
+        self.assertEqual(result["missing_ranges"], [[1, 3]])
+        self.assertEqual(result["byte_verification"], "unavailable")
 
     def test_overlapping_chunks_are_not_silently_counted_as_complete(self):
         result = READING.validate_chunk_coverage(

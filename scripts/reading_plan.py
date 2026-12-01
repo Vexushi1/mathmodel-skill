@@ -100,7 +100,8 @@ def validate_chunk_coverage(
     With no explicit original, use local Git objects at the selected Skill commit when
     available. Structural coverage alone retains its prior result and reports byte_verification
     as unavailable. A verified byte result covers returned chunks; missing_ranges still
-    identifies outstanding intervals. Never build expected bytes from the response.
+    identifies outstanding intervals. Invalid chunks do not count toward coverage.
+    Never build expected bytes from the response.
     """
     issues: list[str] = []
     expected_raw: list[tuple[int, int]] = []
@@ -128,6 +129,7 @@ def validate_chunk_coverage(
     ]
     normalized_chunks: list[tuple[int, int, int, dict[str, Any]]] = []
     identities: set[tuple[Any, ...]] = set()
+    source_chunk: dict[str, Any] | None = None
     required_fields = {
         "path", "source_commit", "source_sha256", "source_blob_sha",
         "start_line", "end_line", "text",
@@ -151,6 +153,7 @@ def validate_chunk_coverage(
             continue
         if not isinstance(chunk["path"], str) or not chunk["path"]:
             issues.append(f"chunk {index} has no source path")
+            continue
         origin = chunk.get("origin", "skill")
         project_snapshot = chunk.get("project_snapshot")
         if origin == "project":
@@ -168,13 +171,23 @@ def validate_chunk_coverage(
                 continue
         elif origin != "skill" or not isinstance(chunk["source_commit"], str) or not chunk["source_commit"]:
             issues.append(f"chunk {index} has no selected commit")
+            continue
         source_sha256 = chunk["source_sha256"]
         if source_sha256 is not None and (
             not isinstance(source_sha256, str) or re.fullmatch(r"[0-9a-fA-F]{64}", source_sha256) is None
         ):
             issues.append(f"chunk {index} has an invalid source SHA-256; blob IDs are not substitutes")
+            continue
         if chunk["source_blob_sha"] is not None and not isinstance(chunk["source_blob_sha"], str):
             issues.append(f"chunk {index} has an invalid blob ID")
+            continue
+        identities.add((
+            chunk["path"], chunk["source_commit"], source_sha256, chunk["source_blob_sha"],
+            origin, chunk.get("project_root"),
+            tuple(project_snapshot.get(key) for key in ("path", "sha256", "state_generation", "present"))
+            if isinstance(project_snapshot, dict) else None,
+        ))
+        source_chunk = chunk
         actual_lines = len(chunk["text"].splitlines())
         declared_lines = end - start + 1
         if actual_lines != declared_lines:
@@ -182,21 +195,16 @@ def validate_chunk_coverage(
                 f"chunk {index} line count mismatch for {start}-{end}: "
                 f"expected {declared_lines}, received {actual_lines}"
             )
-        identities.add((
-            chunk["path"], chunk["source_commit"], source_sha256, chunk["source_blob_sha"],
-            origin, chunk.get("project_root"),
-            tuple(project_snapshot.get(key) for key in ("path", "sha256", "state_generation", "present"))
-            if isinstance(project_snapshot, dict) else None,
-        ))
+            continue
         normalized_chunks.append((start, end, index, chunk))
 
     if len(identities) > 1:
         issues.append("source identity differs across chunks")
     explicit_source = expected_source is not None
     byte_verification = "unavailable"
-    if expected_source is None and normalized_chunks and not issues:
+    if expected_source is None and source_chunk is not None and len(identities) == 1:
         try:
-            expected_source = _pinned_chunk_source(normalized_chunks[0][3])
+            expected_source = _pinned_chunk_source(source_chunk)
         except ValueError as exc:
             issues.append(str(exc))
             normalized_chunks.clear()
