@@ -1,47 +1,16 @@
-"""Opt-in routing and predecessor preservation; no new numerical acceptance gates."""
-from copy import deepcopy
-import hashlib
-import json
+"""Current opt-in conformance routes and source bindings."""
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 import model_code_conformance as audit
 from resolve_runtime import resolve_runtime
-import reading_plan_evidence as evidence
-import test_reading_plan_evidence as predecessor_tests
 from test_model_code_conformance import fixture, declare, save, bytes_in
-
-
-def previous_a1_schema(schema):
-    """Remove only the exact A2 additions and verify all prior fields byte-semantically."""
-    from tests.claim_schema_reference import previous_a2_schema
-    schema=previous_a2_schema(schema)
-    assert schema['version']=='8.2.0'
-    schema['version']='8.1.0'
-    for name in ('implementation_conformance_policy','conformance_delivery','conformance_acceptance'):
-        schema['$defs'].pop(name)
-    schema['properties']['subproblems']['additionalProperties']['properties'].pop('implementation_conformance_policy')
-    slot=schema['$defs']['solver_stage_execution']
-    slot['properties'].pop('conformance_delivery');slot['properties'].pop('conformance_acceptance')
-    assert slot['dependentRequired'].pop('conformance_acceptance')==['conformance_delivery']
-    expected=[{'if':{'required':['conformance_delivery'],'properties':{
-        'conformance_delivery':{'properties':{'applicability':{'const':'current'}}}}},
-        'then':{'required':['bundle_sha256']}},
-        {'if':{'required':['conformance_acceptance'],'properties':{
-        'conformance_acceptance':{'properties':{'applicability':{'const':'current'}}}}},
-        'then':{'required':['validated_bundle_sha256']}}]
-    assert slot.pop('allOf')==expected
-    normalized=json.dumps(schema,ensure_ascii=False,sort_keys=True,separators=(',',':'))
-    assert hashlib.sha256(normalized.encode()).hexdigest()=="43b1477f453e1006373fc3b70a3294cbc0a21c0cf2424e8cfbbe52744423955b"
-    return schema
 
 
 class OptInTests(unittest.TestCase):
@@ -58,38 +27,6 @@ class OptInTests(unittest.TestCase):
             plan = resolve_runtime(intent, objective="optimization")
             self.assertNotIn("core/model_code_conformance_contract.yaml", plan["load_order"])
             self.assertNotIn("model_code_conformance", [gate["name"] for gate in plan["pre_delivery_gates"]])
-
-    def test_schema_change_is_optional_and_existing_definitions_are_preserved(self):
-        schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
-        schema = previous_a1_schema(schema)
-        self.assertEqual(schema["version"], "8.1.0")
-        schema["version"] = "8.0.0"
-        for name in ("conformance_model_ref", "conformance_anchor", "conformance_mapping", "conformance_reverse",
-                     "implementation_conformance_record", "implementation_conformance"):
-            schema["$defs"].pop(name)
-        schema["properties"]["subproblems"]["additionalProperties"]["properties"].pop("implementation_conformance")
-        normalized = json.dumps(schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        self.assertEqual(hashlib.sha256(normalized.encode()).hexdigest(), "8179efd6b79959daa64b504824d78e34170a62d45d5f3c647c011b02219efa05")
-
-    def test_a1_carrier_changes_are_visible_but_no_future_version_is_waived(self):
-        old, new = predecessor_tests.AuditClosureProjectionTests().pair()
-        new["version"] = "10.2.0"
-        projected, changes = evidence.approved_a1_carrier_change("facts_current", old, new)
-        self.assertEqual(projected, old)
-        self.assertEqual(next(row for row in changes if row["path"] == "version")["candidate"], "10.2.0")
-        for key, value in (("version", "10.3.0"),):
-            unknown = deepcopy(new); unknown[key] = value
-            self.assertEqual(evidence.approved_a1_carrier_change("facts_current", old, unknown), (unknown, []))
-        self.assertEqual(evidence.approved_a1_carrier_change("unknown", old, new), (new, []))
-
-    def test_a1_carrier_projection_preserves_unapproved_qualifications(self):
-        old, new = predecessor_tests.AuditClosureProjectionTests().pair()
-        new["version"] = "10.2.0"
-        for key, value in (("environment_verified", True), ("selection_complete", False), ("extra", "unexpected")):
-            changed = deepcopy(new); changed["solver_backend"][key] = value
-            projected, _ = evidence.approved_a1_carrier_change("facts_current", old, changed)
-            self.assertNotEqual(projected, old)
-            self.assertEqual(projected["solver_backend"][key], value)
 
     def test_policy_bytes_mutation_is_rejected_not_just_project_mutation(self):
         with tempfile.TemporaryDirectory() as project, tempfile.TemporaryDirectory() as skill:

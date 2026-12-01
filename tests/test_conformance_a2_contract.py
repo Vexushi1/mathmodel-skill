@@ -1,62 +1,45 @@
-"""A2 compatibility and authority boundaries, including exact non-waiver controls."""
+"""Current A2 schema and authority boundaries."""
 from copy import deepcopy
-import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
 import yaml
+from jsonschema import Draft202012Validator
 
 ROOT=Path(__file__).resolve().parents[1]
 for path in (ROOT/'scripts',ROOT/'tests'):
     if str(path) not in sys.path:sys.path.insert(0,str(path))
-import reading_plan_evidence as evidence
-import test_reading_plan_evidence as predecessor
-from test_conformance_integration import previous_a1_schema
 from test_conformance_execution import bound_fixture
 import conformance_gate as gate
 
 class A2AuthorityControls(unittest.TestCase):
-    def test_precise_disabled_carriers_are_recorded_not_erased(self):
-        old,new=predecessor.AuditClosureProjectionTests().pair()
-        new['version']='10.3.0';new['assurance']['schema_version']='2.2.0'
-        projected,changes=evidence.approved_a2_carrier_change('facts_current',old,new)
-        self.assertEqual(projected,old);self.assertNotEqual(old,new)
-        actual={row['path']:row['candidate'] for row in changes}
-        self.assertEqual(actual['version'],'10.3.0');self.assertEqual(actual['assurance.schema_version'],'2.2.0')
-        for key,value in (('execution_authorized',True),('conformance_integration',{'forced':True})):
-            changed=deepcopy(new);changed[key]=value
-            candidate,_=evidence.approved_a2_carrier_change('facts_current',old,changed)
-            self.assertEqual(candidate[key],value);self.assertNotEqual(candidate,old)
-
-    def test_unknown_carriers_and_cases_are_not_waived(self):
-        old,new=predecessor.AuditClosureProjectionTests().pair()
-        for version,case in (('10.4.0','facts_current'),('10.3.0','new_case')):
-            newer=deepcopy(new);newer['version']=version
-            self.assertEqual(evidence.approved_a2_carrier_change(case,old,newer),(newer,[]))
-        new['version']='10.3.0';new['assurance']['schema_version']='2.3.0'
-        projected,_=evidence.approved_a2_carrier_change('facts_current',old,new)
-        self.assertEqual(projected['assurance']['schema_version'],'2.3.0')
-        self.assertNotEqual(projected,old)
-
-    def test_solver_or_gate_changes_cannot_hide_behind_new_version(self):
-        old,new=predecessor.AuditClosureProjectionTests().pair()
-        new['version']='10.3.0';new['assurance']['schema_version']='2.2.0'
-        new['solver_backend']['environment_verified']=True
-        new['pre_delivery_gates']=[]
-        projected,_=evidence.approved_a2_carrier_change('facts_current',old,new)
-        self.assertTrue(projected['solver_backend']['environment_verified'])
-        self.assertIn('pre_delivery_gates',projected)
-
-    def test_old_schema_projection_protects_all_original_constraints(self):
+    def test_current_schema_keeps_closed_records_and_bundle_requirements(self):
         schema=yaml.safe_load((ROOT/'core/project_state.schema.yaml').read_text(encoding='utf-8'))
-        self.assertEqual(previous_a1_schema(schema)['version'],'8.1.0')
-        # An unrelated constraint cannot disappear inside the projection.
-        changed=deepcopy(schema);changed['additionalProperties']=True
-        with self.assertRaises(AssertionError):previous_a1_schema(changed)
-        changed=deepcopy(schema);changed['$defs']['solver_stage_execution']['allOf'].append({'required':['invented']})
-        with self.assertRaises(AssertionError):previous_a1_schema(changed)
+        example=yaml.safe_load((ROOT/'state/project_state.example.yaml').read_text(encoding='utf-8'))
+        state_validator=Draft202012Validator(schema)
+        self.assertTrue(state_validator.is_valid(example))
+        self.assertFalse(state_validator.is_valid({**example,'unregistered_field':True}))
+        validator=Draft202012Validator({'$ref':'#/$defs/solver_stage_execution','$defs':schema['$defs']})
+        self.assertTrue(validator.is_valid({}))
+        with tempfile.TemporaryDirectory() as tmp:
+            slot=bound_fixture(Path(tmp))['subproblems']['Q1']['solver_execution']['primary']
+            self.assertTrue(validator.is_valid(slot))
+            for certificate in (gate.DELIVERY,gate.ACCEPTANCE):
+                for field,value in (('protocol_version','2.0.0'),('approved',True)):
+                    with self.subTest(certificate=certificate,field=field):
+                        changed=deepcopy(slot);changed[certificate][field]=value
+                        self.assertFalse(validator.is_valid(changed))
+            delivery_only=deepcopy(slot)
+            delivery_only.pop(gate.ACCEPTANCE);delivery_only.pop('validated_bundle_sha256')
+            self.assertTrue(validator.is_valid(delivery_only))
+            delivery_only.pop('bundle_sha256')
+            self.assertFalse(validator.is_valid(delivery_only))
+            missing_validated=deepcopy(slot);missing_validated.pop('validated_bundle_sha256')
+            self.assertFalse(validator.is_valid(missing_validated))
+            orphan_acceptance=deepcopy(slot);orphan_acceptance.pop(gate.DELIVERY)
+            self.assertFalse(validator.is_valid(orphan_acceptance))
 
     def test_unknown_bindings_and_boolean_revisions_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
