@@ -424,6 +424,7 @@
 
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/pull_request_template.md`
+- `.github/workflows/audit-frozen-fixture-references.yml`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
 - `.github/workflows/refresh-generated.yml`
