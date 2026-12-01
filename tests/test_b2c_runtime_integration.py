@@ -525,6 +525,17 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         metadata.write_text(author.replace("稳态指标校验", "Globally optimal at 999 MW"), encoding="utf-8")
         rejected = claim_consumption.formal_paper_gate(self.root)
         self.assertIn("unregistered strong wording candidates need review", rejected["issues"])
+        electronic = selected.read_text(encoding="utf-8")
+        selected.write_text(electronic.replace(r"\documentclass[withoutpreface]", r"\documentclass", 1),
+                            encoding="utf-8")
+        for original, changed in (
+            (r"\yearinput{\HSKContestYear}", r"\yearinput{global-optimal-100}"),
+            (r"\newcommand{\HSKContestYear}{2026}", r"\newcommand{\HSKContestYear}{global-optimal-100}"),
+        ):
+            with self.subTest(field=original):
+                metadata.write_text(author.replace(original, changed), encoding="utf-8")
+                self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
+        selected.write_text(electronic, encoding="utf-8")
         metadata.write_text(author, encoding="utf-8")
         with (self.latex / "config/preamble.tex").open("a", encoding="utf-8") as preamble:
             preamble.write(r"\everypar{\color{white}}")

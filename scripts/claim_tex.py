@@ -432,7 +432,7 @@ CUMCM_TEAM_FIELD = re.compile(
 )
 CUMCM_LITERAL_FIELD_DEFINITION = re.compile(
     r"^\s*\\newcommand\{(\\HSK(?:ProblemCode|TeamNumber|ContestYear|ContestMonth|ContestDay))\}"
-    r"\{[A-Za-z0-9-]+\}\s*$", re.MULTILINE
+    r"\{(?:[0-9]+|[A-Z]|YYYY)\}\s*$", re.MULTILINE
 )
 
 
@@ -494,7 +494,7 @@ def _cumcm_layout(
                         continue
                     if prints_team and value:
                         team_names.append(dict(segment, start=field.start(2), end=field.end(2), in_document=True))
-                elif not (re.fullmatch(r"[A-Za-z0-9-]+", value) or value in data_macros):
+                elif not (re.fullmatch(r"(?:[0-9]+|[A-Z]|YYYY)", value) or value in data_macros):
                     continue
                 # The setter is structural. Keep displayed text and offsets intact.
                 _blank(chars, field.start(), field.end(1))
