@@ -78,7 +78,12 @@ def instantiate(destination: Path, *, competition=None, edition=None, language=N
         raise ValueError(f"destination already exists: {destination}")
     profiles = load_yaml(COMPETITION_PATH)
     state = destination.parent / "state/project_state.yaml"
-    record = load_yaml(state).get("project", {}) if state.is_file() else {}
+    payload = load_yaml(state) if state.is_file() else {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("project", {}), dict):
+        raise ValueError("project State must contain a mapping of project facts")
+    record = payload.get("project", {})
+    if record.get("competition") is not None and not isinstance(record["competition"], str):
+        raise ValueError("project competition must be a name")
     recorded = record.get("competition")
     recorded_edition = record.get("competition_edition")
     if competition and recorded and str(competition).casefold() != str(recorded).casefold():

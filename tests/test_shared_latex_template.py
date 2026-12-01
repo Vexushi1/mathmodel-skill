@@ -76,6 +76,25 @@ class SharedLatexProjectTests(unittest.TestCase):
             self.assertEqual(main.read_text(), "existing paper")
             self.assertEqual(state.read_bytes(), original)
 
+    def test_resolver_binds_year_to_the_actual_competition_in_project_state(self):
+        from test_sync_project import write_state
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            write_state(project, phase="model_design")
+            state = project / "state/project_state.yaml"
+            payload = yaml.safe_load(state.read_bytes())
+            payload["project"].update(competition="CUMCM", competition_edition="2026")
+            state.write_text(yaml.safe_dump(payload, allow_unicode=True), encoding="utf-8")
+            alias = resolve_runtime("latex", competition="国赛", project_root=project, question="Q1")
+            self.assertEqual(alias["paper_template"]["edition"], "2026")
+            self.assertTrue(alias["paper_template"]["edition_rules_verified"])
+            conflicting = resolve_runtime("latex", competition="MCM", project_root=project, question="Q1")
+            self.assertIsNone(conflicting["paper_template"]["edition"])
+            self.assertFalse(conflicting["paper_template"]["edition_rules_verified"])
+            self.assertTrue(any("differs from project state" in item
+                                for item in conflicting["assurance"]["context"]["conflicts"]))
+
     def test_word_only_and_nonwriting_routes_do_not_select_a_latex_paper(self):
         for intent, request in (("docx", None), ("review", "只审查 Word 论文，不修改任何文件"),
                                 ("figures", None), ("new_problem_design", None)):

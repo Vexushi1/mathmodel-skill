@@ -42,7 +42,7 @@ Template-First 不等于一开始就读取本 Adapter 并生成全文。采用�
 python scripts/instantiate_latex_project.py final_latex --competition MCM
 ```
 
-读取生成的 `final_latex/main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`；已有或官方提供的工程使用其实际入口和依赖。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
+读取生成的 `final_latex/hsk_main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`；已有或官方提供的工程使用其实际入口和依赖。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
 
 数据章和模型准备章均为条件插槽。是否启用只取决于当前项目事实和 manifest 的 activation 条件，不因示例文件存在而自动启用。
 

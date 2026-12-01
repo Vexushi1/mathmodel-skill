@@ -614,6 +614,15 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python scripts/instantiate_latex_project.py .latex-smoke/shared --competition "${{ matrix.competition }}" ${{ matrix.edition_args }}
           test -s .latex-smoke/shared/cumcmthesis.cls
+      - name: Exercise English figure and table captions in the sample paper
+        if: matrix.name == 'MCM-ICM'
+        run: |
+          cat >> .latex-smoke/shared/sections/06_question1.tex <<'TEX'
+          \begin{figure}[htbp]\centering\rule{20mm}{3mm}
+          \caption{Measured fixture response}\end{figure}
+          \begin{table}[htbp]\centering\begin{tabular}{cc}Input & Output\\ 1 & 2\end{tabular}
+          \caption{Observed fixture values}\end{table}
+          TEX
       - name: Compile template
         uses: xu-cheng/latex-action@v4
         with:
@@ -656,6 +665,8 @@ jobs:
           if os.environ["SMOKE_CASE"] == "MCM-ICM":
               assert "Abstract" in text and "ProblemStatement" in compact
               assert "ModelandSolutionforQuestion1" in compact
+              assert re.search(r"Figure[\d.:-]+Measuredfixtureresponse", compact), "English figure caption missing"
+              assert re.search(r"Table[\d.:-]+Observedfixturevalues", compact), "English table caption missing"
               assert not re.search(r"[\u3400-\u9fff]", text), "Chinese text leaked into the English paper"
           else:
               assert "关键词" in compact and "问题重述" in compact

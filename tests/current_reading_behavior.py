@@ -10,6 +10,7 @@ import subprocess
 import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
+from shared_template_expectations import expected_cumcm_draft
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
@@ -122,6 +123,9 @@ def compare_case(first, second, baseline, candidate):
     try:
         a, ar, am = checked_behavior(first, baseline, candidate)
         b, br, bm = checked_behavior(second, candidate, baseline)
+        if first["id"] == "cumcm_writing":
+            a["paper_template"] = expected_cumcm_draft(candidate)
+            result["current_expectations"] = ["shared CUMCM draft with no supplied edition"]
         result["resolver_differences"] = differences(a, b)
         result["reading_differences"] = differences(ar, br)
         result["authority_version_differences"] = differences(first["authority_versions"], second["authority_versions"])
@@ -163,7 +167,7 @@ def main():
     write_json(output / "p2-baseline-plans.json", before)
     write_json(output / "p2-candidate-plans.json", after)
     drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py",
-               "g1a_current_behavior.py")
+               "g1a_current_behavior.py", "shared_template_expectations.py")
     report = {"schema_version": 1, "baseline": first, "candidate": second,
               "drivers_sha256": {name: sha256(Path(__file__).with_name(name).read_bytes()) for name in drivers},
               "changed_authority_sources": [p for p in old.authorities if old.blobs[p] != new.blobs.get(p)],

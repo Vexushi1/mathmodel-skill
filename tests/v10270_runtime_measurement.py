@@ -124,6 +124,7 @@ def measure_one(root: Path, case: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": case["id"],
         "behavior": projection(plan),
+        **({"paper_template": plan["paper_template"]} if "paper_template" in plan else {}),
         "read_source_sha256": {
             group: [row.get("sha256") for row in (plan.get("reading_plan") or {}).get(group, [])]
             for group in ("read_now", "conditional")
@@ -694,6 +695,8 @@ def compare_current(before, after, reference_root, source_root):
         GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, yaml_identity,
     )
 
+    from shared_template_expectations import WORD_REVIEW_LOAD, expected_cumcm_draft, word_review_expected
+
     if before["source_commit"] != REFERENCE:
         raise ValueError("current comparison requires the frozen v11.4.0 reference")
     reference = VerifiedCheckout(reference_root, before["source_commit"])
@@ -718,9 +721,21 @@ def compare_current(before, after, reference_root, source_root):
     for old, new in zip(before["cases"], after["cases"]):
         left, old_paths = current_case(old, reference, coverage_cache)
         right, new_paths = current_case(new, candidate, coverage_cache)
+        if new["id"] in {"two_carrier_legacy_protected", "natural_language_two_actions_probe"}:
+            left["paper_template"] = expected_cumcm_draft(candidate)
+        if "paper_template" in new:
+            right["paper_template"] = new["paper_template"]
+        # A Word-only review has its own complete ordering and conditional sources.
+        # Compare these directly to the current contract. Retain every unrelated field.
+        word_review = new["id"] == "review_word_readonly"
+        if word_review:
+            left.update(load_order=WORD_REVIEW_LOAD, writing_mode=None, writing_stage_ids=[],
+                        conditional=word_review_expected(old["behavior"]["conditional"], reference, candidate))
         # For identical blobs the observed physical ranges must remain exactly equal.
         # Changed blobs retain independently checked physical evidence in both captures.
         for group in GROUPS:
+            if word_review and group == "conditional":
+                continue  # The expected source content was checked in its own checkout above.
             for i, (a, b) in enumerate(zip(left[group], right[group])):
                 if a["path"] != b["path"]:
                     continue
