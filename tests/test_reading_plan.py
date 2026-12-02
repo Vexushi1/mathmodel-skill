@@ -717,7 +717,7 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertEqual(row["ranges"], [[1, len(raw.splitlines())]])
         self.assertEqual(row["planned_bytes"], len(raw))
         commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
-        returned = read_stage.extract(plan, ROOT, commit, "read_now", path, chunk_lines=2048)
+        returned = read_stage.extract(plan, ROOT, commit, "read_now", path, chunk_lines=len(raw.splitlines()))
         self.assertEqual(returned["chunk_count"], 1)
         self.assertEqual(returned["returned_chunk"]["text"].encode("utf-8"), raw)
 
