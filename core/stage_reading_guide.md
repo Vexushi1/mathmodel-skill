@@ -153,6 +153,7 @@ not detect context compression or substitute for checking current project eviden
 
 - read_now: `scripts/README.md`; selector=['## 运行时入口与治理']
 - read_now: `core/output_contract.yaml`; selector=['scope_boundary', 'project_sync']
+- read_now: `core/state_transition_contract.yaml`
 - read_now: `core/user_execution_contract.yaml`; selector=['solver_backends']
 
 ### returned_workbook_validation
