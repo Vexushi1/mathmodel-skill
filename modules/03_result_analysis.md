@@ -10,11 +10,13 @@ v7.14 起，`core/numerical_verification_contract.yaml` 只负责主工作簿核
 
 如果某个主算法按其数学定义本身需要多起点、多随机种子或内部重复才能完成一次主求解，这些运行可以留在 03A 的主算法内部；但一旦问题变成“不同 seed / 初值 / 替代算法下结论是否保持”，就属于本模块，核对主工作簿后经过 Analysis Necessity Gate，再在 `required` 时形成 `result_analysis_plan`。
 
-数据事实源必须继承当前 `preprocessing_decision`，不得在深化分析阶段重新决定数据清洗口径：
+生成分析代码前，取得 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 原文。数据读取继承当前 `preprocessing_decision`，配合已核对主工作簿：
 
-- `not_needed`：可读取必要原始数据 + 已核对主工作簿；
-- `question_local`：可读取必要原始数据，并仅复现本问数学层已经定义的局部变换；
-- `project_level`：读取 `数据预处理/数据预处理结果.xlsx` + 已核对主工作簿，禁止再次直接读取对应共享原始数据。
+- `not_needed`：读取必要原始数据，保持原数据口径；
+- `question_local`：读取必要原始数据，复现本问数学层已定义的局部变换；
+- `project_level`：读取已验收的统一预处理工作簿，复用公共处理口径。
+
+统一工作簿替代 `state.preprocessing.covered_raw_sources` 列出的源，不再直接读取这些原始源。未覆盖的独立辅助附件按 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs` 登记和读取。
 
 ## 一、Analysis Necessity Gate
 
@@ -141,11 +143,7 @@ Evidence ID
 
 ## 六、数据与模型边界
 
-数据处理边界：
-
-- `project_level` 项目不得重复公共去缺失、异常处理、单位换算、统一滤波、统一重采样或坐标修正；
-- `question_local` 项目只能复现当前小问已有数学来源的局部变换，不得新增全局清洗；
-- `not_needed` 项目不得为了深化分析方便而擅自补值、删异常、平滑或滤波。
+沿用已批准的数据处理，局部实质变换按预处理合同的 `paper_evidence_contract` 保存方法、参数、验证和绘图底层证据。
 
 若深化分析发现公共数据处理口径本身导致结论不稳定，且当前为 `project_level`，应回退 `data_preprocessing`；若发现 `not_needed/question_local` 的判定本身错误，则回退 `model_design` 修改 `preprocessing_decision`；若发现模型语义问题，则回退 `model_design`；若仅主求解数值质量不足，则回退 `solve_validate`。任何回退都必须按依赖传播下游 stale。
 

@@ -157,33 +157,17 @@ analytic / numerical / exact / heuristic / independent_solver / stress_model
 
 ## 2. 数据协议与预处理必要性判定
 
-在 Module 01 的数据结构基础上锁定字段—含义—单位—粒度—范围—关联键，并先完成**非破坏性数据审计**：缺失、NaN/Inf、异常候选、重复、单位冲突、时间错位、空间坐标、主键和采样结构。检查本身不等于需要修改数据。
+先取得 `core/global_preprocessing_contract.yaml` 的适用原文，按 `judgment_framework` 审计数据，按 `decision_gate`、`activation` 和 `operation_gate` 判断处理必要性。沿用 Module 01 的字段—含义—单位—粒度—范围—关联键，记录影响当前模型的问题及证据。
 
-标准化、归一化、对数、Box-Cox、滞后、窗口、空间权重、插值、滤波、重采样、异常替换和编码等操作必须有对象和依据。无真实数据时可模拟，但必须记录生成机制、参数来源和随机种子。
+需要处理时，按 `method_selection`、`missing_data_policy` 与 `prediction_boundary` 选择方法，再按 `paper_evidence_contract` 登记公式或映射、参数依据、验证与图表证据计划。无真实数据时可模拟，记录生成机制、参数来源和随机种子。
 
-完成审计和当前主模型/对照模型设计后，锁定项目级 `preprocessing_decision`：
+完成审计和当前主模型/对照模型设计后、形成 `proposed_model_spec` 与双审前，按合同字段锁定 `preprocessing_decision`：
 
-| 字段 | 取值/要求 |
-|---|---|
-| `decision` | `not_needed / question_local / project_level` |
-| `level` | `none / structural / transformative` |
-| `evidence` | 原始数据可直接使用或必须处理的理由 |
-| `operations` | 实际允许的数据变换；可为空 |
-| `forbidden_operations` | 会破坏题意、物理意义或解释的操作 |
-| `downstream_data_source` | `raw / preprocessed` |
+- 数据可直接支撑模型：`not_needed`。
+- 只有本问需要变换：`question_local`，在本问实现。
+- 需要公共变换，或用户明确要求统一数据总表：`project_level`。无需改变观测值时用 `structural`；多问共享数据本身只触发审计。
 
-判定：
-
-1. 多问共享同一数据不等于需要项目级预处理；数据已满足模型要求时判 `not_needed`；
-2. 只有某问需要对数、标准化、滞后、窗口或模型专属编码时判 `question_local`；
-3. 多问共同需要单位换算、坐标统一、时间对齐、表关联、公共重采样、缺失/异常处理或滤波时判 `project_level`；
-4. 用户明确要求统一数据总表时可判 `project_level`；仅整理/对齐而不改观测值时标记 `structural`，不包装成“清洗”；
-5. 审计证明不存在的问题，对应处理不得继续保留；
-6. 统计极端值不自动等于错误数据，先判断尖峰、边界、结构突变、稀有事件等真实对象语义。
-
-任何会改变数据的操作必须回答：问题是否真实存在；不处理影响哪个模型环节；为何选择当前方法和参数；是否可能破坏真实信息。无法闭合则删除该处理。
-
-`preprocessing_decision` 属于模型语义。数据角色、判定状态或处理口径变化时同步更新 `semantic_revision` 与 `semantic_change_categories`。
+数据角色、判定与处理口径进入当前模型语义；变更按该合同的 `semantic_governance` 和本模块 §8 更新修订与实际依赖。批准后，`project_level` 进入 Module 03P，其余进入主求解。
 
 ## 3. 变量、假设与三轴分类
 
