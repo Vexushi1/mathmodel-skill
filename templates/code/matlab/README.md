@@ -1,50 +1,69 @@
 # MATLAB 主求解与条件深化模板
 
-本目录实现 `core/user_execution_contract.yaml`、`core/output_contract.yaml` 和 `core/workbook_schema.yaml`。适用运行基线为 MATLAB R2024b，使用原生 Excel 写出和 JVM SHA-256；需要 MATLAB 许可证，不依赖额外工具箱，不支持 `-nojvm`。其他求解器的工具箱与许可证必须随具体实例另行声明和核验。
+本目录用于项目已选 MATLAB 数值后端时的代码实例化。运行基线为 MATLAB R2024b，需要 MATLAB 许可证与 JVM；现有例子使用原生 Excel 写出和 SHA-256，无需额外工具箱，不使用 `-nojvm`。实际模型所需的求解器、工具箱与许可证随交付说明。
 
-`q1_solver.m` 是可实例化的 `a*x=b` 微型例子，`q1_analysis.m` 是已接受主结果之后的系数敏感性例子。实例化时同时替换数学结构、变量、求解器、输入、PQS 和结果字段，并先完成现有模型批准。替换配置里的数据摘要；只有主工作簿已验收且 Analysis Necessity Gate 为 `required`，才实例化分析入口并绑定 `primary_workbook_sha256`。`not_required` 不生成分析文件。
+实例化前读取 `core/output_contract.yaml#per_question` 确定命名；配置、源码依赖、输入与回执读取 `core/user_execution_contract.yaml` 的 `code_delivery`、`code_bundle`、`returned_workbook`。工作表按 `core/workbook_schema.yaml`，工程检查按 `core/code_quality_contract.yaml`。
 
-两个入口均放在本问 `问题一求解/`，主函数名与文件名一致；其他问题相应改为 `q2_solver` 等，并更新 problem_name、输入与输出位置。代码通过自身位置找到项目根目录，不依赖启动 cwd。默认 local functions 使每份交付代码自包含，用户不需要把 Skill 仓库加入 MATLAB path。
+## 实例化步骤
 
-按本问每项需求把计算返回值加入 `sheets`：例如逐站峰值表同时保存站点、峰值和全部并列峰时，再调用 `write_workbook`。回读实际 XLSX 核对字段、记录键、单位和必答数值；未触发事件保留状态、原因和空时刻。
+1. 从框架恢复当前模型、双审和用户批准，按 `modules/03_solve_validate.md` 交付主入口。把 `q1_solver.m` 放入 `问题一求解/`；其他小问相应改为 `q2_solver` 等，主函数名与文件名保持一致。
+2. `q1_solver.m` 演示 `a*x=b`，`q1_analysis.m` 演示系数敏感性。按题目同时替换数学结构、变量、求解器、输入、PQS 和结果字段。代码通过自身位置找到项目根，默认用 local functions 保持自包含。
+3. 主函数首条语句为唯一、静态可读的 `RUN_CONFIG = jsondecode('...');`，使用 JSON 字面量。配置驱动实际种子、容差、求解范围和输出位置；直接求解例子采用 `iteration_or_time_limit=direct`，分析例子执行全部声明场景。
+4. 按需求编号把必答量加入 `sheets`，再调用 `write_workbook`。例如逐站峰值表同时保存站点、峰值及全部并列峰时；未触发事件保留状态、原因和空时刻。单位、对象键与字段对应框架中的输出要求。
+5. 助手检查并交付代码，用户运行后返回工作簿；助手按 `core/user_execution_contract.yaml#result_handoff` 核对实际答案与数值证据。
 
-主函数的首条语句是唯一 `RUN_CONFIG = jsondecode('...');`。配置使用可静态读取的 JSON 字面量；不要动态拼接、重赋值或改用外部配置。新主/分析使用回执 1.1，`solver_backend=matlab`。种子、容差、完整求解范围实际由配置驱动。例子的直接求解只支持 `iteration_or_time_limit=direct`；分析必须执行声明的全部场景。
+主工作簿验收后冻结主入口及其依赖，按 `modules/03_result_analysis.md` 执行 Analysis Necessity Gate。`required` 时才实例化独立 `q1_analysis.m`，绑定 `primary_workbook_sha256` 并输出分析工作簿；`not_required` 记录理由，不生成分析文件，也不据此声称稳健性已验证。
 
-在 `q1_analysis.m` 的静态 `RUN_CONFIG.ordinary_experiments` 中预先登记两项参数敏感性检验。对每个系数，模板记录解及其相对已验收基准的绝对偏离，保留零值，并分别按判据记录支持或拒绝。实例化其他模型时同步更新实验目标、主张、计算与判据。普通实验字段与工作簿要求见 `core/user_execution_contract.yaml` 和 `core/workbook_schema.yaml`。
+普通分析例子在静态 `RUN_CONFIG.ordinary_experiments` 中登记两个检验 ID，记录每个系数对应的解、相对基准的绝对偏离及主张处置。换题时同步更新目标、主张、计算与判据，按执行合同 `ordinary_analysis_experiments` 逐项保留真实观测。
 
-主求解选用已批准的质量规范绑定时，按 `core/user_execution_contract.yaml` 使用 RUN_CONFIG 与 RUN_RECEIPT 1.3.0，回显质量协议、规范摘要、JSON 路径列表 `data_paths` 和实际采用的 `data_identity_mode`。`主结果质量门` 的数值行写入规范声明的 `单位`，示例的方程残差使用 `1` 表示无量纲。阈值、关系、证据表和单位随实际批准项一起实例化。
+## 配置、输入与回执
 
-启用正式执行规模时使用回执 1.4.0，由实例化者按执行合同冻结 `execution_scale_plan` 及其摘要。原生示例仅支持各自实际执行的精确计划。主求解记录一次实算到 `重复试验结果`，深化记录敏感性扫描的每个真实系数场景到 `场景压力测试`，场景标识由实算系数生成。回执的 `actual_scale_count` 来自记录行数，同时回显计划摘要、实际 JSON 输入路径和身份模式。自适应执行需要题目专属主求解实现，以及绑定数值 PQS 判据的 `执行停止证据`。
+两个普通入口默认使用回执 `1.1.0`。按执行合同 `code_delivery` 的下列条款实例化扩展：
 
-原始入口 SHA 与包含入口及声明 helper 的 bundle SHA 各自保留。bundle 按项目相对 POSIX 路径的 UTF-8 次序，把路径 UTF-8、NUL 与原始文件 SHA 字节连接后计算 SHA-256。数据摘要沿既有数据身份算法。入口及输入在运行前、写出前再次核对；helper 的路径、摘要和 MATLAB 实际解析位置也必须一致。调用 helper 的实例须声明实际项目源码并确保它被合法解析；未知动态加载不得声称闭包已验证。
+| 条件 | 采用的路径 |
+|---|---|
+| 统一预处理之后需要独立辅助附件 | `auxiliary_inputs`，回执 `1.2.0`；附件应进入实际模型计算 |
+| 无独立辅助附件的主求解绑定已批准 PQS | `approved_primary_quality`，回执 `1.3.0`；质量行填写批准项的 `单位` |
+| 显式记录正式执行规模 | `execution_scale`，回执 `1.4.0`；按实际唯一重复/场景回写 `actual_scale_count` |
 
-数据身份在实例化时明确：省略 `data_identity_mode` 或设为 `combined`，使用既有“路径、NUL、文件 SHA 字节”的组合摘要；`project_level` 必须声明 `preprocessing_workbook`，`data_paths` 只包含既有已验收预处理 XLSX，`data_sha256` 使用该工作簿原始文件 SHA，与项目状态保持一致。此模式不再读取被预处理覆盖的原始源。微型例子通过 `模型输入` 表精确读取 `coefficient`、`right_hand_side`、`sensitivity_coefficients`，最后一列是明确记录的 JSON 数组；实际题目须实例化为自身真实字段，不能机械套用该表。主、深化遵守同一数据身份；03B 另行绑定 accepted 主工作簿 SHA。
+原例的 1.4 路径只实现各自固定计划：主求解一次实算写入 `重复试验结果`，分析的真实系数场景写入 `场景压力测试`。其他计划同步实例化求解过程和证据表；自适应主求解使用绑定数值 PQS 的 `执行停止证据`。协议组合和字段保持合同定义。
 
-每次正式数值运行使用新的 MATLAB `-batch` 进程，代码修改后也重新启动。示例命令在已安装 MATLAB 的终端运行，路径替换为项目中已交付代码的实际位置：
+数据身份按 `code_delivery.data_identity_mode`：`not_needed/question_local` 使用实际输入的组合摘要；`project_level` 的 `data_paths` 只含已验收预处理 XLSX，保留其普通文件摘要，覆盖的共享原始源不再读取。微型例子的预处理工作簿读取 `模型输入` 表中的 `coefficient`、`right_hand_side`、`sensitivity_coefficients`，最后一项为 JSON 数组；换题时改成实际字段。
+
+入口保留原始源码摘要和包含 helper 的 bundle 摘要。独立 helper 登记项目相对路径与摘要，并核对 MATLAB 实际解析位置。运行前绑定输入和源码，写出前再次核对；analysis 另核对已验收主簿。完整摘要算法按 `code_bundle` 实现。
+
+实际 `RUN_RECEIPT` 写入既有 `运行配置(项目, 值)`，记录所选协议、运行设置和停止事实；不创建独立回执 JSON/YAML，不回写项目状态。
+
+## 用户运行
+
+每次正式运行使用新的 MATLAB `-batch` 进程，代码修改后重新启动。路径替换为实际交付位置：
 
 ```text
 matlab -batch "cd('C:/项目/问题一求解'); q1_solver"
+```
+
+主工作簿已验收、分析 `required` 且代码已交付后，再单独运行：
+
+```text
 matlab -batch "cd('C:/项目/问题一求解'); q1_analysis"
 ```
 
-第二条仅在主工作簿 accepted 且分析 required、分析代码已交付时执行。不要复用 GUI 长会话中的旧函数体；`mlock` 可使旧体在磁盘源码已变化后仍运行，`clear`/`rehash` 不能无条件保证重载。入口内部的起止 SHA 检查不替代新进程边界；新进程也使 `persistent` 状态从本次运行重新初始化。
+新进程确保使用本次源码并重新初始化运行状态；旧 GUI 会话或 `clear/rehash` 不能代替这一执行边界。
 
-原生 writer 保留中文工作表和表头，拒绝重复、非法名称和不支持的单元格类型，使用同目录临时 XLSX，成功后替换正式文件，避免旧 sheet/尾行残留；失败不更改有效旧文件。支持有限实数、logical 与明确文本；合同允许缺失的字段可显式写入空字符串，保留记录键和数据行，不能补零、删行或把 NaN/Inf 静默改为空白。记录键非空且唯一；含前导零或超出精确整数范围的标识符按文本输出。
+## 工作簿输出
 
-运行事实写入原 `运行配置(项目, 值)` 工作表，不创建用户级回执 JSON/YAML，也不写项目状态。主质量未通过时保存实际失败表并报错；准备或求解时无法形成合法工作簿的错误直接抛出，运行日志保留真实诊断。工作簿存在和代码无异常不等于 accepted；维护侧 Python 的回执、Schema 与数值证据检查仍必须通过。
+原生 writer 保留中文工作表、表头和记录键，支持有限实数、logical 与文本。名称与记录键合法且唯一；合同允许缺失的字段显式留空，保留对应记录；含前导零或超出精确整数范围的标识符按文本写出。
 
-正式绘图继续使用 `templates/matlab/q1_plot.m`；求解入口不生成正式图，绘图入口不重算核心结果。静态检查、Code Analyzer、真实 MATLAB 运行与用户项目数值验收分别报告。
+先写同目录临时 XLSX，成功后替换正式文件，失败时保留有效旧文件。主质量未通过时保存实际失败表并报错；无法形成合法工作簿的准备或求解错误保留真实诊断。返回工作簿继续接受回执、Schema 与数值证据核对。
 
-历史逐阶段后端记录按原合同读取；新项目的所有问题与主求解、深化分析统一使用项目后端。
+## 两类比较示例
 
-## 可选辅助输入：回执 1.2
+`analysis_comparison_example.m` 与 `hsk_comparison_fit.m` 演示真实 QR/SVD 多模型和同模型多算法比较。实例化为本问 `qX_analysis.m`，复制并登记实际 helper；正式 analysis 读取已验收二阶 QR 基准，计算一阶 QR 和二阶 SVD。primary 分支供维护 fixture 使用。
 
-项目级预处理已验收且需独立附件时，先读取 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs`，再实例化回执 1.2。`data_paths` 与 `data_sha256` 保留预处理 XLSX 身份；`auxiliary_data_paths` 与 `auxiliary_data_sha256` 成对绑定实际使用的附件。运行前后核对输入与源码，回执在“运行配置”写 JSON 路径数组和对应摘要。
+按 Module 03B 完成比较范围批准和计划，替换输入、共同评价及判据。多模型表使用冻结留出点，多算法表使用全部声明评价点，保留真实差异、残差、版本、停止原因和负结果。专用比较按 `core/user_execution_contract.yaml#analysis_comparison` 绑定配置与回执中的协议、计划摘要；现有比较使用合同支持的 `1.1/1.2` 回执路径。
 
-## 两类条件式比较例子
+## 绘图与兼容
 
-`analysis_comparison_example.m` 与 `hsk_comparison_fit.m` 提供真实 QR/SVD 的多模型和同模型多算法微型模式；保留旧 `q1_analysis.m` 系数敏感性例子。实例化后主函数／文件名仍是本问 `qX_analysis`，复制实际 helper 并登记其项目相对路径和 SHA。维护 fixture 的 primary 分支生成二阶 QR 基准；analysis 分支读取 accepted 主簿，真实计算一阶 QR 与同模型二阶 SVD，不调用主入口或覆盖主簿。
+数值求解与绘图后端独立。正式绘图时读取 `modules/04_figure_evidence.md`，按项目 `plotting.backend` 使用 `templates/plot/python/` 或 `templates/matlab/`，交付同目录 `qX_plot.py` 或 `qX_plot.m`。数值入口保存结果和证据，绘图入口读取当前 Figure Contract 允许的真实来源，不重新求解。
 
-正式用户实例先完成当前范围审查、冻结检验计划、代码交付，再用户执行；两个新协议字段回显到现有运行配置，绑定主簿、数据和全源码 bundle。共同评价及表列服从 Module 03B 与 workbook Authority；多模型表呈报冻结留出点，同模型多算法表呈报全部声明评价点，负结果不能伪装运行失败或删去。
-
-MATLAB 实际运行、Schema／receipt 接受和用户项目批准分别报告。
+历史逐阶段后端按执行合同只读接续；当前项目各问主求解和深化分析使用同一项目数值后端。静态检查、原生 Code Analyzer 覆盖、实际 MATLAB 运行及数值验收分别报告。

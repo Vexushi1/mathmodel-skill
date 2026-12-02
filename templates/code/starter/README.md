@@ -1,62 +1,78 @@
-# 题型 Starter 使用说明（template lineage v7.15.0）
+# Python 题型 Starter
 
-本目录仅在项目根已锁定 Python 求解后端时提供 Python 数学实现骨架；新03A/03B配置/回执按 `core/user_execution_contract.yaml` 使用1.1和源码依赖绑定，项目级预处理仍1.0。项目根已锁定 MATLAB 时使用 `templates/code/matlab/` 的数值模板。starter 不回写项目状态、审批或框架，也不自动连跑分析。
+本目录为已选 Python 数值后端的项目提供数学骨架。`classification.py`、`evaluation.py`、`optimization.py`、`prediction.py`、`simulation.py` 用于实例化主求解入口；MATLAB 项目使用 `templates/code/matlab/`。
 
-本目录中的 `classification.py`、`evaluation.py`、`optimization.py`、`prediction.py` 和 `simulation.py` 只用于生成主求解脚本 `问题X求解.py`。主工作簿验收后，不覆盖主脚本；先执行 Analysis Necessity Gate，仅在 Gate=`required` 时根据真实主结果单独生成 `问题X结果深化分析.py`。
+实例化前读取 `core/output_contract.yaml#per_question`，确定本问文件名和目录；取得 `core/user_execution_contract.yaml` 的 `code_delivery`、`code_bundle`、`returned_workbook`，按当前阶段填写配置、输入与源码绑定。工程检查按 `core/code_quality_contract.yaml`，工作表按 `core/workbook_schema.yaml`。
 
-普通 03B 的可运行示例是 `q1_analysis.py`。主簿验收且需要深化分析时，可把它实例化为本问的 `问题X结果深化分析.py`。示例读取已验收的方程解，对每个声明的系数分别记录实际解及其相对基准的绝对偏离，并据此判断两条主张。换题时，在静态 `RUN_CONFIG.ordinary_experiments` 中更新检验目标、主张与 ID，同时替换对应计算和判据。运行配置与返回表字段见 `core/user_execution_contract.yaml` 和 `core/workbook_schema.yaml`。
+## 目录与入口
 
-旧 `sync_primary_framework` 钩子及 `framework_sync_hook` 参数已经退出；移除旧调用后，由工作簿回执验收与项目同步控制面登记结果，不能自行把本地成功写成 accepted。新实例必须按下面步骤补齐 RUN_CONFIG、实际执行前后源码/输入绑定与 1.1 RUN_RECEIPT，并把运行事实写入 `运行配置`；不能只替换版本字符串。共用 `hsk_pipeline.result_io.write_workbook()` 接收调用方提供的工作表，因此可原样写入新 1.1 字段，但不会替入口自动生成或验证回执身份。
+下面的文件均放在 `问题一求解/`，其他小问相应改名：
 
-新 1.1 实例的数据身份模式服从执行 Authority：`project_level` 显式写 `data_identity_mode="preprocessing_workbook"`，只以已验收预处理 XLSX 作为 `data_paths`，沿用其普通文件 SHA；其他两种预处理决策默认 `combined`。不能把预处理工作簿改算为输入集合摘要来迁就模板。
+| 文件 | 何时形成 |
+|---|---|
+| `问题一求解.py` | 已批准模型的主求解代码 |
+| `问题一求解结果.xlsx` | 用户运行主求解后返回 |
+| `q1_plot.py` 或 `q1_plot.m` | 按独立选择的绘图后端交付 |
+| `问题一结果深化分析.py` | 主工作簿验收后，Analysis Necessity Gate=`required` |
+| `问题一结果深化分析.xlsx` | 用户运行已交付的深化代码后返回 |
 
-## 推荐项目结构
+优先形成自包含入口。需要复用 IO 时，先读 `templates/code/hsk_pipeline/README.md`，把实际使用的 `hsk_pipeline/` 放在本问入口目录内，通过正常静态导入调用，并登记全部源码依赖。
 
-每问布局只服从 `core/output_contract.yaml`。基础结构为三文件；方括号内 03B 文件只在 Gate=`required` 时存在：
+## 主求解实例化
+
+1. 从框架恢复本问当前模型、双审和用户批准，按 `modules/03_solve_validate.md` 接续主求解。根据 `preprocessing_decision` 使用原始数据、本问局部变换或已验收的统一预处理工作簿。
+2. 选择所需题型骨架，复制为本问主入口，替换题目、输入、数学结构、求解器及 Primary Quality Specification（PQS）。`PipelineConfig` 和数学钩子只是骨架，当前交付还需补齐执行配置与真实回执。
+3. 定义唯一顶层静态字典 `RUN_CONFIG`，填写实际任务输入、`stage="primary"`、`solver_backend="python"` 和主质量协议。`code_dependencies` 登记实际 helper 的项目相对路径与原始文件摘要，不含入口自身。种子、容差、求解范围和输出位置由配置驱动。
+4. 按需求编号逐项连接“计算 → 返回 → 组表 → 写出”。使用完整管线时，通过 `answer_sheets=("站点峰值", ...)` 声明专属答案表；直接使用 IO 时，先调用 `validate_answer_tables` 再写出。保存对象键、单位、全部并列值与事件状态。
+5. 按 PQS 实现当前计算所需的质量检查，并保存 Module 03A 的 Primary Evidence Capture：本次运行已有的决策、逐对象/时刻状态、约束、轨迹、预测与残差等。优先落入 Schema 已有明细表，按实际结构选表。
+6. 执行前绑定输入和源码，写出前重检；由实际运行构造 `RUN_RECEIPT`，写入既有 `运行配置(项目, 值)`。助手检查并交付代码，用户运行后返回工作簿，助手按 `core/user_execution_contract.yaml#result_handoff` 核对答案与底层证据。
+
+在项目根目录运行已交付入口：
 
 ```text
-项目根目录/
-├─ [hsk_pipeline/]  # 可选；只保留实际使用且已声明的源码
-├─ 问题一求解/
-│  ├─ 问题一求解.py
-│  ├─ 问题一求解结果.xlsx
-│  ├─ <绘图后端对应 q1_plot.py 或 q1_plot.m>
-│  ├─ [问题一结果深化分析.py]
-│  └─ [问题一结果深化分析.xlsx]
-├─ 模型论文框架.md
-└─ 赛题附件.xlsx
+python "问题一求解/问题一求解.py"
 ```
 
-## 使用步骤
+主求解检查当前计算的数值有效性，保留已有状态。参数敏感性、压力场景、替代算法/结构、多 seed/初值稳定性等改变计算条件的检验，留到主工作簿验收后的 03B。
 
-1. 优先提取题目所需数学模式形成自包含入口；确有复用需要时，按 `templates/code/hsk_pipeline/README.md` 复制实际依赖并静态声明，不默认复制旧 runner；
-2. 新建 `问题一求解/`，把一个题型 starter 复制为 `问题一求解/问题一求解.py`；
-3. 在新生成主脚本中实例化唯一顶层 `RUN_CONFIG`，锁定 `stage/problem_name/data_paths/data_sha256/solver/random_seed/tolerance/iteration_or_time_limit/expected_workbook` 等任务会变化的输入，`stage="primary"`、`solver_backend="python"`，并按执行合同选择回执协议。常规路径写入 `run_receipt_protocol_version="1.1.0"` 与 `primary_quality_protocol_version="1.0.0"`。选用已批准的质量规范绑定时，使用回执 1.3.0，在配置及回执中声明质量协议及摘要，并在回执中回显 JSON 路径列表 `data_paths` 和实际采用的 `data_identity_mode`。在 `主结果质量门` 写入已批准数值项的 `单位`。`code_dependencies` 列出实际使用的项目内源码，每项含项目相对 POSIX `path` 和文件 `sha256`，不含入口自身；复制的 `hsk_pipeline` 中实际依赖的源码也须纳入闭包。不要把最终 bundle 摘要写回它自身覆盖的 RUN_CONFIG，也不要重复声明 owner/profile/六个 no-degradation 标志；这些全局规则由执行 Authority 继承。`solver_version` 等实际运行事实留在返回工作簿中；
-4. 按框架需求编号将各项必答量落实到 `solve_model` 的返回值和最终工作表，逐项追踪计算、返回、组表与写出。完整管线用 `answer_sheets=("站点峰值", ...)` 声明题目专属答案表，独立 IO 入口先调用 `validate_answer_tables`，自包含入口列入同一输出集合；再按 `modules/03_solve_validate.md#Primary Evidence Capture` 保留当前计算的状态与过程数据；
-5. 主求解工作簿除核心指标外，应按题型实际存在情况保留决策变量、逐对象/逐时刻/逐节点状态、路径/流量/资源占用、目标分项、约束状态、候选解/Pareto candidate、求解轨迹、逐样本预测/残差/区间、关键事件等 current-run evidence。优先复用 `core/workbook_schema.yaml` 已登记的 `明细结果`、`状态明细`、`逐时刻结果`、`节点结果`、`边结果`、`路径或流结果`、`预测明细`、`决策变量明细`、`方案对比`、`Pareto结果`、`收敛诊断` 等表；不存在的结构不创建空表；
-6. 03A/03B 边界按“是否改变当前主计算条件并重新运行”判断：保存当前运行已经产生的状态属于主求解；参数敏感性、压力场景、替代算法/结构、多 seed/初值结论稳定性、异质性、阈值搜索等不能因为计算便宜就提前塞入 03A；是否需要实际执行这些 alternative-world 分析由主工作簿 accepted 后的 Analysis Necessity Gate 决定；
-7. 按 `core/numerical_verification_contract.yaml` 与当前 Primary Quality Specification，只实现本次主计算 accepted 所必需的内在数值有效性检查，例如可行性、方程/守恒残差、离散精度、迭代收敛、最低采样精度或其他已激活 capability；把底层证据与带 Verification ID 的 `主结果质量门` 写入主工作簿；
-8. 助手按 `core/user_execution_contract.yaml` 与 `core/code_quality_contract.yaml` 检查并登记实际交付代码；
-9. 用户运行主脚本，代码自动构造逻辑 `RUN_RECEIPT` 并写入既有工作簿 `运行配置(项目, 值)`，随后用户返回工作簿。新实例按执行 Authority 写所选版本的回执和真实源码／输入身份，保留运行前绑定、写出前重检及实际运行事实；助手再验收回执和主数值证据，不能只依赖工作簿自报“通过”；
-10. 主工作簿 accepted 后冻结 `问题一求解.py`，执行 Analysis Necessity Gate。Gate=`not_required` 时记录非空 `result_analysis_requirement_reason`，不生成 `问题一结果深化分析.py/.xlsx`，也不得声称稳健性/稳定性已经验证；Gate=`required` 时依据真实主结果和评委风险单独生成 `问题一结果深化分析.py`；
-11. 仅 Gate=`required` 且项目根已锁定 Python 后端时，深化分析脚本使用唯一顶层 `RUN_CONFIG`，写 `stage="analysis"`、`solver_backend="python"`、`run_receipt_protocol_version="1.1.0"` 及本阶段 `code_dependencies`，不写 `primary_quality_protocol_version`，以 `primary_workbook_sha256` 绑定已验收主工作簿。它继承当前数据事实源，只实现题目专属敏感性、鲁棒性、多算法、阈值、结构或场景分析；逐参数/逐场景/逐 seed/逐算法/逐区域/逐阈值真实底层数据也应落入分析工作簿，而不是只输出“稳定”；
-12. Gate=`required` 时，深化分析脚本再次通过代码交付质量门后由用户运行，并返回 `问题一结果深化分析.xlsx`；该工作簿以 `run_receipt_version="1.1.0"` 记录本阶段后端、入口/bundle 摘要、主工作簿摘要和其他运行事实。原 1.0、P5a 与旧 `FULL_*` 只按原历史分支兼容；新 03A/03B 不主动写旧版本或省略握手，项目级 Python 预处理仍使用 1.0；
-13. Figure 阶段按项目绘图后端生成同目录 `q1_plot.py` 或 `q1_plot.m`。主结果图可只读 accepted 主工作簿；若目标 Figure 明确使用 03B evidence，则必须读取真实、current 的 `问题一结果深化分析.xlsx`，缺失时 fail closed。当前 qX_plot.py/m 只读工作簿绘图，并按 Scientific Figure Synthesis / Composite Encoding / Rendering Profile 选择科研表达。
+## 配置与回执选择
 
-影响本次主计算能否验收的检查归主求解质量。检验扰动、替代方法、压力条件或扩展范围下的结论稳定性，须在主簿验收后经 Analysis Necessity Gate 判定。Primary Evidence Capture 保存本次运行已有状态。
+按执行合同 `code_delivery` 的对应条款选用现有协议，并实现其运行记录：
 
-选用正式执行规模时，按 `core/user_execution_contract.yaml` 为当前主求解或深化分析实例化回执 1.4.0，冻结 `execution_scale_plan` 和 `execution_scale_plan_sha256`。实际回执回显摘要、JSON 路径列表 `data_paths`、`data_identity_mode`，并用实际记录计算整数 `actual_scale_count`。按所选轴写入 `重复试验结果` 或 `场景压力测试`。自适应主求解按已批准的数值 PQS 判据记录 `执行停止证据` 的检查点、指标、数值和单位。与已批准质量规范组合时，继续输出该规范要求的字段。
+| 用途 | 回执与条款 |
+|---|---|
+| 常规主求解或深化分析 | `1.1.0`，`run_receipt_protocol` |
+| 统一预处理之后使用独立辅助附件 | `1.2.0`，`auxiliary_inputs` |
+| 无独立辅助附件的主求解绑定已批准 PQS | `1.3.0`，`approved_primary_quality` |
+| 显式记录正式执行规模 | `1.4.0`，`execution_scale`；可按合同结合已批准 PQS |
 
-不生成独立运行配置、RUN_RECEIPT 文件、运行说明或校验报告。不得把主求解与已激活的深化分析重新拼成一个大脚本；若深化分析表明主模型必须修改，应回退主求解或模型设计阶段，而不是在深化分析脚本中偷偷重写主模型。
+数据身份按 `code_delivery.data_identity_mode`：`project_level` 保留已验收预处理 XLSX 的普通文件摘要，其余两种决定使用实际输入的组合摘要。辅助附件、执行规模和比较协议的组合条件继续按对应条款处理。主质量协议与运行回执协议分别填写；`solver_version`、停止原因和平台等来自实际运行。项目级 Python 预处理仍使用 `1.0.0`。
 
-## 可选辅助输入：回执 1.2
+## 条件式深化分析
 
-项目级预处理已验收且需独立附件时，先读取 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs`，再实例化回执 1.2。`data_paths` 与 `data_sha256` 保留预处理 XLSX 身份；`auxiliary_data_paths` 与 `auxiliary_data_sha256` 成对绑定实际使用的附件。运行前后核对输入与源码，回执在“运行配置”写 JSON 路径数组和对应摘要。
+主工作簿验收后冻结主求解入口及其依赖，按 `modules/03_result_analysis.md` 执行 Analysis Necessity Gate：
 
-## 两类条件式比较例子
+- `not_required`：记录 `result_analysis_requirement_reason`，继续使用已有主结果证据；不生成深化代码或工作簿，也不据此声称稳定性已验证。
+- `required`：按同一项目数值后端建立独立分析入口，读取已核对主工作簿及当前允许的数据源，绑定 `primary_workbook_sha256`。先登记检验 ID、目标主张和判据，再输出各项真实观测与 `support/modify/reject` 处置。
 
-`analysis_comparison.py` 与 `comparison_numerics.py` 是可实例化的微型模式，不是任意题目的默认模型。复制入口及实际 helper 到本问目录；Python 入口仍按输出 Authority 命名，helper 路径与原始 SHA 必须加入 `code_dependencies`。入口包含维护 fixture 所用 primary 分支；正式 analysis 实例只读取已验收主簿，不调用主入口、不重算其 QR 基准。
+`q1_analysis.py` 是普通敏感性的自包含示例：对 `a*x=b` 的各个声明系数计算解和相对基准的绝对偏离。实例化为 `问题一结果深化分析.py` 时，同步替换 `RUN_CONFIG.ordinary_experiments` 的 ID、目标、主张、计算和判据。它当前实现 Python 回执 `1.1.0`；采用其他协议时补齐相应输入、身份和输出实现。
 
-例子在声明训练点上分别真实执行一阶 QR 和二阶 SVD，并与 accepted 二阶 QR 基准比较；没有固定填入 11 或 16。多模型表呈报冻结留出点，同模型多算法表呈报全部声明评价点，保留实际差异、残差、方法／版本和停止原因。实例化时替换数学规范、输入、评价、判据和预期 selectors，按现行 Authority 完成范围审查、冻结计划、代码交付与用户执行。选用本扩展的配置及回执声明 `analysis_comparison_protocol_version` 和 `analysis_comparison_plan_sha256`；不整体改 receipt 1.1/1.2。
+分析入口使用 `stage="analysis"`，继承主结果的数据身份，保持主代码和主工作簿。代码交付后由用户单独运行：
 
-旧敏感性模式继续保留。无支持扩展的工具不能用旧 Boolean 校验代替新比较验收。
+```text
+python "问题一求解/问题一结果深化分析.py"
+```
+
+具体实验和表列读取 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 与 `core/workbook_schema.yaml#result_analysis_workbook`。返回证据按目标主张处置；涉及主模型或主计算变更时回到相应阶段。
+
+## 两类比较示例
+
+`analysis_comparison.py` 与 `comparison_numerics.py` 演示真实 QR/SVD 比较：以已验收二阶 QR 结果为基准，计算一阶 QR 和同模型二阶 SVD。多模型表使用冻结留出点，多算法表使用全部声明评价点，保留差异、残差、版本和停止原因。
+
+复制入口及 helper 到本问目录并登记依赖，替换数学范围、输入、共同评价和判据。正式 analysis 从已验收主簿取基准；文件中的 primary 分支供维护 fixture 使用。当前 Python 示例使用 `1.1.0`；专用比较的范围批准、计划及 `analysis_comparison_protocol_version` / `analysis_comparison_plan_sha256` 按 Module 03B 和 `core/user_execution_contract.yaml#analysis_comparison` 处理。
+
+## 绘图与兼容
+
+数值入口保存真实底层证据；正式绘图阶段读取 `modules/04_figure_evidence.md`，按项目 `plotting.backend` 交付同目录 `q1_plot.py` 或 `q1_plot.m`。主结果图使用实际主工作簿；目标图需要 03B 证据时，再读取对应分析工作簿。绘图只消费当前 Figure Contract 允许的数据源，不重新求解。
+
+配置嵌入阶段代码，运行事实写入阶段工作簿，不生成独立 YAML、回执文件、运行说明或校验报告。旧 `sync_primary_framework` / `framework_sync_hook` 调用已退出；当前状态与框架由既有验收和同步流程更新。旧 `FULL_*`、P5a 和历史回执按执行合同 `legacy_compatibility` 只读接续。

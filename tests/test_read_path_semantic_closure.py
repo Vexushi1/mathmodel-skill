@@ -154,7 +154,7 @@ class TestReadPathSemanticClosure(unittest.TestCase):
 
     def test_code_pack_inherits_preprocessing_source(self):
         text = (ROOT / "packs/artifact/code.md").read_text(encoding="utf-8")
-        self.assertIn("数据读取必须继承 current `preprocessing_decision`", text)
+        self.assertIn("数据读取必须继承当前 `preprocessing_decision`", text)
         self.assertIn("禁止再次直接读取对应共享原始数据", text)
         self.assertNotIn("已验收主工作簿和必要原始数据", text)
 

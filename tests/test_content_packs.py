@@ -51,10 +51,11 @@ class TestContentPacks(unittest.TestCase):
         text = (ROOT / "packs/artifact/code.md").read_text(encoding="utf-8")
         for token in (
             "问题X求解/", "per_question.solver_scripts", "问题X求解结果.xlsx",
-            "同一项目后端对应的独立深化入口", "问题X结果深化分析.xlsx", "qX_plot.m",
-            "两个阶段明确的代码入口", "冻结", "不生成独立 YAML",
-            "同目录两个真实工作簿", "精确匹配表头", "只读兼容",
-            "execution.solver_backend",
+            "同一项目后端的独立深化入口", "问题X结果深化分析.xlsx", "qX_plot.m",
+            "Gate=`required`", "冻结", "不生成独立 YAML",
+            "Gate=`not_required`", "不生成 03B 代码或工作簿", "同目录", "精确匹配表头", "只读兼容",
+            "execution.solver_backend", "plotting.backend", "qX_plot.py",
+            "读取 `core/output_contract.yaml#per_question`", "读取 `modules/04_figure_evidence.md`",
         ):
             self.assertIn(token, text)
         self.assertNotIn("覆盖更新同一文件", text)
