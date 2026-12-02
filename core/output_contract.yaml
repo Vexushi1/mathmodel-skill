@@ -30,7 +30,7 @@ scope_boundary:
     review_receipts: core/review_receipt_contract.yaml
     review_receipt_consumption: core/review_receipt_consumption_contract.yaml
     final_review_matrix: templates/review/final_review_matrix.yaml
-  rule: Delegated sections below are integration pointers/switches only; they must not become parallel policy authorities.
+  rule: 委托项保留交付指引与开关；执行前按当前路由读取对应Authority的适用原文和父级条件。
 project_root:
   problem_and_attachments: 赛题、附件数据表和说明文件直接放在项目根目录
   preprocessing_outputs: 仅preprocessing_decision=project_level时创建数据预处理/；交付数据预处理.py、数据预处理结果.xlsx和项目根plotting.backend选定的data_process.py或data_process.m
@@ -169,9 +169,9 @@ result_policy:
   result_analysis_disposition_authority: core/writing_reasoning_contract.yaml#analysis_evidence_disposition
   primary_quality_gate_required: true
   primary_numerical_recheck_required_for_v714_trace: true
-  primary_scope: 当前locked model与声明数值方法下本次主计算的内在数值有效性及不改变当前计算世界的Primary Evidence Capture；不包含参数敏感性、压力场景、替代算法/结构、多seed稳健性、异质性或广义结论稳定性
+  primary_scope: 当前locked model与声明数值方法下的内在数值有效性，以及不改变当前计算世界的Primary Evidence Capture；边界见core/numerical_verification_contract.yaml与modules/03_solve_validate.md。
   result_analysis_activation: conditional_after_primary_acceptance_via_analysis_necessity_gate
-  result_analysis_scope: 主工作簿核对后的敏感性、稳健性、阈值、多模型检验、同模型多算法检验、异质性与claim stability；仅Gate=required时生成03B代码和工作簿；两类新比较遵循modules/03_result_analysis.md
+  result_analysis_scope: 主工作簿核对后，仅Gate=required时按modules/03_result_analysis.md交付独立03B代码和工作簿，保存深化分析与比较的底层证据。
   result_analysis_not_required_semantics: 必须有非空result_analysis_requirement_reason；只表示当前题目答案和计划正文claim不需要alternative-world证据，不等价于稳健性已通过
   failed_quality_evidence_persisted: true
   downstream_admission_requires_quality_passed: true
@@ -331,20 +331,10 @@ project_sync:
       behavior: do not emit primary_code_changed/analysis_code_changed solely for source-only drift; report provenance warning and keep the original accepted workbook as the numerical evidence source
       strict_scopes: [code, results, submission]
   stale_propagation:
-    raw_data: [preprocessing_workbook, preprocessing_matlab_script, solution_workbook, result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    preprocessing_decision_or_project_level_preprocessing: [preprocessing_matlab_script, solution_workbook, result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    data_or_model: [solution_workbook, result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    preprocessing_workbook: [preprocessing_matlab_script, solution_workbook, result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    preprocessing_matlab_script: [figure_bundle, paper_figure_evidence]
-    primary_code: [solution_workbook, result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    analysis_code: [result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    solution_workbook: [result_quality, result_analysis_workbook, result_analysis, matlab_script, figure_bundle, result_summary]
-    result_analysis_workbook: [result_analysis, matlab_script, figure_bundle, result_summary]
-    matlab_script: [figure_bundle, paper_figure_evidence]
-    plot_script: [figure_bundle, paper_figure_evidence]
-    preprocessing_python_plot_script: [figure_bundle, paper_figure_evidence]
-    figure_bundle: [paper_figure_evidence]
-    paper_fragment_dependency: [only_fragments_with_real_dependency]
+    authority: core/state_transition_contract.yaml
+    implementation: scripts/state_transitions.py
+    read_before_use: 按project_sync路由的read_now取得该Authority完整原文，再解释同步变更、stale传播与状态回退。
+    rule: 同步器通过implementation消费Authority中的事件、profiles与typed dependency规则，按实际依赖传播失效。
   write_order:
   - 读取preprocessing_decision并按当前数据事实源发现项目级可选预处理产物与每问产物
   - 执行工作簿与图表链检查
@@ -356,21 +346,15 @@ project_sync:
   - 写入sync_report
   - 执行写后哈希自检
   responsibilities:
-  - 正式交付前先由semantic_governance检查当前模型语义、preprocessing_decision和跨问失效传播
-  - 进入产物同步前强制执行项目状态Schema/语义校验与模型论文框架校验
-  - decision=project_level时发现统一预处理Python、已验收工作簿及选定绘图后端的data_process.py或data_process.m；其他状态不得因缺少该目录报错
-  - 发现每问问题X求解目录中的主求解代码、主工作簿和按项目根plotting.backend选定的qX_plot.py或qX_plot.m；仅Analysis Necessity Gate=required时要求结果深化分析代码与工作簿
-  - 只有decision=project_level时检查依赖下游脚本不得再次直接读取对应共享原始数据源
-  - 复用工作簿Schema检查工作表、字段、capability条件、主键、非有限数值和约束判定
-  - 普通阶段同步按小问status检查最低产物；只有显式delivery scope执行正式交付全量门槛
-  - 正式交付按decision条件核对预处理质量，再核对主结果质量、适用v7.14主数值证据已在用户返回验收时通过，并要求结果分析为passed或有明确理由的not_required以及下游数值产物和v0.8 paper fragments非stale
-  - project_level进入figures及后续scope时必须核对当前选定data_process.py或data_process.m存在、引用已验收数据预处理结果.xlsx且不重新执行预处理；question_local需要局部处理图时由当前选定qX_plot.py或qX_plot.m承接
-  - 核对当前选定Python/MATLAB绘图代码只读取其实际需要的数据事实源和适用标准工作簿，不要求所有qX_plot脚本强制引用不存在的结果深化工作簿
-  - project_level时统一预处理脚本/工作簿哈希绑定依赖数据链，所选data_process.py或data_process.m只影响预处理图表/论文层；not_needed/question_local时以原始数据哈希作为数据事实源
-  - 主求解脚本哈希与本问主结果链绑定；存在的深化分析脚本哈希只影响本问深化工作簿及其下游
-  - 当已验证哈希变化时按实际依赖证据链传播stale
-  - v0.8只把stale传播到依赖该小问/上游paper fragment的论文片段；不得因为单问变化使整篇无关章节stale
-  - 只允许设置或保持stale；清除stale必须由适用的数据质量门、主结果质量门、结果分析流程或对应论文片段重写复核显式完成
+  - 正式交付先由semantic_governance检查模型语义、preprocessing_decision与跨问失效传播；所有产物同步前校验项目状态Schema/语义和模型论文框架。
+  - 按stage_requirements与conditional_stage_requirements发现本次scope产物；数值、绘图入口分别沿用项目已选后端，03B代码与工作簿仅在Analysis Necessity Gate=required时要求。
+  - 仅project_level发现统一预处理Python、已验收工作簿及所选data_process.py或data_process.m；检查下游不重读统一工作簿覆盖的共享原始源。其他判定不要求该目录。
+  - 按core/workbook_schema.yaml检查工作表、字段、capability条件、主键、非有限数值和约束判定。
+  - 普通同步按小问status检查最低产物；显式delivery scope按阶段表和formal_state_requirements核对完整交付，确认适用预处理质量、主结果质量及v7.14数值证据已通过，分析为passed或有明确理由的not_required。
+  - project_level的figures及后续scope核对所选data_process.py或data_process.m存在、引用已验收数据预处理结果.xlsx且不重做预处理；question_local的局部处理图由所选qX_plot.py或qX_plot.m承接。
+  - 所选Python/MATLAB绘图代码只读取图实际需要的合法数据源和本问适用标准工作簿；仅消费03B证据的图要求结果深化工作簿。
+  - 按artifact_hash_semantics、data_hash_policy与source_identity_lifecycle核对数据、源码和已验收运行身份；各层变化通过stale_propagation所列Authority传播。
+  - v0.8论文stale只传播到真实依赖该问或上游paper fragment的片段。同步只设置或保持stale；清除由适用质量门、结果分析流程或对应片段重写复核完成。
   - 对DOCX、LaTeX与提交scope检查真实文件、编译报告、图片引用和提交ZIP内容
   - LaTeX与提交scope重算当前active source bundle；必须与正式latex_audit_report、compile_report.compiled_from_source_sha256及PDF哈希一致；任一active .tex/.bib/.cls/.sty/正式图片、模型论文框架或compile profile变化后旧证明链均须重新生成
   - submission scope的project_sync只检查项目内正式产物与ZIP存在/基础状态；ZIP内容与当前项目/竞赛allowlist的最终证明由submission_package_validation gate负责
@@ -572,10 +556,10 @@ mechanism_drawio_contract:
   official_package_default: excluded
   per_question_five_file_layout_unchanged: false
 ownership:
-  Python_preprocessing: 仅preprocessing_decision=project_level时生成；负责共享原始数据的公共审计与已批准处理、论文方法/验证证据和绘图底层数据并输出统一工作簿，不求解小问核心模型。
-  MATLAB_preprocessing: 历史及已选MATLAB项目仅project_level时由data_process.m读取统一工作簿绘制处理前后与验证证据；不重新清洗、插值、滤波、重采样或估计参数。
-  solver: 项目根只选择一次数值后端；每问按该后端的solver_scripts交付独立主求解脚本，主工作簿核对后仅在Analysis Necessity Gate=required时增加同后端独立深化脚本。not_needed/question_local可读取原始数据，project_level读取统一工作簿。主求解入口负责主求解、当前主计算最低数值有效性检查及不改变当前计算世界的高价值状态/过程/结构Evidence Capture；深化入口仅在Gate=required时负责敏感性、稳健性、边界、替代方法/结构等独立深化分析并保留细粒度底层证据。
-  figure: 同目录所选qX_plot.py或qX_plot.m精确读取本问适用标准工作簿，并仅在图确实需要底层数据时按preprocessing_decision读取原始数据或统一预处理工作簿；按modules/04_figure_evidence.md选择充分清楚的表达，真实互补信息有助于阅读时才组合编码或组织全局—局部，不重新计算核心结果，默认不自动导出图片
+  Python_preprocessing: 仅project_level时审计共享原始数据、执行已批准公共处理，输出统一工作簿及论文方法、验证和绘图底层证据；不求解小问核心模型。
+  MATLAB_preprocessing: 历史及已选MATLAB项目仅project_level时由data_process.m读取统一工作簿，绘制已有处理前后与验证证据；不重新处理数据或估计参数。
+  solver: 按per_question.stage_policy和项目数值后端交付主求解入口及条件启用的独立深化入口，分别保存当前运行证据和深化分析底层证据；数据事实源由preprocessing_decision确定。
+  figure: 所选qX_plot.py或qX_plot.m精确读取本问适用工作簿；图需要底层数据时按preprocessing_decision追加合法来源。表达按modules/04_figure_evidence.md，不重新计算核心结果，默认不自动导出图片。
   other_figure_tools: GeoGebra、PPT、draw.io、SVG、TikZ可用于非数据驱动机理图；draw.io仅按mechanism_drawio_contract选择，工作簿驱动结果图由项目根选定Python或MATLAB负责
 filenames:
   preprocessing_script: 数据预处理/数据预处理.py（仅project_level）
@@ -598,42 +582,17 @@ optional_metadata:
   explicit_request_only: [run_info.json, result_manifest.yaml, matlab_figure_handoff.json]
   rule: 不得放入问题X求解目录或数据预处理目录；仅在用户明确要求完整复现包时放入项目内部元数据目录
 rules:
-- 所有数据题先做非破坏性数据审计并锁定preprocessing_decision；审计不等于清洗。
-- 预处理判定必须以当前附件的缺失结构、单位/主键/时间/坐标一致性、有效性、重复身份、采样覆盖、测量质量、模型输入要求和时间因果/信息泄漏风险为依据；不得从题型或过去赛题套固定处理模板。
-- 两个及以上小问共享同一原始数据，只触发统一口径审计，不自动触发项目级预处理。
-- preprocessing_decision=not_needed时不创建数据预处理目录，各问可直接读取原始数据并保留必要检查。
-- preprocessing_decision=question_local时不创建全局预处理目录，本问可执行有数学来源的局部变换；实质变换必须写公式/定义、参数依据和验证，必要图由项目选定的qX_plot.py或qX_plot.m承接。
-- preprocessing_decision=project_level时才创建数据预处理目录；最终默认包含数据预处理.py、数据预处理结果.xlsx及选定的data_process.py或data_process.m；一个总表指一个统一工作簿，可含多个对象语义明确的工作表。
-- 只有project_level时，共享原始数据在统一工作簿验收后只允许数据预处理.py作为公共处理入口，依赖小问主求解、深化分析和数据型MATLAB流程不得再次直接读取对应共享原始数据。
-- project_level统一工作簿质量门未通过时必须停在awaiting_user_preprocessing；其他两种decision不得因为缺少统一工作簿而阻塞。
-- 缺失填补、预测填补、异常删除、插值、平滑、滤波、去趋势、归一化、标准化和重采样等操作必须有数据/机理/模型必要性证据；有缺失不等于必须插值，赛题本身要求的预测结果不得包装为预处理。
-- 只要实际预处理参与后续模型，论文必须闭合问题证据、数学公式/确定性映射、参数依据、方法验证、处理前后证据、图和模型接口；形式证明仅在数学上适用时使用。
-- project_level进入figure_evidence时必须生成项目级唯一后端的data_process.py或data_process.m，并至少形成一张预处理必要性或有效性证据图；绘图脚本不得重新执行预处理。
-- 新项目每问基础产物为所选求解后端的主求解代码、主结果工作簿和所选绘图后端的qX_plot.py或qX_plot.m；只有Analysis Necessity Gate=required时增加结果深化分析代码与工作簿，not_required不得生成空占位文件。
-- Problem Contract、preprocessing_decision、语义闭环与复杂度复审先于正式模型和代码交付，不能用运行成功或结果合理替代语义正确性。
-- v7.16模型设计与写作必须区分Model/Solver/Validator；优化题正文和摘要明确标准模型类型、决策对象、objective及约束后再介绍solver，题目专属模型名不能遮蔽标准数学类型。
-- v7.16 solver首次使用需给出本题结构理由，跨问沿用/更换说明继承或结构增量；另用算法只有存在真实artifact和baseline/alternative/validator角色时进入正文。
-- v7.16问题章节内部二级小节按真实论证单元保持紧凑；约3--4个为默认阅读颗粒度而非Hard上限，不限制一级章节数量。
-- v7.16摘要和正文强主张按PROVEN/VERIFIED_NUMERIC/COMPARATIVE/OBSERVED/HEURISTIC校准；有限数值验证、多启动或独立算法未发现更优不得升级成全局最优证明。
-- v7.14新生成主求解在代码前冻结PQS；主求解入口只实现当前主计算最低数值有效性检查，主工作簿返回后由独立数值证据校验器复核，不能只相信自报Boolean。
-- v7.15主求解在不改变当前计算世界的前提下同步保留解释/绘图/验证有价值的current-run状态、过程与结构证据；改变参数、场景、seed、算法、模型或验证窗口后的新运行仍只属于accepted后的结果深化分析。
-- 正式核心Figure先执行Scientific Figure Synthesis与Basic-form Challenge；基础图充分时可直接承担核心论证，共享证据空间且提供真实互补信息与可读性增益时才组合编码；Portfolio审查证据覆盖与重复，不按图型复杂度排序；细则只由modules/04_figure_evidence.md定义。
-- 主工作簿核对后冻结主求解入口，并执行Analysis Necessity Gate；required时按solver_scripts单独生成继承项目根后端的深化入口，not_required时必须记录理由且不得用该状态支持鲁棒性/稳定性主张。
+- 数据审计、preprocessing_decision、操作必要性、数据源分流和预处理论文/图证据，按core/global_preprocessing_contract.yaml执行；项目级产物按global_preprocessing交付。
+- 正式模型与代码交付按execution_policy引用的语义、批准和执行Authority推进；先完成Problem Contract、语义闭环与复杂度复审。
+- 主求解、PQS与Primary Evidence Capture按core/numerical_verification_contract.yaml和modules/03_solve_validate.md；核对主工作簿后按modules/03_result_analysis.md执行Analysis Necessity Gate及条件深化分析。
+- 每问按per_question交付已选数值后端和绘图后端的条件式产物；不生成不适用的代码、工作簿或工作表。
+- 代码静态检查、用户full_fidelity执行及返回工作簿验收，按execution_policy与result_policy所列Authority执行；代码交付不把状态提升为solved或analyzed。
+- 写作按writing_policy取得当前适用原文；模型与solver表达、主张强度、算法、术语和数值展示由对应写作Authority定义。
+- 绘图按matlab_figure_contract.authority与mechanism_drawio_contract.authority取得适用原文；各产物职责见ownership。
 - 默认不生成独立完整运行配置、运行说明、code_delivery_report、user_execution_validation_report、semantic_governance_report、figure_evidence或图表子目录。
-- 实际生成的项目级预处理脚本和正式小问计算脚本都必须通过静态工程质量检查且不得由助手执行；校验结果在聊天或标准输出中返回，不额外落盘。
-- 用户返回的适用预处理工作簿和小问工作簿均必须先通过对应质量门；代码交付本身不得把状态提升为solved或analyzed。
-- 同步器只做发现、校验、哈希和stale传播，不替代语义治理、条件式预处理质量门、主求解质量门、主数值证据复核与Analysis Necessity Gate/真实结果深化分析。
-- 正式LaTeX交付必须形成current的latex_audit_report + compile_report + PDF证明链；旧策略使用v4编译报告，显式1.3.0/1.4.0 Figure链与1.5.0选定LaTeX载体使用v5编译报告；缺日志/recorder、实际输入未覆盖、装配不完整、审计过期、profile或源码/框架变化均不得继续复用旧passed状态。1.5.0选定DOCX载体仅能通过DOCX scope的机器消费门，submission必须等待受支持的渲染证明。
-- v7.10提交包显式分为official/reproducibility；official必须来自已核验当届allowlist，任一包都必须由submission_manifest和当前项目哈希验证后才可视为validated。
-- v7.8算法流程呈现按not_needed/stepwise/pseudocode自适应；只有真实多阶段或控制流有信息价值时单列，并由Algorithm Trace连接模型/命题、代码实现与工作簿结果。
-- v7.8不把求解源码压缩成论文伪代码，也不要求每问设置Algorithm 1；算法语义变化继续使用既有semantic_change_categories=algorithm传播stale。
-- v7.7核心答案的展示精度优先服从题目、官方格式和评分精度；若后续小数位可能计分，不得为摘要简洁或版面美观擅自降低精度。
-- v7.7正文自然语言术语优先使用Terminology Registry中的canonical term；机器只对已登记别名/易混词做提示，不猜测数学语义。
-- v7.7深化分析每项证据必须指向target claim并记录support/modify/reject；reject核心答案必须回退，reject非核心评价可删除/重写。
+- 代码与结果校验报告仅在聊天或标准输出返回；独立元数据按optional_metadata的显式请求条件生成。
+- LaTeX/PDF与提交包按delivery_attestation核对当前证明链、manifest、产物哈希和适用赛事allowlist；ZIP通过submission_package_validation后才可正式交付。1.5.0选定DOCX载体仅通过DOCX scope机器消费门，submission等待受支持的渲染证明。
 - v7.7框架v0.8使用局部paper fragment stale；v0.7及更早项目保持只读兼容，不强迫历史项目无条件迁移。
-- v7.2.0--v7.2.2旧项目重新进入模型设计、预处理、绘图或写作时继续沿用三态preprocessing_decision，并按当前通用审计与论文证据规则复核；只读历史交付不强制反向补文件。
-- v7.1.x及更早旧项目可只读；重新进入当前流程时先做数据审计和preprocessing_decision。
-- v7.0.x缺少语义治理字段的旧项目可只读；重新进入审题或模型设计时补齐当前语义字段。
-- v6.6.x四文件项目和旧结果数据表/问题X/仅作只读兼容；新项目或重新深化分析时使用条件式三/五文件结构。
+- 旧执行产物按core/user_execution_contract.yaml#legacy_compatibility与per_question.legacy_compatibility读取；重进当前阶段时补齐适用审计、预处理判定和语义字段，重新深化分析使用当前独立入口。
 - Excel工作簿是默认结果交换格式；CSV仅用于明确兼容需求。
-- 所有实际存在的工作表必须非空；不生成不适用分析的占位工作表。
+- 工作簿字段、非空和占位表规则按core/workbook_schema.yaml#global_rules执行。

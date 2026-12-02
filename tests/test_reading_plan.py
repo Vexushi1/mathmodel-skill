@@ -703,6 +703,23 @@ class ReadingPlanTests(unittest.TestCase):
             self.assertTrue(reading["tool_interfaces"])
             self.assertFalse(any(r["path"].endswith(".py") for r in reading["read_now"]))
             self.assertTrue(any(r["path"].endswith(".py") for r in reading["conditional"]))
+        plan = self.plans["project_sync"]
+        path = "core/state_transition_contract.yaml"
+        rows = plan["reading_plan"]["read_now"]
+        paths = [row["path"] for row in rows]
+        index = paths.index(path)
+        self.assertEqual(paths[index - 1:index + 2],
+                         ["core/output_contract.yaml", path, "core/user_execution_contract.yaml"])
+        row = rows[index]
+        raw = (ROOT / path).read_bytes()
+        self.assertEqual(row["selectors"], {})
+        self.assertEqual(row["resolution"], "exact")
+        self.assertEqual(row["ranges"], [[1, len(raw.splitlines())]])
+        self.assertEqual(row["planned_bytes"], len(raw))
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        returned = read_stage.extract(plan, ROOT, commit, "read_now", path, chunk_lines=2048)
+        self.assertEqual(returned["chunk_count"], 1)
+        self.assertEqual(returned["returned_chunk"]["text"].encode("utf-8"), raw)
 
     def test_new_figure_keeps_selection_and_enhancement_available(self):
         reading = self.plans["new_field"]["reading_plan"]

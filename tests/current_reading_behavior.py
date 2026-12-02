@@ -127,6 +127,23 @@ def checked_behavior(record, checkout, other):
     return plan, reading, metrics
 
 
+def project_sync_expected_reading(reference, candidate):
+    """Require the current sync sources, including complete state-transition rules."""
+    sources = (
+        ("core/bootstrap.yaml", {}),
+        ("core/hsk_core_policy.md", {}),
+        ("core/workflow_router.yaml", {"yaml_paths": ["reading_policy.boundaries"]}),
+        ("scripts/README.md", {"headings": ["## 运行时入口与治理"]}),
+        ("core/output_contract.yaml", {"yaml_paths": ["scope_boundary", "project_sync"]}),
+        ("core/state_transition_contract.yaml", {}),
+        ("core/user_execution_contract.yaml", {"yaml_paths": ["solver_backends"]}),
+    )
+    return [{"path": path, "selectors": selectors, "origin": "skill", "resolution": "exact",
+             "fallback_reason": None, "when": None,
+             "ranges": expected_ranges(reference, candidate, path, selectors)}
+            for path, selectors in sources]
+
+
 def compare_case(first, second, baseline, candidate):
     result = {"id": first["id"]}
     try:
@@ -141,6 +158,18 @@ def compare_case(first, second, baseline, candidate):
                 if expected["path"] == actual["path"] == path:
                     expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
                     actual["ranges"] = observed["ranges"]
+        if first["id"] == "project_sync":
+            ar["read_now"] = project_sync_expected_reading(baseline, candidate)
+            for actual, observed in zip(br["read_now"], second["plan"]["reading_plan"]["read_now"]):
+                actual["ranges"] = observed["ranges"]
+            manifest = yaml.load(candidate.source("core/module_manifest.yaml"), Loader=LOADER)
+            for tool in ar["tool_interfaces"]:
+                if tool["name"] == "project_sync":
+                    tool["rules"] = manifest["utility_gates"]["project_sync"]["rules"]
+            result["current_expectations"] = [
+                "standalone sync reads current Output and complete State Transition rules",
+                "sync tool prose matches its verified manifest; execution fields remain unchanged",
+            ]
         versions = (baseline.skill_version, candidate.skill_version)
         result["skill_versions"] = dict(zip(("baseline", "candidate"), versions))
         result["resolver_differences"] = release_differences(a, b, "version", *versions)

@@ -26,6 +26,39 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertTrue(result["pass"], result)
         self.assertTrue(all(item["delta"] == 0 for item in result["metrics"].values()))
 
+    def test_project_sync_requires_complete_ordered_sources_and_unchanged_tool_interface(self):
+        reference = worker(ROOT, 15)
+        self.assertEqual(reference["id"], "project_sync")
+        result = compare_case(reference, reference, self.checkout, self.checkout)
+        self.assertTrue(result["pass"], result)
+        for mutation in ("missing", "shortened", "reordered", "selector", "command", "rules"):
+            with self.subTest(mutation=mutation):
+                candidate = deepcopy(reference)
+                reading = candidate["plan"]["reading_plan"]
+                rows = reading["read_now"]
+                index = next(i for i, row in enumerate(rows)
+                             if row["path"] == "core/state_transition_contract.yaml")
+                row = rows[index]
+                if mutation == "missing":
+                    rows.pop(index)
+                    reading["metrics"]["planned_skill_read_bytes"] -= row["planned_bytes"]
+                elif mutation == "shortened":
+                    raw = self.checkout.source(row["path"])
+                    omitted = len(raw.splitlines(keepends=True)[-1])
+                    row["ranges"][-1][1] -= 1
+                    row["planned_bytes"] -= omitted
+                    reading["metrics"]["planned_skill_read_bytes"] -= omitted
+                elif mutation == "reordered":
+                    rows[index - 1], rows[index] = rows[index], rows[index - 1]
+                elif mutation == "selector":
+                    row["selectors"] = {"yaml_paths": ["version"]}
+                else:
+                    tool = next(tool for tool in reading["tool_interfaces"] if tool["name"] == "project_sync")
+                    tool[mutation] = ["invented rule"] if mutation == "rules" else "python unrelated.py"
+                result = compare_case(reference, candidate, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertTrue(result.get("reading_differences") or result.get("invalid_observation"), result)
+
     def test_shared_draft_requires_the_actual_contest_and_no_assumed_edition(self):
         reference = worker(ROOT, 18)
         self.assertEqual(reference["id"], "cumcm_writing")

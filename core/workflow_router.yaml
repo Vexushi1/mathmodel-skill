@@ -10,16 +10,13 @@ load_policy:
   principle: minimal_route_specific
   resolver_internal_only: [core/module_manifest.yaml]
   rules:
-  - Do not expose resolver-internal manifests in load_order unless the user task directly needs their content.
-  - Load task_taxonomy only for classification/modeling/code-analysis routes that actually use objective/structure packs.
-  - Competition-specific profiles, packs and templates are optional; unknown or missing entries fall back to generic rules and must not block analysis/modeling routes.
-  - Load global_preprocessing_contract only when the route decides, executes or inherits preprocessing semantics.
-  - Load model_approval_contract for model-design routes that can propose/lock a model and for task-code routes that must verify current Human Model Approval.
-  - Load user_execution_contract for model-design backend selection and code-generation/returned-workbook boundaries; load code_quality_contract only when engineering checks are needed.
-  - Primary numerical-verification rules are loaded declaratively through runtime-assurance dependency closure only for model design, primary solve, or primary workbook receipt.
-  - Load writing_reasoning_contract for model-design, proposition, algorithm-presentation, missing-template writing fallback and final-review routes that create, revise or formally inspect complex mathematical semantics; ordinary CUMCM LaTeX writing uses compact reading with the declared fallback triggers. Other or unknown competitions retain the full reasoning source while using the shared template.
-  - Ordinary LaTeX writing with the shared template consumes paper_writing_protocol as the prose authority, template_manifest as the structural authority and modules/05_writing/latex.md only as the adapter; figure and workbook routes do not preload them.
-  - Writing and figure routes inherit current project semantics from 模型论文框架.md and their stage authority; do not preload unrelated code/preprocessing contracts.
+  - Keep resolver_internal_only out of load_order unless the task directly needs those files.
+  - Load task_taxonomy only for classification/modeling/code-analysis routes using objective/structure packs. Use generic rules when competition resources are absent or unknown.
+  - Load global_preprocessing_contract to decide, execute or inherit preprocessing; model_approval_contract for model proposal/locking and current code approval; user_execution_contract for backend selection, task code and returned workbooks; code_quality_contract for engineering checks.
+  - Load primary numerical-verification rules through runtime-assurance dependency closure only for model design, primary solve and primary workbook receipt.
+  - Load writing_reasoning_contract for complex mathematical semantics in model design, propositions, algorithm presentation, missing-template fallback and final review. Ordinary CUMCM LaTeX uses compact reading with declared fallback triggers; other or unknown competitions keep the full source with the shared template.
+  - Shared-template LaTeX uses paper_writing_protocol for prose, template_manifest for structure and modules/05_writing/latex.md as adapter; figure/workbook routes do not preload them.
+  - Writing and figures recover project semantics through project_memory_contract and their stage authority; load code/preprocessing contracts only when relevant.
 
 project_memory_contract:
   artifact: model_paper_framework
@@ -48,13 +45,10 @@ project_memory_contract:
   numeric_fact_source: current_standard_workbooks
   machine_state_source: state/project_state.yaml
   rules:
-  - Prefer the current framework over reconstructing current model semantics from chat memory.
-  - Use targeted section reads for ordinary single-question continuation.
-  - Use the full current framework for full-paper writing, cross-question synthesis, handoff and final review.
-  - Read concrete numerical claims from the current workbooks under core/user_execution_contract.yaml#result_handoff; use framework result summaries and Numeric Profile to locate and display them.
-  - If the framework is stale or conflicts with project state/workbooks, repair the upstream semantic/result state before downstream use.
-  - Update affected framework sections after semantic changes and after checking primary results, result analysis or figure evidence.
-  - Treat paper_framework.sync_status as framework synchronization state; explicit paper-fragment stale is tracked locally and must be repaired before affected formal claims are delivered.
+  - Restore current semantics from the framework using targeted_read_sections, or the complete framework for full_read_when.
+  - Read numbers from current workbooks under core/user_execution_contract.yaml#result_handoff; result summaries and Numeric Profile locate and format them.
+  - Repair stale or conflicting framework/model/result state before downstream use. Update affected sections after semantic changes and checked primary results, result analysis or figure evidence.
+  - paper_framework.sync_status records framework synchronization; repair stale paper fragments along their explicit local dependencies before delivering affected formal claims.
 
 classification_contract:
   axes: [objective, structures, capabilities]
@@ -71,30 +65,18 @@ execution_contract:
   formal_delivery_gates: [semantic_governance, project_sync]
   task_code_execution_allowed: false
   rules:
-  - Stop after the last module required by the user deliverable.
-  - Use core/model_approval_contract.yaml for contest approval and core/user_execution_contract.yaml#result_handoff for returned results. Run pre_delivery_gates in their declared order when machine validation is explicitly requested; formal_delivery_gates apply to paper/review/submission scopes.
-  - Never manufacture downstream artifacts when gate inputs are missing.
-  - Review Problem Contract, semantic closure and complexity before Model Challenge; deliver project-level preprocessing or primary solve code after the current model has passed both reviews and received explicit Human Model Approval.
-  - Every data project audits the current attachments and freezes preprocessing_decision in model_design before code generation.
-  - Preprocessing judgment must use the current data's completeness, consistency, validity, sampling/coverage, measurement quality, model-readiness and leakage risks; no competition type or previous dataset supplies a default cleaning recipe.
-  - Shared raw data alone never makes data_preprocessing mandatory.
-  - If preprocessing_decision=not_needed, skip data_preprocessing and let downstream code use raw data with non-destructive checks.
-  - If preprocessing_decision=question_local, skip data_preprocessing and keep mathematically defined local transformations inside the relevant question script; substantive local transforms still require paper formula/validation evidence and may use qX_plot.m for before/after evidence.
-  - If preprocessing_decision=project_level, pause before solve_validate, complete data_preprocessing, accept the unified workbook, then forbid dependent downstream code from rereading the corresponding shared raw sources.
-  - Project-level preprocessing must persist paper method/validation/before-after plotting evidence in the unified workbook; figure_evidence then creates 数据预处理/data_process.m, which may only read that workbook and may not redo preprocessing.
-  - Generate full-fidelity task code and stop at the applicable user-execution boundary; never execute task-specific preprocessing, solve or analysis code.
-  - Check the returned primary workbook under result_handoff, then decide whether post-primary result analysis is required.
-  - Keep the primary solve script aligned with its checked workbook; when analysis is required, use a separate stage-specific file with the project-root numerical backend.
-  - Use checked primary results and, when required, completed analysis evidence for numerical figures and writing under Module 04 and the output contract.
-  - Figure consumers require a 03B workbook only when their declared evidence uses it; independent mechanism diagrams keep their own non-numerical prerequisite route.
-  - result_analysis_status=not_required only waives alternative-world computation for the current claims; it never proves robustness, stability, parameter insensitivity, cross-scenario validity or algorithm agreement. Adding such a claim reopens the Analysis Necessity Gate.
-  - Result analysis may send the workflow back to model_design, conditionally to data_preprocessing, or to solve_validate when the locked result is not stable enough; paper-facing analysis evidence records support/modify/reject against a target claim.
-  - Semantic or preprocessing-decision changes must propagate stale through typed cross-question dependencies before downstream work continues; paper fragments propagate only through explicit local dependencies.
-  - Merge multiple intents in workflow order and remove duplicate modules, packs and outputs.
-  - Reuse current project state, framework and artifacts before recomputing; when a current 模型论文框架.md exists, apply project_memory_contract and read the relevant sections before downstream work.
-  - A gate output is available only after the gate executes successfully.
-  - Compile only the LaTeX source produced after AI cleanup; formal compile attestation must bind the current project audit, compile profile, source bundle and PDF.
-  - Submission scope additionally validates the packaged ZIP against its manifest, the current compiled PDF and verified competition rules when official mode is used.
+  - Merge intents in workflow_order, deduplicate modules, packs and outputs, and stop at the requested deliverable.
+  - Reuse current state and artifacts; read the framework through project_memory_contract before downstream work.
+  - Before project-level preprocessing or primary solve code, complete Problem Contract, semantic closure and complexity review, pass both Model Challenge reviews and obtain explicit Human Model Approval under core/model_approval_contract.yaml.
+  - For data projects, audit current attachments and freeze preprocessing_decision in model_design under core/global_preprocessing_contract.yaml; shared data alone does not activate data_preprocessing.
+  - not_needed checks raw data without changing it; question_local keeps defined transformations in the question script. Both skip data_preprocessing. Only project_level inserts that stage before solve_validate and requires its accepted workbook. Apply the preprocessing contract's source_policy and paper_evidence_contract to data reuse and method/validation/plot evidence.
+  - Generate full-fidelity preprocessing, solve and analysis code for the user to run, and pause at the applicable execution boundary. Check returned workbooks under core/user_execution_contract.yaml#result_handoff.
+  - After checking primary results, freeze the primary script and apply the Analysis Necessity Gate in modules/03_result_analysis.md; required uses a separate analysis file with the project backend, not_required records a reason.
+  - Module 03B governs each target claim's support/modify/reject and return to model_design, conditionally data_preprocessing, or solve_validate. not_required supplies no robustness, stability, parameter insensitivity, cross-scenario validity or algorithm agreement evidence; new such claims reopen the Gate.
+  - Numerical figures and writing use checked primary results plus required analysis evidence. Under modules/04_figure_evidence.md, figures need a 03B workbook only when using that evidence; nonnumerical mechanisms follow their own prerequisites.
+  - Before downstream use, propagate semantic/preprocessing changes through typed dependencies under core/state_transition_contract.yaml; paper fragments follow explicit local dependencies.
+  - For explicit machine validation, run pre_delivery_gates in order and use gate outputs only after success; obtain missing inputs before continuing.
+  - Compile AI-cleaned LaTeX under modules/05_latex_compile_quality.md, binding the current audit, compile profile, source bundle and PDF. Validate the submission ZIP against its manifest and current PDF under core/output_contract.yaml#delivery_attestation; official mode also requires verified competition rules.
 
 runtime_segments:
   model_approval_pending:
@@ -604,6 +586,7 @@ reading_policy:
       read_now:
         - {path: scripts/README.md, headings: ['## 运行时入口与治理']}
         - {path: core/output_contract.yaml, yaml_paths: [scope_boundary, project_sync]}
+        - {path: core/state_transition_contract.yaml}
         - {path: core/user_execution_contract.yaml, yaml_paths: [solver_backends]}
       route_tool: project_sync
     returned_workbook_validation:

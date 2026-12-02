@@ -51,73 +51,73 @@ external_artifacts:
 - existing_model_paper_framework
 - discovered_artifacts
 artifact_catalog:
-  literature_evidence_validation_report: 显式只读文献研究 JSON 记录结构和有限交叉引用检查；不证明来源真实、搜索已调用、数学迁移正确或模型已获批准
-  case_memory_retrieval_report: 有界离线检索的建议、差异与禁迁移项；不授予当前模型批准或数值资格
-  case_reference_report: 显式案例采用/拒绝声明及来源当前性报告；批准与 accepted 状态仍由原契约判定
-  case_memory_report: 显式只读案例准入与索引报告；不授予模型批准、数值验收或项目交付资格
-  claim_consumption_report: 显式B2只读主张与活动论文片段关联、实际文本差异和影响范围报告；不授予语义支持、数值验收或正式交付资格
-  claim_evidence_report: 显式B1只读来源、选择与有限算术报告；不授予语义支持、执行、数值验收或独立审查资格
-  conformance_report: 显式A1只读结构核验报告；不授予模型批准、执行、数值验收或数学等价资格
+  literature_evidence_validation_report: 文献研究 JSON 的结构与交叉引用检查报告（只读）
+  case_memory_retrieval_report: 有界离线检索的建议、差异与禁迁移项
+  case_reference_report: 案例采用/拒绝声明与来源当前性报告
+  case_memory_report: 案例准入与索引检查报告（只读）
+  claim_consumption_report: B2 主张—活动论文片段关联、文本差异与影响范围报告（只读）
+  claim_evidence_report: B1 来源、选择与有限算术检查报告（只读）
+  conformance_report: A1 模型—代码结构核验报告（只读）
   requirement_map: 题目要求与交付映射
   subproblem_map: 小问依赖、边界与依赖类型
   problem_contract: 每问题意对象、量、约束、禁止假设、数据角色和依赖的冻结合同
   classification_by_subproblem: 每问objective、structures、顶层capabilities与置信度
   problem_types_by_subproblem: 旧版题型标签兼容派生输出
   data_schema: 字段、单位、粒度、键和数据质量口径
-  preprocessing_decision: 数据审计后的条件判定；not_needed/question_local/project_level决定是否创建统一预处理阶段以及下游raw/preprocessed事实源
+  preprocessing_decision: 数据审计后的not_needed/question_local/project_level判定及下游raw/preprocessed事实源
   risks: 审题、数据、模型和交付风险
-  route_comparison: 兼容artifact key；记录每问当前最小充分主模型与0..N信息型comparator的选择/比较事实，不要求固定经典/高级双路线
-  selected_models: 每问当前选定的最小充分主模型；不表示固定多路线二选一
-  proposed_model_spec: 已完成语义闭环、Complexity Sanity并等待Model Challenge/Human Approval锁定的当前候选模型
-  model_challenge: 当前Model Reviewer与Devil's Advocate两次独立审查结论、required actions和residual warnings；不单独落盘
-  model_approval_brief: 提交给用户确认的当前模型摘要；包含结构化简与最小充分性理由、按需Comparator Envelope及结构匹配solver语义，对应当前模型与semantic revision，随框架保存
-  awaiting_model_approval: Model Challenge已完成但用户尚未明确批准当前模型与semantic_revision的暂停状态
-  human_model_approval: 用户对当前模型与semantic_revision的明确批准；原话、来源和范围随框架保存，按core/model_approval_contract.yaml#human_approval恢复
-  locked_model_spec: 完成双审且获用户明确批准的当前变量、假设、公式、目标和约束；按core/model_approval_contract.yaml#human_approval保存与恢复
-  model_approval_validation_report: scripts/validate_model_approval.py输出的challenge/approval与current revision/structured identity一致性检查结论
+  route_comparison: 兼容产物键；记录每问最小充分主模型与0..N信息型comparator的选择和比较
+  selected_models: 每问当前选定的最小充分主模型
+  proposed_model_spec: 完成语义闭环与Complexity Sanity、待双审和用户批准的候选模型
+  model_challenge: Model Reviewer与Devil's Advocate独立双审结论、required actions和residual warnings；随框架保存
+  model_approval_brief: 当前模型与semantic revision的批准摘要；内容按core/model_approval_contract.yaml#human_approval随框架保存
+  awaiting_model_approval: 双审完成后，等待用户明确批准当前模型与semantic_revision
+  human_model_approval: 当前模型与semantic_revision的明确用户批准；按core/model_approval_contract.yaml#human_approval保存原话、来源和范围
+  locked_model_spec: 双审通过且获用户明确批准的当前模型；按core/model_approval_contract.yaml#human_approval保存与恢复
+  model_approval_validation_report: challenge/approval与当前revision/structured identity的一致性检查报告
   formula_closure: 公式—代码—输出映射
-  formula_reasoning_chain: 核心公式Source—Derivation—Destination闭环；记录题意/定义/机制来源、关键推导与后续模型/求解/验证用途，不单独落盘
+  formula_reasoning_chain: 核心公式Source—Derivation—Destination记录，含来源、关键推导和后续用途；随框架保存
   semantic_closure: 题面对象与要求—数学层—实现层—输出证据三层闭环
   complexity_sanity_check: 对异常降维、解耦、条件闲置和异常容易求解的复审结论
   proposition_plan: 全文高价值命题规划；正文正式命题总数不超过4个，按core/writing_reasoning_contract.yaml#proposition_governance执行
-  model_paper_framework: 助手可再次读取的当前项目语义记忆与论文骨架；只保存Problem Contract、高价值Condition→Consequence/Reduction项目事实、最小充分性理由、按需Comparator Envelope、预处理判定、标准模型类型与正式模型名称、Model/Solver/Validator角色、优化目标摘要口径、Formula Trace、Algorithm Trace、Model Challenge/Human Approval当前状态、参数证据、Terminology Registry、Numeric Profile、Title Claim、Claim Evidence Level/Scope、问题章节小节规划、命题、Citation Evidence、paper-fragment状态、逐问结果摘要和图表映射，通用写作规则由Authority管理，具体数值仍以已验收工作簿为准
+  model_paper_framework: 当前项目模型、双审批准、结果位置与论文骨架，含Formula Trace和Algorithm Trace；记录范围与模式按core/output_contract.yaml#model_paper_framework，数值读取实际验收工作簿
   mechanism_contracts: 机理图合同
-  mechanism_diagram_spec: 可选的v1 draw.io渲染规格；只引用current Framework/Contract，不是模型或数值事实源
-  editable_mechanism_source: 由确定性生成器产生并通过结构检查的未压缩可编辑.drawio源；不能替代渲染预览和人工语义QA
-  mechanism_preview: 与当前drawio hash绑定、供人工语义与版式复核的渲染预览；没有预览不得批准入文
+  mechanism_diagram_spec: 引用当前Framework/Contract的可选v1 draw.io渲染规格
+  editable_mechanism_source: 确定性生成并通过结构检查的未压缩可编辑.drawio源
+  mechanism_preview: 绑定当前drawio hash、供人工语义与版式复核的渲染预览；入文批准前必需
   mechanism_exports: 人工复核后从可编辑源导出的项目级PDF/SVG/PNG正式机理图
-  mechanism_delivery_report: 现有同步器返回的非数值机理图只读检查报告，不写入project_state或sync_report.yaml
-  validation_plan: 建模阶段的验证规划；其中Primary Quality Specification只定义当前主计算的最低数值有效性要求，参数敏感性、压力场景、替代算法/结构、异质性等仅作为下游风险提示，正式result_analysis_plan必须等主工作簿accepted后并经Analysis Necessity Gate判定required再建立
-  semantic_governance_report: 聊天或标准输出中的Problem Contract、语义闭环、复杂度复审、structured identity/text provenance、跨问和paper-fragment stale校验结果
+  mechanism_delivery_report: 同步器返回的非数值机理图只读报告，不写入project_state或sync_report.yaml
+  validation_plan: 建模阶段的Primary Quality Specification及候选深化风险；正式result_analysis_plan按modules/03_result_analysis.md在主工作簿accepted且Gate=required后建立
+  semantic_governance_report: Problem Contract、语义闭环、复杂度、structured identity/text provenance与跨问/论文片段stale报告；聊天或标准输出返回
   preprocessing_code: 仅decision=project_level时生成的数据预处理/数据预处理.py；共享原始数据唯一公共处理入口
-  preprocessing_workbook: 仅decision=project_level时生成的数据预处理/数据预处理结果.xlsx；依赖小问的统一数值数据入口，同时保存论文方法验证和MATLAB绘图底层证据
-  preprocessing_quality_report: 仅project_level时适用的统一工作簿预处理质量门及聊天/标准输出验收结论
-  preprocessing_matlab_script: 仅project_level在figure_evidence阶段生成的数据预处理/data_process.m；只读预处理工作簿绘制处理前后与验证证据
-  preprocessing_figures: 由项目选定data_process.py或data_process.m形成并人工确认的预处理必要性/有效性证据图；默认不要求自动导出文件
-  awaiting_user_preprocessing: decision=project_level且预处理代码已交付后等待用户本地运行的暂停状态
-  primary_code: 按output_contract.per_question.solver_scripts与已选后端确定的主求解入口；负责主求解、内在数值有效性检查及Primary Evidence Capture，accepted后冻结
+  preprocessing_workbook: 仅project_level生成的数据预处理/数据预处理结果.xlsx；依赖小问的统一数据入口，含论文方法验证与绘图底层证据
+  preprocessing_quality_report: project_level预处理质量门与验收结论；聊天或标准输出返回
+  preprocessing_matlab_script: project_level在figure_evidence生成的数据预处理/data_process.m；只读工作簿绘制处理前后与验证证据
+  preprocessing_figures: 项目选定data_process.py或data_process.m生成并经人工确认的预处理证据图；默认不自动导出
+  awaiting_user_preprocessing: project_level预处理代码交付后，等待用户本地运行
+  primary_code: 所选后端的主求解入口，负责主计算、内在有效性检查与Primary Evidence Capture；文件名按output_contract.per_question.solver_scripts，accepted后冻结
   python_code: 旧Python调用的primary_code兼容投影；不用于标记MATLAB实现
-  result_analysis_code: 仅Analysis Necessity Gate=required时按output_contract.per_question.solver_scripts生成的独立深化入口；主工作簿accepted后独立生成，支持敏感性、稳健性、多模型和同模型多算法等深化分析；新比较按modules/03_result_analysis.md逐项记录真实证据及support/modify/reject
+  result_analysis_code: 主工作簿accepted且Gate=required后生成的独立深化入口；文件名按output_contract.per_question.solver_scripts，分析与证据处置按modules/03_result_analysis.md
   stage_code: 当前交付阶段的代码；project_level映射Python统一预处理，solve_validate/result_analysis按已选后端映射主/深化入口
   stage_python_code: 旧Python调用的stage_code兼容投影；不用于标记MATLAB实现
-  full_run_config: 分别嵌入当前阶段所选实现的代码和工作簸运行配置表的完整精度参数，不单独落盘
+  full_run_config: 嵌入阶段代码与工作簸运行配置表的完整精度参数，不单独落盘
   execution_instructions: 聊天内给出的本地运行步骤，不单独落盘
   code_delivery_report: 聊天或标准输出中的静态交付检查结果，不单独落盘
   awaiting_user_execution: 等待用户本地运行并返回工作簿的暂停状态
-  user_execution_validation_report: 用户返回工作簿的运行配置、哈希、主质量门与v7.14主数值证据独立复核报告；结果深化分析仍按独立analysis验收语义处理
-  solution_workbook: 用户返回并验收的主求解结果工作簿；除最终结果外按模型能力保留当前运行真实产生且有解释/绘图/验证价值的状态、过程与结构证据
-  result_quality_report: 当前locked model与声明数值方法下，本次主计算的精度、收敛、可行性、残差等内在数值有效性报告；不包含参数敏感性、压力场景或替代方法稳健性
+  user_execution_validation_report: 返回工作簿的配置、哈希、阶段质量与适用主数值证据独立复核报告
+  solution_workbook: 用户返回并验收的主工作簿，含最终结果及有解释/绘图/验证价值的当前运行状态、过程和结构证据
+  result_quality_report: 当前locked model与数值方法下本次主计算的精度、收敛、可行性、残差等内在有效性报告
   solved_results: 已通过主结果质量门与适用主数值证据复核的结果
   constraint_checks: 约束、残差、守恒、离散或收敛等主计算内在正确性检查
-  result_analysis_plan: 仅Analysis Necessity Gate=required时，在主工作簿accepted后基于真实主结果风险选择的参数敏感性、场景压力、替代算法/结构、阈值、异质性、误差分解或外样本稳定性计划
-  result_analysis_workbook: Gate=required时由用户返回并验收的结果深化分析工作簿；保留参数/场景/算法/seed/阈值/对象等细粒度后置分析证据而非仅汇总结论
-  result_analysis_report: 结果分析逻辑完成标记；required分支指实际深化分析报告并要求target claim及support/modify/reject处置，not_required分支由project_state中的非空result_analysis_requirement_reason提供明确判定，不伪造工作簿
-  validated_results: 每个作用域小问均有accepted主结果，并且要么accepted且passed的结果深化分析，要么result_analysis_status=not_required且存在非空requirement reason；not_required不支持任何新增鲁棒性/稳定性主张
+  result_analysis_plan: 主工作簿accepted后，Gate=required时基于真实主结果风险建立的深化分析计划
+  result_analysis_workbook: Gate=required时用户返回并验收的深化工作簿，含参数/场景/算法/seed/阈值/对象等细粒度证据
+  result_analysis_report: required分支为真实深化报告及target claim的support/modify/reject处置；not_required分支为State中的非空result_analysis_requirement_reason
+  validated_results: 各作用域小问均有accepted主结果，并有accepted且passed的深化结果或附非空理由的not_required；后者不支持新增鲁棒性/稳定性主张
   evidence_map: 结论到公式、代码、表和图的证据映射
-  matlab_scripts: MATLAB绘图脚本集合；旧项目及新MATLAB项目依然合法，project_level包含data_process.m，每问包含qX_plot.m
-  plot_scripts: 项目根一赛题唯一后端的正式结果绘图脚本集合；Python为qN_plot.py，MATLAB继续qN_plot.m；数值求解语言独立
+  matlab_scripts: MATLAB绘图脚本集合；每问qX_plot.m，project_level另含data_process.m
+  plot_scripts: 项目唯一绘图后端的qN_plot.py或qN_plot.m集合；与数值求解后端独立
   preprocessing_python_plot_script: project_level且绘图后端为python时由Figure Evidence阶段生成data_process.py，只读accepted预处理工作簿
-  result_figures: 工作簿驱动、经Scientific Figure Synthesis与Basic-form Challenge选择充分清楚的表达，按真实信息增益使用互补编码或全局—局部组织；正式图名由DOCX/LaTeX caption承担且不嵌入重复整体title/sgtitle的正式结果图
+  result_figures: 按modules/04_figure_evidence.md完成Scientific Figure Synthesis与Basic-form Challenge的工作簿结果图；正式图名由DOCX/LaTeX caption承担
   refined_mechanism_figures: 精修后的S/A级机理图
   figure_contracts: 预处理图、结果图和机理图合同
   approved_figures: 已确认可入文的图
@@ -131,14 +131,14 @@ artifact_catalog:
   latex_audit_report: 绑定当前LaTeX source bundle与模型论文框架哈希的正式项目审计证明
   compiled_pdf: 最终PDF
   compile_report: 绑定LaTeX审计、编译profile、source bundle、日志与PDF哈希的编译证明
-  review_report: 终审问题、八类动态coverage、原子finding与六维评分报告；正式v1结构来自templates/review/final_review_matrix.yaml，且不进入official package或模型语义状态
+  review_report: 按templates/review/final_review_matrix.yaml形成的八类coverage、原子finding与六维评分报告；不进入official包或模型语义状态
   submission_package: 已按official或reproducibility规则整理、尚待package provenance gate验证的提交ZIP
   submission_package_validation_report: 提交ZIP的kind、allowlist、manifest及当前项目哈希一致性验证报告
   validated_submission_package: submission_package_validation gate通过后的正式可交付提交包
   project_state: 项目机器状态
   sync_report: 项目同步器生成的发现、Schema校验、分层哈希、stale和证据链报告
-  figure_evidence: 由当前数据事实源、预处理/结果工作簿与对应项目级Python/MATLAB绘图脚本形成的逻辑证据，不默认生成独立文件
-  accepted_solution_workbook: 通过运行配置、哈希、主结果质量门以及适用v7.14主数值证据独立复核的主工作簿
+  figure_evidence: 当前数据、适用工作簿与所选绘图脚本组成的证据链，默认不生成独立文件
+  accepted_solution_workbook: 通过运行来源、哈希、主质量门及适用主数值证据独立复核的主工作簿
   accepted_result_analysis_workbook: Gate=required时通过运行配置和结论稳定性验收的真实结果深化工作簿
 modules:
   problem_audit:
@@ -198,10 +198,8 @@ modules:
     inputs: [model_paper_framework, proposition_plan, locked_model_spec, validated_results, approved_figures, bibliography]
     outputs: [latex_source_draft, paper_text]
     rules:
-    - 采用共享 LaTeX 模板的新论文先检查 Template Manifest 和 main 编排，只确定骨架，不在模板检查阶段生成正文。
-    - 正文按 problem_restatement、problem_analysis、assumptions_symbols_and_preparation、逐问 model/solve/result/validate、评价/引用/条件式附录、最后摘要的 read_now → write_now → gate 顺序推进。
-    - 命题证明与 stepwise/pseudocode 分别按条件读取 proposition_proof 与 algorithm_flow pack；不得遗忘，也不得在 not_needed 时强制生成。
-    - draft semantic review 先于 AI Cleanup；Adapter 装配、审计和编译后再执行 final review。
+    - 读取 execution_contract 的模板检查、逐章阶段与条件 Pack；先定骨架，再按 read_now → write_now → gate 逐问闭合，最后写摘要。
+    - 按该合同完成 draft semantic review 后进入 AI Cleanup，再经 Adapter 装配、审计、编译和 final review。
   ai_cleanup:
     path: modules/05_writing/ai_cleanup.md
     inputs: [latex_source_draft, paper_text, evidence_map]
@@ -229,32 +227,29 @@ utility_gates:
     inputs: []
     outputs: [literature_evidence_validation_report]
     rules:
-    - Read-only validation of declarations and limited internal consistency.
-    - Passing the validator never constitutes actual literature retrieval, primary-paper verification, Human Model Approval or numerical acceptance.
+    - Validate declarations and internal links read-only under core/literature_research_contract.yaml#x-research.explicit_audit; research and model approval remain separate steps.
   case_memory_retrieval:
     path: scripts/case_memory_retrieve.py
     command: python scripts/case_memory_retrieve.py query --query <query.json>
     inputs: []
     outputs: [case_memory_retrieval_report]
     rules:
-    - Explicit case_memory_retrieve intent exposes this interface; ordinary routes do not load the corpus or add a gate.
-    - Follow core/case_memory_retrieval_contract.yaml; only actual execution provides a bounded read-only recommendation report.
+    - For explicit case_memory_retrieve, read core/case_memory_retrieval_contract.yaml and run the bounded read-only query. Ordinary routes do not load the corpus or add a gate.
   case_references:
     path: scripts/case_references.py
     command: python scripts/case_references.py preview --project-root <project_root> --question Q1 --query <query.json> --selection <selection.json>
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [case_reference_report]
     rules:
-    - Preview and inspection are read-only; explicit record writes use the existing guarded project transaction.
-    - References are declarations, not approval or numerical facts; changed models follow the original Challenge and Human Model Approval chain.
+    - Follow packs/artifact/case_memory_retrieval.md for preview, record and inspection. Preview/inspection are read-only; explicit record writes use the existing project transaction.
+    - Model changes follow core/model_approval_contract.yaml; references record decision sources.
   case_memory_admission:
     path: scripts/case_memory.py
     command: python scripts/case_memory.py validate
     inputs: []
     outputs: [case_memory_report]
     rules:
-    - Read-only D1 corpus validation uses knowledge/case_memory/schema.yaml; no ordinary route loads the corpus or adds a project gate.
-    - Only reviewed, permitted, current cases enter the generated index; examples do not authorize current model choices or numerical facts.
+    - Read knowledge/case_memory/schema.yaml including x-admission, then validate D1 admission and index read-only. Ordinary routes do not load the corpus or add a project gate.
   claim_consumption:
     path: scripts/claim_consumption.py
     command: python scripts/claim_consumption.py <project_root> --tex-main final_latex/main.tex
@@ -262,69 +257,56 @@ utility_gates:
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [claim_consumption_report]
     rules:
-    - This explicit B2 inspector is read-only and uses the B1 accepted-source qualification before reporting declared claim/fragment and active-paper observations.
-    - Explicit 1.3.0 or 1.4.0 enforce_latex_text_and_figure_chain projects can additionally consume the current bounded Figure machine-chain result in latex/submission scope; 1.4.0 structured rejection writes remain owned by the existing project transaction, and this inspector itself never writes State or renews visual approval.
-    - Exact 1.5.0 enforce_selected_paper_claim_chain projects select one static LaTeX or bounded DOCX carrier; DOCX scope consumes only its OOXML machine chain, while submission stays blocked without a supported rendered proof and human_semantic_coverage stays not_assessed.
-    - It never changes ordinary-route gates, accepted status, stale state, approval, or formal delivery qualification.
+    - Read core/claim_consumption_contract.yaml; B2 inspects current B1-qualified claims and active-paper fragments read-only in every mode.
+    - For 1.3.0/1.4.0 latex/submission scopes or exact 1.5.0 selected-carrier/submission scopes, use that contract's formal_figure_gate/formal_selected_paper_gate. Existing transactions own State writes; the inspector preserves accepted/stale/approval status and human_semantic_coverage=not_assessed.
   claim_evidence:
     path: scripts/claim_evidence.py
     command: python scripts/claim_evidence.py <project_root>
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [claim_evidence_report]
     rules:
-    - This explicit B1 inspector is read-only and consumes original accepted-workbook qualification, never replacing it.
-    - Follow core/claim_evidence_contract.yaml for source, selection, arithmetic and semantic-support boundaries; no ordinary-route gate is added.
+    - Read core/claim_evidence_contract.yaml and inspect current accepted-workbook sources, selection and arithmetic read-only. B1 reports retain the contract's semantic-support boundary; ordinary routes gain no gate.
   model_code_conformance:
     path: scripts/model_code_conformance.py
     command: python scripts/model_code_conformance.py <project_root> --question <question> --stage <stage>
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [conformance_report]
     rules:
-    - This standalone A1 inspector remains read-only; optional A2 consumption by existing delivery/receipt/sync gates is governed by core/model_code_conformance_contract.yaml#activation.integration.
-    - Consumers must distinguish structure_verified, needs_review, not_assessed and blocked; no status proves mathematical equivalence.
+    - Read core/model_code_conformance_contract.yaml for A1 inspection and opt-in A2 activation.integration. A1 remains read-only; consume structure_verified, needs_review, not_assessed and blocked under result_semantics, with mathematical_equivalence=not_established.
   semantic_governance:
     path: scripts/validate_semantic_governance.py
     command: python scripts/validate_semantic_governance.py <project_root> --write --strict
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [semantic_governance_report, project_state]
     rules:
-    - Requires frozen Problem Contract, passed semantic closure, passed complexity sanity and a locked preprocessing_decision for designed-or-later subproblems.
-    - Validates the current canonical SIB identity when present; legacy model-scope text hashes remain read-only compatibility provenance, and numerical result summaries remain outside model identity.
-    - Structured identity changes require an incremented revision and explicit change categories; wording-only text-provenance changes do not.
-    - Propagates stale recursively through typed cross-question dependencies using the single Authority `core/state_transition_contract.yaml` before accepting a new semantic identity.
-    - Propagates paper-fragment stale only through explicit source_questions/depends_on links; unrelated background and independent questions remain current.
-    - Changes to preprocessing_decision or actual project-level preprocessing are semantic changes and invalidate only dependent downstream question results.
-    - Never runs task-specific Python/MATLAB code and never clears numerical stale states.
+    - For designed-or-later questions, require frozen Problem Contract, passed semantic closure and complexity sanity, and locked preprocessing_decision.
+    - Validate current canonical SIB identity when present; retain legacy model-scope text hashes as read-only provenance and exclude numerical summaries. Semantic changes increment revision and record categories; wording-only edits keep it.
+    - Before accepting a new identity, apply core/state_transition_contract.yaml to typed question dependencies and explicit source_questions/depends_on paper-fragment links. Changes to preprocessing_decision or project-level preprocessing are semantic and invalidate only dependents; this tool neither runs task code nor clears numerical stale.
   model_approval:
     path: scripts/validate_model_approval.py
     command: python scripts/validate_model_approval.py <project_root> --strict
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [model_approval_validation_report, project_state]
     rules:
-    - Requires model_challenge_status=passed and human_model_approval_status=approved for the current question set before project-level preprocessing or primary solve code delivery.
-    - Requires approved_semantic_revision == semantic_revision and a complete supported structured identity with semantic_identity_hash == validated_semantic_identity_hash == approved_semantic_identity_hash.
-    - Any partial structured identity state fails closed and never falls back to legacy hash authorization.
-    - Legacy semantic_hash / approved_semantic_hash are historical read-only provenance only and cannot authorize new project-level preprocessing or primary solve code.
-    - User silence or vague continuation is never approval, and user approval cannot waive a blocking Model Challenge issue.
-    - Exact opt-in review_receipt_policy 1.0.0/enforce_scoped projects additionally consume the scoped current Model Challenge receipts under core/review_receipt_consumption_contract.yaml; the original challenge, semantic identity, and explicit Human Model Approval requirements still apply.
-    - Semantic revision or structured identity drift makes previous challenge, approval and locked_model_spec stale until re-reviewed and explicitly re-approved.
-    - Never runs task-specific Python/MATLAB code and never changes numerical validity.
+    - Read core/model_approval_contract.yaml; require current model_challenge_status=passed and human_model_approval_status=approved before project-level preprocessing or primary code delivery.
+    - Require approved_semantic_revision == semantic_revision and semantic_identity_hash == validated_semantic_identity_hash == approved_semantic_identity_hash; partial structured identity state fails closed.
+    - Legacy semantic_hash / approved_semantic_hash remain historical read-only provenance. Restore valid approval or re-review actual model changes under human_approval; this gate never creates approval or changes numerical validity.
+    - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml and consume the current scoped Model Challenge receipts.
   code_delivery:
     path: scripts/validate_code_delivery.py
     command: python scripts/validate_code_delivery.py <project_root> --write --strict
     inputs: [existing_project_state, existing_model_paper_framework, stage_code, code_quality_contract]
     outputs: [code_delivery_report, project_state, awaiting_user_execution]
     rules:
-    - Optional A2 structural binding is written only through this coordinator under core/model_code_conformance_contract.yaml#activation.integration; it does not replace original approval or code-quality checks.
+    - Write opted-in A2 bindings only through this coordinator under core/model_code_conformance_contract.yaml#activation.integration; retain the original approval and code-quality checks.
   user_execution_receipt:
     path: scripts/validate_user_execution.py
     command: python scripts/validate_user_execution.py <project_root> --write --strict
     inputs: [existing_project_state, discovered_artifacts]
     outputs: [user_execution_validation_report, project_state, solution_workbook, accepted_solution_workbook, result_quality_report, solved_results, result_analysis_workbook, accepted_result_analysis_workbook, validated_results]
     rules:
-    - Primary workbook acceptance first validates execution provenance and the Boolean quality gate, then independently rechecks applicable intrinsic numerical evidence through core/numerical_verification_contract.yaml and scripts/validate_numerical_evidence.py.
-    - The numerical recheck never runs task-specific code and never performs parameter sensitivity, stress scenarios, alternative-method comparison or other result-analysis work.
-    - Result-analysis workbook acceptance remains governed by its own analysis-design and conclusion-stability semantics after the primary workbook is accepted; a valid not_required Gate decision does not fabricate an analysis workbook.
+    - Read core/user_execution_contract.yaml#returned_workbook; check execution provenance and the Boolean quality gate, then independently recheck applicable primary evidence through core/numerical_verification_contract.yaml and scripts/validate_numerical_evidence.py.
+    - After primary acceptance, use the analysis-design and conclusion-stability rules for analysis workbooks; preserve reasoned not_required decisions. Receipt checks run neither task code nor result-analysis experiments.
   project_sync:
     path: scripts/sync_project.py
     read_only_delivery_scopes: [mechanism]
@@ -336,32 +318,22 @@ utility_gates:
     delivery_scopes: [design, mechanism, code, results, figures, docx, latex, submission]
     stage_requirements_source: core/output_contract.yaml#project_sync.stage_requirements
     rules:
-    - Runs after semantic governance for formal design and downstream delivery.
-    - Reads exact delivery requirements from core/output_contract.yaml before checking artifacts.
-    - Validates project state and the current model-paper framework before artifact discovery.
-    - Discovers preprocessing Python/workbook only when preprocessing_decision=project_level, and additionally requires the selected data_process.py or data_process.m from numerical figure_evidence onward.
-    - Discovers the selected Python/MATLAB primary and analysis entrypoints with their source bindings, validates applicable workbook contracts and hashes the evidence chain without inventing model semantics or validation success; result-analysis code/workbook are conditional on the Analysis Necessity Gate.
-    - Propagates stale from the active data source, preprocessing figure script, primary code, applicable analysis code/workbooks, selected Figure scripts and figure bundles without clearing it.
-    - Required before formal model, workbooks, figures, DOCX, LaTeX or submission delivery.
-    - For explicit 1.2.0/enforce_latex_text projects, the existing latex/submission scope gate also runs the bounded live B2 text check; older policies and other scopes retain their prior behavior.
-    - For explicit 1.3.0 or 1.4.0 enforce_latex_text_and_figure_chain projects, the same scope additionally requires the current Figure machine chain and later exact-image v5 LaTeX proof; older policy pairs retain their previous qualification.
-    - For exact 1.5.0/enforce_selected_paper_claim_chain projects, explicit docx or latex scope must match paper_source and consume the same current B1/fragment/Figure machine chain; selected LaTeX additionally binds the declared entrypoint to its v5 proof, while selected DOCX never acquires a rendered-PDF claim.
-    - Exact opt-in review_receipt_policy 1.0.0/enforce_scoped projects additionally consume scoped final_review_and_delivery receipts in submission scope only; this scope rechecks previously synchronized evidence without writing the reviewed snapshot, while docx and latex preparation remain available before final review. Projects without this final requirement retain the original sync write behavior.
-    - Code delivery uses the dedicated non-executing code_delivery gate.
+    - For formal delivery, run after semantic governance. Read core/output_contract.yaml#project_sync, validate State and framework, then discover artifacts and check workbooks/source bindings for the selected scope, backends and conditional stages.
+    - Read core/state_transition_contract.yaml and propagate stale through actual dependencies without clearing it. Task-code delivery uses the non-executing code_delivery gate.
+    - For 1.2.0/enforce_latex_text or 1.3.0/1.4.0 enforce_latex_text_and_figure_chain, read core/claim_consumption_contract.yaml and apply its latex/submission text and applicable Figure/v5 proof requirements.
+    - For 1.5.0/enforce_selected_paper_claim_chain, read core/claim_consumption_contract.yaml#formal_selected_paper_gate. The explicit docx or latex scope must match paper_source; consume the current B1/fragment/Figure chain and its carrier limits and later LaTeX v5 proof.
+    - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml; submission consumes scoped final_review_and_delivery receipts and rechecks synchronized evidence without rewriting the reviewed snapshot. Keep docx/latex preparation and unselected-policy writes on their existing paths.
   submission_package_validation:
     path: scripts/validate_submission_package.py
     command: python scripts/validate_submission_package.py <project_root> --strict
     inputs: [existing_project_state, discovered_artifacts, submission_package]
     outputs: [submission_package_validation_report, validated_submission_package]
     rules:
-    - Requires exactly one submission_manifest.yaml with per-file SHA-256 records.
-    - Revalidates archived files against the current project and requires the packaged PDF to match the current compiled_pdf hash.
-    - Official packages require current verified competition edition_rules and must match the verified submission_files allowlist exactly.
-    - Reproducibility packages keep the broader internal material boundary and must include PDF, selected solver sources and declared helpers, result workbooks and MATLAB figure evidence files.
-    - Explicit 1.2.0/enforce_latex_text projects recheck the current modular LaTeX text gate and bound formal compile proof before a package can pass; this is not Figure-chain or human semantic approval.
-    - Explicit 1.3.0 or 1.4.0 enforce_latex_text_and_figure_chain projects also require the current bounded Figure gate and v5 proof of its exact included image inputs before a package can pass; this is not visual adequacy or whole-caption semantic approval.
-    - Exact 1.5.0 selected LaTeX packages recheck the declared entrypoint, current machine claim/Figure gate and its exact v2/v5 source, image, PDF, recorder and log identities; selected DOCX submission fails closed until a separate supported rendered-delivery proof contract exists.
-    - Exact opt-in review_receipt_policy 1.0.0/enforce_scoped projects recheck scoped final_review_and_delivery receipts on direct package validation under core/review_receipt_consumption_contract.yaml; receipt status never replaces the existing package, PDF, or human review evidence.
+    - Read core/output_contract.yaml#delivery_attestation. Require one submission_manifest.yaml, per-file SHA-256 matching the current project, and a packaged PDF matching current compiled_pdf.
+    - Official packages require current verified edition_rules and exactly match the submission_files allowlist. Reproducibility packages include PDF, selected solver sources/helpers, workbooks and MATLAB figure evidence under packs/artifact/full_submission.md.
+    - Read core/claim_consumption_contract.yaml for enabled policies; 1.2.0 rechecks modular text and compile proof, while 1.3.0/1.4.0 also require the current Figure chain and exact-image v5 proof.
+    - Exact 1.5.0 selected LaTeX packages recheck the declared entrypoint, machine claim/Figure gate and v2/v5 source/image/PDF/recorder/log identities; selected DOCX submission fails closed until a supported rendered-delivery proof exists.
+    - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml and recheck scoped final_review_and_delivery receipts alongside the package, PDF and human review evidence.
 
 # Formal-startup corpus membership and physical aliases. Stage resolution uses this manifest as before.
 rule_corpus: core/rule_corpus_sources.yaml

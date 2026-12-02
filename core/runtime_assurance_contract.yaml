@@ -2,11 +2,8 @@ version: 2.5.0
 introduced_in_skill_version: 10.0.0
 skill_compatibility: '>=10.0.0,<12.0.0'
 purpose: >-
-  Define the machine-readable runtime assurance layer for explicit resolver
-  invocation: context hydration, intent provenance, artifact assurance,
-  declarative contract dependency closure, and authority fingerprinting.
-  Ordinary competition reading follows reading_plan.formal_rule_delivery;
-  approval and result handoff follow their owning contracts.
+  显式调用 resolver 时，补齐项目上下文、记录意图来源、核验产物、展开合同依赖并绑定源文件。
+  普通规则读取见 reading_plan.formal_rule_delivery；批准和结果交接按各自合同执行。
 
 authority_boundary:
   owns:
@@ -43,18 +40,16 @@ runtime_context:
   - current_framework_navigation_only
   - deterministic_keyword_inference
   rules:
-  - Explicit intent, competition, classification, preprocessing decision, question scope, solver_backend, or artifact declarations remain backward-compatible inputs.
-  - The assured numerical/model-design entry treats an omitted solver_backend as auto when no concrete request is supplied; current project policy still takes precedence. auto is unresolved, not a selected backend. Non-numerical routes do not preload solver templates.
-  - A current project hydrates exactly one backend from execution.solver_backend, after checking whole-project declarations before filtering question scope. Missing policy never defaults to Python and cannot authorize numerical delivery or receipt acceptance.
-  - A concrete explicit request that differs from the current project selection is review_required. Historical stage selections remain diagnostic migration evidence only; they do not hydrate a current backend or promote old accepted results under a new selection.
-  - Only the explicit legacy resolve_workflow CLI/API retains omitted-argument Python planning projection. The new assured numerical entry uses neutral artifacts even without a project root; a plan never grants numerical delivery authorization.
-  - Legacy Python terminal outputs retain python_code/stage_python_code projection; MATLAB and unresolved auto plans use neutral primary_code/stage_code without false Python aliases.
-  - When project_root is supplied, current project state may hydrate missing competition, preprocessing decision, question classification, and verified artifact availability.
-  - Framework memory may guide a human or agent to the relevant section, but the runtime resolver must not promote framework prose into a verified numerical artifact.
-  - Project-state hydration must never silently override a conflicting explicit argument; conflicts are reported in assurance.context.conflicts.
-  - Hydration, analysis prerequisites, artifact assurance and reading plan use the same validated ProjectStateSnapshot bytes and generation; a changed snapshot requires complete replanning or a fail-closed result.
-  - Multi-question classification is hydrated automatically only when the scoped questions agree; otherwise the resolver reports ambiguity and requires explicit classification for routes that need task packs.
-  - Exact claim-consumption policies 1.4.0 and 1.5.0 shape-check current modify/reject rows before project sync. Malformed rows fail closed; valid core-answer rejection revokes result qualification, model-validity rejection also revokes model lock, and State Transition Authority projects the same effect through typed or legacy dependencies.
+  - 继续接受显式 intent、competition、classification、预处理决定、Qn 范围、solver_backend 和产物声明。
+  - 数值或模型设计入口未指定具体后端时使用 auto，优先采用当前项目配置；auto 表示尚未选定。非数值路线不预载求解模板。
+  - 先检查全项目声明，再筛选 Qn；从 execution.solver_backend 取得唯一当前后端。缺少配置时不能交付数值代码或验收回执，也不默认 Python。
+  - 显式指定的 Python/MATLAB 与当前选择冲突时标记 review_required。历史阶段选择仅用于迁移诊断，不充当当前后端或使旧结果在新后端下合格。
+  - 仅旧 resolve_workflow CLI/API 在省略后端时保留 Python 计划投影。新入口即使无项目根目录也使用中性产物名；计划本身不授予数值交付资格。
+  - Python 保留 python_code/stage_python_code 兼容输出；MATLAB 和未决 auto 使用 primary_code/stage_code。
+  - 提供 project_root 时，从当前 State 补齐竞赛、预处理决定、题型和已核验产物。框架正文用于定位，不能替代已核验数值产物。
+  - 显式参数优先；与 State 的冲突写入 assurance.context.conflicts。范围内各问分类一致时才自动补齐题型，否则报告歧义；需要 task pack 的路线须明确分类。
+  - 上下文、分析前提、产物核验和读取计划共用同一已验证 ProjectStateSnapshot 的字节与 generation；快照变化时完整重规划，否则停止。
+  - Exact claim-consumption policies 1.4.0 and 1.5.0 validate current modify/reject rows before sync. Malformed rows block qualification. Core-answer rejection revokes results; model-validity rejection also revokes model lock. State Transition Authority propagates these effects through typed or legacy dependencies.
 
   dependency_diagnostics:
     output: assurance.context.dependency_diagnostics
@@ -63,10 +58,10 @@ runtime_context:
     edge_fields: [question, upstream]
     result_dependency_fields: [question, upstream, status, reason]
     rules:
-    - Follow incoming result edges from the selected question, or all registered questions for project scope. Reuse the same project State snapshot and existing accepted_solution_workbook qualification. Report unregistered upstream questions.
-    - A verified primary workbook satisfies the availability check and stops the traversal through that edge. Report cycles only among the reachable known questions still missing verified results.
-    - These are candidate startup waits. The declared state edges carry no mandatory stage semantics or representation of joint solves, initial conditions, or iteration rules. Keep legacy edges visible without interpreting them as result prerequisites.
-    - This report supplies read-only evidence for examining the model and its possible starting inputs. It does not change gate eligibility, stale propagation, or execution authorization.
+    - 从选定 Qn 沿传入的 result 边检查；项目范围检查全部已登记问。复用同一 State 快照和 accepted_solution_workbook 资格，报告未登记的上游问。
+    - 已核验主工作簿满足可用性检查并终止该边遍历；仅报告可达、已知且仍缺核验结果的问之间的环。
+    - 这些是待审视的启动依赖。State 边未定义强制阶段、联合求解、初值或迭代规则；legacy 边仅展示，不解释为结果前提。
+    - 报告供检查模型和启动输入使用；gate 资格、stale 传播和执行授权仍按各自合同。
 
   state_read_consistency:
     implementation: scripts/runtime_assurance.py:ProjectStateSnapshot
@@ -88,13 +83,13 @@ question_selection:
   source: explicit_cli_or_api_question_and_current_ProjectStateSnapshot
   output: [scope_kind, selected_question, selection_reason, candidate_questions, blocked_questions, prerequisite_closure, waiting_action, diagnostic_only]
   rules:
-  - For a loaded project, question-level work requires an explicit Qn. Omission fails closed before artifact hydration or an actionable question-level plan; no ranking, first-ready choice, inferred wait or resume-based selection is authorized.
-  - The explicit Qn remains the only target even if an upstream typed prerequisite is unresolved; report the concrete blocker at its existing owning gate, never switch to another question.
-  - The read-only scope helper may list registered Qn names, but does not assess blockers, grant model approval, qualify results, or infer a next question.
-  - Project-level problem audit, preprocessing and final review/submission remain project-scoped without a Qn. Legacy stateless planning remains supported.
-  - Full-solution/full-workflow are project goals with exactly one explicit question-level execution unit per continuation. All-question finalization continues to use original project result and delivery gates.
-  - State Transition Authority retains full typed downstream invalidation; current Model Approval, Code Delivery and file-backed qualification remain the only execution eligibility sources.
-  - No platform, CPU, local release, license or new user-side checker is required merely to name a question.
+  - 已加载项目的逐问工作须显式指定 Qn；缺省时在补齐产物或生成可执行逐问计划前停止，不自动排序、选问或推断等待与恢复目标。
+  - 始终处理指定 Qn。上游 typed 前提未满足时，在原有 gate 报告具体缺项，不换问。
+  - 范围辅助器只列已登记 Qn，不判断阻塞、批准模型、认定结果或推荐下一问。
+  - 审题、预处理和终审／提交保持项目范围，无须 Qn；继续支持旧无状态计划。
+  - full_solution/full_workflow 每次续行执行一个显式 Qn；全项目完成仍检查原有全部结果与交付 gate。
+  - 下游失效由 State Transition Authority 定义；执行资格由当前 Model Approval、Code Delivery 和实际文件核验决定。
+  - 指定 Qn 无须增加平台、CPU、版本、许可证检查或用户侧 checker。
 
 intent_resolution:
   explicit_intent_priority: true
@@ -116,15 +111,12 @@ intent_resolution:
   - ambiguity
   - selection_reason
   rules:
-  - Inference is deterministic and explainable; every inferred candidate records matched keywords, matched keyword count, and specificity score.
-  - Apply routing Authority review_action_policy before carrier scoring. Review-only actions consume the named carrier without authoring; conflicting explicit intents fail before write planning.
-  - Apply core/workflow_router.yaml#paper_carrier_disambiguation to keyword eligibility before scoring; other route scores and explicit-intent priority remain unchanged.
-  - When explicit intents exist, inferred keyword matches remain provenance only and cannot silently add routes.
-  - Without explicit intent, ordinary inference uses the highest-specificity candidate or tied highest candidates. The affirmative full-workflow rule and bounded G2 exception retain their stated scope.
-  - The bounded G2 exception recognizes only two distinct positive action clauses separated by an explicit connector, each with a unique top Router match, for the current pairs figures+latex or validation+latex. It retains their order, rejects ambiguous/negated clauses, and does not treat carrier mentions or selected intents as writing permission.
-  - A bounded two-action selection remains non-ambiguous when both clauses independently identify one route. A mixed reading scope stays conservative full until the separate safe-composition/reading work is validated; the original Model Approval, user execution, and delivery Gate boundaries stay authoritative.
-  - A clear affirmative full_workflow request takes precedence over incidental downstream stage scores after review-only eligibility is checked. Model Approval, user execution and delivery still follow their existing boundaries.
-  - Ambiguity means multiple inferred candidates share the selected top specificity score; routes that still lack required classification after hydration fail closed through the existing resolver prerequisite logic.
+  - 确定性推断记录每个候选的命中关键词、数量和 specificity 分数。显式 intent 优先；关键词此时只作来源记录，不增添路线。
+  - 评分前执行 Router 的 review_action_policy 和 paper_carrier_disambiguation。仅审查请求只读取指定载体；显式意图冲突时在写作规划前停止。
+  - 普通推断选择最高分候选；并列最高分标记歧义。补齐上下文后仍缺必要分类时，由现有 resolver 前提检查停止。
+  - 明确肯定的 full_workflow 请求通过仅审查资格检查后，优先于偶然命中的后续阶段分数。
+  - G2 仅接受显式连接词分开的两个不同肯定动作，各自须有唯一最高分 Router 匹配，且组合限 figures+latex 或 validation+latex。保留动作顺序；歧义或否定分句不适用。两句各自唯一时，组合无歧义。
+  - G2 混合范围在独立组合读取方案验收前读取完整规则。载体提及或选中意图不等于写作许可；Model Approval、用户执行和交付 gate 继续决定推进。
 
 artifact_assurance:
   legacy_name_only_input: available_artifacts
@@ -197,16 +189,13 @@ artifact_assurance:
       - current analysis data_paths and any receipt-1.2 auxiliary inputs are observed against delivered identity without requiring prior sync
       - when analysis comparison is declared, its current scope and frozen plan match delivered code and receipt and every required comparison has current captured source evidence and disposition
   scope_rules:
-  - validated_results requires a current verified primary result plus either current verified analysis or a reasoned not_required decision for every scoped question.
-  - A current required analysis-comparison item prevents not_required qualification; technical comparison coverage cannot certify mathematical truth or independent model validity.
-  - With project state loaded, solution_workbook, solved_results, and result_quality_report declarations share accepted_solution_workbook qualification; result_analysis_workbook shares accepted_result_analysis_workbook qualification. A derived validated_results declaration cannot bypass these qualifications.
-  - With --question Qn, semantic and workbook evidence is evaluated for that question. Before advancing a project-backed full_workflow to final delivery, verify validated_results for all registered questions from the same project snapshot.
-  - Without a question scope, generic locked_model_spec is promoted only when every scoped question passes the structured identity evidence chain; legacy questions remain readable provenance but are not promoted as verified locked_model_spec.
-  - Without a question scope, generic accepted_solution_workbook or accepted_result_analysis_workbook is promoted only when every scoped subproblem satisfies the corresponding condition.
-  - A known stale, rejected, hash-mismatched, missing, malformed, identity-mode-mismatched, legacy-review-required, or outside-project-root artifact must not be promoted merely because its legacy name appears in available_artifacts.
-  - Runtime assurance recomputes current semantic evidence from 模型论文框架.md. Project-state equality alone cannot self-attest locked_model_spec.
-  - A malformed exact policy 1.4.0 or 1.5.0 current modify/reject row, or an unsupported/partial policy activation, blocks model and result qualification and is reported as a context conflict; valid legacy 1.0.0 through 1.3.0 policy pairs retain their prior disposition semantics.
-  - In structured mode, wording-only prose outside the SIB may change semantic_text_hash without invalidating locked_model_spec when the canonical SIB identity and all approval bindings remain current.
+  - validated_results 要求范围内每问具备当前已核验主结果，以及已核验分析或有理由的 not_required 决定。存在当前 required 分析比较项时不能选 not_required；比较覆盖不代替数学与模型独立审查。
+  - 已加载项目时，solution_workbook、solved_results、result_quality_report 共用 accepted_solution_workbook 资格；result_analysis_workbook 共用 accepted_result_analysis_workbook 资格，validated_results 同样遵守。
+  - --question Qn 只核验该问语义和工作簿；项目 full_workflow 进入最终交付前，用同一快照核验全部已登记问的 validated_results。
+  - 未指定 Qn 时，范围内每问都满足对应条件才认定通用 locked_model_spec、accepted_solution_workbook 或 accepted_result_analysis_workbook；旧模型身份仅保留来源记录。
+  - available_artifacts 名称不能使已知 stale、被拒绝、哈希不符、缺失、格式错误、身份模式不符、待迁移或项目外产物合格。
+  - 从当前模型论文框架.md 重算语义证据，State 中字段相等不足以认定 locked_model_spec。结构化 SIB 和批准绑定仍有效时，SIB 外纯措辞变化即使改变 semantic_text_hash，也不使 locked_model_spec 失效。
+  - 精确策略 1.4.0 或 1.5.0 的当前 modify/reject 行格式错误，或策略启用不完整／不受支持时，阻止模型与结果资格并记录上下文冲突；有效旧 1.0.0～1.3.0 策略对保留原有处置语义。
   required_evidence_fields:
   - artifact
   - source
@@ -223,9 +212,8 @@ artifact_assurance:
 contract_dependency_closure:
   source: core/runtime_assurance_contract.yaml:contract_dependencies
   principle: >-
-    Route declarations choose work; selected modules and utility gates then pull
-    the contracts they require. Router-level explicit core contract loads remain
-    readable as compatibility hints but are not required for correctness.
+    路由选择工作；所选模块和 utility gate 补齐所需合同。
+    Router 显式列出的核心合同保留为兼容导航，依赖闭包由此处定义。
   contract_dependencies:
     modules/01_problem_audit.md: [taxonomy]
     modules/02_model_design.md: [taxonomy, preprocessing, model_approval, user_execution, writing_reasoning, numerical_verification]
@@ -247,9 +235,8 @@ contract_dependency_closure:
     gate:project_sync: [project_state, output, state_transition]
     gate:submission_package_validation: [output]
   rules:
-  - Dependency aliases resolve through core/module_manifest.yaml:contracts.
-  - Closure only adds missing contracts and never reorders modules.
-  - Missing aliases or missing contract paths are blocking runtime configuration errors.
+  - 按 core/module_manifest.yaml:contracts 解析别名，只补缺少的合同，保持模块顺序。
+  - 别名或合同路径缺失时报告配置错误并停止。
 
 assurance_envelope:
   additive_backward_compatibility: true
@@ -300,7 +287,7 @@ authority_fingerprint:
   - scripts/reading_plan.py
   - scripts/read_stage.py
   - scripts/plot_backend.py
-  purpose: Bind one runtime plan to the authority files that produced its routing, writing package, and assurance semantics.
+  purpose: 将运行计划绑定到实际生成其路由、写作包和核验语义的权威文件。
 
 compatibility:
   legacy_resolver_entrypoint: scripts/resolve_workflow.py
@@ -321,17 +308,14 @@ reading_plan:
     manifest: core/full_reading/manifest.json
     reader: scripts/read_stage.py
     selector: core/bootstrap.yaml#startup_contract
-    version_binding: Resolve the chosen ref once to its full Git commit and read the inventory and rule text from that commit.
-    github_only: Read every volume listed in the manifest, then start problem analysis.
-    github_line_ranges: Read complete sections in source order, including their parent context. Retrieve any missing or truncated ranges.
-    continuity: Supplement known missing volumes or ranges. After cross-chat recovery or loss of the reading scope, read the complete rule text and current project framework again.
+    version_binding: 将选定 ref 解析为完整 Git commit，从该提交读取清单和正文。
+    github_only: 读完 manifest 列出的全部分卷，再审题。
+    github_line_ranges: 按源顺序读取完整章节及父级上下文，补齐缺失或截断的区间。
+    continuity: 补齐已知缺卷和缺段；跨会话恢复或读取范围丢失时，重新读全套规则和当前项目框架。
   modular_review_sources: core/module_manifest.yaml#modules.review_delivery.reading_sources
   modular_review_consumption: >-
-    Resolve legacy review entry and heading requests to the declared canonical
-    source closure. Draft review consumes entry plus common content; final review
-    also consumes final-delivery content. Missing or ambiguous source mappings
-    cannot establish complete reading. Source hashes and C1 snapshots cover the
-    actual canonical files; reading never grants review or delivery qualification.
+    将旧审查入口和标题映射到已登记原文。草稿读入口与共用审查，终稿再读最终交付。
+    映射缺失或有歧义时补齐后再认定已读。源哈希和 C1 快照覆盖实际原文；审查与交付资格另按合同核验。
   schema_version: 1.1.0
   selection_authority: core/workflow_router.yaml#reading_policy
   producer: scripts/reading_plan.py
@@ -387,22 +371,20 @@ reading_plan:
   mixed_or_unknown_scope: conservative_full_reading_without_changing_selected_intents
   narrow_evidence_source: existing_file_backed_artifact_assurance_and_current_framework_binding
   rules:
-    - The reading_plan schema is versioned independently; building a reading plan preserves the resolved assurance envelope and does not set or downgrade its version or fields.
-    - The body reader verifies the current Skill version, reading schema, complete current Authority fingerprint including producer/reader implementations, and canonical writing stages before returning text; obsolete plans require a fresh resolver call.
-    - Optional reading_plan.project_snapshot binds project rows to the hydrated state bytes and generation. Project-origin chunks use separate root/snapshot identity and no Skill commit as their source commit; changed state or source requires replanning, without any reader writes.
-    - read_now and conditional are consumption instructions, not passed review, authorization, or evidence that text was actually read.
-    - Every Skill-origin source returned by the body reader, on read_now, conditional or writing_stage, must match the selected Git commit's source blob as well as its captured plan hash; hashing already-dirty working-tree bytes cannot establish the pinned source identity.
-    - project_backend_navigation is non-executable guidance for the sole inspect/select/migrate CLI when a current project selection needs review; it is not a pre_delivery_gate and never supplies migration confirmation.
-    - Need for human semantic/visual review remains; byte/path/hash checks cannot decide mathematical correctness or visual quality.
-    - Explicit machine-validation clients use the complete returned gate sequence.
-    - Approved figure binding only narrows reading when existing registry/files/hash evidence agrees; it never creates or refreshes approval.
-    - Only verified source rows may support narrow modes; declared_unverified artifact names never substitute for verified project evidence.
-    - Planned file/fragment bytes are distinct from observed reads/tokens; actual_read_tokens remains null without a real trace.
-    - Existing CUMCM progressive writing stages and capability preflight remain authoritative; the reading plan delegates instead of inventing a new chapter order.
+    - reading_plan 单独版本化，保持已解析 assurance 的版本和字段。
+    - 返回正文前核对当前 Skill 版本、reading schema、完整 Authority fingerprint（含 producer/reader）和正式写作阶段；旧计划重新调用 resolver。
+    - 可选 project_snapshot 将项目行绑定到已补齐的 State 字节和 generation。项目分块使用独立根目录／快照身份，不绑定 Skill commit；State 或源变化时重规划，reader 不写项目。
+    - read_now 和 conditional 指定应读内容；是否已读、审查通过和执行授权分别依据实际证据。
+    - read_now、conditional、writing_stage 返回的每份 Skill 原文须同时匹配选定 commit 的 blob 和计划所记哈希；仅对已修改工作树计算哈希不足以绑定固定来源。
+    - project_backend_navigation 指向唯一 inspect/select/migrate CLI，供后端选择复核使用；它不属于 pre_delivery_gate，也不代替迁移确认。
+    - 继续完成语义与视觉审查；字节、路径、哈希检查不判断数学正确性或图面质量。显式机器验收按返回顺序执行全部 gate。
+    - 图表绑定仅在登记、实际文件和哈希一致时缩小读取范围，批准仍沿用原有流程。其他窄范围读取同样要求 verified 源；declared_unverified 名称不足以替代项目证据。
+    - 预计文件／片段字节和实际读取／token 分开记录；没有真实轨迹时 actual_read_tokens 保持 null。
+    - CUMCM 写作阶段与能力预检按现有 Authority，不另定章节顺序。
 
 implementation_conformance:
   authority: core/model_code_conformance_contract.yaml#activation.integration
-  live_qualification: Opted-in primary and analysis artifacts additionally require current structural delivery and workbook acceptance bindings through the shared prerequisite checker.
-  conditional_resources: The assured resolver and reading plan expose the integration Authority only when scoped policy/bindings and an existing consumer gate require it; they do not add a parallel gate or select a backend.
-  legacy_boundary: No A2 policy or bindings preserves the prior workflow; A1 declarations alone do not activate enforcement.
-  structure_boundary: Missing/invalid/stale bindings never elevate artifacts. A structure result does not establish mathematical correctness, native execution or independent review.
+  live_qualification: 已启用的主求解和分析产物，经共用前提检查核对当前结构交付与工作簿验收绑定。
+  conditional_resources: 范围内策略／绑定及现有消费 gate 需要时，resolver 和读取计划提供此 Authority；沿用现有 gate 与后端选择。
+  legacy_boundary: 无 A2 策略和绑定时沿用原流程；仅有 A1 声明不启用强制检查。
+  structure_boundary: 缺失、无效或 stale 绑定不能提升产物资格；结构结果不代替数学审查、原生执行或独立审查。
