@@ -1,15 +1,17 @@
 # 附录代码说明模板
 
-以下模板按 `core/output_contract.yaml` 的 current conditional layout 填写。03B 项只在 Analysis Necessity Gate=`required` 时列入；Gate=`not_required` 时不为凑结构虚构深化代码、工作簿或稳健性结论。
+先读 `core/output_contract.yaml#per_question` 和 `core/user_execution_contract.yaml#three_stage_policy`，按实际交付填写。
+
+主结果验收后冻结主入口，并完成 Analysis Necessity Gate：`required` 时增加同一数值后端的独立分析入口；`not_required` 时记录理由并跳过 03B。稳健性等结论以实际检验证据为依据。内部状态留在项目记录，附录按 `modules/05_writing/paper_writing_protocol.md` §17 写实际数学动作与复现步骤。
 
 | 项目 | 内容 |
 |---|---|
-| 程序名称 | 按项目根后端及 `core/output_contract.yaml#per_question.solver_scripts` 填对应主入口（如 `问题X求解/问题X求解.py` 或 `问题X求解/qX_solver.m`）和绘图后端对应的 `问题X求解/qX_plot.py` 或 `问题X求解/qX_plot.m`；Gate=`required` 时追加同语言独立深化入口（如 `问题X求解/问题X结果深化分析.py` 或 `问题X求解/qX_analysis.m`），并列明已声明的必要辅助源码 |
-| 输入 | 主求解读取当前合法数据事实源和已锁定参数；Gate=`required` 时，深化分析读取已验收主结果工作簿及必要当前数据事实源 |
-| 功能 | 主求解代码完成模型求解与主结果质量检查；主工作簿 accepted 后冻结该脚本并执行 Analysis Necessity Gate；仅 Gate=`required` 时由独立深化代码完成题目专属敏感性、鲁棒性、多算法、阈值或结构分析；项目选定 Python/MATLAB 主结果图读取主工作簿，只有实际使用 03B evidence 的图才读取条件存在的深化工作簿 |
-| 主要输出 | 必有：`问题X求解/问题X求解结果.xlsx`；Gate=`required` 且 03B 执行后追加：`问题X求解/问题X结果深化分析.xlsx` |
-| 复现顺序 | 按项目根后端运行当前主入口 → 验收主工作簿并冻结主脚本 → Analysis Necessity Gate → `required`：按同一项目后端运行独立深化入口并验收 `问题X结果深化分析.xlsx`；`not_required`：记录非空理由并跳过 03B → 运行所选 `qX_plot.py` 或 `qX_plot.m` → LaTeX 编译 |
+| 程序名称 | 主入口如 `问题X求解/问题X求解.py` 或 `问题X求解/qX_solver.m`；分析入口如 `问题X求解/问题X结果深化分析.py` 或 `问题X求解/qX_analysis.m`；绘图入口为所选 `问题X求解/qX_plot.py` 或 `问题X求解/qX_plot.m`。只列实际交付的文件及必要辅助源码，写明运行环境、依赖和完整源码位置 |
+| 输入 | 填实际数据路径、所需表/字段和参数来源；分析读取已核对主结果及必要数据。启用项目级预处理时，列出其入口和输出工作簿 |
+| 功能 | 写明求解对象、主结果质量检查，以及实际完成的敏感性、鲁棒性或方法对照等分析；数值图从当前 Figure Contract 允许的已核对来源取数 |
+| 主要输出 | 主结果：`问题X求解/问题X求解结果.xlsx`；实际完成分析时列出 `问题X求解/问题X结果深化分析.xlsx`，并注明论文所用结果的位置 |
+| 复现顺序 | 写明工作目录与实际命令：项目级预处理（启用时）→ 主求解 → 分析（启用时）→ 所选绘图入口 → 论文编译或导出 |
 
-按项目根唯一后端列明主/条件式深化入口、必要源码依赖与本地运行顺序；`RUN_CONFIG` 与回执中的 backend 记录实际运行事实并须与根策略一致，协议版本按执行 Authority 的阶段映射，项目级预处理仍为 Python。
+主求解与分析沿用项目唯一数值后端，绘图后端独立选择；项目级预处理仍为 Python。`RUN_CONFIG` 声明阶段配置，`RUN_RECEIPT` 在工作簿“运行配置”表记录实际执行事实；协议版本按执行 Authority 的阶段映射。
 
-完整运行配置分别写在实际激活阶段的代码 和对应工作簿的 `运行配置` 表中。求解目录默认不包含独立配置、说明、校验报告、图表目录或自动导出的图片。Gate=`not_required` 只表示当前计划正文 claim 不需要 alternative-world 证据，不等价于“稳健性已通过”。
+完整配置保留在各实际阶段代码及对应工作簿的“运行配置”表。默认交付集合按 Output Contract 填写，复现说明引用现有文件。

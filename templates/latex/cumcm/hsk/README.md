@@ -1,170 +1,56 @@
-# HSK CUMCM LaTeX Template Authority
+# HSK CUMCM LaTeX 模板
 
-本目录从 v8.0.0 起承担 **CUMCM HSK 论文结构与 LaTeX 渲染的 Template Authority**。模板决定论文固定骨架、一级章节顺序、问题章节一级标题、LaTeX 工程组织和确定性渲染方式；Writing Skill 只负责数学叙事、公式承接、求解说明、结果解释和验证表达，不再重复维护模板已经能够确定的结构。
+本目录提供论文骨架、模块化源码和渲染示例。一级章节与槽位由 `template_manifest.yaml` 定义；模型、参数、结果和图表取自当前项目。
 
-- Template Manifest：`template_manifest.yaml`
-- HSK 主入口：`hsk_main.tex`
-- 文档类：`../cumcmthesis/cumcmthesis.cls`
-- 全局配置：`config/`
-- 摘要：`frontmatter/abstract.tex`
-- 正文章节：`sections/`
-- 附录：`appendices/`
-- 参考文献库：`references.bib`
+## 1. 使用入口
 
-运行时第一次读取本目录时只检查 `template_manifest.yaml`、`hsk_main.tex`、active/conditional slot 和目标子文件，不直接照着注释生成正文。实际作者顺序由 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 管理：先逐章写问题重述、问题分析、假设/符号/准备和各问题，再写模型评价并按核验后的竞赛规则与真实项目事实处理条件式 AI disclosure、引用和附录，最后根据 current 结果回写摘要、标题和关键词；随后依次执行初稿语义审查、去 AI、装配/编译和最终终审。
+先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件，确定骨架与写作范围。随后按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 逐章取得规则并写作；普通正文读 `modules/05_writing/paper_writing_protocol.md` 的对应章节，装配时读 `modules/05_writing/latex.md`。
 
-## 1. 章节框架
+从仓库根目录创建新工程。以下示例用于已核实的 2026 国赛项目：
 
-按实际题目启用可选章节：
-
-```text
-摘要 / 关键词
-一、问题重述
-   1.1 问题背景
-   1.2 问题提出
-二、问题分析
-   2.1 问题一的分析
-   2.2 问题二的分析
-   ...
-三、模型假设
-四、符号说明
-五、模型准备                      [按需]
-六、问题一模型建立及求解
-七、问题二模型建立及求解
-八、问题三模型建立及求解
-...                               [按实际小问数量]
-模型的评价与推广
-AI工具使用声明                    [2026 必需；按真实 AI 使用事实据实选择声明]
-参考文献
-附录                              [2026 必需；实际材料及完整源程序]
-   附录A                          [实际材料]
-   附录B                          [实际材料按需扩展]
+```bash
+python scripts/instantiate_latex_project.py /path/to/project/final_latex --competition cumcm --edition 2026
 ```
 
-若确有项目级共享数据处理，可在“符号说明”之后、“模型准备”之前插入 `05_data.tex`。它是条件章节，默认 `hsk_main.tex` 不启用。
+选择尚未存在的目标目录。工具会准备全部子文件、文献库和 `cumcmthesis.cls`，主文件保留为 `hsk_main.tex`。父目录已有 `state/project_state.yaml` 时，赛事与届次参数须与记录一致；尚未确定时可省略这两项参数，先创建草稿。
 
-问题分析的“问题X的分析”二级标题，以及附录“附录”一级总标题与 A/B/C 二级标题均由 `template_manifest.yaml#paper_skeleton` 固定；按实际小问和实际附录材料数量展开，不生成空标题。2026 模板的附录默认启用，未填写时带可见中性提示；仅在存在实际材料时生成 A/B/C 子节。
+| 工程位置 | 用途 |
+|---|---|
+| `hsk_main.tex`、`cumcmthesis.cls` | 主文件编排与文档类 |
+| `config/` | 宏包、命令、标题、队伍编号和年份 |
+| `frontmatter/abstract.tex` | 摘要与关键词 |
+| `sections/01_problem_statement.tex` 至 `04_symbols.tex` | 问题重述、问题分析、假设与符号 |
+| `sections/05_data.tex`、`05_model_preparation.tex` | 条件式数据章与共享模型准备 |
+| `sections/06_question1.tex`、`07_question2.tex`、`08_question3.tex` | 各问模型、求解、结果与检验 |
+| `sections/09_evaluation.tex`、`10_ai_tool_statement.tex` | 模型评价与 AI 使用声明 |
+| `references.bib`、`appendices/appendices.tex` | 参考文献与附录 |
 
-2026 国赛要求在参考文献之前设置“AI工具使用声明”，无论实际使用与否都必须按官方规定据实择一；使用 AI 的参赛队还须在独立支撑材料中提供 `AI工具使用详情.pdf`。当前 canonical 模板中的可见提示仅用于维护烟测，**不得直接提交**；真实使用事实应由参赛队核对，不能由论文风格推断。附录须列明实际支撑材料和完整可运行源码，确无程序/材料时使用官方规定说明。历史和未来未核验年度应按各自的规则实例化。
+按实际小问启用对应 `\input`。Q4 及以后可复制 Q3 文件并改写；每个一级章或完整小问使用一个文件，长问再按需要拆分。已有工程继续使用当前底稿；`main.tex` 和 `paper.tex` 保留为编译兼容入口，v7 迁移见 `docs/v8_writing_migration.md`。
 
-### 模型准备的职责
+## 2. 章节与条件槽
 
-`模型准备` 只在两问及以上共享实质结构时保留，用于统一定义：
+一级顺序按 Manifest 的 `paper_skeleton`。问题分析按实际题目设置“问题X的分析”，问题正文使用“问题X模型建立及求解”。
 
-- 共享运动/状态方程；
-- 公共坐标系和几何关系；
-- 公共事件判定式；
-- 共用变量、边界、阈值或评价指标；
-- 后续各问都要调用的基础机理。
+- **数据章：**有项目级预处理或共享数据方法时启用，放在符号说明后。
+- **模型准备：**两问及以上共享实质机理、坐标、几何、状态方程、判定式或变量来源时启用，放在各问之前；只用于一问的关系写回该问。
+- **AI 声明与附录：**2026 国赛 canonical 模板默认启用，实例化工具按实际赛事与届次选择。核对当前规则和真实使用情况，替换维护占位；其他届次按各自已核验规则处理。
+- **2026 国赛材料：**参考文献前据实填写使用或未使用 AI 的规定声明；使用 AI 时另交 `AI工具使用详情.pdf`。附录列出实际材料和完整可运行源码，确无程序或材料时填写规定说明。“附录A/B/C”只随实际材料展开。
 
-如果只有一个问题使用某关系，应把它写回对应问题章节；如果没有共享结构，应保持 `模型准备` 的 `\input` 注释状态，不能为了编号完整保留空章。
+当前格式、语言、页数、署名与附件依据 `config/competition_profiles.yaml` 和已核实的当届材料；具体调整记入框架的“当前写作选择”。
 
-## 2. 每个问题的局部框架
+## 3. 逐问内容与渲染
 
-一级标题固定为：
+常规复杂问按 Writing Protocol §3.1 使用“XX模型的建立”“模型求解”“模型求解结果与分析”；有独立检验证据时增加“模型检验”，有实际可比模型或算法对照时使用“模型检验与对照”。简单解析题和后问继承按实际数学任务组织。
 
-```text
-问题X模型建立及求解
-```
+主结果、检验和直接答案在本问闭合；跨问综合检验有独立作用时再单列。写作顺序由 Writing Runtime 管理：逐问结果和评价稳定后写摘要、标题与关键词，再做初稿审查、去 AI、装配和终审。
 
-canonical complex-question smoke 示例按当前 Writing Reasoning 的二级语义维护：
-
-```text
-XX模型的建立（示例中按优化/扩展模型具象化）
-→ 模型求解
-→ 模型求解结果与分析
-→ 模型检验 / 模型检验与对照（独立已验收证据存在时）
-```
-
-维护示例的前三节是复杂问首选，第四节默认注释，不因为模板结构虚构检验。上述是 maintained example 而非实际论文固定四节配额；简单解析、继承增量和多独立模型等例外按 Writing Protocol §3.1 裁决。三级标题承担真实数学对象/任务的可读导航。
-
-简单解析或直接计算题可合并、删除不必要的小节。
-
-优化类问题在“模型建立”内部常见的三级逻辑为：
-
-```text
-决策变量
-→ 目标函数
-→ 约束条件
-→ 模型收束
-```
-
-但只有当前题目确实需要时才使用。
-
-## 3. Template 与 Writing Skill 的边界
-
-Template Authority 可以规定：
-
-- `documentclass`、全局宏包与 LaTeX 环境；
-- 一级论文骨架和一级章节顺序；
-- CUMCM 问题章节一级标题 `问题X模型建立及求解`；
-- 问题分析逐问二级标题 `问题X的分析`；
-- 条件式附录总标题与 `附录A/B/C` 二级标题层级；
-- `main.tex` 的编排与正文子文件位置；
-- AI disclosure 条件槽位在最终装配中的结构位置；
-- 图、表、公式、命题、算法、参考文献和附录的渲染接口；
-- 复杂优化模型中 objective 与 constraints 的确定性展示示例。
-
-Template Authority **不可以**规定：
-
-- 当前题目采用什么模型、solver 或 validator；
-- 当前公式、参数、结果和验证证据；
-- 当前参赛队是否使用 AI、使用了什么工具或用途；
-- 各问题“模型建立及求解”内部必须使用哪些固定二级标题（不包括由 Manifest 固定的“问题分析”）；
-- 简单问题必须设置算法、核心模型汇总或验证小节；
-- 为达到目标页数而增加无技术作用的正文。
-
-Writing Skill 负责数学论证和段落组织，项目事实继续由当前 `模型论文框架.md`、真实工作簿、图表证据和用户确认事实提供；当届竞赛规则由 `config/competition_profiles.yaml` 的 verified edition rule 提供。
-
-## 4. 模块化源码约定
-
-`hsk_main.tex` 只承担编排，不保存大段正文。正式项目中推荐复制整个 `hsk/` 模板内容到 `final_latex/`，再将 `hsk_main.tex` 重命名为 `main.tex`。不要只复制单个主文件，否则 `\input{...}` 引用的模块会缺失。
-
-默认工程结构：
-
-```text
-final_latex/
-├─ main.tex
-├─ config/
-│  ├─ preamble.tex
-│  ├─ commands.tex
-│  └─ metadata.tex
-├─ frontmatter/
-│  └─ abstract.tex
-├─ sections/
-│  ├─ 01_problem_statement.tex
-│  ├─ 02_problem_analysis.tex
-│  ├─ 03_assumptions.tex
-│  ├─ 04_symbols.tex
-│  ├─ 05_data.tex                    # 条件章节
-│  ├─ 05_model_preparation.tex       # 共享基础模型，按需
-│  ├─ 06_question1.tex
-│  ├─ 07_question2.tex               # 复杂优化类问题示例
-│  ├─ 08_question3.tex               # 后问继承与扩展示例
-│  ├─ 10_ai_tool_statement.tex       # 条件合规槽位，默认不启用且不得预填虚构事实
-│  └─ ...                            # Q4+ 可复制 Q3 后按题目改写
-├─ appendices/
-│  └─ appendices.tex
-└─ references.bib
-```
-
-每个一级章节或完整小问默认对应一个 `.tex` 文件；只有单问确实很长时再二级拆分，避免碎片化。AI disclosure 文件属于条件合规载体，不计入数学建模问题章节数量。
-
-## 5. 核心模型收束的模板语义
-
-“核心模型汇总”从 v8.0.0 起是 rendering mode，不是默认独立二级标题。
-
-复杂优化模型在模型建立末尾通常先单独展示目标函数：
+优化模型先说明决策变量、目标与约束，再收束核心关系。目标函数与约束分开展示：
 
 ```latex
 \begin{equation}
     \min_{\mathbf{x}} f(\mathbf{x})
 \end{equation}
-```
 
-再单独展示约束：
-
-```latex
 \begin{equation}
 \text{s.t.}\quad
 \left\{
@@ -177,47 +63,26 @@ final_latex/
 \end{equation}
 ```
 
-目标函数不得放入约束大括号。非优化、多方程、状态空间或简单解析问题必须按真实数学结构改写，不能为了保留示例而伪造 objective / constraints。
+`displayed / inline / omitted` 是核心模型的呈现方式，由 Manifest 与写作规则选择。非优化题按实际方程或状态关系呈现。
 
-## 6. 结果与验证的局部闭环
+## 4. 工程与引用
 
-主结果和验证默认留在对应问题内部：
+- `hsk_main.tex` 负责编排；正文子文件只写内容，文档类、宏包和 `document` 环境放在主文件及全局配置。
+- `\input` / `\include` 路径相对工程根目录；项目目录、主文件、子文件和图片使用稳定的 ASCII 文件名。
+- 公式、图表、命题和算法的 label 在全工程唯一，跨文件 `\ref` / `\eqref` / `\cite` 按同一文档处理；引用 key 对应 `references.bib`。
+- 图题在图下，表题在表上；正式图名由 `\caption` 承担。具体环境和可用示例见 `modules/05_writing/latex.md`。
 
-```text
-本问模型
-→ 本问求解
-→ 本问结果
-→ 本问验证
-→ 直接回答本问
-```
+## 5. 审计、编译与终稿
 
-不再默认设置一个全文统一的“结果分析与验证”一级章，把各问证据拖到文末集中解释。
-
-只有跨问题共用的综合验证确有独立价值时，才新增跨问章节。
-
-## 7. LaTeX 工程规则
-
-正文子文件不得声明 `\documentclass`、`\begin{document}` 或 `\end{document}`，也不得重复加载全局宏包。公式、图、表、命题的 label 在整个工程内必须唯一，跨文件 `\ref` / `\eqref` / `\cite` 按同一文档处理。
-
-所有 `\input` / `\include` 路径均相对于 `hsk_main.tex` 所在目录。项目路径、主文件名和图片名使用 ASCII，并确保 `cumcmthesis.cls` 位于可搜索路径。
-
-## 8. 审计与编译
-
-以下由助手在可用工具中从仓库根目录执行，属于内部审计与编译流程：
+正式论文工程的父目录保留当前 `模型论文框架.md`。完成内容审查和装配后，由助手在可用环境执行：
 
 ```bash
 python scripts/validate_template_manifest.py templates/latex/cumcm/hsk/template_manifest.yaml
-python scripts/render_paper.py final_latex --profile cumcm --clean
+python scripts/render_paper.py /path/to/project/final_latex --profile cumcm --clean
 ```
 
-`render_paper.py` 已内置正式 LaTeX 审计并先保存审计报告，再执行编译。助手随后按 [Module 05D 的终稿检查](../../../../modules/05_latex_compile_quality.md#终稿检查) 实际逐页查看当前 PDF，并复用现有终审记录登记覆盖与发现。
+`render_paper.py` 先保存 `latex_audit_report.yaml`，审计通过后按 `core/compile_profiles.yaml` 编译并生成 `compile_report.yaml`。当前顺序为 XeLaTeX → Biber → XeLaTeX → XeLaTeX。
 
-实际编译顺序由 `core/compile_profiles.yaml` 控制：
+助手按 [Module 05D 的终稿检查](../../../../modules/05_latex_compile_quality.md#终稿检查) 实际查看当前 PDF 的全部页面，在已有终审记录填写页码覆盖与发现；PDF 更新后按该规则重新检查。正式提交前完成占位替换、当届信息与引用核对，清除内部工作记录。
 
-```text
-XeLaTeX → Biber → XeLaTeX → XeLaTeX
-```
-
-模板中的题号、队伍编号、年份和具体小问数量必须按当届题面修改；内部覆盖表、项目状态术语、未核验合规声明和 QA 检查不得进入终稿。
-
-已有 v7 项目默认不自动重排或覆盖正文，迁移边界与人工 dry-run 清单见 `docs/v8_writing_migration.md`。
+仓库维护的生成和验收按 `SKILL_CHANGE_GOVERNANCE.md` 在 GitHub 执行。
