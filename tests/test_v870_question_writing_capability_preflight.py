@@ -296,7 +296,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("Formula Roles", self.framework)
         self.assertIn("Writing Capability Preflight", self.framework)
         self.assertIn("final_model_relation / key_bridge_relation / supporting_derivation", self.framework)
-        self.assertIn("不依赖用户再次提醒", self.framework)
+        self.assertIn("`stepwise/pseudocode` 算法按状态加载原文并在正文呈现", self.framework)
 
     def test_resolver_projects_question_preflight_without_eager_full_authority(self):
         result = subprocess.run(
