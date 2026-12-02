@@ -133,7 +133,8 @@ class TestV800ChapterContentPreservation(unittest.TestCase):
             self.assertIn("目标或决定性条件", text)
             self.assertIn("真实检验证据", text)
             self.assertIn("直接", text)
-        self.assertIn("不得为了套用摘要信息链虚构", check)
+        self.assertIn("只填写实际模型、算法和真实检验证据", check)
+        self.assertIn("未做独立检验时省略该项或说明现有证据范围", check)
 
 
 if __name__ == "__main__":

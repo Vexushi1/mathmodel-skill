@@ -216,7 +216,7 @@ class TestContentPacks(unittest.TestCase):
         checklist = (writing / "docx_check.md").read_text(encoding="utf-8")
         self.assertIn("templates/writing/docx_check.md", module)
         self.assertIn("模型论文框架.md", module)
-        self.assertIn("未设置整体 `title`/`sgtitle`", checklist)
+        self.assertIn("未设置整体 `title`/`suptitle`/`sgtitle`", checklist)
         self.assertIn("## 3. Algorithm Trace、命题与证明", checklist)
         self.assertIn("全文正文正式命题总数是否不超过 4 个", checklist)
         self.assertIn("required / inline / not_applicable", checklist)
@@ -270,7 +270,10 @@ class TestContentPacks(unittest.TestCase):
         text = (ROOT / "templates/writing/caption_explanation.md").read_text(encoding="utf-8")
         self.assertNotIn("由图X可知，……。这一结果说明", text)
         self.assertNotIn("由表X可知，……。该结果与", text)
-        for token in ("读图结论", "关键数值", "机制解释", "显式编号引用", "图~\\ref{...}", "表~\\ref{...}"):
+        for token in (
+            "决定性特征或数值", "关键数值", "原因解释回到模型或已完成检验",
+            "显式编号引用", "图~\\ref{...}", "表~\\ref{...}",
+        ):
             self.assertIn(token, text)
 
 
