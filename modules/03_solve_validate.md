@@ -10,36 +10,19 @@
 
 ## 数据事实源分流
 
-正式生成主求解代码前必须按 `preprocessing_decision` 选择唯一数据入口：
+生成代码前，取得 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract` 和 `downstream_contract` 原文，按当前 `preprocessing_decision` 确定输入：
 
-### `not_needed`
+| 判定 | 本问数据入口与动作 |
+|---|---|
+| `not_needed` | 读取原始附件，保留原始数据 |
+| `question_local` | 读取原始附件，执行本问数学层已定义的局部变换 |
+| `project_level` | 读取已验收的 `数据预处理/数据预处理结果.xlsx`，复用公共处理口径 |
 
-- 不生成、不要求 `数据预处理/`；
-- 主求解入口 允许直接读取题目原始附件；
-- 仍必须保留字段、维度、单位、NaN/Inf、主键、索引等非破坏性检查；
-- 不得为了形式完整而额外插值、滤波、平滑、标准化或删除异常候选。
+各入口保留字段、维度、单位、NaN/Inf、主键和索引检查。局部实质变换按 `paper_evidence_contract` 输出方法、参数和验证依据，并保存供本问绘图使用的底层数据。
 
-### `question_local`
+`project_level` 先按 Module 03P 完成代码静态检查、用户本地 `full_fidelity` 运行和返回工作簿验收；`预处理质量门` 通过后，本问依赖转向统一工作簿，再交付主求解代码。其他两态无需建立 `数据预处理/` 或统一工作簿。
 
-- 不生成全局 `数据预处理/`；
-- 主求解允许读取原始附件；
-- 仅允许执行本问数学层已经定义的局部变换，例如对数、标准化、滞后、滑动窗口或专属派生特征；
-- 局部变换不得静默升级为其他小问必须复用的“统一清洗”。
-
-### `project_level`
-
-必须先完成项目级统一数据预处理：
-
-- 当前模型已通过 Model Challenge 与 Human Approval；
-- `数据预处理/数据预处理.py` 已生成并静态检查；
-- 用户已本地 full-fidelity 运行；
-- `数据预处理/数据预处理结果.xlsx` 的 `预处理质量门` 已通过；
-- 本问数据依赖已统一指向该工作簿；
-- 本问主求解脚本不得再次直接读取对应共享原始 CSV/XLSX/TXT 等数据源。
-
-只有 `project_level` 状态下，上述统一工作簿是硬前置。`not_needed` 或 `question_local` 项目不得因缺少统一预处理工作簿而阻塞主求解。
-
-任何一项真正适用的前置条件不满足，都不得生成正式主求解代码。尤其禁止出现“模型尚未闭环，先写代码看结果再决定题意”，也禁止在 `project_level` 已冻结后各问重新自行清洗。
+统一工作簿替代 `state.preprocessing.covered_raw_sources` 列出的原始源，本问不再直接读取这些源。未覆盖的独立辅助附件按 `core/user_execution_contract.yaml#code_delivery.auxiliary_inputs` 登记和读取。
 
 ## 必答结果闭环
 
@@ -144,10 +127,6 @@ v7.14 新生成的严格主质量轨迹应在 `运行配置` 中写入 `primary_
 脚本必须保留与当前数据事实源对应的读取与字段检查、模型与求解器、目标/约束或题型核心检查、停止条件、PQS 要求的约束/残差/离散/收敛/主预测有效性证据、**本次运行真实产生的高价值状态/过程证据**、结果整理、中文工作簿输出和主入口。代码规模、函数规模、参数数量、复杂度与反模式以 `core/code_quality_contract.yaml` 为唯一事实源。
 
 代码实现必须服从 Module 02 的三层语义闭环：核心 实现变量、函数、目标项、约束、阈值、预处理和输出都必须能够回溯到当前数学层；不得在代码阶段静默新增模型语义。
-
-- `project_level`：不得重复项目级去缺失、异常处理、单位换算、统一滤波、统一重采样或坐标修正；
-- `question_local`：只允许当前小问有数学来源的局部变换；
-- `not_needed`：默认保持原始数据，不为“规范化流程”虚构处理步骤。
 
 若实现过程中发现必须新增核心变量、修改目标函数/约束、改变 `preprocessing_decision`、公共数据处理或算法语义，应停止代码交付，递增 `semantic_revision`，更新 `semantic_change_categories`，把旧 `model_challenge_status`、`human_model_approval_status` 和 `locked_model_spec` 标记 stale，必要时回退 Module 03P 或 Module 02，重新闭环、重新 Challenge、按批准合同保存新的用户 Approval。
 
