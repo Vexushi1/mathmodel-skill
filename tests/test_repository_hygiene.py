@@ -33,20 +33,27 @@ class RepositoryHygieneTests(unittest.TestCase):
             self.assertFalse((ROOT / relative).exists(), relative)
         self.assertTrue((ROOT / "templates/review/result_analysis_check.md").is_file())
 
-    def test_project_instructions_use_conditional_three_plus_two_contract(self) -> None:
+    def test_project_instructions_delegate_conditional_layout_to_output_contract(self) -> None:
         text = read("PROJECT_INSTRUCTIONS.md")
         self.assertIn("core/output_contract.yaml", text)
-        self.assertIn("基础三文件", text)
-        for token in ("问题X求解.py", "问题X求解结果.xlsx", "qX_plot.m"):
+        self.assertIn("全项目统一 Python/MATLAB 数值后端", text)
+        for token in ("问题X求解.py", "问题X结果深化分析.py"):
             self.assertIn(token, text)
-        self.assertIn("仅当 Analysis Necessity Gate=`required` 时追加", text)
-        self.assertIn("问题X结果深化分析.py", text)
-        self.assertIn("问题X结果深化分析.xlsx", text)
-        self.assertIn("同一项目后端对应的独立深化入口", text)
+        self.assertIn("需要深化时追加 `问题X结果深化分析.py`", text)
+        self.assertIn("MATLAB 使用对应 `.m` 入口", text)
+        self.assertIn("工作簿、绘图入口和辅助源码按当前阶段合同交付", text)
+        self.assertRegex(
+            text,
+            r"主结果按 `core/numerical_verification_contract\.yaml` 验收后[^\n]*"
+            r"Analysis Necessity Gate[^\n]*`required`[^\n]*"
+            r"modules/03_result_analysis\.md[^\n]*`not_required` 记录理由",
+        )
         self.assertNotIn("混合后端分别按各阶段映射选取入口", text)
         self.assertIn("`not_required` 记录理由", text)
         self.assertIn("core/user_execution_contract.yaml#result_handoff", text)
-        self.assertIn("旧表述“最终默认恰好包含五个文件”只适用于 Gate=`required`", text)
+        self.assertIn("modules/04_figure_evidence.md", text)
+        self.assertIn("读取已核对的实际工作簿", text)
+        self.assertIn("消费 03B 结果时加入对应深化工作簿", text)
         self.assertNotIn("最终默认恰好保留五个文件", text)
         self.assertNotIn("不得另建结果深化分析 Python 脚本", text)
         self.assertNotIn("覆盖更新同一个 `问题X求解.py`", text)
