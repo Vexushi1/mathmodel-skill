@@ -48,11 +48,10 @@
 
 ## 审题后的文献研究需求交接（不执行搜索）
 
-- 仅当当前小问 `problem_contract_status=frozen`，才可把题面所需但不能直接从题面、附件、定义或严格推导获得的领域事实、本构机制、外部参数或方法适用条件，标为 Module 02 的检索疑问候选。
-- 候选疑问至少保留小问编号、真实研究对象、对应题设条件/约束、未知的数学机制、可用数据、禁止引入的便利假设和期望外部证据用途；不要在本模块依据文献标题选择模型。
-- 这些信息属于既有 requirement map / risks 的组成部分，不新增机器 Artifact、Project State 字段、独立文献 Gate 或固定文献篇数。单纯审题请求仍停在审题交付点。
-- 实际的 Research Brief、网络检索、来源核验、方法迁移和自主模型构造，只在 Module 02 的新设计/实质修订范围内启动，遵守 `core/literature_research_contract.yaml`；无外部证据需求的自洽纯数学任务可以合理记录不需要检索。
-- 在 `proposed_model_spec` 创建正式框架之前，不能把聊天输出或临时研究记录宣称为已验证的持久项目文件；跨聊天无法核实时必须重新核对题目和实际来源。
+- 当前小问 `problem_contract_status=frozen` 后，将题面、附件、定义和严格推导仍不能回答的领域事实、本构机制、外部参数或方法适用问题，记入已有 requirement map / risks。
+- 每项疑问保留小问编号、研究对象、题设条件与约束、未知机制、可用数据、禁止假设和外部证据用途。
+- 交给 Module 02 新设计或实质修订时，读取 `core/literature_research_contract.yaml` 和 `packs/artifact/literature_research.md`，再形成 Research Brief、检索并核对适配性。单纯审题在本阶段交付。
+- 正式框架在形成 `proposed_model_spec` 后创建；跨聊天从实际题目和来源文件恢复研究记录。
 
 ## 小问依赖 DAG
 
