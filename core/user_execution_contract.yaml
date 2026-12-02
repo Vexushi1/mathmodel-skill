@@ -564,7 +564,7 @@ legacy_compatibility:
 implementation_conformance:
   authority: core/model_code_conformance_contract.yaml#activation.integration
   shape_authority: core/project_state.schema.yaml
-  principle: Only explicitly opted-in question/stages add the structural prerequisite inside existing delivery and receipt coordinators.
-  delivery: No accepted workbook is required before initial code delivery; the captured structure and source binding must be current.
-  receipt: Current delivery binding and actual returned source bundle are checked before original receipt and numerical acceptance; only successful original acceptance may attach a workbook binding.
-  unaffected_protocols: Existing SIB, code bundle and RUN_RECEIPT versions are unchanged; no synthetic review or new user execution is inferred from structural evidence.
+  principle: Add the structural prerequisite to existing delivery/receipt checks for explicitly opted-in question/stages.
+  delivery: Require current structure and source binding; initial delivery does not require an accepted stage workbook.
+  receipt: Check the current delivery binding and actual returned source bundle before original receipt/numerical acceptance; bind the workbook only after acceptance succeeds.
+  unaffected_protocols: Keep SIB, code bundle and RUN_RECEIPT versions; structural evidence implies neither review nor a new user run.

@@ -9,7 +9,7 @@ figure_caption_numeric_observation_introduced_in_skill_version: 10.10.0
 figure_chain_gate_introduced_in_skill_version: 10.11.0
 structured_rejection_return_introduced_in_skill_version: 10.12.0
 selected_paper_carrier_gate_introduced_in_skill_version: 10.13.0
-purpose: Locate and compare declared claim consumption, propagate qualifying stale fragment status, return explicit core-answer or model-validity rejection to its declared upstream stage, and gate the declared static LaTeX or bounded DOCX text and opt-in Figure machine chain without asserting visual or caption semantic truth.
+purpose: Audit declared claim use, propagate eligible stale fragments, return structured rejections upstream, and gate the selected text and Figure machine chain.
 authority:
   policy_shape: core/project_state.schema.yaml#/$defs/claim_consumption_policy
   policy_path: paper_framework.claim_consumption_policy
@@ -86,6 +86,22 @@ formal_figure_gate:
   semantic_support: image_visual_adequacy_and_whole_caption_claim_support_not_established
   excludes: [mechanism_and_global_diagrams, tables, docx, single_file_or_dynamic_latex, rendered_visual_judgment]
 formal_selected_paper_gate:
+  # On activation, read authority, activation, relationships, stale_propagation,
+  # unregistered_wording_audit, figure_identity_audit, figure_source_audit,
+  # figure_caption_numeric_audit, scope, limits, result_semantics and rules.
+  # Retrieve the source originals through authority, including those for the current State transaction.
+  # From formal_text_gate read stale_dependency, passing_sync, changed_candidate_sync
+  # and source_binding; from formal_figure_gate read inherited_text_conditions,
+  # required_chain, bound_figure_status, numeric_candidate_limit,
+  # failed_report_paths_and_bindings and compile_dependency.
+  # Keep those parent headers and activation clauses; inherit only these shared conditions.
+  # For LaTeX also read formal_figure_gate.passing_graphic_binding_fields,
+  # formal_figure_gate.later_formal_proof and formal_figure_gate.v5_external_image_scope.
+  # Explicit docx/latex scope must match paper_source; submission uses that selection.
+  # A uniquely matched DOCX body_reference supplies structural Figure identity.
+  # Exempt only its one Figure-prefix number, matching the bound caption number when
+  # present; every other numeric token in and around the reference remains a claim candidate.
+  # Apply DOCX DTD/entity rejection to every XML part.
   activation: exact_protocol_1.5.0_enforce_selected_paper_claim_chain_and_explicit_selected_carrier_or_submission_scope
   read_only_entrypoint: scripts/claim_consumption.py#formal_paper_gate
   selected_source: exactly_one_paper_source_format_and_entrypoint
@@ -206,35 +222,17 @@ result_semantics:
   semantic_support: not_established
   execution_authorized: false
 rules:
-- Missing policy leaves existing routes and gates unchanged.
-- Protocol 1.0.0 observe adds no claim-driven write; its audit is read-only. Existing question-level sync writes still update stale fragments and their Framework projection.
-- Protocol 1.1.0 propagate explicitly opts into claim-driven stale-only writes in existing project transactions.
-- Protocol 1.2.0 enforce_latex_text inherits the claim-driven stale-only writer and adds a limited formal gate only for explicit latex or submission scope.
-- Protocol 1.3.0 enforce_latex_text_and_figure_chain inherits the stale-only writer and rechecks the 1.2.0 text conditions in the same live audit, with only the exact matched Figure caption scalar candidate exempted, then applies a bounded Figure machine-chain gate only for explicit latex or submission scope. The 1.2.0 formal_text_gate entrypoint remains exclusive to 1.2.0.
-- Protocol 1.4.0 retains the exact 1.3.0 Figure/v5 proof route and additionally requires current modify/reject dispositions to declare impact_scope. A core_answer reject must declare solve_validate; a model_validity reject must declare model_design; auxiliary_wording never carries return_stage.
-- Protocol 1.5.0 inherits the 1.4.0 stale and structured-rejection behavior, requires one selected paper_source, and applies one machine claim/Figure chain to bounded static LaTeX or ordinary DOCX. Static LaTeX may be single-file or modular. DOCX identity requires a literal bookmark caption, one internal embedded image equal by SHA-256 to the current bound approved file, and one literal body reference outside the bookmark.
-- A uniquely matched DOCX body_reference is structural Figure identity. Only its one Figure prefix number, matching the bound caption number when present, is exempt from numeric result-claim matching; every other numeric token in and around that reference remains a result-claim candidate.
-- Protocol 1.5.0 treats dynamic includes, unbounded or dynamically named redefinitions, control-symbol definitions, preamble/global rendering effects, custom-macro-generated claim/caption structure, DOCX revisions or property changes, fields, automatic numbering, altChunk/content parts, text boxes, non-image drawings, alternate image representations, external relationships, DTD/entities in any XML part, noncanonical relationship/bookmark identities and unsafe, high-ratio or over-budget packages as failed or unassessed formal evidence. A DOCX body reference must be the unique literal text of an internal hyperlink to the same Figure bookmark. It never interprets general TeX macros or Word rendering.
-- A passing 1.5.0 machine gate keeps human_semantic_coverage as not_assessed. It neither creates a reviewer receipt nor establishes visual adequacy, whole-caption semantic support, or C1 review completion.
-- Explicit DOCX scope may consume the 1.5.0 DOCX machine gate. Submission scope remains blocked until a separate supported rendered-delivery proof exists.
-- The existing project transaction applies structured rejection, exact paper-fragment stale propagation, lifecycle rewind, next_gate update and typed downstream propagation atomically. It never resolves stale proof, reruns task code, revises a model, or renews Human Approval.
-- Unknown, partial, or mismatched protocol-version and mode pairs block opt-in processing.
-- The claim_consumption_audit route remains read-only in all modes and cannot be treated as formal delivery approval.
-- Only existing claim-prefixed fragment dependencies record actual consumption; the policy records coverage obligations.
+- Missing policy preserves existing routes and gates; unknown, partial or mismatched protocol-version/mode pairs block opt-in processing.
+- In observe mode, existing question-level sync still updates stale fragments and their Framework projection.
+- For 1.4.0/1.5.0, current modify/reject dispositions require impact_scope. A core_answer reject must declare return_stage=solve_validate; a model_validity reject must declare return_stage=model_design; auxiliary_wording carries no return_stage.
+- Apply structured rejection, exact paper-fragment stale propagation, lifecycle rewind, next_gate update and typed downstream propagation atomically in the existing project transaction. Do not clear stale proof, execute task code, revise models or renew Human Approval.
+- Use the applicable formal gate for delivery; claim_consumption_audit reports read-only observations.
 - Unknown or duplicated claim IDs, malformed claim references, clear question-scope conflicts and cyclic fragment references block opt-in structural validation.
 - An unlocated required fragment is an observed coverage gap, not a successful semantic claim or a schema-shape error.
 - Read current B1 source qualification and paper bytes in the same audit; a saved B1 stdout report is not current evidence.
 - Keep original accepted workbook and artifact stale decisions; a value match never signs them current again.
 - Machine text matches do not prove robustness, optimality, causality, statistical significance or full-paper claim coverage.
-- Propagate may mark a transitively dependent current fragment stale, but cannot clear stale status or requalify source evidence.
-- Claim-driven stale propagation accepts only a current modify/reject disposition whose target_claim is an exact B1 claim ID in the same question scope; legacy text matches remain audit suggestions only.
-- Seed from claim-prefixed dependencies, traverse fragment-ID dependencies, and union the result with existing question and artifact stale decisions.
-- Commit fragment status in State and the Framework dependency table through the same existing project transaction.
-- The 1.2.0 formal text gate must fail closed on missing coverage, conflicting or unassessed numeric text, unresolved wording or current stale fragments in its declared static LaTeX text subset.
-- Active global-optimality or broad-robustness wording without a matching direct registered unnegated claim text is a review candidate, even inside a located numeric claim fragment or when it contains no number; negated or uncertain registration does not waive the candidate, and a report cap never turns overflow into success. The explicit 1.2.0 text gate rejects unresolved candidates without deciding whether the sentence is true.
-- Optional Figure bindings identify workbook-driven result figures by the same Figure ID across the current Framework registry, State fragment and actual/approved figure path, and literal active LaTeX label/caption/image/body reference.
-- A matched Figure identity records location and path observations.
-- Optional Figure source bindings use only a Figure-linked claim's current B1 source closure, exact sheet and required literal headers; an old Figure binding without source bindings remains source `not_assessed`.
-- The Figure audit may observe existing validated script/figure bundle hashes against current bytes and require every discovered path in this scoped Figure bundle to belong to the original approved_figures list. It does not recheck every globally approved path, renew or write prior approval, execute plotting code, or judge the image or caption. Legacy policy pairs retain observation-only Figure reports.
-- In explicit 1.3.0 or 1.4.0 mode, the formal Figure gate consumes the current Figure identity, B1 source and original approved bundle freshness, active fragment and long-caption scalar check. A passing machine chain supplies only exact image paths and graphic bindings for a later v5 audit/compile/package proof; it does not itself require a compile report or establish image visual adequacy or whole-caption semantic support. The 1.5.0 LaTeX carrier uses the same later v5 proof, while DOCX deliberately has no such promotion path in this contract.
-- Figure source auditing counts unique accepted workbook, image and script bytes once per audit against the shared limits above. Reuse of a captured hash, workbook parser or Figure discovery for the same source cannot waive the final read-set or discovery recheck.
+- Legacy text matches remain audit suggestions only; propagation follows stale_propagation.
+- The 1.2.0 text gate fails on missing coverage, conflicting or unassessed numeric text, unresolved wording or stale fragments in its declared subset.
+- Check global-optimality and broad-robustness wording even inside located numeric fragments or text without numbers; negated or uncertain registration never exempts it.
+- Limit Figure approval-freshness rechecks to the scoped bundle; retain the original approval.

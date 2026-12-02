@@ -117,17 +117,16 @@ compatibility:
   no_a2_policy: never_enable_implicitly
   fingerprint_projection: forbidden_in_production
 rules:
-- Paths are resolved from current state artifact roles, never arbitrary source paths.
-- Qualify each question and stage with the original runtime, not an analysis pre-receipt function or a global accepted flag.
+- Resolve paths only from current state artifact roles.
+- Qualify each question/stage through the original runtime, not pre-receipt analysis checks or a global accepted flag.
 - Keep source qualification, selection, arithmetic and semantic support separate.
-- A profile is usable only when current, unique and linked to the actual metric; it cannot override a conflicting workbook unit.
-- Unknown same-name units may be compared exactly, but conversion factors and offset conversions are not guessed.
-- Percent and percentage points are distinct types. Never silently convert one into the other.
-- A numerically valid comparison does not prove significance, causality, global optimality or robustness.
-- Capture workbook bytes once, qualify that identity, select from those bytes and recheck the complete observed read set before returning.
-- This command cannot recover a pending transaction or mutate any project source, approval, workbook, receipt or stale field.
-- Read-before/read-after checks are optimistic observations, not filesystem atomic snapshots or protection against later changes.
-- B2 text/fragment consumption, C review receipts and D case memory remain outside this contract.
-- Referenced Numeric Profiles must satisfy the existing numeric_metric_entry Schema; unknown display forms never fall back to decimal.
-- Display assertion modes must match the selected value type; percent requires explicit percent units and integer requires zero places.
-- "Decimal assertion values and interval endpoints must be quoted strings; exact YAML integers remain accepted. Fractional row keys use {decimal: '...'} to distinguish numeric cells from text keys. Unquoted YAML floats are never evidence."
+- Require current, unique Numeric Profiles linked to the actual metric and valid under numeric_metric_entry. Do not override conflicting workbook units or fall back to decimal for unknown display forms.
+- Match display assertion modes to selected value types; percent requires explicit percent units, and integer requires zero places.
+- Unknown same-name units may be compared exactly; never guess conversion factors or offsets.
+- Keep percent and percentage points distinct; never convert them silently.
+- Numerical comparisons do not establish significance, causality, global optimality or robustness.
+- Capture workbook bytes once; qualify their identity, select from those bytes and recheck the full observed read set before returning.
+- Do not recover pending transactions or alter project sources, approvals, workbooks, receipts or stale fields.
+- Read-before/read-after checks are optimistic observations, not atomic snapshots or protection against later changes.
+- B2 text/fragment consumption, C review receipts and D case memory are outside this contract.
+- "Quote decimal assertion values and interval endpoints; exact YAML integers are also accepted. Fractional row keys use {decimal: '...'} to separate numeric cells from text keys. Unquoted YAML floats are not evidence."

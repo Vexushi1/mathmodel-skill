@@ -96,19 +96,16 @@ result_semantics:
   execution_authorized: false
   inventory_role: observed_inputs_and_candidates_only_not_a_verified_mapping
 rules:
-- Enumerate required model selectors from the actual SIB, not from the author's own list.
-- Reuse current project backend, source bundle and semantic lock readers.
-- Require exact question/stage/entry/bundle/revision binding; do not use an analysis record for a primary source.
-- Keep unknown MATLAB structures, dynamic references and unresolved source scope as needs_review rather than silently accepting.
-- A matching symbol or syntactic expression does not prove constraint activation, solver correctness or mathematical equivalence.
-- Equivalent transformations, approximations and penalty algorithms need their own mathematical evidence; their names do not imply failure or proof.
-- Acknowledge reverse candidates only against a valid model selector and a rationale; this is a declaration, not verified reviewer execution.
-- Read checks must not modify source, state, approved identity, workbook, stale fields or transaction journals.
-- A2 delivery requires current structural observation but no result workbook; acceptance additionally checks the actual receipt bundle and original numerical gates.
-- Opted-in changes of declarations, source or consumed checker authorities require explicit redelivery; no silent digest refresh or automatic model approval.
-- Current bindings require matching active source and validated workbook identities; stale bindings may survive explicit source retirement without active bundle fields.
-- Source changes invalidate implementation evidence, not mathematical approval unless the original semantic transition also applies.
-- Returned workbook revalidation does not claim a new run when source and original execution receipt are unchanged.
-- The new binding is a deterministic observation, not a signature against actors who can rewrite the complete project state.
-- Recheck observed state, framework, all declared source bytes and consumed Skill sources before returning a result; this is not an atomic filesystem snapshot.
-- No workbook reading, task execution, network requests, arbitrary eval or subprocess execution occurs in this checker.
+- Enumerate required selectors from the actual SIB; reuse current project backend, source bundle and semantic lock readers.
+- Bind the exact question/stage/entry/bundle/revision; never replay an analysis record for primary.
+- Report unknown MATLAB structures, dynamic references and unresolved source scope as needs_review.
+- Symbol or syntax matches do not prove constraint activation, solver correctness or mathematical equivalence.
+- Require mathematical evidence for equivalent transformations, approximations and penalty algorithms; names establish neither error nor proof.
+- Acknowledge reverse candidates only with a valid model selector and rationale; this declaration does not verify reviewer execution.
+- A1 inspection must not read workbooks, execute task code, use eval or subprocesses, make network requests, or alter source, state, approved identity, workbooks, stale fields or transaction journals.
+- Apply activation.integration to A2 delivery and acceptance. Require explicit redelivery after opted-in declaration, source or consumed checker authority changes; never silently refresh digests or approve models.
+- Current bindings must match active source and validated workbook identities. After explicit source retirement, stale bindings may remain without active bundle fields.
+- Source changes invalidate implementation evidence; mathematical approval changes only under the original semantic transition.
+- With source and original execution receipt unchanged, workbook revalidation does not assert a new run.
+- Bindings are deterministic observations, not signatures against a party that can rewrite the entire project state.
+- Recheck observed state, framework, all declared source bytes and consumed Skill sources before returning; these reads are not an atomic filesystem snapshot.
