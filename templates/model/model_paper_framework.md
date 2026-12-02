@@ -537,53 +537,19 @@ $$
 
 ### 公式、模型角色、算法、参数、引用、术语与数字复核
 
-- Formula Trace 是否仍有 `gap/stale`：
-- `final_model_relation / key_bridge_relation / supporting_derivation` 是否已按实际下游作用登记，关键 bridge 未因“不是最终 solver 公式”而被压掉：
-- 每问 Writing Capability Preflight 是否为 current/not_applicable，是否仍有 `needs_adjudication/review_required/stale`：
-- 每问 `required` Core Model Summary 是否已真正呈现最终可计算模型，`inline/not_applicable` 是否来自显式裁决：
-- planned/current Proposition 是否已进入正文/附录规划；stale Proposition 是否未被误写为 current：
-- `stepwise/pseudocode` 是否由项目状态自动激活相应写作资源，而不是依赖用户再次提醒：
-- 每问是否能识别标准数学模型类型：
-- 重要模型选择是否能恢复 Modeling gap / Why this structure / Applicability conditions / Downstream role：
-- 结构化简的 `exact / proven_sufficient / heuristic` 与正文措辞是否一致：
-- Model / Solver / Validator 是否职责清楚，solver/validator 未冒充模型本体：
-- 优化类摘要是否已闭合“决策对象 + 优化目标 + 主求解方式 + 结果 + 回答”：
-- solver 第一次使用是否有本题结构理由及关键 preconditions；沿用/更换算法是否解释结构继承/变化：
-- 另用算法是否有 baseline / alternative / validator 角色和真实 evidence anchor：
-- `stepwise/pseudocode` 的 Algorithm Trace 是否 current 且锚点闭合：
-- 是否有其实应为 `not_needed` 的装饰性算法流程：
-- 问题章节标题与导航是否符合 Paper Writing Protocol §2、§3.1：
-- 是否存在无依据数值参数；关键参数是否有作用、候选范围/来源、证据指标和选择规则：
-- Citation Evidence 是否存在 pending/stale 的核心 claim：
-- Terminology Registry 是否存在 alias collision 或未处理易混术语：
-- Numeric Profile 是否覆盖核心答案及提交结果：
-- 摘要/正文/表格中的核心答案是否保留评分所需高精度：
-- Headline Claim Evidence Level 与正文措辞是否一致：
-- 共享基础是否只定义一次：
-- 后问是否只写真实增量；solver 沿用/更换是否说明为什么仍足够/不再足够：
-- 结构化简是否先于高级算法：
-- 适用的精确事件/几何判据是否闭合到对象域、量词和 line/ray/segment 等真实语义：
-- 连续事件是否先确认局部 bracket/多区间结构，再使用根定位方法：
-- 缩域是否标明 `exact / proven_sufficient / heuristic`，heuristic 是否保留弃置域和 claim scope：
-- 多资源是否使用真实组合算子而非无依据求和/解耦：
-- solver 是否与目标平台、稀疏可行域、非光滑/跳变等实际结构相容：
-- surrogate / decomposition 的最终方案是否回到 original model/objective/constraints 复算或明确无法回算的边界：
+按下方“同步检查”逐项复核。发现的问题写入“待办与缺口”，对应事实在原登记处更新。
 
 ### 标题—摘要—关键词一致性
 
-- 选定标题的 Title Claim 是否全部 current：
-- 标题主方法是否至少服务一个核心问题：
-- 标题主方法是否有正文实质使用与结果证据：
+- Title Claim 是否全部 current，标题主方法是否在至少一个核心问题中实际使用并有结果证据：
 - 摘要是否真实反映标题主张：
 - 关键词是否与选定标题和正文实际主模型一致：
 
 ### 命题与理论边界复核
 
 - 当前命题数量：
-- 全文正文正式命题总数是否不超过 4 个：
-- 若原计划超限，是否调整命题组织并保留全部必要证明：
-- 命题条件是否覆盖实际计算参数：
-- 数值结果是否落在理论界内：
+- 全文正文正式命题是否不超过 4 个，调整组织后必要证明是否完整：
+- 命题条件是否覆盖实际计算参数，数值结果是否落在理论界内：
 - 是否存在 stale 命题：
 
 ### 模型适用边界与主要误差来源
@@ -618,40 +584,36 @@ $$
 
 - [ ] 每个已进入模型设计的小问均已冻结 Problem Contract；
 - [ ] 题面—数学—代码—输出不存在关键 gap；
-- [ ] 核心 Formula Trace 均为 closed，或 gap 已阻断下游；
-- [ ] Formula Trace 已区分 `final_model_relation / key_bridge_relation / supporting_derivation`，关键 bridge 未被误当普通代数删除；
-- [ ] 每问 Writing Capability Preflight 已显式裁决 Formula roles、Core Model Summary、Proposition / Proof、Algorithm Presentation 和条件资源；缺失状态没有静默降级；
-- [ ] `required` summary、planned/current Proposition、stepwise/pseudocode Algorithm 已按项目状态自动激活对应写作能力；不依赖用户再次提醒；
+- [ ] Formula Trace 的来源—推导—去向闭合，角色区分 `final_model_relation / key_bridge_relation / supporting_derivation`，关键 bridge 可恢复；`gap/stale` 已阻断受影响的下游；
+- [ ] 每问 Writing Capability Preflight 已裁决公式角色、模型收束、命题、算法和条件资源，状态为 `current/not_applicable`；缺失先裁决，过期先更新事实；
+- [ ] `required` 模型收束已呈现最终可计算关系，`inline/not_applicable` 有明确裁决；planned/current Proposition 落实正文/附录规划，`stepwise/pseudocode` 算法按状态加载原文并在正文呈现；
 - [ ] 每问标准模型类型、正式模型名称及 Model / Solver / Validator 角色已记录；
-- [ ] 非平凡模型选择已记录当前结构、Modeling gap、Why this structure、适用条件/失效边界与 Downstream role；简单直接计算可标 `not_applicable`；
-- [ ] 结构缩减已区分 `exact / proven_sufficient / heuristic`，并与证明/evidence/claim scope 一致；
-- [ ] 优化类小问的决策变量/对象、目标函数含义、约束与摘要 objective 口径闭合；
-- [ ] solver 第一次使用的本题适配理由、关键 preconditions、沿用/更换算法的结构依据和 alternative/validator evidence 已按实际情况记录；
-- [ ] 适用的机理/几何判据已经闭合 object domain、量词顺序、line/ray/segment/边界/实体语义及代码/证据锚点；
-- [ ] 连续事件的区间拓扑、局部 bracket、端点更新与容差已按实际求解需要记录，没有把非单调事件伪装成全局二分；
-- [ ] 候选域/活动边界/分解缩减已区分 `exact / proven_sufficient / heuristic`；heuristic 已声明弃置域、反例检查和有限 claim scope；
-- [ ] 多资源组合算子、重叠/协同/同步/共享约束及 `forall/exists` 量词按真实机制记录；
-- [ ] solver applicability 已由解析结构或已批准的条件式 probe 说明；若 probe 触发未批准的新算法语义，已回到 Module 02 重新审批；
-- [ ] surrogate / decomposition 的推荐方案已计划/完成 original-model reevaluation，或明确无法完整回算的残余近似；
-- [ ] 需要正式算法流程的小问已选择 `stepwise/pseudocode` 并建立 current Algorithm Trace；简单问题明确 `not_needed`，未机械生成伪代码；
-- [ ] Algorithm Trace 中公式/命题/约束、代码与输出锚点和当前求解链一致；
-- [ ] 问题章节内部小节规划已同时检查碎片化与过度合并；标题服务独立数学任务且不存在机械字数/数量门槛；
-- [ ] 影响结论的数值参数有作用说明、候选范围/来源、精度/收敛/验证证据和选择规则；
+- [ ] 非平凡模型选择说明当前结构、建模缺口、选择理由、适用条件、失效边界和下游用途；简单直接计算可标 `not_applicable`；
+- [ ] 优化类小问的决策对象、目标含义和约束明确，摘要闭合目标、主求解方式、结果与直接回答；
+- [ ] 高级算法前已检查结构化简；缩减的 `exact / proven_sufficient / heuristic` 与实际依据和正文措辞一致，heuristic 保留弃置域、反例检查和 claim scope；
+- [ ] 适用的机理/几何判据已闭合对象域、量词顺序、line/ray/segment/边界/实体语义及代码/证据锚点；
+- [ ] 连续事件已记录区间拓扑、局部 bracket、端点更新、容差和停止条件，根定位符合已确认的局部结构；
+- [ ] 多资源的组合算子、重叠、互补、同步、共享约束和量词顺序符合真实机制；
+- [ ] solver 首次使用有结构适配理由和关键 preconditions，覆盖实际目标与可行域性质；其他算法有明确角色与真实证据；
+- [ ] 条件式 solver probe 按已批准策略选择分支；出现未批准的新算法语义时回到 Module 02 审查；
+- [ ] surrogate / decomposition 已计划或完成 original-model reevaluation；不能完整回算时写清残余近似、遗漏耦合与 claim scope；
+- [ ] 算法按需要选择 `not_needed/stepwise/pseudocode`；后两者的 Algorithm Trace 为 current，公式/命题/约束、代码、输出和终止条件与当前求解链一致；
+- [ ] 共享基础只定义一次，后问写真实增量；沿用或更换 solver 均说明结构依据；
+- [ ] 小节按独立数学任务组织，已处理碎片化和过度合并；标题与导航按 Paper Writing Protocol §2、§3.1 核对；
+- [ ] 关键数值参数有作用、候选范围/来源、精度、收敛或验证证据和选择规则；
 - [ ] 复杂度异常信号已经解释；
 - [ ] semantic revision 与 stale 传播正确；
 - [ ] 交付范围内小问的当前模型、双审结论与用户批准对应，按 `core/model_approval_contract.yaml#human_approval` 接续；
-- [ ] Paper Fragment Dependency Map 只传播真实依赖，未把无关章节机械 stale；模块化 LaTeX 项目中的 current/stale fragment 已记录可追踪的源码文件；
+- [ ] Paper Fragment Dependency Map 按真实依赖传播；模块化 LaTeX 项目的 current/stale fragment 有可追踪的源码文件；
 - [ ] 已求解小问均有 current 结果摘要，具体数值已回工作簿复核；
 - [ ] Headline Claim Evidence Level / Scope 与摘要和正文措辞一致；
-- [ ] 核心答案按 Numeric Profile 保留评分所需高精度，摘要未因简洁而无依据降精度；
+- [ ] Numeric Profile 覆盖核心答案和提交结果；论文显示采用题面或已核验官方精度，其余默认两位小数，保留整数与科学计数法用法，工作簿原值保持；
 - [ ] 多方法验证同时检查适用的数值与结构结论；
 - [ ] 每项深化分析已标记 support / modify / reject，并完成对应后续动作；
-- [ ] 核心图表映射到工作簿、MATLAB、正文引用和支撑判断；
-- [ ] 正式论文图未嵌入整体 `title`/`sgtitle`，正式图名由 DOCX/LaTeX caption 承担；
-- [ ] 需要外部来源的核心 Citation Claim 均有 current citation key 与正文位置；
-- [ ] Terminology Registry 中标准术语、易混术语与符号含义一致；
-- [ ] Title Claim 与摘要、关键词、正文主模型及结果证据闭合；
-- [ ] 全文正文正式命题总数不超过 4 个，旧超预算理由不作为放行依据，必要核心证明完整可恢复；
-- [ ] Paragraph Necessity Test 已用于删除/合并无用途背景、算法百科、空泛适用性、重复数字和重复总结；
+- [ ] 数值图已连接实际来源、所选绘图后端的程序、正文引用和支撑判断；机理图与普通表格按各自来源和登记核对；
+- [ ] 正式图名由 DOCX/LaTeX caption 承担，图内无整体 `title/suptitle/sgtitle`；
+- [ ] 需外部来源的核心 Citation Claim 有 current citation key 与正文位置；Terminology Registry 的术语、别名、易混术语和符号一致；
+- [ ] 上方标题—摘要—关键词与命题边界复核已完成，必要核心证明在正文完整可恢复；
+- [ ] 按 Paragraph Necessity Test 合并或删除无用途背景、算法百科、空泛适用性、重复数字和总结；
 - [ ] 本文件只保存项目事实和当前选择，没有复制通用写作/排版规则；
 - [ ] 本次正式交付同时附带完整最新版 `模型论文框架.md`。

@@ -1,8 +1,6 @@
 # HSK 公式—代码闭环检查表
 
-代码文件与函数锚点填写本问实际登记的 Python/MATLAB 主或深化入口；辅助源码必须属于当前实现依赖，不以示例文件名代替真实路径。公式数学角色与原表列序保持。
-
-> 用途：检查论文公式是否真正进入代码，代码变量是否能回溯到论文符号。公式漂亮但代码不用，或代码使用变量但论文未定义，都属于高风险问题。
+填写本问实际登记的 Python/MATLAB 主求解或深化入口，以及当前实现依赖的辅助源码。用本表双向核对公式与实现。
 
 | 公式编号 | 公式作用 | 关键符号 | 正文解释是否充分 | 对应代码文件 | 对应代码变量/函数 | 是否参与求解 | 风险 |
 |---|---|---|---|---|---|---|---|
@@ -12,23 +10,28 @@
 
 ## 闭环判定
 
-- 每个核心公式必须编号并被正文引用；
-- 每个符号必须在符号表或公式邻近文本中解释；
-- 每个目标函数、约束、评价指标必须能对应到代码变量或函数；
-- 若公式仅用于理论说明而不参与求解，需在“公式作用”中写明；
-- 代码中出现的重要变量不得脱离论文符号体系。
+- 核心公式有编号和正文引用，符号在符号表或邻近文本中解释。
+- 目标、约束和评价指标对应真实代码变量或函数；理论说明和关键桥接式写明作用与去向，可不直接进入求解。
+- 重要实现变量能回溯数学来源；“是否参与求解”按实际情况填写。
 
 ## A1 可选只读结构核验
 
-使用 `scripts/model_code_conformance.py <project_root> --question Q1 --stage primary`；分析阶段显式使用 `--stage analysis`。`--inventory` 返回当前已批准SIB选择器、唯一可定位符号、源码摘要和有限反向候选，只作填报导航，不写入项目、不产生通过记录。
+先读 `core/model_code_conformance_contract.yaml`；声明格式见 `core/project_state.schema.yaml#/$defs/implementation_conformance_record`。
 
-记录放在 `subproblems.Q1.implementation_conformance.primary`（或analysis），形状只服从 `core/project_state.schema.yaml#/$defs/implementation_conformance_record`，语义与边界只服从 `core/model_code_conformance_contract.yaml`。绑定当前 `semantic_revision`、`semantic_identity_hash`、后端、阶段入口和完整源码bundle；每条映射使用真实SIB的field/id、数学作用说明、相对源码路径、唯一符号和片段SHA。不能把只列自己认为重要的模型条目当作完整覆盖；不能拿主求解记录验收深化源码。
+```bash
+python scripts/model_code_conformance.py <project_root> --question Q1 --stage primary
+```
 
-可选表达式检查仅消费已批准SIB条目内的 `implementation_expression`，Python为单一静态return的受限算术AST，MATLAB为平坦函数的单一赋值表达式。**不能为通过此检查自动向已批准模型补参考表达式**；修改SIB仍须现有语义与批准流程。代数等价/合法近似/数值选择须声明关系与依据，不因语法不同直接判断模型错误。没有明确参考时保留语义复核，不用函数名或注释猜公式。
+深化入口用 `--stage analysis`。加 `--inventory` 查看当前 SIB 条目、源码符号和有限反向候选，作为填写导航；它不生成通过记录。
 
-`structure_verified`只表示声明覆盖、身份和静态引用闭合；不证明约束参与了求解，不证明数学等价，也不替代工作簿验收。`needs_review`和`not_assessed`的退出码为2，`blocked`为1，只有结构通过为0。反向裁剪候选的填报说明不是独立审查记录。A1默认只读stdout，尚未接入代码交付/回执/论文的强制门；A2单独处理该集成。
+声明写入 `subproblems.Qn.implementation_conformance.{stage}`，按合同覆盖实际 SIB 条目并绑定当前模型和本阶段完整源码。每项填写数学作用、真实相对路径、唯一符号和片段 SHA。
 
+表达式比对只读取已批准 SIB 中的 `implementation_expression`，支持范围见合同。新增参考表达式先走模型变更流程；等价变换、近似和数值选择注明依据。没有参考时作语义复核，不从函数名或注释猜公式。
+
+`structure_verified` 表示声明覆盖、身份与静态引用闭合；数学等价、约束实际参与、独立双审和工作簿验收仍分别完成。反向候选说明属于作者声明。工具只输出 stdout；`structure_verified / blocked / needs_review / not_assessed` 的退出码分别为 `0 / 1 / 2 / 2`。
 
 ## A2 交付与验收的可选消费
 
-A1 记录仍是结构对应声明；显式 A2 策略及其交付/验收绑定按 `core/model_code_conformance_contract.yaml#activation.integration` 管理。不要在此表复制状态字段或手填 accepted。旧绑定失效时保留来源，先重新交付和核验原回执，不修改数学批准来掩盖工程变化。
+本问本阶段显式启用 A2 时，按 `core/model_code_conformance_contract.yaml#activation.integration` 在现有交付、回执和同步中完成绑定。交付与验收状态由原工具写入；本表保留对应关系。
+
+工程变化使旧绑定失效时，保留来源，重新交付并核对原回执；单纯工程变化沿用有效数学批准。
