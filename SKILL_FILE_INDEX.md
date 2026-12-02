@@ -174,7 +174,6 @@
 - `core/full_reading/volumes/121.md`
 - `core/full_reading/volumes/122.md`
 - `core/full_reading/volumes/123.md`
-- `core/full_reading/volumes/124.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`
