@@ -45,6 +45,15 @@ def differences(left, right, path=""):
     return [] if left == right else [path]
 
 
+def release_differences(left, right, key, old_version, new_version):
+    deltas = differences(left, right)
+    if (left.get(key), right.get(key)) == (old_version, new_version):
+        return [path for path in deltas if path != key]
+    if key not in deltas:
+        deltas.append(key)
+    return deltas
+
+
 def remove_verified_hash(record, key, path, checkout):
     if record.pop(key) != sha256(checkout.source(path)):
         raise ValueError(f"{path}: {key} differs from observed Git bytes")
@@ -132,9 +141,12 @@ def compare_case(first, second, baseline, candidate):
                 if expected["path"] == actual["path"] == path:
                     expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
                     actual["ranges"] = observed["ranges"]
-        result["resolver_differences"] = differences(a, b)
+        versions = (baseline.skill_version, candidate.skill_version)
+        result["skill_versions"] = dict(zip(("baseline", "candidate"), versions))
+        result["resolver_differences"] = release_differences(a, b, "version", *versions)
         result["reading_differences"] = differences(ar, br)
-        result["authority_version_differences"] = differences(first["authority_versions"], second["authority_versions"])
+        result["authority_version_differences"] = release_differences(
+            first["authority_versions"], second["authority_versions"], "skill", *versions)
         result["metrics"] = {key: {"baseline": am[key], "candidate": bm[key], "delta": bm[key] - am[key]}
                              for key in am}
         result["pass"] = not any(result[k] for k in ("resolver_differences", "reading_differences",

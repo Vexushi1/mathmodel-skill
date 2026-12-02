@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from current_reading_behavior import VerifiedCheckout, compare, compare_case
+from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
 from reading_plan_observer import worker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,6 +126,26 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 result = self.observe(candidate)
                 self.assertFalse(result["pass"], result)
                 self.assertIn(field, result["authority_version_differences"])
+
+    def test_release_identity_matches_each_checkout(self):
+        before = {"version": "1.0.0", "gate": "required"}
+        after = {"version": "2.0.0", "gate": "required"}
+        self.assertEqual(release_differences(before, after, "version", "1.0.0", "2.0.0"), [])
+        after["gate"] = "not_required"
+        self.assertEqual(release_differences(before, after, "version", "1.0.0", "2.0.0"), ["gate"])
+
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                forged = deepcopy(self.original)
+                for record, key in ((forged["plan"], "version"), (forged["authority_versions"], "skill")):
+                    if missing:
+                        del record[key]
+                    else:
+                        record[key] = "unregistered"
+                result = compare_case(forged, forged, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertIn("version", result["resolver_differences"])
+                self.assertIn("skill", result["authority_version_differences"])
 
     def test_artifact_qualification_and_output_changes_fail(self):
         reference = self.original["plan"]
