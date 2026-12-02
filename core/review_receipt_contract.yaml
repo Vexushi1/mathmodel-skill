@@ -1,7 +1,7 @@
 version: 1.0.0
 status: active_opt_in_read_only
 introduced_in_skill_version: 10.14.0
-purpose: Record the actual scope, execution method, findings, and input snapshot of a review without granting independent-review or delivery qualification.
+purpose: 记录实际审查范围、执行方式、发现和输入快照；独立审查与交付资格按各自规则判断。
 authority:
   record_shape: core/project_state.schema.yaml#/$defs/review_receipts
   record_path: review_receipts
@@ -133,8 +133,8 @@ limits:
   uncovered_per_record: 128
   policy: reject_oversize_or_unknown_without_truncating_to_pass
 boundaries:
-  - The receipt validator is read-only and does not execute review commands or create host or human provenance.
-  - Receipt PASS does not accept a workbook, approve a mathematical model, establish numerical reproduction, or replace an existing gate.
-  - A stale or inconclusive receipt cannot be consumed as a current pass; gate consumption and repair closure are reserved for C2.
-  - Legacy projects without review_receipts retain the existing two-pass review path without retrospective receipts.
-  - An actor able to rewrite both a receipt and its digest can forge the record; a digest is not an independent signature.
+  - 校验器只读检查回执，不运行审查命令或生成主机、人工来源证明。
+  - 回执 PASS 记录该次审查结论；工作簿验收、模型批准、数值复现和既有门禁各自执行。
+  - C2 负责回执消费与修复闭环；stale 或 inconclusive 回执不能作为 current pass。
+  - 不含 review_receipts 的旧项目沿用双审流程，无需补历史回执。
+  - 同时改写回执与摘要可伪造记录；摘要用于完整性核对，不是独立签名。
