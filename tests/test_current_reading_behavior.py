@@ -53,12 +53,17 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 "--worker", str(current), "0",
             ], text=True, encoding="utf-8"))
             self.assertEqual(observed["id"], "facts_current")
+            for captured in (self.original, observed):
+                context = captured["plan"]["assurance"]["context"]
+                self.assertEqual(context["project_root"], "<PROJECT_ROOT>")
+                self.assertEqual(context["state_path"], str(Path("<PROJECT_ROOT>") / "state/project_state.yaml"))
             result = compare_case(self.original, observed, self.checkout, checkout)
             self.assertTrue(result["pass"], result)
             self.assertGreater(result["metrics"]["planned_skill_read_bytes"]["delta"], 0)
 
             for mutation in ("missing", "shortened", "selector", "source_hash", "source_bytes",
-                             "planned_bytes", "reordered", "when", "other_range", "gate"):
+                             "planned_bytes", "reordered", "when", "other_range", "gate",
+                             "project_root", "state_path"):
                 with self.subTest(mutation=mutation):
                     candidate = deepcopy(observed)
                     reading = candidate["plan"]["reading_plan"]
@@ -89,12 +94,16 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         rows[index - 1], rows[index] = rows[index], rows[index - 1]
                     elif mutation == "when":
                         row["when"] = "unregistered_condition"
+                    elif mutation in {"project_root", "state_path"}:
+                        candidate["plan"]["assurance"]["context"][mutation] = "unregistered_path"
                     else:
                         candidate["plan"]["pre_delivery_gates"].append({"name": "unregistered"})
                     result = compare_case(self.original, candidate, self.checkout, checkout)
                     self.assertFalse(result["pass"], result)
                     self.assertTrue(result.get("reading_differences") or result.get("resolver_differences")
                                     or result.get("invalid_observation"), result)
+                    if mutation in {"project_root", "state_path"}:
+                        self.assertIn(f"assurance.context.{mutation}", result["resolver_differences"])
 
     def test_project_sync_requires_complete_ordered_sources_and_unchanged_tool_interface(self):
         reference = worker(ROOT, 15)
