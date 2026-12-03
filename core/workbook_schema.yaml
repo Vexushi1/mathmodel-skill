@@ -274,11 +274,6 @@ result_analysis_workbook:
     algorithm_comparison: 同模型多算法检验
     同模型多算法检验: 同模型多算法检验
   sheet_schemas:
-    运行配置:
-      required_columns: [项目, 值]
-    分析设计:
-      required_columns: [风险来源, 分析问题, 方法, 指标, 通过标准]
-      optional_columns: [输入, 论文作用, 选择理由]
     参数敏感性:
       required_columns: [参数, 基准值, 变化值, 结果指标]
       optional_columns: [变化率, 弹性系数, Sobol指数, Morris均值, 单位, 场景]
@@ -309,9 +304,6 @@ result_analysis_workbook:
     同模型多算法检验:
       required_columns: [检验ID, 记录键, 模型ID, 基准算法ID, 对照算法ID, 评价协议ID, 实例或场景, 重复编号, 指标, 单位, 基准数值, 对照数值, 差异类型, 差异, 判据ID, 判定]
       optional_columns: [随机种子, 初值, 计算预算, 可行性, 残差, gap, 决策差异, 运行时间, 求解器版本, 停止原因, 子运行ID, 源码位置, 证据位置, 差异单位]
-    结论稳定性汇总:
-      required_columns: [核心结论, 分析方法, 稳定范围, 是否保持]
-      optional_columns: [失效边界, 证据工作表, 论文位置, 说明]
 matlab_handoff:
   required_mapping_fields: [figure_id, paper_caption, workbook, worksheet, required_headers, matlab_script, framework_registry]
   optional_mapping_fields: [expected_column_positions, units, schema_hash]

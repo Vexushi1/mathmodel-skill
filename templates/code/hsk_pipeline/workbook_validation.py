@@ -530,6 +530,7 @@ def _registered_claim_issues(
 
 def _registered_experiment_issues(
     tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any], experiment: Mapping[str, Any],
+    sheet_schemas: Mapping[str, Any],
 ) -> list[str]:
     identifier = experiment["id"]
     mapping = section["ordinary_method_sheets"]
@@ -552,7 +553,7 @@ def _registered_experiment_issues(
     # An optional failed/exploratory attempt carries no scientific verdict.
     if not experiment.get("required", True) and not any(_substantive(row.get("主张处置")) for row in claims):
         return issues
-    design_columns = section["sheet_schemas"]["分析设计"]["required_columns"]
+    design_columns = sheet_schemas["分析设计"]["required_columns"]
     if (len(designs) != 1 or mapping.get(designs[0].get("方法")) != sheet
             or designs[0].get("分析问题") != experiment["target"]
             or not all(_substantive(designs[0].get(column)) for column in design_columns)):
@@ -563,8 +564,11 @@ def _registered_experiment_issues(
     return issues
 
 
-def _check_experiment_coverage(tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any],
-                               ordinary_sheets: set[str], experiments: Sequence[Mapping[str, Any]] | None) -> None:
+def _check_experiment_coverage(
+    tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any],
+    ordinary_sheets: set[str], experiments: Sequence[Mapping[str, Any]] | None,
+    sheet_schemas: Mapping[str, Any],
+) -> None:
     if experiments is None:
         issues = _historical_experiment_issues(tables, section, ordinary_sheets)
     else:
@@ -573,7 +577,10 @@ def _check_experiment_coverage(tables: Mapping[str, pd.DataFrame], section: Mapp
         )
         for experiment in experiments:
             prefix = f"{experiment['id']}（主张：{experiment['claim']}）"
-            issues.extend(f"{prefix}: {issue}" for issue in _registered_experiment_issues(tables, section, experiment))
+            issues.extend(
+                f"{prefix}: {issue}"
+                for issue in _registered_experiment_issues(tables, section, experiment, sheet_schemas)
+            )
     if issues:
         raise ValueError("；".join(issues))
 
@@ -674,7 +681,9 @@ def validate_tables(
     if kind == "result_analysis" and (options.ordinary_experiments is not None or options.require_ordinary_method_coverage):
         section = schema["result_analysis_workbook"]
         ordinary_sheets = required_ordinary_sheets(section, options.analysis_methods)
-        _check_experiment_coverage(dict(prepared), section, ordinary_sheets, options.ordinary_experiments)
+        _check_experiment_coverage(
+            dict(prepared), section, ordinary_sheets, options.ordinary_experiments, sheet_schemas,
+        )
     if any(frame.empty for _, frame in prepared):
         raise ValueError("禁止写入空工作表")
     missing = sorted(required_sheets - names)

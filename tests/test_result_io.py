@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import openpyxl
+import yaml
 from openpyxl.utils.exceptions import IllegalCharacterError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -493,6 +494,14 @@ class TestResultIO(unittest.TestCase):
 
     def test_ordinary_experiments_round_trip_and_standalone_copied_package(self):
         plan, tables = self.ordinary_experiment_book()
+        expected = {
+            "分析设计": {"检验ID": ["a", "b"], "评价协议ID": ["E-a", "E-b"],
+                         "判据ID": ["C-a", "C-b"], "业务分组": ["甲组", "乙组"]},
+            "结论稳定性汇总": {"检验ID": ["a", "b"], "证据处置ID": ["D-a", "D-b"]},
+        }
+        for name, columns in expected.items():
+            for column, values in columns.items():
+                tables[name][column] = values
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             path = root / "问题一结果深化分析.xlsx"
@@ -502,6 +511,9 @@ class TestResultIO(unittest.TestCase):
                 ordinary_experiments=plan))
             self.assertEqual(restored["场景压力测试"]["结果指标"].tolist(), [0] * 4)
             self.assertEqual(restored["场景压力测试"]["是否可行"].tolist(), [True, True, False, False])
+            for name, columns in expected.items():
+                for column, values in columns.items():
+                    self.assertEqual(restored[name][column].tolist(), values)
             for name in ("result_io.py", "workbook_validation.py"):
                 shutil.copy(Path(MOD.__file__).with_name(name), root / name)
             program = """
@@ -514,6 +526,13 @@ assert result_io.load_workbook_schema() is result_io._FALLBACK_SCHEMA
 plan = json.loads(sys.argv[2])
 path = Path(sys.argv[1])
 tables = dict(result_io.validate_workbook_file(path, "result_analysis", ordinary_experiments=plan))
+copied = path.with_name("standalone.xlsx")
+result_io.write_workbook(copied, tables, ordinary_experiments=plan)
+restored = dict(result_io.validate_workbook_file(copied, "result_analysis", ordinary_experiments=plan))
+for name, columns in json.loads(sys.argv[3]).items():
+    for column, values in columns.items():
+        assert tables[name][column].tolist() == values
+        assert restored[name][column].tolist() == values
 tables["场景压力测试"] = tables["场景压力测试"].query("检验ID == 'a'")
 try:
     result_io.write_workbook(path, tables, ordinary_experiments=plan)
@@ -523,9 +542,42 @@ else:
     raise AssertionError("isolated writer accepted absent experiment b")
 """
             before = path.read_bytes()
-            subprocess.run([sys.executable, "-I", "-c", program, str(path), json.dumps(plan)],
+            subprocess.run([sys.executable, "-I", "-c", program, str(path), json.dumps(plan), json.dumps(expected)],
                            cwd=root, check=True, capture_output=True)
             self.assertEqual(path.read_bytes(), before)
+
+    def test_registered_design_uses_effective_schema_with_legacy_override(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            schema_path = Path(temporary) / "workbook_schema.yaml"
+            for legacy_override in (False, True):
+                with self.subTest(legacy_override=legacy_override):
+                    schema = MOD.load_workbook_schema()
+                    section = schema["result_analysis_workbook"]
+                    required = list(section["common_required_sheets"]["分析设计"]["required_columns"])
+                    section["common_required_sheets"]["分析设计"]["required_columns"] = [*required, "公共依据"]
+                    section["sheet_schemas"].pop("分析设计", None)
+                    column = "公共依据"
+                    if legacy_override:
+                        column = "专项依据"
+                        section["sheet_schemas"]["分析设计"] = {"required_columns": [*required, column]}
+                    schema_path.write_text(yaml.safe_dump(schema, allow_unicode=True), encoding="utf-8")
+                    plan, tables = self.ordinary_experiment_book()
+                    tables["分析设计"][column] = ["已核对甲", "已核对乙"]
+                    MOD.validate_workbook_tables(
+                        tables, "result_analysis", schema_path=schema_path, ordinary_experiments=plan,
+                    )
+                    design = tables["分析设计"]
+                    for missing in ("column", "value"):
+                        with self.subTest(missing=missing):
+                            tables["分析设计"] = design.copy()
+                            if missing == "column":
+                                tables["分析设计"] = tables["分析设计"].drop(columns=column)
+                            else:
+                                tables["分析设计"].loc[1, column] = " "
+                            with self.assertRaisesRegex(ValueError, "b.*唯一设计"):
+                                MOD.validate_workbook_tables(
+                                    tables, "result_analysis", schema_path=schema_path, ordinary_experiments=plan,
+                                )
 
     def test_missing_rows_are_reported_for_every_id_and_its_claim(self):
         plan, tables = self.ordinary_experiment_book()
