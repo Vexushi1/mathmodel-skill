@@ -93,19 +93,21 @@ class RuntimeHealthCoherenceTests(unittest.TestCase):
 
     def test_primary_solve_flow_preserves_gate_order(self):
         text = read("modules/03_solve_validate.md")
-        block = text.split("```text\n题意口径冻结", 1)[1].split("```", 1)[0]
+        block = text.split("## 执行顺序", 1)[1].split("\n入口包含", 1)[0]
         assert_order(self, block, [
             "模型路线/输入需求比较",
             "preprocessing_decision",
             "Independent Model Challenge",
             "Human Model Approval",
-            "保存对应模型、revision与用户批准",
-            "按 preprocessing_decision 分流",
+            "保存对应模型、revision 与用户批准",
+            "按 `preprocessing_decision` 分流",
             "生成所选主求解入口",
             "助手静态检查执行配置与代码工程质量",
-            "用户本地full_fidelity运行",
-            "用户返回问题X求解结果.xlsx",
-            "按result_handoff核对答案、运行配置与数值证据",
+            "用户本地 `full_fidelity` 运行",
+            "用户返回 `问题X求解结果.xlsx`",
+            "按 `result_handoff` 核对答案、运行配置与数值证据",
+            "冻结所选主求解入口",
+            "进入 Analysis Necessity Gate",
         ])
 
 

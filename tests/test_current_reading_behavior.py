@@ -71,6 +71,44 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 self.assertFalse(result["pass"], result)
                 self.assertIn(f"paper_template.{field}", result["resolver_differences"])
 
+    def test_receipt_requires_complete_current_selection_and_source_identity(self):
+        reference = worker(ROOT, 16)
+        self.assertEqual(reference["id"], "receipt")
+        result = compare_case(reference, reference, self.checkout, self.checkout)
+        self.assertTrue(result["pass"], result)
+        for mutation in ("missing", "shortened_solver", "shortened_assistant", "shortened_workbook",
+                         "reordered", "selector", "source_hash", "bytes"):
+            with self.subTest(mutation=mutation):
+                candidate = deepcopy(reference)
+                reading = candidate["plan"]["reading_plan"]
+                rows = reading["read_now"]
+                index = next(i for i, row in enumerate(rows)
+                             if row["path"] == "core/user_execution_contract.yaml")
+                row = rows[index]
+                if mutation == "missing":
+                    rows.pop(index)
+                    reading["metrics"]["planned_skill_read_bytes"] -= row["planned_bytes"]
+                elif mutation.startswith("shortened_"):
+                    lines = self.checkout.source(row["path"]).splitlines(keepends=True)
+                    interval = row["ranges"][("shortened_solver", "shortened_assistant",
+                                               "shortened_workbook").index(mutation)]
+                    omitted = len(lines[interval[1] - 1])
+                    interval[1] -= 1
+                    row["planned_bytes"] -= omitted
+                    reading["metrics"]["planned_skill_read_bytes"] -= omitted
+                elif mutation == "reordered":
+                    rows[index - 1], rows[index] = rows[index], rows[index - 1]
+                elif mutation == "selector":
+                    row["selectors"] = {"yaml_paths": ["solver_backends"]}
+                elif mutation == "source_hash":
+                    row["sha256"] = "0" * 64
+                else:
+                    row["planned_bytes"] += 1
+                    reading["metrics"]["planned_skill_read_bytes"] += 1
+                result = compare_case(reference, candidate, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertTrue(result.get("reading_differences") or result.get("invalid_observation"), result)
+
     def test_extra_gate_and_both_ordered_surfaces_fail(self):
         candidate = deepcopy(self.original)
         plan = candidate["plan"]
