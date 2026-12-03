@@ -107,7 +107,7 @@ class TestContentPacks(unittest.TestCase):
             self.assertIn("问题X结果深化分析.xlsx", text)
             self.assertIn("结构", text)
         for token in (
-            "阈值", "高级图表准入检查", "可直接承担核心论证",
+            "阈值", "高级图表准入检查", "可以直接承担核心论证",
             "真实互补信息和可读性增益同时存在", "不以 plain 图数量或占比触发返工",
             "不为填写合同凑第二候选", "不要求 hero panel", "不额外生成证据 YAML",
             "无通过标准", "从摘要手工录入数据", "无法支持正文判断", "不设自动视觉评分",

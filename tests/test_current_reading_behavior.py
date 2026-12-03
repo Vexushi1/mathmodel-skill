@@ -121,7 +121,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
             matlab_row = "        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}\n"
             self.assertEqual(text.count(matlab_row), 2)
             text = text.replace("      conditional:\n" + matlab_row, "", 1).replace(matlab_row, "")
-            router.write_text(text, encoding="utf-8")
+            router.write_bytes(text.encode("utf-8"))
             runtime = reference / RUNTIME
             text = runtime.read_text(encoding="utf-8")
             publication = f"        - {FIGURE}#{PUBLICATION_HEADING[3:]}\n"
@@ -134,7 +134,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
             )
             self.assertEqual(text.count(publication), 2)
             self.assertEqual(text.count(mechanism), 2)
-            runtime.write_text(text.replace(publication, "").replace(mechanism, ""), encoding="utf-8")
+            runtime.write_bytes(text.replace(publication, "").replace(mechanism, "").encode("utf-8"))
             git = ["git", "-C", str(reference), "-c", "core.autocrlf=false",
                    "-c", "user.name=Test", "-c", "user.email=test@example.org"]
             for changed in (False, True):
@@ -143,8 +143,8 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                     source.write_bytes(source.read_bytes().replace(
                         b"\n", "\n测试用的先前绘图说明。\n".encode("utf-8"), 1,
                     ))
-                    with (reference / MATLAB_README).open("a", encoding="utf-8") as stream:
-                        stream.write("先前 MATLAB 接口补充说明。\n")
+                    readme = reference / MATLAB_README
+                    readme.write_bytes(readme.read_bytes() + "先前 MATLAB 接口补充说明。\n".encode("utf-8"))
                 subprocess.check_output([*git, "add", "."])
                 subprocess.check_output([*git, "commit", "--quiet", "-m", "test prior Figure declarations"])
                 pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
