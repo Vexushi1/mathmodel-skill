@@ -530,8 +530,7 @@ def _registered_claim_issues(
 
 def _registered_experiment_issues(
     tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any], experiment: Mapping[str, Any],
-    sheet_schemas: Mapping[str, Any],
-) -> list[str]:
+    sheet_schemas: Mapping[str, Any]) -> list[str]:
     identifier = experiment["id"]
     mapping = section["ordinary_method_sheets"]
     sheet = mapping[experiment["method"]]
@@ -564,11 +563,9 @@ def _registered_experiment_issues(
     return issues
 
 
-def _check_experiment_coverage(
-    tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any],
-    ordinary_sheets: set[str], experiments: Sequence[Mapping[str, Any]] | None,
-    sheet_schemas: Mapping[str, Any],
-) -> None:
+def _check_experiment_coverage(tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any],
+                               ordinary_sheets: set[str], experiments: Sequence[Mapping[str, Any]] | None,
+                               sheet_schemas: Mapping[str, Any]) -> None:
     if experiments is None:
         issues = _historical_experiment_issues(tables, section, ordinary_sheets)
     else:
@@ -577,10 +574,8 @@ def _check_experiment_coverage(
         )
         for experiment in experiments:
             prefix = f"{experiment['id']}（主张：{experiment['claim']}）"
-            issues.extend(
-                f"{prefix}: {issue}"
-                for issue in _registered_experiment_issues(tables, section, experiment, sheet_schemas)
-            )
+            issues.extend(f"{prefix}: {issue}" for issue in
+                          _registered_experiment_issues(tables, section, experiment, sheet_schemas))
     if issues:
         raise ValueError("；".join(issues))
 
