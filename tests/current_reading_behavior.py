@@ -158,6 +158,15 @@ def compare_case(first, second, baseline, candidate):
                 if expected["path"] == actual["path"] == path:
                     expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
                     actual["ranges"] = observed["ranges"]
+        if first["id"] == "receipt":
+            path = "core/user_execution_contract.yaml"
+            for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):
+                if expected["path"] == actual["path"] == path:
+                    expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
+                    actual["ranges"] = observed["ranges"]
+            result["current_expectations"] = [
+                "receipt reads the complete current solver, assistant and workbook sections with unchanged selectors",
+            ]
         if first["id"] == "project_sync":
             ar["read_now"] = project_sync_expected_reading(baseline, candidate)
             for actual, observed in zip(br["read_now"], second["plan"]["reading_plan"]["read_now"]):
