@@ -20,13 +20,15 @@ class ModelDesignCapabilityPreservationV931Tests(unittest.TestCase):
         section = text[start:end]
 
         ordered = [
-            "框架支持：",
+            "core/output_contract.yaml#model_paper_framework",
             "读取规则：",
             "写入规则：",
             "模型、双审、批准与论文组织从当前框架恢复",
         ]
         positions = [section.index(token) for token in ordered]
         self.assertEqual(positions, sorted(positions))
+        self.assertIn("`compact`：日常单问迭代，保留共享事实", section)
+        self.assertIn("在同一份事实上增加论文整体组织", section)
         self.assertIn("数值从真实工作簿读取", section)
         self.assertIn("项目状态登记修订、依赖及实际机器验证结果", section)
         self.assertIn("完整 current 框架", section)

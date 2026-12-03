@@ -153,11 +153,15 @@ def compare_case(first, second, baseline, candidate):
             a["paper_template"] = expected_cumcm_draft(candidate)
             result["current_expectations"] = ["shared CUMCM draft with no supplied edition"]
         if first["id"] == "facts_current":
-            path = "core/writing_reasoning_contract.yaml"
+            paths = ("core/writing_reasoning_contract.yaml", "modules/02_model_design.md")
             for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):
-                if expected["path"] == actual["path"] == path:
+                path = expected["path"]
+                if path in paths and actual["path"] == path:
                     expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
                     actual["ranges"] = observed["ranges"]
+            result["current_expectations"] = [
+                "framework facts read complete current model and reasoning sections with unchanged selectors",
+            ]
         if first["id"] == "receipt":
             path = "core/user_execution_contract.yaml"
             for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):

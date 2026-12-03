@@ -1,5 +1,8 @@
 from copy import deepcopy
+import json
 import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,6 +28,73 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         result = self.observe(self.original)
         self.assertTrue(result["pass"], result)
         self.assertTrue(all(item["delta"] == 0 for item in result["metrics"].values()))
+
+    def test_current_model_prose_keeps_complete_selection_and_other_checks(self):
+        path = "modules/02_model_design.md"
+        with tempfile.TemporaryDirectory(prefix="p2-current-model-") as directory:
+            current = Path(directory) / "current"
+            subprocess.check_output([
+                "git", "-c", "core.autocrlf=false", "clone", "--quiet", "--local",
+                str(ROOT), str(current),
+            ])
+            source = current / path
+            raw = source.read_bytes()
+            heading = "## 10. `模型论文框架.md`\n".encode("utf-8")
+            self.assertEqual(raw.count(heading), 1)
+            source.write_bytes(raw.replace(heading, heading + "\n测试用说明：共享事实在框架中集中登记。\n".encode("utf-8"), 1))
+            git = ["git", "-C", str(current), "-c", "core.autocrlf=false",
+                   "-c", "user.name=Test", "-c", "user.email=test@example.org"]
+            subprocess.check_output([*git, "add", path])
+            subprocess.check_output([*git, "commit", "--quiet", "-m", "test current model prose"])
+            pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            checkout = VerifiedCheckout(current, pin)
+            observed = json.loads(subprocess.check_output([
+                sys.executable, "-X", "utf8", str(ROOT / "tests/reading_plan_observer.py"),
+                "--worker", str(current), "0",
+            ], text=True, encoding="utf-8"))
+            self.assertEqual(observed["id"], "facts_current")
+            result = compare_case(self.original, observed, self.checkout, checkout)
+            self.assertTrue(result["pass"], result)
+            self.assertGreater(result["metrics"]["planned_skill_read_bytes"]["delta"], 0)
+
+            for mutation in ("missing", "shortened", "selector", "source_hash", "source_bytes",
+                             "planned_bytes", "reordered", "when", "other_range", "gate"):
+                with self.subTest(mutation=mutation):
+                    candidate = deepcopy(observed)
+                    reading = candidate["plan"]["reading_plan"]
+                    rows = reading["read_now"]
+                    index = next(i for i, row in enumerate(rows) if row["path"] == path)
+                    row = rows[index]
+                    if mutation == "missing":
+                        rows.pop(index)
+                        reading["metrics"]["planned_skill_read_bytes"] -= row["planned_bytes"]
+                    elif mutation in {"shortened", "other_range"}:
+                        if mutation == "other_range":
+                            row = next(item for item in rows if item["path"] == "core/bootstrap.yaml")
+                        lines = checkout.source(row["path"]).splitlines(keepends=True)
+                        interval = row["ranges"][-1]
+                        omitted = len(lines[interval[1] - 1])
+                        interval[1] -= 1
+                        row["planned_bytes"] -= omitted
+                        reading["metrics"]["planned_skill_read_bytes"] -= omitted
+                    elif mutation == "selector":
+                        row["selectors"] = {"headings": ["## 10. `模型论文框架.md`"]}
+                    elif mutation == "source_hash":
+                        row["sha256"] = "0" * 64
+                    elif mutation in {"source_bytes", "planned_bytes"}:
+                        row[mutation] += 1
+                        if mutation == "planned_bytes":
+                            reading["metrics"]["planned_skill_read_bytes"] += 1
+                    elif mutation == "reordered":
+                        rows[index - 1], rows[index] = rows[index], rows[index - 1]
+                    elif mutation == "when":
+                        row["when"] = "unregistered_condition"
+                    else:
+                        candidate["plan"]["pre_delivery_gates"].append({"name": "unregistered"})
+                    result = compare_case(self.original, candidate, self.checkout, checkout)
+                    self.assertFalse(result["pass"], result)
+                    self.assertTrue(result.get("reading_differences") or result.get("resolver_differences")
+                                    or result.get("invalid_observation"), result)
 
     def test_project_sync_requires_complete_ordered_sources_and_unchanged_tool_interface(self):
         reference = worker(ROOT, 15)
