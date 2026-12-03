@@ -337,6 +337,7 @@ def _consumer_payload(base_state):
         ("aggregate_" + reducer, "aggregate",
          [("baseline", "2", "kg"), ("candidate", "4", "kg")], value, "kg", {"reducer": reducer})
         for reducer, value in (("sum", "6"), ("mean", "3"), ("min", "2"), ("max", "4"))
+    )
     arithmetic = [
         {"id": name, "node": node(op, **extra), "values": values,
          "expected_value": value, "expected_unit": unit, "claim_status": "checked",
