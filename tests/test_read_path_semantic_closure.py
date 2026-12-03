@@ -144,11 +144,15 @@ class TestReadPathSemanticClosure(unittest.TestCase):
 
     def test_figure_pack_cannot_reverse_authoritative_rules(self):
         text = (ROOT / "packs/artifact/figure.md").read_text(encoding="utf-8")
+        authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         self.assertIn("唯一权威为 `modules/04_figure_evidence.md`", text)
         self.assertIn("preprocessing_decision", text)
-        self.assertIn("不设默认色板", text)
-        self.assertIn("只保留为显式兼容候选", text)
-        self.assertIn("不设置整体 `title` / `sgtitle`", text)
+        self.assertIn("完整 Publication Rendering Grammar", text)
+        self.assertIn("图题、配色与风格", text)
+        self.assertIn("先取得当前适用完整原文", text)
+        self.assertIn("不设默认配色或默认 palette profile", authority)
+        self.assertIn("显式 profile 保留为兼容候选", authority)
+        self.assertIn("不设置整体 `title` 或 `sgtitle`", authority)
         self.assertIn("Scientific Figure Synthesis", text)
         self.assertNotIn("正式结果图只读取本问", text)
 

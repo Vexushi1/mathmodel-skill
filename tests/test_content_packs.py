@@ -67,17 +67,24 @@ class TestContentPacks(unittest.TestCase):
 
     def test_chart_selection_is_evidence_driven_and_caption_owned(self):
         text = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         for token in (
-            "参数敏感性", "多算法比较", "多目标权衡", "信息效率",
-            "雷达图", "3D surface", "q{x}_plot.m", "DOCX/LaTeX 正式图注",
+            "参数敏感性", "多算法比较", "多目标权衡",
+            "雷达图", "3D surface", "q{x}_plot.m",
             "模型论文框架.md", "Evidence Structure", "Composite Encoding",
         ):
             self.assertIn(token, text)
         self.assertIn("工作簿", text)
-        self.assertIn("正式论文图不设置冗余整体", text)
+        self.assertIn("modules/04_figure_evidence.md", text)
+        self.assertIn("当前动作适用的完整原文", text)
+        self.assertIn("Figure Portfolio Scientific Quality Gate", text)
+        self.assertIn("Missing Scientific Evidence Check", text)
+        self.assertIn("DOCX/LaTeX caption 承担正式图号", authority)
+        self.assertIn("正式论文图不设置整体", authority)
         self.assertIn("核心证据覆盖检查", text)
-        self.assertIn("基础图可以承担核心证据", text)
-        self.assertIn("已有证据充分时保留", text)
+        self.assertIn("可直接作为正文核心图", authority)
+        self.assertIn("已有图、表和正文充分说明时不补图", authority)
+        self.assertIn("降低视觉搜索成本", authority)
         self.assertIn("没有实际区间不画带", text)
         self.assertNotIn("基础图退化检查", text)
         self.assertNotIn("MATLAB 标题", text)
@@ -90,22 +97,24 @@ class TestContentPacks(unittest.TestCase):
             self.assertRegex(text, r"q(?:X|\{x\})_plot\.m")
             self.assertIn("模型论文框架.md", text)
             self.assertIn("caption", text)
-            self.assertIn("title", text)
-            self.assertIn("sgtitle", text)
+        for token in ("title", "sgtitle", "不设置整体"):
+            self.assertIn(token, module)
+        for token in ("先取得当前适用完整原文", "Publication Rendering Grammar", "图题、配色与风格"):
+            self.assertIn(token, pack)
         for text in (pack, module):
             self.assertRegex(text, r"q(?:X|\{x\})_plot\.py")
             self.assertIn("问题X求解结果.xlsx", text)
             self.assertIn("问题X结果深化分析.xlsx", text)
-            self.assertIn("阈值", text)
             self.assertIn("结构", text)
-        self.assertIn("高级图表准入检查", pack)
-        self.assertIn("可直接承担核心论证", pack)
-        self.assertIn("真实互补信息和可读性增益同时存在", pack)
-        self.assertIn("不按 plain 图数量或占比判断质量", pack)
-        self.assertIn("不凑第二种", pack)
-        self.assertIn("不强制 hero panel", pack)
+        for token in (
+            "阈值", "高级图表准入检查", "可以直接承担核心论证",
+            "真实互补信息和可读性增益同时存在", "不以 plain 图数量或占比触发返工",
+            "不为填写合同凑第二候选", "不要求 hero panel", "不额外生成证据 YAML",
+            "无通过标准", "从摘要手工录入数据", "无法支持正文判断", "不设自动视觉评分",
+        ):
+            self.assertIn(token, module)
         self.assertIn("不设默认配色或默认 palette profile", module)
-        self.assertIn("没有默认色板、蓝红优先或强制中高饱和要求", module)
+        self.assertIn("没有蓝红优先或强制中高饱和要求", module)
         self.assertIn("categorical", module)
         self.assertIn("sequential", module)
         self.assertIn("diverging", module)
@@ -113,7 +122,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("Composite Encoding Preference", module)
         self.assertIn("Figure Portfolio Scientific Quality Gate", module)
         self.assertIn("不设置整体", module)
-        self.assertIn("不设置整体", pack)
+        self.assertIn("Figure Portfolio Scientific Quality Gate", pack)
         self.assertIn("q1_plot.m", matlab_readme)
         self.assertNotIn("q1_polt.m", matlab_readme)
 

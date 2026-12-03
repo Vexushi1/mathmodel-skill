@@ -1,8 +1,6 @@
 # 结果图型选择索引
 
-图型由“要证明的结论”、底层数据结构和信息展示效率共同决定，不按软件默认、图型新奇度或固定禁用清单选择。每张图先填写结果图 Figure Contract，确定 DOCX/LaTeX 正式图注及其证据职责，再查本表；正式论文图不设置冗余整体 `title` / `sgtitle`。
-
-本索引按 **Evidence Structure → Scientific Visual Structure** 查找候选。先判断当前结论需要哪些关系，再选择直接、清楚的表达；不因工作簿还有更多维度便强制增加编码，也不把必要的时间、空间、分布、约束或多目标关系压成汇总数。基础图可以承担核心证据。
+使用前先取得 `modules/04_figure_evidence.md` 中当前动作适用的完整原文。根据 Figure Contract 的 Core conclusion、Evidence Structure 与真实数据，按 **Evidence Structure → Scientific Visual Structure** 查找候选。
 
 ## 可选视觉参考
 
@@ -114,12 +112,8 @@ Enhancement 默认是 `none`。若增强后不能增加可验证信息、降低�
 
 ## 核心证据覆盖检查
 
-按核心结论检查必要关系和适用边界是否有图或表证据，并检查重复图和重复 panel。连续多张 plain bar / plain line / plain scatter 本身不构成问题；已有证据充分时保留。发现必要信息缺口时，回到 current 合法工作簿集合检查真实状态、时间、空间、分布、阈值、不确定性或逐样本记录，再判断是否需要改变表达。
-
-只有必要证据被汇总而无法支持当前结论时，才检查本次实际求解实现是否遗漏运行中真实产生的 Evidence Capture；绘图脚本不自行重算或伪造底层序列。
+按 Module 04 的 Figure Portfolio Scientific Quality Gate 和 Missing Scientific Evidence Check 复查图表集合。发现必要信息缺口时，先回查 current 合法工作簿；若所需证据被汇总而无法支持结论，再检查本次求解实现是否遗漏真实产生的 Evidence Capture。绘图入口不重算或伪造底层序列。
 
 ## 权威边界
 
-本文件只负责候选图型与视觉问题索引；在当前版本中同时给出 Evidence Structure 与 Scientific Rendering Profile 的候选映射，但不维护通用绘图政策。通用信息效率判定、Evidence level、Primary question、Scientific Figure Synthesis Gate、Basic-form Challenge、Composite Encoding Preference、Figure Layout Gate、Figure Enhancement Gate、视觉注意力预算、正式图内标题策略、论文 caption、配色、数据诚实、Portfolio Gate、删除规则和入文闭环统一服从 `modules/04_figure_evidence.md`；Enhancement 的 MATLAB 实现模式只参考 `templates/figure/figure_enhancement_patterns.md`。
-
-表格中的准入条件只用于提示某类候选视觉结构的局部风险。
+本文件提供候选结构、Rendering Profile 与局部准入条件。通用绘图规则由 Module 04 维护；增强的实现模式见 `templates/figure/figure_enhancement_patterns.md`。

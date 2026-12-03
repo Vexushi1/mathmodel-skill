@@ -1,6 +1,14 @@
 # Changelog
 
-## 11.6.1
+## 11.6.2
+
+维护版本，尚未发布。
+
+- 绘图通用规则集中到 Module 04；选图、增强和 MATLAB 模板保留局部条件、接口与代码实例。
+- 独立审稿、草审和终审取得完整 Publication Rendering Grammar；机理审查补读完整 A 类与 QA，MATLAB 设计和样式修改按需读取接口说明。
+- 保留图数据来源、数值与非数值分流、实际渲染和人工确认，以及现有项目接口。
+
+## Previous development version (unreleased): 11.6.1
 
 维护版本，尚未发布。
 

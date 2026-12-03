@@ -1,4 +1,4 @@
-version: 11.6.1
+version: 11.6.2
 bootstrap: core/bootstrap.yaml
 
 # default_load / load_policy 描述本次业务动作的路由资源。开场读取方式由
@@ -533,6 +533,7 @@ reading_policy:
             - '## Figure Evidence 层级'
             - '## Figure Portfolio Scientific Quality Gate'
             - '## Missing Scientific Evidence Check'
+            - '## Publication Rendering Grammar：成熟论文图实现层'
             - '## 图题、配色与风格'
             - '## 入文闭环'
         - {path: config/competition_profiles.yaml}
@@ -556,6 +557,10 @@ reading_policy:
         - path: modules/05_writing/latex.md
           headings: ['## 5. 图、表、命题和算法环境']
           when: algorithm_presentation_review_in_scope
+        - path: modules/04_figure_evidence.md
+          headings: ['## A 类：机理与推导图']
+          when: mechanism_review_in_scope
+        - {path: templates/figure/mechanism_qa.md, when: mechanism_review_in_scope}
     figure_style:
       required_verified_artifacts: [locked_model_spec, accepted_solution_workbook, validated_results]
       needs_current_project: true
@@ -564,6 +569,8 @@ reading_policy:
         - path: modules/04_figure_evidence.md
           headings: ['## 正确顺序', '### 视觉修改与语义修改分流', '## C 类：各问结果图合同', '## Publication Rendering Grammar：成熟论文图实现层', '## 实表读取规则', '## 图题、配色与风格', '## 入文闭环']
         - {path: templates/figure/result_figure_qa.md}
+      conditional:
+        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}
     figure_design:
       read_now:
         - path: modules/04_figure_evidence.md
@@ -574,6 +581,7 @@ reading_policy:
         - {path: templates/figure/chart_selection.md, when: candidate_visual_structure_is_being_selected}
         - {path: templates/figure/figure_enhancement_patterns.md, when: selected_enhancement_requires_an_implementation_pattern}
         - {path: modules/04_figure_evidence.md, headings: ['## B 类：项目级预处理证据图'], when: project_level_preprocessing_figure_is_in_scope}
+        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}
     mechanism:
       read_now:
         - path: modules/04_figure_evidence.md

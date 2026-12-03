@@ -195,8 +195,9 @@ class RepositoryHygieneTests(unittest.TestCase):
             self.assertNotIn("写入同级 `图表/`", text, relative)
             self.assertNotIn("figure_evidence.yaml", text, relative)
         matlab = read("templates/matlab/README.md")
-        self.assertIn("不创建图表子目录", matlab)
-        self.assertIn("不批量导出", matlab)
+        self.assertIn("不自动关闭、创建图表子目录或批量导出", matlab)
+        authority = read("modules/04_figure_evidence.md")
+        self.assertIn("不自动创建图表子目录或批量导出图片", authority)
 
     def test_current_generation_templates_do_not_emit_legacy_workbook_name(self) -> None:
         active_templates = (

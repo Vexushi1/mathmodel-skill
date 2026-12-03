@@ -1,4 +1,4 @@
-version: 11.6.1
+version: 11.6.2
 role: >-
   普通论文写作的按需加载映射：模板、项目事实、证据及 writing_reasoning_contract 中声明的语义能力。
 
@@ -516,11 +516,18 @@ template_first_progressive_authoring:
         - modules/04_figure_evidence.md#Figure Evidence 层级
         - modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate
         - modules/04_figure_evidence.md#Missing Scientific Evidence Check
+        - modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层
         - modules/04_figure_evidence.md#图题、配色与风格
         - modules/04_figure_evidence.md#入文闭环
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
         - modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff
         - current_model_paper_framework#Chapter-Handoff-Map
+      conditional_reads_before_relevant_passage:
+        mechanism_review_in_scope:
+          when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
+          read:
+            - modules/04_figure_evidence.md#A 类：机理与推导图
+            - templates/figure/mechanism_qa.md
       run_now:
         - assembled_seam_sweep
         - scripts/audit_v8_writing_surface.py
@@ -579,6 +586,7 @@ template_first_progressive_authoring:
         - modules/04_figure_evidence.md#Figure Evidence 层级
         - modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate
         - modules/04_figure_evidence.md#Missing Scientific Evidence Check
+        - modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层
         - modules/04_figure_evidence.md#图题、配色与风格
         - modules/04_figure_evidence.md#入文闭环
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
@@ -588,6 +596,12 @@ template_first_progressive_authoring:
         - packs/competition/cumcm.md
         - templates/review/final_review_matrix.yaml
         - current_latex_audit_and_compile_reports
+      conditional_reads_before_relevant_passage:
+        mechanism_review_in_scope:
+          when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
+          read:
+            - modules/04_figure_evidence.md#A 类：机理与推导图
+            - templates/figure/mechanism_qa.md
       run_now:
         - assembled_seam_sweep
       write_now:

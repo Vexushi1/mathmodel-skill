@@ -1438,7 +1438,7 @@ def check_editable_mechanism_diagrams(errors: list[str]) -> None:
             errors.append(f"figure pack lacks v8.3 adapter token: {token}")
     if not all(token in patterns for token in (
         "modules/04_figure_evidence.md",
-        "是否需要机理图、画什么以及图能否入文",
+        "完整前言与 A 类原文",
     )):
         errors.append("mechanism patterns must delegate decisions to Module 04")
 

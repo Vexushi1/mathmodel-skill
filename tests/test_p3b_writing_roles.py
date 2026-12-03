@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -18,7 +20,12 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import reading_plan as READING
+import read_stage
 from read_stage import select_sources
+from shared_template_expectations import (
+    FIGURE, MECHANISM_HEADING, MECHANISM_QA, MECHANISM_REVIEW,
+    MECHANISM_REVIEW_BRANCH, PUBLICATION_HEADING, REVIEW_FIGURE_HEADINGS,
+)
 
 
 def read(relative: str) -> str:
@@ -121,6 +128,40 @@ class P3BWritingRoleTests(unittest.TestCase):
             self.assertEqual(row["planned_bytes"], len("".join(lines[i] for i in sorted(row_indices)).encode("utf-8")))
         return "".join(lines[index] for index in sorted(selected))
 
+    def consume_stage_source(self, plan, stage_id, path, condition=None):
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        raw = (ROOT / path).read_bytes()
+        self.assertEqual(raw, subprocess.check_output(["git", "-C", str(ROOT), "show", f"{commit}:{path}"]))
+        rows, _ = select_sources(plan, ROOT, "writing_stage", stage_id=stage_id, condition=condition)
+        matching = [row for row in rows if row["path"] == path]
+        self.assertEqual(len(matching), 1)
+        row = matching[0]
+        self.assertEqual(row["resolution"], "exact")
+        self.assertIsNone(row["fallback_reason"])
+        first = read_stage.extract(plan, ROOT, commit, "writing_stage", path,
+                                   stage_id=stage_id, condition=condition, chunk_lines=2048)
+        parts = [first] + [
+            read_stage.extract(plan, ROOT, commit, "writing_stage", path, stage_id=stage_id,
+                               condition=condition, chunk_lines=2048, chunk_index=index)
+            for index in range(1, first["chunk_count"])
+        ]
+        for part in parts:
+            self.assertEqual(part["source_identity"], {
+                "path": path, "selected_commit": commit, "sha256": hashlib.sha256(raw).hexdigest(), "blob_id": None,
+            })
+            self.assertEqual(part["resolution"], "exact")
+            self.assertIsNone(part["fallback_reason"])
+            self.assertEqual(part["gate_status"], "not_executed_by_reader")
+            self.assertEqual(part["required_ranges"], row["ranges"])
+        coverage = READING.validate_chunk_coverage(
+            row["ranges"], [part["returned_chunk"] for part in parts], expected_source=raw,
+        )
+        self.assertTrue(coverage["complete"], coverage)
+        self.assertEqual(coverage["byte_verification"], "verified")
+        text = "".join(part["returned_chunk"]["text"] for part in parts)
+        self.assertEqual(len(text.encode("utf-8")), row["planned_bytes"])
+        return text
+
     def test_review_stages_consume_delegated_authorities_and_final_pdf_rules(self):
         plan = self.resolver.resolve_runtime("latex", competition="CUMCM")
         draft, _ = select_sources(plan, ROOT, "writing_stage", stage_id="draft_semantic_review")
@@ -140,7 +181,20 @@ class P3BWritingRoleTests(unittest.TestCase):
         titles = [line.rstrip("\r\n") for line in source_lines]
         section13 = "".join(source_lines[titles.index("## 13. 图结果叙事"):titles.index("## 14. 摘要")])
         preface = "".join(source_lines[:next(i for i, line in enumerate(source_lines) if line.startswith("## "))])
-        for stage, rows in (("draft", draft), ("final", final)):
+        figure_lines = (ROOT / FIGURE).read_bytes().decode("utf-8").splitlines(keepends=True)
+        figure_titles = [line.rstrip("\r\n") for line in figure_lines]
+        boundaries = [i for i, line in enumerate(figure_lines) if line.startswith("## ")]
+        figure_preface = "".join(figure_lines[:boundaries[0]])
+
+        def section(heading):
+            self.assertEqual(figure_titles.count(heading), 1)
+            start = figure_titles.index(heading)
+            end = next((i for i in boundaries if i > start), len(figure_lines))
+            return "".join(figure_lines[start:end])
+
+        publication, mechanism = section(PUBLICATION_HEADING), section(MECHANISM_HEADING)
+        measurements = []
+        for stage, rows in (("draft_semantic_review", draft), ("final_review_and_delivery", final)):
             with self.subTest(stage=stage):
                 protocol_text = self.selected_source_text(rows, protocol)
                 self.assertIn(preface, protocol_text)
@@ -149,9 +203,41 @@ class P3BWritingRoleTests(unittest.TestCase):
                 self.assertIn("7.0 Model Construction Rationale", protocol_text)
                 self.assertIn("7.0.1 Formula Roles", protocol_text)
                 self.assertIn("7.0.2 Structural Reduction", protocol_text)
-                figure_text = self.selected_source_text(rows, figure)
+                figure_row = next(row for row in rows if row["path"] == FIGURE)
+                self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
+                figure_text = self.consume_stage_source(plan, stage, figure)
                 self.assertIn("Figure Portfolio Scientific Quality Gate", figure_text)
                 self.assertIn("Missing Scientific Evidence Check", figure_text)
+                self.assertIn(figure_preface, figure_text)
+                self.assertIn(publication, figure_text)
+                self.assertNotIn(mechanism, figure_text)
+                self.assertNotIn(MECHANISM_QA, {row["path"] for row in rows})
+                current = next(row for row in self.runtime_contract["template_first_progressive_authoring"]["stages"]
+                               if row["id"] == stage)
+                self.assertEqual(current["conditional_reads_before_relevant_passage"][MECHANISM_REVIEW],
+                                 MECHANISM_REVIEW_BRANCH)
+                conditional_rows, symbolic = select_sources(
+                    plan, ROOT, "writing_stage", stage_id=stage, condition=MECHANISM_REVIEW,
+                )
+                self.assertTrue(any(row["status"] == "requires_current_project_fact_adjudication" for row in symbolic))
+                selected_figure = next(row for row in conditional_rows if row["path"] == FIGURE)
+                self.assertEqual(selected_figure["selectors"],
+                                 {"headings": REVIEW_FIGURE_HEADINGS + [MECHANISM_HEADING]})
+                mechanism_text = self.consume_stage_source(plan, stage, FIGURE, MECHANISM_REVIEW)
+                self.assertIn(figure_preface, mechanism_text)
+                self.assertIn(publication, mechanism_text)
+                self.assertIn(mechanism, mechanism_text)
+                qa = self.consume_stage_source(plan, stage, MECHANISM_QA, MECHANISM_REVIEW)
+                self.assertEqual(qa.encode("utf-8"), (ROOT / MECHANISM_QA).read_bytes())
+                measurements.append({
+                    "stage": stage, "condition": MECHANISM_REVIEW,
+                    "actual_base_figure_bytes": len(figure_text.encode("utf-8")),
+                    "actual_condition_figure_bytes": len(mechanism_text.encode("utf-8")),
+                    "actual_condition_qa_bytes": len(qa.encode("utf-8")),
+                    "figure_source_sha256": figure_row["sha256"],
+                    "qa_source_sha256": hashlib.sha256((ROOT / MECHANISM_QA).read_bytes()).hexdigest(),
+                    "complete": True, "whole_file_fallback": False,
+                })
                 self.assertIn("paper_skeleton:", self.selected_source_text(rows, manifest))
         pdf_text = self.selected_source_text(final, pdf_rules)
         self.assertIn("按实际页序检查当前 PDF 的全部页面", pdf_text)
@@ -162,6 +248,11 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn("config/competition_profiles.yaml", final_paths)
         self.assertIn("packs/competition/cumcm.md", final_paths)
         self.assertIn("core/compile_profiles.yaml", final_paths)
+        print(json.dumps({"writing_figure_consumption": measurements,
+                          "source_commit": subprocess.check_output(
+                              ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()},
+                         ensure_ascii=False, separators=(",", ":")))
+
     def test_source_map_markers_remain_reachable(self):
         texts = {"cleanup": self.cleanup, "review": self.review, "protocol": self.protocol}
         for group, markers in self.fixture["protected_markers"].items():

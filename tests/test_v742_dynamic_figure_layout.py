@@ -40,7 +40,7 @@ class TestV742DynamicFigureLayout(unittest.TestCase):
             "不设默认配色或默认 palette profile",
             "categorical", "sequential", "diverging",
             "不再是默认值", "红绿不承担唯一语义",
-            "没有默认色板、蓝红优先或强制中高饱和要求",
+            "没有蓝红优先或强制中高饱和要求",
             "SCI", "Nature",
         ):
             self.assertIn(token, text)
@@ -52,20 +52,21 @@ class TestV742DynamicFigureLayout(unittest.TestCase):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         matlab = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
         q1 = (ROOT / "templates/matlab/q1_plot.m").read_text(encoding="utf-8")
-        for text in (module, matlab):
-            self.assertIn("caption", text)
-            self.assertIn("title", text)
-            self.assertIn("sgtitle", text)
+        for token in ("caption", "title", "sgtitle"):
+            self.assertIn(token, module)
+        self.assertIn("图题、caption 与外观检查按 Module 04 执行", matlab)
+        self.assertIn("当前动作适用的完整原文", matlab)
         self.assertIn("不设置整体", module)
-        self.assertIn("不设置整体", matlab)
         code = "\n".join(line.split("%", 1)[0] for line in q1.splitlines())
         self.assertNotIn("title(", code)
         self.assertNotIn("sgtitle(", code)
 
     def test_matlab_template_delegates_to_authority(self):
         text = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
+        authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         self.assertIn("modules/04_figure_evidence.md", text)
-        self.assertIn("动态决定单图、1×2、2×1、1×3、2×2 或拆图", text)
+        self.assertIn("完整 Figure Layout Gate", text)
+        self.assertIn("动态选择单图、1×2、2×1、1×3、2×2 或拆分为多张 Figure", authority)
         self.assertIn("Scientific Figure Synthesis Gate", text)
         self.assertIn("seriesColors", text)
         self.assertIn("RGB", text)
