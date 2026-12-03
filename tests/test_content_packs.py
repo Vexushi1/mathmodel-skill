@@ -124,13 +124,15 @@ class TestContentPacks(unittest.TestCase):
             "## 当前有效口径", "## 论文整体框架", "### 命题与证明规划",
             "当前计划命题数：0", "全文正文正式命题上限：4", "### 核心公式 Trace",
             "### Citation Evidence", "## 各问模型与结果", "#### 当前模型口径",
-            "#### 结果摘要", "DOCX/LaTeX 图注", "Figure role", "## 图表证据链", "正文引用位置",
+            "#### 结果摘要", "DOCX/LaTeX 图注", "图型/作用", "## 图表证据链", "正文引用位置",
             "## 同步检查",
         ):
             self.assertIn(token, text)
         self.assertIn("Git", text)
         self.assertIn("stale", text)
         self.assertEqual(text.count("### 全项目数值实现"), 1)
+        self.assertEqual(text.count("| 图号 | DOCX/LaTeX 图注 | 图型/作用 | 源工作簿 | 工作表/精确唯一表头 | 绘图程序 | 导出文件 | 正文支撑判断 | 正文引用位置 |"), 1)
+        self.assertEqual(text.count("| Figure ID | 本问用途 | 论文位置 |"), 1)
         self.assertIn("- 项目求解后端：", text)
         self.assertIn("- 项目后端选择理由：", text)
         self.assertNotIn("- 已选求解后端 / 选择理由 / 依赖核验：", text)
