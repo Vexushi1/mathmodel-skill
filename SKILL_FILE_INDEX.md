@@ -166,7 +166,6 @@
 - `core/full_reading/volumes/113.md`
 - `core/full_reading/volumes/114.md`
 - `core/full_reading/volumes/115.md`
-- `core/full_reading/volumes/116.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`
@@ -415,6 +414,7 @@
 ## Repository Tests & Maintenance
 
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
+- `.github/maintenance/core-skill-dedup-plan.md`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
