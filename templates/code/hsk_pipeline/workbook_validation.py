@@ -528,9 +528,8 @@ def _registered_claim_issues(
     return issues
 
 
-def _registered_experiment_issues(
-    tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any], experiment: Mapping[str, Any],
-    sheet_schemas: Mapping[str, Any]) -> list[str]:
+def _registered_experiment_issues(tables: Mapping[str, pd.DataFrame], section: Mapping[str, Any],
+                                  experiment: Mapping[str, Any], sheet_schemas: Mapping[str, Any]) -> list[str]:
     identifier = experiment["id"]
     mapping = section["ordinary_method_sheets"]
     sheet = mapping[experiment["method"]]
@@ -676,9 +675,8 @@ def validate_tables(
     if kind == "result_analysis" and (options.ordinary_experiments is not None or options.require_ordinary_method_coverage):
         section = schema["result_analysis_workbook"]
         ordinary_sheets = required_ordinary_sheets(section, options.analysis_methods)
-        _check_experiment_coverage(
-            dict(prepared), section, ordinary_sheets, options.ordinary_experiments, sheet_schemas,
-        )
+        _check_experiment_coverage(dict(prepared), section, ordinary_sheets,
+                                   options.ordinary_experiments, sheet_schemas)
     if any(frame.empty for _, frame in prepared):
         raise ValueError("禁止写入空工作表")
     missing = sorted(required_sheets - names)
