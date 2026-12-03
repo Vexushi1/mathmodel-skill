@@ -867,16 +867,24 @@ def _project_reads(
     if not whole:
         known = _headings(framework_lines)
         titles = {"## 当前有效口径", "## 图表证据链", "## 待办与缺口"}
+        shared_titles = set(memory.get("scoped_shared_headings", []))
         writing_titles = set(memory.get("scoped_writing_headings", [])) if writing else set()
         headings = []
         question_level = None
+        selected_level = None
         for _, level, heading in known:
             if question_level and level <= question_level:
                 question_level = None
+            if selected_level and level <= selected_level:
+                selected_level = None
             if re.match(r"^#{2,6}\s+Q\d+[：:]", heading):
                 question_level = level
-            if not question_level and (heading in titles or heading.lstrip("#").strip() in writing_titles):
+            # Select only observed global sections. A selected parent already
+            # includes its shared tables; absent legacy headings add no selector.
+            if (not question_level and selected_level is None
+                    and (heading in titles or heading.lstrip("#").strip() in shared_titles | writing_titles)):
                 headings.append(heading)
+                selected_level = level
         scoped = set()
         pending = list(scope_questions)
         questions = state.get("subproblems", {})

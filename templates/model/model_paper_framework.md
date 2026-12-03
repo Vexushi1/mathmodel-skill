@@ -68,9 +68,57 @@
 
 ### 各问依赖关系
 
-| 小问 | 直接目标 | 隐含目标 | 依赖前问 | 依赖类型 | 新增结构/困难 | 原 solver 是否仍适用及理由 | 输出交付 | 当前状态 |
+| 小问 | 直接目标 | 隐含目标 | 依赖前问 | 依赖类型 | 继承/新增结构与困难 | 原 solver 是否仍适用及理由 | 输出交付 | 当前状态 |
 |---|---|---|---|---|---|---|---|---|
 | Q1 |  |  |  | data / parameter / model / result / independent |  | not_applicable / remains_sufficient / becomes_insufficient |  |  |
+
+### 共享基础与跨问增量
+
+- 共享基础状态：`不需要 / 首次使用处定义 / 独立章节`
+- 涉及小问：
+- 真正共享的对象/状态/方程/概率或网络结构：
+- 最终章节名与位置（若单列）：
+
+各问的继承与变化记入“各问依赖关系”。下列公式、算法、参数和引用表只填共享事实；单问新增或改变的条目填在本问，同一事实用已有 ID 或参数符号关联。两种框架模式均保留这些事实，维护约定见 `core/output_contract.yaml#model_paper_framework`。
+
+### 核心公式 Trace
+
+> 角色和来源—推导—去向按 `core/writing_reasoning_contract.yaml#formula_reasoning_chain` 填写；对应小问列写实际使用范围，如 `Q1/Q2`。
+
+| Formula ID | 对应小问 | Role | Source | Depends on | Derivation | Destination | 代码/证据锚点 | 状态 |
+|---|---|---|---|---|---|---|---|---|
+|  |  | final_model_relation / key_bridge_relation / supporting_derivation |  |  |  |  |  | closed / gap / stale |
+
+### Algorithm Trace
+
+> 仅为 `stepwise/pseudocode` 登记真实算法。角色填写实际的 `solver / validator / baseline / alternative`。实际步骤、Formula / Proposition / Constraint 锚点、输出和终止条件记在同一行；涉及事件定位、弃置域检查或原模型回算时写清对应步骤。
+> 共享定义的小问格列出实际使用的 Qn，各问分别关联该 ID 并填写本问代码。旧单问十二列及“Python 锚点”表头继续可读。
+
+| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+|  |  |  |  |  |  |  |  |  |  | stepwise / pseudocode | current / stale |
+
+### 数值参数依据
+
+| 参数 | 对应小问 | 数学/数值作用 | 候选范围/来源 | 证据指标 | 选择规则 | 最终取值 | 对主结论影响（若相关） |
+|---|---|---|---|---|---|---|---|
+|  |  |  |  |  |  | pending | pending / not_applicable |
+
+### Citation Evidence
+
+> 只登记需要外部来源的核心 claim；本文自己的推导和工作簿结果不靠外部引用替代证据。
+
+| Claim ID | 主张/来源对象 | 类型 | Citation Key | 正文位置 | 状态 |
+|---|---|---|---|---|---|
+|  |  | method / theorem / parameter / data / domain_fact / prior_comparison |  |  | pending / current / stale / not_required |
+
+### 逐问写作能力预检
+
+> 只记录本项目每一问在正式写正文前的能力裁决与激活结果。`missing` 不得静默解释为 `not_applicable/not_needed`；若上游事实变化，应将受影响预检状态标为 `stale` 并重新裁决。
+
+| 小问 | Formula Roles | Core Model Summary | Proposition / Proof | Algorithm Presentation | 需加载的条件资源 | Full Reasoning | Preflight Status |
+|---|---|---|---|---|---|---|---|
+|  |  | required / inline / not_applicable / missing | not_assessed / candidate / planned / current / stale / removed / missing | not_needed / stepwise / pseudocode / missing |  | yes / no / adjudicate | current / needs_adjudication / review_required / stale / not_applicable |
 
 ## 论文整体框架
 
@@ -125,55 +173,6 @@
 13. CUMCM HSK 版式调整 Template Override（无则写 `none`）：`template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`：
 14. 各问 Writing Capability Preflight 的最近裁决与待补状态：
 
-### 共享基础与跨问增量
-
-- 共享基础状态：`不需要 / 首次使用处定义 / 独立章节`
-- 涉及小问：
-- 真正共享的对象/状态/方程/概率或网络结构：
-- 最终章节名与位置（若单列）：
-
-| 小问 | 继承结构 | 新增对象/条件 | 新增数学结构 | 困难变化 | 求解变化 | 原 solver 继续/更换理由 |
-|---|---|---|---|---|---|---|
-| Q1 | independent / shared foundation |  |  |  |  |  |
-
-### 逐问写作能力预检
-
-> 只记录本项目每一问在正式写正文前的能力裁决与激活结果。`missing` 不得静默解释为 `not_applicable/not_needed`；若上游事实变化，应将受影响预检状态标为 `stale` 并重新裁决。
-
-| 小问 | Formula Roles | Core Model Summary | Proposition / Proof | Algorithm Presentation | 需加载的条件资源 | Full Reasoning | Preflight Status |
-|---|---|---|---|---|---|---|---|
-| Q1 | F1 final; F2 bridge | required / inline / not_applicable / missing | not_assessed / candidate / planned / current / stale / removed / missing | not_needed / stepwise / pseudocode / missing |  | yes / no / adjudicate | current / needs_adjudication / review_required / stale / not_applicable |
-
-### 核心公式 Trace
-
-> 只登记对模型结构、约束、判定、参数、证明、降维或结论具有独立作用的关系。`final_model_relation` 是最终模型/solver/validator/决策规则直接消费的关系；`key_bridge_relation` 是删除后会造成推导、判据、降维或边界来源断裂的关键桥接式；`supporting_derivation` 可按必要性压缩；普通 `routine_algebra` 默认不登记。
-
-| Formula ID | 对应小问 | Role | Source | Depends on | Derivation | Destination | 代码/证据锚点 | 状态 |
-|---|---|---|---|---|---|---|---|---|
-| F1 |  | final_model_relation / key_bridge_relation / supporting_derivation |  |  |  |  |  | closed / gap / stale |
-
-### Algorithm Trace
-
-> 仅当某问 `algorithm_presentation=stepwise/pseudocode` 时登记。旧项目的“Python 锚点”表头继续可读；新表保持原 12 列与列序，代码锚点注明实际入口/函数。Trace 保存真实求解结构与锚点，不复制求解源码或通用算法知识。角色需与 Model / Solver / Validator 分离保持一致。`角色`填写 `solver / validator / baseline / alternative` 中与本项目真实用途一致者。
-
-| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| A1 |  |  |  |  |  |  |  |  |  | stepwise / pseudocode | current / stale |
-
-### 数值参数依据
-
-| 参数 | 对应小问 | 数学/数值作用 | 候选范围/来源 | 证据指标 | 选择规则 | 最终取值 | 对主结论影响（若相关） |
-|---|---|---|---|---|---|---|---|
-|  |  |  |  |  |  | pending | pending / not_applicable |
-
-### Citation Evidence
-
-> 只登记需要外部来源的核心 claim；本文自己的推导和工作簿结果不靠外部引用替代证据。
-
-| Claim ID | 主张/来源对象 | 类型 | Citation Key | 正文位置 | 状态 |
-|---|---|---|---|---|---|
-| C1 |  | method / theorem / parameter / data / domain_fact / prior_comparison |  |  | pending / current / stale / not_required |
-
 ### 命题与证明规划
 
 - 当前计划命题数：0
@@ -214,6 +213,7 @@
 ## 各问模型与结果
 
 > 每个小问复制一份以下结构。`#### 当前模型口径` 到 `#### 结果摘要` 之间属于语义哈希区；题意、变量、参数、假设、目标、约束、预处理、算法语义或依赖变化时递增 `semantic_revision`。
+> 本问公式、算法、数值参数和引用表只填新增或改变的条目，继承共享条目时引用已有 ID 或参数符号。SIB 仍保存本问完整数学定义；旧项目沿原语义区读取，不批量套换本模板。
 
 ### Q1：__QUESTION_NAME__
 
@@ -331,7 +331,7 @@ $$
 
 | Formula ID | Role | Source | Depends on | Derivation | Destination | 状态 |
 |---|---|---|---|---|---|---|
-|  | final_model_relation / key_bridge_relation / supporting_derivation |  |  |  |  | closed / gap |
+|  | final_model_relation / key_bridge_relation / supporting_derivation |  |  |  |  | closed / gap / stale |
 
 **题面—数学—代码—输出闭环**
 
@@ -397,26 +397,22 @@ $$
 - Solver 首次使用的本题适配理由：
 - Solver preconditions：`required property → current evidence → local/global scope → invocation`：
 - Solver applicability 的解析/条件式 probe 依据（若适用）：
-- 若沿用前问算法，继承结构与为什么仍然足够：
-- 若更换算法，改变求解需求的结构增量与为什么前问算法不再足够：
 - Validator / baseline / alternative：
 - 各验证算法的角色与 evidence anchor：
-- 算法流程呈现：`not_needed / stepwise / pseudocode`
-- Algorithm ID（若适用）：
-- 输入、状态/决策变量与输出：
-- 核心操作及阶段传递：
-- 真实循环/分支/候选筛选/修复（若有）：
-- Event bracket / 更新规则 / 多区间定位步骤（若适用）：
-- heuristic 缩域的弃置域检查步骤（若适用）：
-- surrogate→original reevaluation 步骤（若适用）：
-- Formula / Proposition / Constraint 锚点：
 - 代码实现锚点：
-- 初始化/随机种子：
-- 容差与终止条件：
+- 初始化/随机种子与容差（引用参数登记；无 Trace 时补充终止条件）：
 - 03A 当前主计算必须闭合的检验：启用批准绑定时，将机读条目写入本问当前模型口径的 SIB `extensions.primary_quality_specification`，按 `core/numerical_verification_contract.yaml#primary_quality_specification` 在 Model Approval Brief 展示。说明性文字可保留在这里。
 - 03B accepted 后才执行的候选深化风险：
 - 多方法数值一致性指标：
 - 多方法结构一致性指标：
+
+**本问 Algorithm Trace（按需）**
+
+当前关联算法的代码写入上方“代码实现锚点”；同问其他算法在各自 Trace 行填写，旧单问行内锚点继续可读。共享算法引用已有 ID，不重复填表；`not_needed` 的直接计算写在 Solver 简述中。
+
+| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+|  |  |  |  |  |  |  |  |  |  | stepwise / pseudocode | current / stale |
 
 **本问问题章节导航计划**
 
@@ -429,8 +425,11 @@ $$
 **本问理论与引用证据**
 
 - 命题及下游作用：
-- Citation Claim 与 key：
 - 外部参数/定理如何映射到本问：
+
+| Claim ID | 主张/来源对象 | 类型 | Citation Key | 正文位置 | 状态 |
+|---|---|---|---|---|---|
+|  |  | method / theorem / parameter / data / domain_fact / prior_comparison |  |  | pending / current / stale / not_required |
 
 #### 结果摘要
 
@@ -509,13 +508,13 @@ $$
 
 #### 论文与图表映射
 
-本问映射与下方“图表证据链”使用同一 Figure ID，复用同一当前 Figure Contract；字段、单位和必要记录键/排序依据只维护一处，另一处引用对应登记。
+本表只记录同一 Figure ID 在本问的用途和论文位置；正式图注、来源、绘图程序、导出文件与正文引用统一填入下方“图表证据链”。绘图程序按实际后端登记，例如 `问题一求解/q1_plot.m`。
 
 “论文位置”在预登记期记录对应小问／共享范围和预期论证功能，具体小节未定时说明原因，例如“问题一／求解精度依据；具体小节写作时确定”；写作时落实当前实际章节／小节标题路径。“正文引用位置”在正文未写时留空，实际入文后才记录真实引用锚点。详细交接按 `modules/05_writing/paper_writing_protocol.md` §13.0，不在此复制流程。
 
-| Figure ID | DOCX/LaTeX 图注 | Figure role | 源工作簿 | 工作表/精确唯一表头 | MATLAB 脚本 | 支撑判断 | 论文位置 | 正文引用位置 |
-|---|---|---|---|---|---|---|---|---|
-| 图1 |  |  |  |  | `问题一求解/q1_plot.m` |  |  |  |
+| Figure ID | 本问用途 | 论文位置 |
+|---|---|---|
+|  |  |  |
 
 ## 综合检验与跨问判断
 
@@ -562,7 +561,7 @@ $$
 
 “导出文件”只登记实际产生的文件，未导出时留空；预定名称留在图表计划中。caption、支撑判断和邻近正文引用按同一 Figure ID 与实际入文图片核对，人工调整后同步受影响登记。
 
-本节复用上方逐问映射的同一登记；未实际导出时“导出文件”留空，未实际入文时“正文引用位置”留空，待定用途及待运行／预览／导出事项记入现有待办，不由写作自动升级为入文批准。普通表格按 Writing Protocol §13.0 复用项目已有表标识和来源，不强制加入 Figure 专属登记，也不要求 MATLAB 脚本、图片导出或 B2 Figure 绑定。
+本节是同一 Figure ID 的唯一正式九列登记，逐问映射只回指本表。未实际入文时“正文引用位置”留空，待定用途及待运行／预览／导出事项记入现有待办，不由写作自动升级为入文批准。普通表格按 Writing Protocol §13.0 复用项目已有表标识和来源，不强制加入 Figure 专属登记，也不要求 MATLAB 脚本、图片导出或 B2 Figure 绑定。
 
 显式启用 B2 Figure 身份绑定的工作簿驱动结果图，可将“正文引用位置”记为当前活动源码的 `final_latex/...tex:物理行号`，供只读字面引用核对。普通项目沿用原登记方式；身份匹配不证明图片批准对当前字节仍有效或图像语义正确。
 

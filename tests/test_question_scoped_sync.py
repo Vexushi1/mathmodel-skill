@@ -46,6 +46,39 @@ def three_question_project(root: Path) -> Path:
     return path
 
 
+def write_trace_framework(root: Path, text: str) -> None:
+    state_path = root / "state/project_state.yaml"
+    state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
+    for question, entry in state["subproblems"].items():
+        heading = f"### {question}：测试"
+        text = text.replace(f"### {question}\n", heading + "\n")
+        entry["framework_section"] = heading
+    path = root / "模型论文框架.md"
+    path.write_text(text, encoding="utf-8")
+    for entry in state["subproblems"].values():
+        for field in ("artifact_hashes", "validated_artifact_hashes"):
+            if "framework" in entry.get(field, {}):
+                entry[field]["framework"] = SYNC.framework_section_hash(path, entry["framework_section"])
+    state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def add_shared_algorithm_to_framework(root: Path) -> None:
+    path = root / "模型论文框架.md"
+    text = path.read_text(encoding="utf-8")
+    table = (
+        "### Algorithm Trace\n\n"
+        "| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+        "| A1 | Q1/Q2 | solver | x | update x | loop | F1 | converged | y |  | stepwise | current |\n\n"
+    )
+    text = text.replace("## 各问模型与结果", table + "## 各问模型与结果")
+    for question, anchor in (("Q1", "问题一求解/问题一求解.py#main"), ("Q2", "")):
+        text = text.replace(f"### {question}\n", f"### {question}\n\n"
+                            "- 算法流程呈现：stepwise\n- 关联 Algorithm ID：A1\n"
+                            f"- 代码实现锚点：{anchor}\n")
+    write_trace_framework(root, text)
+
+
 class QuestionScopedSyncTests(unittest.TestCase):
     def test_scoped_q1_code_is_not_blocked_by_missing_independent_q2_q3_code(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -71,11 +104,26 @@ class QuestionScopedSyncTests(unittest.TestCase):
             )
             path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False),
                             encoding="utf-8")
+            framework = root / "模型论文框架.md"
+            text = framework.read_text(encoding="utf-8")
+            text = text.replace("### Q3\n", "### Q3\n\n"
+                "#### 核心公式 Trace\n\n"
+                "| Formula ID | Role | Source | Depends on | Derivation | Destination | 状态 |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| F3 | final_model_relation |  |  |  | solver | gap |\n\n"
+                "#### Algorithm Trace\n\n"
+                "| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |\n"
+                "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+                "| A3 | Q3 |  |  | update | loop | F3 | stop | y |  | stepwise | current |\n\n")
+            write_trace_framework(root, text)
             full = SYNC.synchronize(root, write=False, delivery_scope="code")
             self.assertTrue(any("Q3" in issue for issue in full["issues"]), full)
+            self.assertTrue(any("F3" in issue and "missing required" in issue for issue in full["issues"]), full)
+            self.assertTrue(any("A3" in issue and "missing required" in issue for issue in full["issues"]), full)
             scoped = SYNC.synchronize(root, write=False, delivery_scope="code", question="Q1")
             self.assertFalse(any("Q3" in issue and ("workbook" in issue or "result" in issue)
                                  for issue in scoped["issues"]), scoped)
+            self.assertFalse(any("F3" in issue or "A3" in issue for issue in scoped["issues"]), scoped)
             self.assertEqual(set(scoped["questions"]), {"Q1"})
 
     def test_only_traversed_prerequisite_edges_form_scoped_cycle(self):
@@ -99,6 +147,7 @@ class QuestionScopedSyncTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             three_question_project(root)
+            add_shared_algorithm_to_framework(root)
             scoped = SYNC.synchronize(root, write=False, delivery_scope="code", question="Q2")
             self.assertEqual(set(scoped["questions"]), {"Q2"})
             self.assertEqual(set(scoped["upstream_question_snapshots"]), {"Q1"})
@@ -113,11 +162,27 @@ class QuestionScopedSyncTests(unittest.TestCase):
             state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "model"}]
             path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False),
                             encoding="utf-8")
+            add_shared_algorithm_to_framework(root)
             scoped = SYNC.synchronize(root, write=False, delivery_scope="design", question="Q2")
             self.assertEqual(set(scoped["questions"]), {"Q2"})
             self.assertFalse(scoped["upstream_question_snapshots"])
             self.assertIn("Q1", scoped["upstream_question_evidence"])
             self.assertFalse(any("Q1: 当前源码缺少" in item for item in scoped["issues"]), scoped)
+            self.assertFalse(any("Algorithm Trace" in item for item in scoped["issues"]), scoped)
+
+    def test_shared_algorithm_alone_does_not_create_an_upstream_result_dependency(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = three_question_project(root)
+            state = yaml.safe_load(path.read_text(encoding="utf-8"))
+            state["subproblems"]["Q2"]["depends_on"] = []
+            path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            add_shared_algorithm_to_framework(root)
+            report = SYNC.synchronize(root, write=False, delivery_scope="design", question="Q2")
+            self.assertEqual(set(report["questions"]), {"Q2"}, report)
+            self.assertFalse(report["upstream_question_snapshots"], report)
+            self.assertFalse(report["upstream_question_evidence"], report)
+            self.assertFalse(any("Algorithm Trace" in item for item in report["issues"]), report)
 
     def test_changed_q1_uses_global_graph_to_stale_q2_not_independent_q3(self):
         with tempfile.TemporaryDirectory() as temp:

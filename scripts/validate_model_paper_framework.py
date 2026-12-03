@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Validate current-state 模型论文框架.md with mode-aware requirements.
-
-The validator checks deterministic project-memory structure. It does not infer mathematical
-correctness, citation semantics, terminology equivalence, algorithm correctness, or whether a
-displayed precision is scientifically correct.
-"""
+"""Validate framework structure, shared traces and question-scoped evidence."""
 from __future__ import annotations
 
 import argparse
@@ -21,7 +16,9 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stage_code as STAGE_CODE
 import analysis_comparison as COMPARISON
-from semantic_identity import SemanticIdentityError, question_sections as _question_sections
+from semantic_identity import (
+    FENCE_RE, Q_HEADING_RE, SemanticIdentityError, question_sections as _question_sections,
+)
 
 COMPACT_HEADINGS = (
     "# 模型论文框架",
@@ -95,6 +92,11 @@ FORMULA_ROLE_ALIASES = {
     "final_model_relation": "final_model_relation",
     "key_bridge_relation": "key_bridge_relation",
     "supporting_derivation": "supporting_derivation",
+}
+TRACE_HEADERS = {
+    "formula": ["Formula ID", "对应小问", "Role", "Source", "Depends on", "Derivation", "Destination", "代码/证据锚点", "状态"],
+    "algorithm": ["Algorithm ID", "小问", "角色", "输入/状态", "核心操作", "循环/分支/阶段", "Formula/Proposition/Constraint 锚点", "终止条件", "输出", "代码锚点", "呈现模式", "状态"],
+    "preflight": ["小问", "Formula Roles", "Core Model Summary", "Proposition / Proof", "Algorithm Presentation", "需加载的条件资源", "Full Reasoning", "Preflight Status"],
 }
 
 
@@ -180,65 +182,187 @@ def _proposition_rows(text: str) -> list[tuple[str, list[str]]]:
     return rows
 
 
-def _formula_rows(text: str) -> list[tuple[str, list[str]]]:
-    rows: list[tuple[str, list[str]]] = []
-    for line in _section_between(text, "### 核心公式 Trace").splitlines():
-        match = re.match(r"^\|\s*(F\d+)\s*\|", line)
-        if not match:
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if (
-            len(cells) >= 9
-            and not cells[1]
-            and cells[2] == FORMULA_TEMPLATE_ROLE
-            and cells[8] == FORMULA_TEMPLATE_STATUS
-        ):
-            # Visual template row only; not project state.
-            continue
-        rows.append((match.group(1), cells))
-    return rows
+def _declared_questions(value: str) -> set[str] | None:
+    tokens = [part.strip("`") for part in re.split(r"[\s/,，;；、]+", value.strip("` ")) if part]
+    if any(not re.fullmatch(r"Q[1-9][0-9]*", item) for item in tokens):
+        return None
+    return set(tokens)
 
 
-def _preflight_rows(text: str) -> list[tuple[str, list[str]]]:
-    rows: list[tuple[str, list[str]]] = []
-    for line in _section_between(text, "### 逐问写作能力预检").splitlines():
-        match = re.match(r"^\|\s*(Q\d+)\s*\|", line)
-        if not match:
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if (
-            len(cells) >= 8
-            and cells[2] == PREFLIGHT_TEMPLATE_SUMMARY
-            and cells[3] == PREFLIGHT_TEMPLATE_PROPOSITION
-            and cells[4] == PREFLIGHT_TEMPLATE_ALGORITHM
-            and cells[6] == PREFLIGHT_TEMPLATE_REASONING
-            and cells[7] == PREFLIGHT_TEMPLATE_STATUS
-        ):
-            # Visual Q1 example in the repository template; not a current adjudication.
-            continue
-        rows.append((match.group(1), cells))
-    return rows
+class _TraceRow:
+    def __init__(self, cells: list[str], owner: str | None, table: int, *, local: bool = False):
+        self.cells = cells
+        self.owner = owner
+        self.table = table
+        self.local = local
+
+    @property
+    def questions(self) -> set[str]:
+        return (_declared_questions(self.cells[1]) or set()) if len(self.cells) > 1 else set()
+
+    @property
+    def associated_questions(self) -> set[str]:
+        questions = self.questions
+        if not questions and len(self.cells) > 1 and not self.cells[1] and self.owner:
+            questions = {self.owner}
+        return questions
+
+    def relevant(self, scope: set[str] | None) -> bool:
+        questions = self.associated_questions
+        return scope is None or not questions or bool(questions & scope)
 
 
-def _algorithm_rows(text: str) -> list[tuple[str, list[str]]]:
-    rows: list[tuple[str, list[str]]] = []
-    for line in _section_between(text, "### Algorithm Trace").splitlines():
-        match = re.match(r"^\|\s*(A\d+)\s*\|", line)
-        if not match:
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if all(not value for value in cells[1:]):
-            continue
-        if (
-            len(cells) >= 12
-            and not any(cells[index] for index in range(1, 10))
-            and cells[10] == ALGORITHM_TEMPLATE_TRACE_MODE
-            and cells[11] == ALGORITHM_TEMPLATE_TRACE_STATUS
-        ):
-            # The repository template carries one visual A1 example row; it is not current project state.
-            continue
-        rows.append((match.group(1), cells))
-    return rows
+def _template_trace_row(kind: str, cells: list[str]) -> bool:
+    if not any(cells):
+        return True
+    pattern = {"formula": FORMULA_ID_PATTERN, "algorithm": ALGORITHM_ID_PATTERN,
+               "preflight": re.compile(r"Q[1-9][0-9]*")}[kind]
+    if cells[0] and not pattern.fullmatch(cells[0]):
+        return False
+    if kind == "formula" and len(cells) >= 9:
+        return ((not cells[1] or not cells[0]) and cells[2] == FORMULA_TEMPLATE_ROLE
+                and not any(cells[3:8]) and cells[8] in {FORMULA_TEMPLATE_STATUS, "closed / gap"})
+    if kind == "algorithm":
+        return (not any(cells[1:]) or
+                (len(cells) >= 12 and not any(cells[1:10])
+                 and cells[10] == ALGORITHM_TEMPLATE_TRACE_MODE
+                 and cells[11] == ALGORITHM_TEMPLATE_TRACE_STATUS))
+    if kind == "preflight" and len(cells) >= 8:
+        return (cells[2] == PREFLIGHT_TEMPLATE_SUMMARY
+                and cells[3] == PREFLIGHT_TEMPLATE_PROPOSITION
+                and cells[4] == PREFLIGHT_TEMPLATE_ALGORITHM
+                and cells[6] == PREFLIGHT_TEMPLATE_REASONING
+                and cells[7] == PREFLIGHT_TEMPLATE_STATUS)
+    return False
+
+
+class _FrameworkFacts:
+    """One temporary view of real tables and Markdown question ownership."""
+
+    def __init__(self, text: str):
+        self.lines = text.splitlines(keepends=True)
+        self.line_questions: list[set[str] | None] = [None] * len(self.lines)
+        self.line_propositions: dict[int, str] = {}
+        self.rows: dict[str, list[_TraceRow]] = {name: [] for name in ("formula", "algorithm", "preflight")}
+        self.issues: list[str] = []
+        self.headings: set[str] = set()
+        sections: dict[str, list[str]] = {}
+        owner: str | None = None
+        fence: str | None = None
+        table: tuple[str | None, int, int | None, int] | None = None
+        legacy: tuple[str, int, int | None, int] | None = None
+        legacy_headings = {
+            "### 核心公式 Trace": ("formula", 9, 1),
+            "### Algorithm Trace": ("algorithm", 12, 1),
+            "### 逐问写作能力预检": ("preflight", 8, 0),
+            "### 命题与证明规划": ("proposition", 9, 1),
+        }
+        for number, raw in enumerate(self.lines):
+            line = raw.rstrip("\r\n")
+            marker = FENCE_RE.fullmatch(line)
+            if fence is not None:
+                self.line_questions[number] = {owner} if owner else None
+                if (marker and marker.group(1)[0] == fence[0]
+                        and len(marker.group(1)) >= len(fence) and not marker.group(2).strip()):
+                    fence = None
+                continue
+            if marker and (marker.group(1)[0] != "`" or "`" not in marker.group(2)):
+                fence = marker.group(1)
+                table = None
+                self.line_questions[number] = {owner} if owner else None
+                continue
+            heading = re.match(r"^(#{1,6})[ \t]+(.+?)\s*$", line)
+            if heading:
+                table = None
+                if len(heading.group(1)) <= 4:
+                    legacy = None
+                if len(heading.group(1)) <= 3:
+                    owner = None
+                question = Q_HEADING_RE.fullmatch(line)
+                if question:
+                    owner = question.group(1)
+                    sections[owner] = []
+                self.headings.add(line.strip())
+                if line.strip() in legacy_headings:
+                    legacy = (*legacy_headings[line.strip()], number)
+            self.line_questions[number] = {owner} if owner else None
+            if owner:
+                sections[owner].append(raw)
+            if not line.lstrip().startswith("|"):
+                table = None
+                continue
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+                continue
+            first = cells[0] if cells else ""
+            kind = ("formula" if first == "Formula ID" else
+                    "algorithm" if first == "Algorithm ID" else
+                    "preflight" if first == "小问" and len(cells) > 1 and cells[1] == "Formula Roles" else None)
+            if kind:
+                width = 7 if kind == "formula" and len(cells) > 1 and cells[1] == "Role" else {"formula": 9, "algorithm": 12, "preflight": 8}[kind]
+                qcol = None if width == 7 else 0 if kind == "preflight" else 1
+                table = (kind, width, qcol, number)
+                if len(cells) < width:
+                    self.issues.append(f"{kind} Trace header is missing project fields at line {number + 1}")
+                else:
+                    expected = TRACE_HEADERS[kind]
+                    if width == 7:
+                        expected = [expected[index] for index in (0, 2, 3, 4, 5, 6, 8)]
+                    header = cells[:width]
+                    if kind == "algorithm":
+                        header[2] = "角色" if header[2] == "作用" else header[2]
+                        header[9] = "代码锚点" if header[9] == "Python 锚点" else header[9]
+                    if header != expected:
+                        self.issues.append(f"{kind} Trace header must keep the ordered project fields at line {number + 1}")
+                continue
+            if table is None:
+                if legacy and first.startswith({"formula": "F", "algorithm": "A", "preflight": "Q", "proposition": "P"}[legacy[0]]):
+                    table = legacy
+                else:
+                    qcol = next((i for i, cell in enumerate(cells) if cell in {"小问", "对应小问", "范围"}), None)
+                    if qcol is not None:
+                        table = (None, len(cells), qcol, number)
+                    continue
+            kind, width, qcol, table_id = table
+            if qcol is not None and len(cells) > qcol:
+                declared = _declared_questions(cells[qcol])
+                if declared:
+                    self.line_questions[number] = declared
+            if PROPOSITION_ID_PATTERN.fullmatch(first):
+                self.line_propositions[number] = first
+            if kind not in self.rows:
+                continue
+            local = kind == "formula" and width == 7
+            if local and len(cells) >= 7:
+                # The seven-column question table projects into the existing nine fields.
+                cells = [cells[0], owner or "", *cells[1:6], "", cells[6], *cells[7:]]
+            if _template_trace_row(kind, cells):
+                continue
+            self.rows[kind].append(_TraceRow(cells, owner, table_id, local=local))
+        self.sections = {question: "".join(lines) for question, lines in sections.items()}
+
+    def placeholder_text(self, scope: set[str] | None, proposition_refs: set[str]) -> str:
+        if scope is None:
+            return "".join(self.lines)
+        known = set(self.sections)
+        return "".join(line for number, line in enumerate(self.lines)
+                       if not (self.line_questions[number]
+                               and self.line_questions[number] <= known
+                               and not self.line_questions[number] & scope
+                               and self.line_propositions.get(number) not in proposition_refs))
+
+
+def _trace_question_issues(row: _TraceRow, *, known: set[str], require_known: bool) -> list[str]:
+    identifier, value = row.cells[:2]
+    questions = _declared_questions(value)
+    issues: list[str] = []
+    if questions is None or ((known or require_known) and questions - known):
+        issues.append(f"{identifier} references unknown question: {value}")
+    if row.local and not row.owner:
+        issues.append(f"{identifier} local Formula Trace requires a question section")
+    if row.owner and questions and questions != {row.owner}:
+        issues.append(f"{identifier} question ownership differs from enclosing {row.owner}: {value}")
+    return issues
 
 
 def _table_ids(section: str, pattern: re.Pattern[str]) -> list[str]:
@@ -286,38 +410,52 @@ def _validate_v08_semantic_tables(text: str, *, mode: str, strict: bool) -> tupl
     return issues, ids
 
 
-def _validate_formula_trace(text: str, *, strict: bool) -> tuple[list[str], dict[str, list[str]]]:
+def _validate_formula_trace(
+    facts: _FrameworkFacts, *, strict: bool, question_scope: set[str] | None,
+) -> tuple[list[str], dict[str, list[str]]]:
     issues: list[str] = []
-    rows = _formula_rows(text)
-    row_ids = [formula_id for formula_id, _ in rows]
-    if len(row_ids) != len(set(row_ids)):
-        issues.append("duplicate Formula Trace IDs")
-    question_sections = _question_sections(text)
-    by_id: dict[str, list[str]] = {}
-    for formula_id, cells in rows:
+    by_id: dict[str, _TraceRow] = {}
+    occurrences: dict[str, int] = {}
+    for row in facts.rows["formula"]:
+        cells = row.cells
+        formula_id = cells[0]
         if not FORMULA_ID_PATTERN.fullmatch(formula_id):
             issues.append(f"Formula Trace ID must match F1, F2, ...: {formula_id}")
-            continue
         if len(cells) < 9:
             issues.append(f"{formula_id} Formula Trace row must contain all nine project fields")
             continue
-        by_id[formula_id] = cells
+        issues.extend(_trace_question_issues(row, known=set(facts.sections), require_known=False))
+        occurrences[formula_id] = occurrences.get(formula_id, 0) + 1
+        previous = by_id.get(formula_id)
+        if previous is not None:
+            projection = (0, 2, 3, 4, 5, 6, 8)
+            same_projection = all(" ".join(previous.cells[i].split()) == " ".join(cells[i].split())
+                                  for i in projection)
+            legacy_projection = (occurrences[formula_id] == 2
+                                 and previous.local != row.local and previous.table != row.table
+                                 and len(row.questions) == 1 and previous.questions == row.questions
+                                 and same_projection)
+            if not legacy_projection:
+                issues.append(f"duplicate Formula Trace IDs: {formula_id}")
+            elif previous.local:
+                by_id[formula_id] = row  # Keep the nine-column code/evidence field.
+        else:
+            by_id[formula_id] = row
+        if cells[2] and cells[2] not in FORMULA_ROLES:
+            issues.append(f"{formula_id} Formula Trace role is not a registered core role: {cells[2]}")
+        if cells[8] and cells[8] not in FORMULA_STATUSES:
+            issues.append(f"{formula_id} Formula Trace status must be closed, gap or stale")
+        if not row.relevant(question_scope):
+            continue
         required_indexes = {
             1: "question", 2: "role", 3: "source", 5: "derivation", 6: "destination", 8: "status",
         }
         missing = [label for index, label in required_indexes.items() if not cells[index]]
         if missing:
             issues.append(f"{formula_id} Formula Trace missing required fields: {missing}")
-        if cells[2] and cells[2] not in FORMULA_ROLES:
-            issues.append(f"{formula_id} Formula Trace role is not a registered core role: {cells[2]}")
-        if cells[8] and cells[8] not in FORMULA_STATUSES:
-            issues.append(f"{formula_id} Formula Trace status must be closed, gap or stale")
-        question = cells[1]
-        if question and question_sections and question not in question_sections:
-            issues.append(f"{formula_id} references unknown question: {question}")
         if strict and cells[8] == "closed" and not cells[2]:
             issues.append(f"{formula_id} closed Formula Trace requires an adjudicated Role")
-    return issues, by_id
+    return issues, {identifier: row.cells for identifier, row in by_id.items()}
 
 
 def _derive_question_proposition_state(state: Mapping[str, Any] | None, question: str) -> str | None:
@@ -370,67 +508,88 @@ def _parse_preflight_formula_roles(value: str) -> tuple[dict[str, str], list[str
 
 
 def _validate_writing_preflight(
-    text: str,
+    facts: _FrameworkFacts,
     *,
     formula_by_id: Mapping[str, list[str]],
+    algorithm_by_id: Mapping[str, list[str]],
     state: Mapping[str, Any] | None,
     strict: bool,
     required: bool,
     question_scope: set[str] | None = None,
 ) -> list[str]:
     issues: list[str] = []
-    heading_present = "### 逐问写作能力预检" in text
-    question_sections = _question_sections(text)
+    heading_present = "### 逐问写作能力预检" in facts.headings or bool(facts.rows["preflight"])
+    question_sections = facts.sections
     if required and strict and not heading_present:
         issues.append("v0.8 framework requires 逐问写作能力预检 before strict writing/review validation")
         return issues
     if not heading_present:
         return issues
 
-    rows = _preflight_rows(text)
-    row_ids = [question for question, _ in rows]
+    rows = facts.rows["preflight"]
+    row_ids = [row.cells[0] for row in rows]
     if len(row_ids) != len(set(row_ids)):
         issues.append("duplicate Writing Capability Preflight question rows")
-    by_question = {question: cells for question, cells in rows}
+    by_question = {row.cells[0]: row.cells for row in rows}
     if strict and question_sections:
-        missing_rows = sorted(set(question_sections) - set(by_question))
+        required_questions = set(question_sections)
+        if question_scope is not None:
+            required_questions &= question_scope
+        missing_rows = sorted(required_questions - set(by_question))
         if missing_rows:
             issues.append(f"missing Writing Capability Preflight rows for questions: {missing_rows}")
 
     formula_by_question: dict[str, dict[str, str]] = {}
+    formula_questions = {row.cells[0]: row.associated_questions for row in facts.rows["formula"]}
     for formula_id, cells in formula_by_id.items():
-        if len(cells) >= 9 and cells[1]:
-            formula_by_question.setdefault(cells[1], {})[formula_id] = cells[2]
+        if len(cells) >= 9:
+            for question in formula_questions.get(formula_id, ()):
+                formula_by_question.setdefault(question, {})[formula_id] = cells[2]
 
     algorithm_by_question: dict[str, list[list[str]]] = {}
-    for _, cells in _algorithm_rows(text):
-        if len(cells) >= 12 and cells[1]:
-            algorithm_by_question.setdefault(cells[1], []).append(cells)
+    algorithm_questions = {row.cells[0]: row.associated_questions for row in facts.rows["algorithm"]}
+    for algorithm_id, cells in algorithm_by_id.items():
+        if len(cells) >= 12:
+            for question in algorithm_questions.get(algorithm_id, ()):
+                algorithm_by_question.setdefault(question, []).append(cells)
 
-    for question, cells in rows:
+    for row in rows:
+        cells = row.cells
+        question = cells[0]
+        if not re.fullmatch(r"Q[1-9][0-9]*", question):
+            issues.append(f"Writing Capability Preflight question must match Q1, Q2, ...: {question}")
         if len(cells) < 8:
             issues.append(f"{question} Writing Capability Preflight row must contain all eight project fields")
             continue
-        if question_scope is not None and question not in question_scope:
-            continue  # Unrelated Qn readiness is revisited at its own scope or final review.
         if question_sections and question not in question_sections:
             issues.append(f"Writing Capability Preflight references unknown question: {question}")
+        if row.owner and question != row.owner:
+            issues.append(f"Writing Capability Preflight question {question} differs from enclosing {row.owner}")
+        relevant = question_scope is None or question in question_scope or question not in question_sections
         summary_state, proposition_state, algorithm_state = cells[2], cells[3], cells[4]
         reasoning_state, preflight_status = cells[6], cells[7]
-        if summary_state not in PREFLIGHT_SUMMARY_STATES:
+        if (summary_state or relevant) and summary_state not in PREFLIGHT_SUMMARY_STATES:
             issues.append(f"{question} Core Model Summary preflight state is invalid: {summary_state}")
-        if proposition_state not in PREFLIGHT_PROPOSITION_STATES:
+        if (proposition_state or relevant) and proposition_state not in PREFLIGHT_PROPOSITION_STATES:
             issues.append(f"{question} Proposition / Proof preflight state is invalid: {proposition_state}")
-        if algorithm_state not in PREFLIGHT_ALGORITHM_STATES:
+        if (algorithm_state or relevant) and algorithm_state not in PREFLIGHT_ALGORITHM_STATES:
             issues.append(f"{question} Algorithm Presentation preflight state is invalid: {algorithm_state}")
-        if reasoning_state not in PREFLIGHT_REASONING_STATES:
+        if (reasoning_state or relevant) and reasoning_state not in PREFLIGHT_REASONING_STATES:
             issues.append(f"{question} Full Reasoning preflight state is invalid: {reasoning_state}")
-        if preflight_status not in PREFLIGHT_STATUSES:
+        if (preflight_status or relevant) and preflight_status not in PREFLIGHT_STATUSES:
             issues.append(f"{question} Preflight Status is invalid: {preflight_status}")
 
         declared_roles, role_errors = _parse_preflight_formula_roles(cells[1])
         if role_errors:
             issues.append(f"{question} Formula Roles contain invalid entries: {role_errors}")
+        for formula_id in declared_roles:
+            formula = formula_by_id.get(formula_id)
+            if formula is None:
+                issues.append(f"{question} Formula Roles reference missing Formula Trace: {formula_id}")
+            elif question not in formula_questions.get(formula_id, set()):
+                issues.append(f"{question} Formula Roles reference another question's Formula Trace: {formula_id}")
+        if not relevant:
+            continue
         expected_roles = formula_by_question.get(question, {})
         if declared_roles != expected_roles:
             issues.append(
@@ -478,15 +637,20 @@ def _validate_writing_preflight(
         if proposition_state == "stale" and preflight_status not in {"review_required", "stale"}:
             issues.append(f"{question} stale Proposition / Proof cannot use preflight status {preflight_status}")
         if preflight_status == "current" and any(
-            formula_cells[8] in {"gap", "stale"} for formula_cells in formula_by_id.values()
-            if len(formula_cells) >= 9 and formula_cells[1] == question
+            formula_cells[8] in {"gap", "stale"} for formula_id, formula_cells in formula_by_id.items()
+            if len(formula_cells) >= 9 and question in formula_questions.get(formula_id, set())
         ):
             issues.append(f"{question} current preflight cannot consume gap/stale Formula Trace entries")
     return issues
 
 
-def _validate_proposition_plan(text: str, *, strict: bool) -> tuple[list[str], int | None, set[str]]:
+def _validate_proposition_plan(
+    text: str, *, strict: bool, question_scope: set[str] | None = None,
+    known_questions: set[str] | None = None, proposition_refs: set[str] | None = None,
+) -> tuple[list[str], int | None, set[str]]:
     issues: list[str] = []
+    known_questions = known_questions or set()
+    proposition_refs = proposition_refs or set()
     declared_count = _extract_int(text, "当前计划命题数")
     rows = _proposition_rows(text)
     row_ids = [item[0] for item in rows]
@@ -518,12 +682,22 @@ def _validate_proposition_plan(text: str, *, strict: bool) -> tuple[list[str], i
             issues.append(f"{proposition_id} proposition row must contain all nine project fields")
             continue
         if strict and cells[8].lower() == "current":
+            if cells[5] and cells[5] not in {"A", "B", "C"}:
+                issues.append(f"{proposition_id} proof level must be A, B or C")
+            questions = _declared_questions(cells[1])
+            if (question_scope is not None and questions and questions <= known_questions
+                    and not questions & question_scope and proposition_id not in proposition_refs):
+                continue
             missing = [index + 1 for index, value in enumerate(cells[:9]) if not value]
             if missing:
                 issues.append(f"{proposition_id} current proposition has empty project fields: {missing}")
-            if cells[5] not in {"A", "B", "C"}:
+            if not cells[5]:
                 issues.append(f"{proposition_id} proof level must be A, B or C")
     return issues, declared_count, unique_ids
+
+
+def _implementation_anchor_targets(anchor: str) -> list[tuple[str, str]]:
+    return re.findall(r"([^\s`,;|]+\.(?:py|m))(?:[#:](\w+))?", anchor)
 
 
 def _implementation_anchor_issues(
@@ -539,7 +713,7 @@ def _implementation_anchor_issues(
     if not modern:
         return []  # Historical free-text anchors keep their original read contract.
     allowed = {str(subproblem.get(field)) for field in ("code", "result_analysis_code") if subproblem.get(field)}
-    matches = re.findall(r"([^\s`,;|]+\.(?:py|m))(?:[#:](\w+))?", anchor)
+    matches = _implementation_anchor_targets(anchor)
     if not matches:
         return ["implementation anchor requires the current project-relative solver file"]
     issues: list[str] = []
@@ -581,21 +755,27 @@ def _implementation_anchor_issues(
 
 
 def _validate_algorithm_trace(
-    text: str,
+    facts: _FrameworkFacts,
     *,
     state: Mapping[str, Any] | None,
     strict: bool,
     project_root: Path | None = None,
     question_scope: set[str] | None = None,
-) -> list[str]:
+) -> tuple[list[str], dict[str, list[str]]]:
     issues: list[str] = []
-    rows = _algorithm_rows(text)
-    row_ids = [algorithm_id for algorithm_id, _ in rows]
+    rows = facts.rows["algorithm"]
+    row_ids = [row.cells[0] for row in rows]
     if len(row_ids) != len(set(row_ids)):
         issues.append("duplicate Algorithm Trace IDs")
 
     by_id: dict[str, list[str]] = {}
-    question_sections = _question_sections(text)
+    question_bindings: dict[str, set[str]] = {}
+    question_sections = facts.sections
+    bindings = {
+        question: (_extract_scalar(section, "关联 Algorithm ID") or "",
+                   _extract_scalar(section, "代码实现锚点") or "")
+        for question, section in question_sections.items()
+    }
     state_subproblems = (state.get("subproblems", {}) or {}) if isinstance(state, Mapping) else {}
     project_backend = None
     if isinstance(state, Mapping):
@@ -604,14 +784,36 @@ def _validate_algorithm_trace(
         except STAGE_CODE.StageCodeError as exc:
             issues.append(f"项目数值后端: {exc}")
 
-    for algorithm_id, cells in rows:
+    for row in rows:
+        cells = row.cells
+        algorithm_id = cells[0]
         if not ALGORITHM_ID_PATTERN.fullmatch(algorithm_id):
             issues.append(f"Algorithm Trace ID must match A1, A2, ...: {algorithm_id}")
-            continue
         if len(cells) < 12:
             issues.append(f"{algorithm_id} Algorithm Trace row must contain all twelve project fields")
             continue
-        by_id[algorithm_id] = cells
+        by_id.setdefault(algorithm_id, cells)
+        question_bindings.setdefault(algorithm_id, row.associated_questions)
+        issues.extend(_trace_question_issues(row, known=set(question_sections), require_known=True))
+        if cells[10] and cells[10] not in ALGORITHM_TRACE_MODES:
+            issues.append(f"{algorithm_id} Algorithm Trace mode must be stepwise or pseudocode")
+        if cells[11] and cells[11] not in ALGORITHM_TRACE_STATUSES:
+            issues.append(f"{algorithm_id} Algorithm Trace status must be current or stale")
+        shared = len(row.questions) > 1
+        if shared and cells[9]:
+            issues.append(f"{algorithm_id} shared Algorithm Trace uses each question's implementation code anchor")
+        for question in row.questions:
+            linked, local_anchor = bindings.get(question, ("", ""))
+            if linked != algorithm_id:
+                local_anchor = ""
+            # Compare explicit files; free-text descriptions retain their legacy meaning.
+            if not shared and cells[9] and local_anchor:
+                row_files = {path for path, _ in _implementation_anchor_targets(cells[9])}
+                local_files = {path for path, _ in _implementation_anchor_targets(local_anchor)}
+                if row_files and local_files and row_files != local_files:
+                    issues.append(f"{question} {algorithm_id} has conflicting implementation code anchors")
+        if not row.relevant(question_scope):
+            continue
         required_indexes = {
             1: "question",
             2: "role",
@@ -625,39 +827,50 @@ def _validate_algorithm_trace(
         missing = [label for index, label in required_indexes.items() if not cells[index]]
         if missing:
             issues.append(f"{algorithm_id} Algorithm Trace missing required fields: {missing}")
-        if cells[10] and cells[10] not in ALGORITHM_TRACE_MODES:
-            issues.append(f"{algorithm_id} Algorithm Trace mode must be stepwise or pseudocode")
-        if cells[11] and cells[11] not in ALGORITHM_TRACE_STATUSES:
-            issues.append(f"{algorithm_id} Algorithm Trace status must be current or stale")
-        question = cells[1]
-        if question and question not in question_sections:
-            issues.append(f"{algorithm_id} references unknown question: {question}")
-        if question_scope is not None and question not in question_scope:
-            continue  # Keep table structure global; implementation evidence is per-question.
-        subproblem = state_subproblems.get(question, {}) if isinstance(state_subproblems, Mapping) else {}
-        status = str(subproblem.get("status", "")) if isinstance(subproblem, Mapping) else ""
-        if cells[11] == "current" and status in SOLVED_STATUSES and not cells[9]:
-            issues.append(f"{algorithm_id} current solved Algorithm Trace requires an implementation code anchor")
-        if cells[11] == "current" and status in SOLVED_STATUSES and cells[9]:
-            issues.extend(f"{algorithm_id}: {issue}" for issue in _implementation_anchor_issues(
-                cells[9], subproblem, project_root, project_backend=project_backend,
-            ))
+        for question in sorted(row.questions):
+            if question_scope is not None and question not in question_scope:
+                continue
+            subproblem = state_subproblems.get(question, {}) if isinstance(state_subproblems, Mapping) else {}
+            status = str(subproblem.get("status", "")) if isinstance(subproblem, Mapping) else ""
+            if cells[11] != "current" or status not in SOLVED_STATUSES:
+                continue
+            linked, local_anchor = bindings.get(question, ("", ""))
+            anchors = [cells[9]] if not shared and cells[9] else []
+            if linked == algorithm_id and local_anchor:
+                anchors.append(local_anchor)
+            if not anchors:
+                issues.append(f"{question} {algorithm_id} current solved Algorithm Trace requires an implementation code anchor")
+            for anchor in dict.fromkeys(anchors):
+                issues.extend(f"{question} {algorithm_id}: {issue}" for issue in _implementation_anchor_issues(
+                    anchor, subproblem, project_root, project_backend=project_backend,
+                ))
 
     for question, section in question_sections.items():
-        if question_scope is not None and question not in question_scope:
-            continue
         presentation = _extract_scalar(section, "算法流程呈现")
-        if presentation is None:
+        linked_algorithm = bindings[question][0]
+        trace = by_id.get(linked_algorithm)
+        if linked_algorithm:
+            if not ALGORITHM_ID_PATTERN.fullmatch(linked_algorithm):
+                issues.append(f"{question}.关联 Algorithm ID must match A1, A2, ...: {linked_algorithm}")
+            elif trace is None:
+                issues.append(f"{question} links missing Algorithm Trace: {linked_algorithm}")
+            elif question not in question_bindings[linked_algorithm]:
+                issues.append(f"{question} links {linked_algorithm}, but trace question is {trace[1] or 'empty'}")
+        if presentation and presentation not in {*ALGORITHM_PRESENTATION_MODES, ALGORITHM_TEMPLATE_PRESENTATION}:
+            issues.append(
+                f"{question}.算法流程呈现 must resolve to one of not_needed/stepwise/pseudocode, got: {presentation}"
+            )
+        if (question_scope is not None and question not in question_scope) or presentation is None:
             continue
-        linked_algorithm = _extract_scalar(section, "关联 Algorithm ID") or ""
         if presentation == ALGORITHM_TEMPLATE_PRESENTATION:
             if strict:
                 issues.append(f"{question}.算法流程呈现 is unresolved; choose not_needed, stepwise or pseudocode")
             continue
-        if presentation not in ALGORITHM_PRESENTATION_MODES:
+        if not presentation:
             issues.append(
                 f"{question}.算法流程呈现 must resolve to one of not_needed/stepwise/pseudocode, got: {presentation}"
             )
+        if presentation not in ALGORITHM_PRESENTATION_MODES:
             continue
         if presentation == "not_needed":
             if linked_algorithm:
@@ -666,24 +879,15 @@ def _validate_algorithm_trace(
         if not linked_algorithm:
             issues.append(f"{question} uses {presentation} but has no 关联 Algorithm ID")
             continue
-        if not ALGORITHM_ID_PATTERN.fullmatch(linked_algorithm):
-            issues.append(f"{question}.关联 Algorithm ID must match A1, A2, ...: {linked_algorithm}")
-            continue
-        trace = by_id.get(linked_algorithm)
         if trace is None:
-            issues.append(f"{question} links missing Algorithm Trace: {linked_algorithm}")
             continue
-        if len(trace) < 12:
-            continue
-        if trace[1] != question:
-            issues.append(f"{question} links {linked_algorithm}, but trace question is {trace[1] or 'empty'}")
         if trace[10] != presentation:
             issues.append(
                 f"{question} presentation mode {presentation} does not match {linked_algorithm} mode {trace[10] or 'empty'}"
             )
         if trace[11] != "current":
             issues.append(f"{question} links non-current Algorithm Trace {linked_algorithm}: {trace[11] or 'empty'}")
-    return issues
+    return issues, by_id
 
 
 def validate_framework_text(
@@ -707,6 +911,13 @@ def validate_framework_text(
         return [str(exc)]
     framework_version = infer_framework_version(text, state)
     fragment_mode = _uses_fragment_stale(framework_version, state)
+    facts = _FrameworkFacts(text)
+    issues.extend(facts.issues)
+    proposition_refs: set[str] = set()
+    if isinstance(state, Mapping):
+        for question, subproblem in (state.get("subproblems", {}) or {}).items():
+            if isinstance(subproblem, Mapping) and (scoped is None or question in scoped):
+                proposition_refs.update(subproblem.get("proposition_refs", []) or [])
 
     headings = list(required_headings(resolved_mode))
     if framework_version.startswith("v0.8"):
@@ -740,30 +951,36 @@ def validate_framework_text(
         semantic_issues, semantic_ids = _validate_v08_semantic_tables(text, mode=resolved_mode, strict=strict)
         issues.extend(semantic_issues)
 
-    formula_issues, formula_by_id = _validate_formula_trace(text, strict=strict)
+    formula_issues, formula_by_id = _validate_formula_trace(facts, strict=strict, question_scope=scoped)
     issues.extend(formula_issues)
 
     proposition_ids: set[str] = set()
     declared_count: int | None = None
     if "### 命题与证明规划" in text:
-        proposition_issues, declared_count, proposition_ids = _validate_proposition_plan(text, strict=strict)
+        proposition_issues, declared_count, proposition_ids = _validate_proposition_plan(
+            text, strict=strict, question_scope=scoped,
+            known_questions=set(facts.sections), proposition_refs=proposition_refs,
+        )
         issues.extend(proposition_issues)
     elif resolved_mode == "full":
         issues.append("full framework requires proposition planning section")
 
-    issues.extend(_validate_algorithm_trace(
-        text, state=state, strict=strict, project_root=project_root, question_scope=scoped,
-    ))
+    algorithm_issues, algorithm_by_id = _validate_algorithm_trace(
+        facts, state=state, strict=strict, project_root=project_root, question_scope=scoped,
+    )
+    issues.extend(algorithm_issues)
     issues.extend(_validate_writing_preflight(
-        text,
+        facts,
         formula_by_id=formula_by_id,
+        algorithm_by_id=algorithm_by_id,
         state=state,
         strict=strict,
         required=framework_version.startswith("v0.8"), question_scope=scoped,
     ))
 
     if strict:
-        unresolved = sorted({token for token in text.split() if token.startswith("__") and token.endswith("__")})
+        scoped_text = facts.placeholder_text(scoped, proposition_refs)
+        unresolved = sorted({token for token in scoped_text.split() if token.startswith("__") and token.endswith("__")})
         if unresolved:
             issues.append(f"unresolved framework placeholders: {unresolved}")
 
@@ -813,9 +1030,13 @@ def validate_framework_text(
                 issues.append(f"project-state {name} IDs do not match 模型论文框架.md")
 
     for name, subproblem in (state.get("subproblems", {}) or {}).items():
-        if scoped is not None and name not in scoped:
-            continue
         if not isinstance(subproblem, Mapping):
+            continue
+        refs = set(subproblem.get("proposition_refs", []) or [])
+        unknown_refs = sorted(refs - state_ids)
+        if refs and unknown_refs:
+            issues.append(f"{name}.proposition_refs contain unknown IDs: {unknown_refs}")
+        if scoped is not None and name not in scoped:
             continue
         if COMPARISON.enabled(subproblem):
             try:
@@ -829,10 +1050,6 @@ def validate_framework_text(
             issues.append(f"{name}.framework_section is empty")
         elif section not in text:
             issues.append(f"{name}.framework_section is not present in 模型论文框架.md: {section}")
-        refs = set(subproblem.get("proposition_refs", []) or [])
-        unknown_refs = sorted(refs - state_ids)
-        if refs and unknown_refs:
-            issues.append(f"{name}.proposition_refs contain unknown IDs: {unknown_refs}")
         status = str(subproblem.get("status", ""))
         summary_status = str(subproblem.get("result_summary_status", ""))
         anchor = str(subproblem.get("result_summary_anchor", "")).strip()

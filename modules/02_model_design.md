@@ -597,10 +597,10 @@ selected_models
 
 它只承担**项目级长期工作记忆**：当前题意口径、当前 SIB、数据、变量、标准模型类型与正式模型名称、Model Construction Rationale 与 applicability boundary、Model/Solver/Validator 角色、Formula Trace、Algorithm Trace、参数证据、Primary Quality Specification、accepted 后候选深化风险、跨问依赖、Model Challenge、Human Approval 当前状态、写作选择、小节颗粒度与标题规划、命题、Citation Evidence、逐问结果摘要与 claim evidence level/scope、图表映射。v9.3 以后还应保存本题**实际改变模型结构**的高价值 Condition → Consequence / Reduction 事实、当前模型为什么达到最小充分，以及已启用 comparator 的 comparison purpose；不得把通用结构原语清单复制进项目框架。
 
-框架支持：
+框架模式与事实维护按 `core/output_contract.yaml#model_paper_framework`：
 
-- `compact`：日常单问迭代，只保留当前有效口径、各问模型/结果、必要证据链和待办；
-- `full`：跨聊天交接、整篇 DOCX/LaTeX、终审和提交，增加论文整体结构、共享基础、命题、Citation Evidence 和跨问综合。
+- `compact`：日常单问迭代，保留共享事实、各问模型/结果、图表证据链和待办；
+- `full`：跨聊天交接、整篇 DOCX/LaTeX、终审和提交，在同一份事实上增加论文整体组织、命题规划、跨问综合和同步检查。
 
 读取规则：
 

@@ -100,6 +100,31 @@ def package_fixture(root, state):
     save_state(root, state)
 
 
+def shared_trace_fixture(root, state, *, q2_anchor=None, q2_link="A1", extra_rows=""):
+    backend = state["execution"]["solver_backend"]
+    anchors = {
+        question: entry["code"] + "#" + ("solve_fixture" if backend == "python" else f"q{question[1:]}_solver")
+        for question, entry in state["subproblems"].items()
+    }
+    if q2_anchor is not None:
+        anchors["Q2"] = q2_anchor
+    text = trace_fixture.TestV781AlgorithmClosure.shared_framework(anchors, extra_rows=extra_rows)
+    prefix, q2 = text.split("### Q2：测试", 1)
+    q2 = q2.replace("- 关联 Algorithm ID：`A1`", f"- 关联 Algorithm ID：{q2_link}")
+    text = prefix + "### Q2：测试" + q2
+    for question, entry in state["subproblems"].items():
+        entry.update(framework_section=f"### {question}：测试", result_summary_anchor="#### 结果摘要")
+        text = text.replace(f"{question}.result.current", f"{question}.result.current\n- 证据位置：{entry['solution_workbook']}/核心指标/目标值")
+    framework = root / "模型论文框架.md"
+    framework.write_text(text, encoding="utf-8")
+    for entry in state["subproblems"].values():
+        digest = sync.framework_section_hash(framework, entry["framework_section"])
+        for key in ("artifact_hashes", "validated_artifact_hashes"):
+            entry[key]["framework"] = digest
+    save_state(root, state)
+    return anchors
+
+
 class DownstreamInputIdentityTests(unittest.TestCase):
     def test_unchanged_same_backend_inputs_survive_sync_without_mutating_delivery(self):
         for backends in (("python", "python"), ("matlab", "matlab")):
@@ -231,6 +256,73 @@ class DownstreamInputIdentityTests(unittest.TestCase):
 
 
 class DownstreamPackageAndTraceTests(unittest.TestCase):
+    def test_shared_algorithm_checks_each_questions_real_code_in_both_backends(self):
+        for backend in ("python", "matlab"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                state = project_fixture(root, (backend, backend))
+                anchors = shared_trace_fixture(root, state)
+                cases = (
+                    ("own current function", anchors["Q2"], "A1", False),
+                    ("missing code", "", "A1", True),
+                    ("borrowed Q1 code", anchors["Q1"], "A1", True),
+                    ("nonexistent function", state["subproblems"]["Q2"]["code"] + "#missing_function", "A1", True),
+                    ("missing association", anchors["Q2"], "", True),
+                )
+                for case, anchor, link, rejected in cases:
+                    with self.subTest(case=case):
+                        shared_trace_fixture(root, state, q2_anchor=anchor, q2_link=link)
+                        issues = sync.contract_preflight_issues(
+                            root, "design", root / "state/project_state.yaml", root / "模型论文框架.md",
+                            sync.load_yaml(sync.DEFAULT_OUTPUT_CONTRACT_PATH),
+                            candidate_state=state, question_scope={"Q2"},
+                        )
+                        self.assertEqual(bool(issues), rejected, issues)
+                        if rejected:
+                            self.assertTrue(any("implementation" in issue or "关联 Algorithm ID" in issue for issue in issues), issues)
+
+    def test_another_algorithm_keeps_its_inline_anchor_instead_of_a1_question_binding(self):
+        for backend in ("python", "matlab"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                state = project_fixture(root, (backend, backend))
+                anchors = shared_trace_fixture(root, state)
+                for anchor, rejected in ((anchors["Q2"], False), ("", True),
+                                         (state["subproblems"]["Q2"]["code"] + "#missing_a2", True)):
+                    with self.subTest(anchor=anchor):
+                        row = f"| A2 | Q2 | validator | y | check y | final | F1 | checked | residual | {anchor} | stepwise | current |"
+                        shared_trace_fixture(root, state, extra_rows=row)
+                        issues = sync.contract_preflight_issues(
+                            root, "design", root / "state/project_state.yaml", root / "模型论文框架.md",
+                            sync.load_yaml(sync.DEFAULT_OUTPUT_CONTRACT_PATH),
+                            candidate_state=state, question_scope={"Q2"},
+                        )
+                        self.assertEqual(bool(issues), rejected, issues)
+                        if rejected:
+                            self.assertTrue(any("A2" in issue and "implementation" in issue for issue in issues), issues)
+
+    def test_shared_algorithm_preserves_upstream_input_but_requires_own_output_workbook(self):
+        for backend in ("python", "matlab"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                state = project_fixture(root, (backend, backend))
+                shared_trace_fixture(root, state)
+                q1, q2 = state["subproblems"]["Q1"], state["subproblems"]["Q2"]
+                _, config = stage_code.parse_stage_config(root / q2["code"])
+                observed = observe_inputs(root, config, state)
+                self.assertEqual(observed["issues"], [])
+                self.assertIn(q1["solution_workbook"], observed["paths"])
+                self.assertNotEqual(q1["solution_workbook"], q2["solution_workbook"])
+                report = sync.synchronize(root)
+                self.assertEqual(report["questions"]["Q2"]["issues"], [], report)
+                self.assertEqual(report["questions"]["Q2"]["solution_workbook"], q2["solution_workbook"])
+                self.assertEqual(report["questions"]["Q2"]["artifact_hashes"]["data"], q2["validated_data_hash"])
+                q2["solution_workbook"] = q1["solution_workbook"]
+                save_state(root, state)
+                report = sync.synchronize(root)
+                self.assertIsNone(report["questions"]["Q2"]["solution_workbook"], report)
+                self.assertTrue(any("solution_workbook不是当前阶段标准工作簿" in issue for issue in report["questions"]["Q2"]["issues"]), report)
+
     def test_modern_package_requires_inputs_with_or_without_declared_raw_sources(self):
         for backend in ("python", "matlab"):
             for sources in (True, False):

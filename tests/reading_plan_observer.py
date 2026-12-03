@@ -51,7 +51,7 @@ def worker(repo, index):
     from resolve_runtime import resolve_runtime
     identifier, intent, request, fixture = CASES[index]
     with tempfile.TemporaryDirectory(prefix="p2-reading-case-") as tmp:
-        project = Path(tmp)
+        project = Path(tmp).resolve()
         kwargs = {"competition": "CUMCM", "request": request}
         if fixture:
             build_project(repo, project, fixture)

@@ -1,4 +1,4 @@
-version: 11.5.1
+version: 11.6.0
 bootstrap: core/bootstrap.yaml
 
 # default_load / load_policy 描述本次业务动作的路由资源。开场读取方式由
@@ -24,7 +24,7 @@ project_memory_contract:
   activation: proposed_model_spec exists or locked_model_spec exists and current framework is available
   purpose: assistant-readable current project semantic memory for context recovery across stages and chats
   read_before_modules: [data_preprocessing, solve_validate, result_analysis, figure_evidence, writing_docx, writing_latex, review_delivery]
-  targeted_read_sections: [当前有效口径, relevant_subproblem, required_dependencies, Model Challenge, Human Model Approval, relevant_result_summary, Algorithm Trace, Terminology Registry, Numeric Profile, 待办与缺口]
+  targeted_read_sections: [当前有效口径, relevant_subproblem, required_dependencies, Model Challenge, Human Model Approval, relevant_result_summary, 共享基础与跨问增量, 核心公式 Trace, Algorithm Trace, 数值参数依据, Citation Evidence, Terminology Registry, Numeric Profile, 待办与缺口]
   full_read_when: [cross_chat_handoff, long_context_recovery, full_paper_writing, cross_question_synthesis, final_review]
   full_read_signals:
     cross_chat_handoff:
@@ -41,11 +41,14 @@ project_memory_contract:
     final_review:
       intents: [review, full_workflow, full_submission]
       request_pattern: '(?:全文|全篇|整篇|全稿|整稿|完整论文).{0,8}(?:终审|评审|审阅|审查|复核)|(?:终审|评审|审阅|审查|复核).{0,8}(?:全文|全篇|整篇|全稿|整稿|完整论文)|(?:^|[，。；\s])(?:请|开始|进行|做)?(?:论文)?终审(?:$|[。！；\s])|final review (?:of )?(?:the )?(?:entire |whole |full )?(?:paper|manuscript)'
+  scoped_shared_headings: [共享基础与跨问增量, 核心公式 Trace, Algorithm Trace, 数值参数依据, Citation Evidence]
   scoped_writing_headings: [当前写作选择, 逐问写作能力预检, 正文章节与交付映射, Paper Fragment Dependency Map, Chapter Handoff Map, Algorithm Trace]
   numeric_fact_source: current_standard_workbooks
   machine_state_source: state/project_state.yaml
   rules:
   - Restore current semantics from the framework using targeted_read_sections, or the complete framework for full_read_when.
+  - Read shared facts under 当前有效口径. In older full frameworks, also read existing scoped_shared_headings outside question sections, with their parent context. Missing optional headings do not request a whole-file fallback.
+  - Follow State dependencies for upstream questions; sharing a formula or algorithm does not create a model or result dependency.
   - Read numbers from current workbooks under core/user_execution_contract.yaml#result_handoff; result summaries and Numeric Profile locate and format them.
   - Repair stale or conflicting framework/model/result state before downstream use. Update affected sections after semantic changes and checked primary results, result analysis or figure evidence.
   - paper_framework.sync_status records framework synchronization; repair stale paper fragments along their explicit local dependencies before delivering affected formal claims.

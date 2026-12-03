@@ -71,7 +71,148 @@ class FrameworkReadScopeTests(unittest.TestCase):
             chunks.append(read_stage.extract(plan, ROOT, self.commit, "read_now", "模型论文框架.md",
                                              project_root=self.project, origin="project",
                                              chunk_lines=2048, chunk_index=index))
-        return "".join(part["returned_chunk"]["text"] for part in chunks)
+        coverage = READING.validate_chunk_coverage(
+            first["required_ranges"], [part["returned_chunk"] for part in chunks],
+            expected_source=self.framework.read_bytes(),
+        )
+        self.assertTrue(coverage["complete"], coverage)
+        self.assertEqual(coverage["byte_verification"], "verified")
+        selected = "".join(part["returned_chunk"]["text"] for part in chunks)
+        row = next(row for row in plan["reading_plan"]["read_now"]
+                   if row["origin"] == "project" and row["path"] == "模型论文框架.md")
+        self.assertEqual(len(selected.encode("utf-8")), row["planned_bytes"])
+        return selected
+
+    def install_shared_sections(self, *, legacy):
+        shared = """### 共享基础与跨问增量
+共享基础原文：Q1/Q2 使用同一流量定义，各问实现与结果独立。
+
+### 核心公式 Trace
+| Formula ID | 对应小问 | Role | Source | Depends on | Derivation | Destination | 代码/证据锚点 | 状态 |
+|---|---|---|---|---|---|---|---|---|
+| F10 | Q1/Q2 | final_model_relation | 题面守恒 | none | 共享公式原文 | 可行域 | none | closed |
+
+### Algorithm Trace
+| Algorithm ID | 小问 | 角色 | 输入/状态 | 核心操作 | 循环/分支/阶段 | Formula/Proposition/Constraint 锚点 | 终止条件 | 输出 | 代码锚点 | 呈现模式 | 状态 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A10 | Q1/Q2 | solver | 初值 | 共享算法原文 | 迭代 | F10 | 残差小于容差 | 流量 |  | stepwise | current |
+
+### 数值参数依据
+| 参数 | 对应小问 | 数学/数值作用 | 候选范围/来源 | 证据指标 | 选择规则 | 最终取值 | 对主结论影响（若相关） |
+|---|---|---|---|---|---|---|---|
+| h | Q1/Q2 | 离散步长 | 输入规范 | 残差 | 共享参数原文 | 0.1 | 局部精度 |
+
+### Citation Evidence
+| Claim ID | 主张/来源对象 | 类型 | Citation Key | 正文位置 | 状态 |
+|---|---|---|---|---|---|
+| C10 | 共享引用原文 | domain_fact | source2026 | 模型依据 | current |
+
+"""
+        local = shared.replace("### ", "#### ").replace("Q1/Q2", "Q3")
+        for name in ("基础", "公式", "算法", "参数", "引用"):
+            local = local.replace(f"共享{name}原文", f"Q3{name}原文")
+        for prefix in ("F", "A", "C"):
+            local = local.replace(f"{prefix}10", f"{prefix}30")
+        text = self.framework.read_text(encoding="utf-8").replace(
+            "## 当前写作选择\n全局论文载体说明。\n\n", "")
+        text = text.replace("Q3独有正文。\n", "Q3独有正文。\n" + local)
+        if legacy:
+            text = text.replace("## 图表证据链", "## 论文整体框架\n旧 full 共享表适用前言。\n\n"
+                                + shared + "## 图表证据链", 1)
+        else:
+            text = text.replace("## 各问模型与结果", shared + "## 各问模型与结果", 1)
+        self.state["subproblems"]["Q1"]["depends_on"] = []
+        self.save_framework(text)
+        return shared
+
+    def save_framework(self, text):
+        self.framework.write_text(text, encoding="utf-8")
+        self.state["paper_framework"]["sha256"] = sha256_text(text)
+        self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
+
+    def test_compact_shared_facts_keep_independent_question_reads_scoped(self):
+        shared = self.install_shared_sections(legacy=False)
+        before = tree_hashes(self.project)
+        for intent in ("figures", "review"):
+            with self.subTest(intent=intent):
+                plan = self.resolve(intent, "只处理问题二。", question="Q2")
+                self.assertEqual(plan["reading_plan"]["framework_read"]["scope"], "question_and_dependencies")
+                selected = self.consume(plan)
+                self.assertIn(shared, selected.replace("\r\n", "\n"))
+                self.assertIn("已锁定的测试模型。", selected)
+                self.assertIn("Q2独有依赖正文", selected)
+                self.assertNotIn("F1 已登记", selected)
+                self.assertNotIn("Q3独有正文", selected)
+                for name in ("基础", "公式", "算法", "参数", "引用"):
+                    self.assertEqual(selected.count(f"共享{name}原文"), 1)
+                    self.assertNotIn(f"Q3{name}原文", selected)
+                row = next(row for row in plan["reading_plan"]["read_now"]
+                           if row["origin"] == "project" and row["path"] == "模型论文框架.md")
+                self.assertEqual(row["resolution"], "exact")
+                self.assertNotIn("### Algorithm Trace", row["selectors"]["headings"])
+        self.assertEqual(tree_hashes(self.project), before)
+
+        # Shared facts under their selected parent need no legacy child headings.
+        text = self.framework.read_text(encoding="utf-8")
+        for line in shared.splitlines(keepends=True):
+            if line.startswith("### "):
+                text = text.replace(line, "", 1)
+        self.save_framework(text)
+        independent = self.resolve("review", "只处理问题二。", question="Q2")
+        self.assertEqual(independent["reading_plan"]["framework_read"]["scope"], "question_and_dependencies")
+        selected = self.consume(independent)
+        self.assertIn("共享公式原文", selected)
+        self.assertNotIn("Q3独有正文", selected)
+
+        self.state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "model"}]
+        self.save_framework(text)
+        before = tree_hashes(self.project)
+        dependent = self.resolve("review", "只处理问题二。", question="Q2")
+        selected = self.consume(dependent)
+        self.assertIn("F1 已登记", selected)
+        self.assertNotIn("Q3独有正文", selected)
+        for request, options in (
+            ("请对论文全文进行终审。", {}),
+            ("继续。", {"candidate_startup_event": "formal_context_lost", "source_commit": self.commit}),
+        ):
+            plan = self.resolve("review", request, question="Q2", **options)
+            self.assertEqual(plan["reading_plan"]["framework_read"]["scope"], "full")
+            self.assertEqual(self.consume(plan).encode("utf-8"), self.framework.read_bytes())
+        self.assertEqual(tree_hashes(self.project), before)
+
+    def test_legacy_full_shared_tables_after_last_question_are_actually_read(self):
+        shared = self.install_shared_sections(legacy=True)
+        before = tree_hashes(self.project)
+        for intent in ("figures", "review"):
+            with self.subTest(intent=intent):
+                plan = self.resolve(intent, "只处理问题二。", question="Q2")
+                self.assertEqual(plan["reading_plan"]["framework_read"]["scope"], "question_and_dependencies")
+                selected = self.consume(plan)
+                self.assertIn("旧 full 共享表适用前言。", selected)
+                self.assertIn(shared, selected.replace("\r\n", "\n"))
+                self.assertIn("Q2独有依赖正文", selected)
+                self.assertNotIn("F1 已登记", selected)
+                self.assertNotIn("Q3独有正文", selected)
+                for name in ("基础", "公式", "算法", "参数", "引用"):
+                    self.assertNotIn(f"Q3{name}原文", selected)
+        self.assertEqual(tree_hashes(self.project), before)
+
+        self.state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "model"}]
+        self.save_framework(self.framework.read_text(encoding="utf-8"))
+        dependent = self.resolve("review", "只处理问题二。", question="Q2")
+        selected = self.consume(dependent)
+        self.assertIn(shared, selected.replace("\r\n", "\n"))
+        self.assertIn("F1 已登记", selected)
+        self.assertNotIn("Q3独有正文", selected)
+
+        # A real duplicate global heading remains ambiguous, not first-match.
+        self.save_framework(self.framework.read_text(encoding="utf-8")
+                            + "\n## 另一处全局记录\n### Citation Evidence\n另一份引用。\n")
+        before = tree_hashes(self.project)
+        ambiguous = self.resolve("review", "只处理问题二。", question="Q2")
+        self.assertEqual(ambiguous["reading_plan"]["framework_read"]["scope"], "whole_file_fallback")
+        self.assertEqual(self.consume(ambiguous).encode("utf-8"), self.framework.read_bytes())
+        self.assertEqual(tree_hashes(self.project), before)
 
     def test_full_review_writing_and_cross_question_synthesis_return_original_framework(self):
         before = tree_hashes(self.project)

@@ -86,7 +86,7 @@ Source: `core/workflow_router.yaml#project_memory_contract`; its rules own recov
 - numeric_fact_source: `current_standard_workbooks`
 - machine_state_source: `state/project_state.yaml`
 - read_before_modules: `data_preprocessing`, `solve_validate`, `result_analysis`, `figure_evidence`, `writing_docx`, `writing_latex`, `review_delivery`
-- targeted_read_sections: `当前有效口径`, `relevant_subproblem`, `required_dependencies`, `Model Challenge`, `Human Model Approval`, `relevant_result_summary`, `Algorithm Trace`, `Terminology Registry`, `Numeric Profile`, `待办与缺口`
+- targeted_read_sections: `当前有效口径`, `relevant_subproblem`, `required_dependencies`, `Model Challenge`, `Human Model Approval`, `relevant_result_summary`, `共享基础与跨问增量`, `核心公式 Trace`, `Algorithm Trace`, `数值参数依据`, `Citation Evidence`, `Terminology Registry`, `Numeric Profile`, `待办与缺口`
 - full_read_when: `cross_chat_handoff`, `long_context_recovery`, `full_paper_writing`, `cross_question_synthesis`, `final_review`
 
 Apply the original full-read events to the current complete framework; ordinary
