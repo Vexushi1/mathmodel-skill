@@ -29,9 +29,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         for phrase in (
             "普通自然语言润色消费者",
             "本阶段数学与事实只读",
-            "即使认为形式等价，也不得自行改动",
-            "不在 Cleanup 越权修复",
-            "原文已经自然且准确时 Keep 即可",
+            "即使认为形式等价，也保留原文",
+            "在原有 review finding 中记录位置和问题，返回对应 Authority",
+            "原文自然且准确时 Keep",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -53,7 +53,7 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
             "均逐字保留",
             "定义、关键近似、约束来源、初边值、误差",
             "公式来源、推导、命题证明、伪代码及求解细节",
-            "中文句子也是受保护推理",
+            "承载数学前提、适用条件和推理的中文句子",
             "即使认为形式等价",
         ):
             with self.subTest(protected=protected):
@@ -65,16 +65,16 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
             self.reasoning["formula_reasoning_chain"]["formula_role_taxonomy"]["roles"]["routine_algebra"]["paper_policy"],
             "compress_or_omit",
         )
-        self.assertIn("不能以旧 Formula Role", text)
+        self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", text)
 
     def test_proof_solver_algorithm_and_claim_do_not_gain_rewrite_authority(self):
         for protected in (
             "stepwise/pseudocode Algorithm Trace",
             "用户本轮没有再次提到这些能力",
             "只报告给上游",
-            "不能以旧 Formula Role",
+            "四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留",
             "solver precondition",
-            "不在 Cleanup 直接修补",
+            "公式、证明、引用、数值或证据冲突返回原写作、数学、数据或 Review 阶段",
             "数值实验不能成为数学证明",
             "全局最优",
             "不替作者编造理由",
@@ -86,7 +86,7 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         for protected in (
             "包括非关键说明数字",
             "不舍入、不重写、不改变显示格式",
-            "不改 accepted 工作簿",
+            "不改计算或 accepted 工作簿",
             "Terminology Registry",
             "首次准确解释",
             "Citation Evidence",
@@ -106,9 +106,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
     def test_headings_figure_entities_and_latex_labels_are_protected(self):
         for protected in (
             "章标题、小节名称及层级",
-            "caption、表头、行列、图例、标签与交叉引用命令均只读",
-            "连按其他理由主动拆合标题也没有权限",
-            "不要求每张图固定使用相同句数、句序和词语",
+            "caption、表头、行列、坐标轴、图例、标签与交叉引用命令",
+            "标题与章节层级保持原状",
+            "句数、句序与词语按内容确定",
             "LaTeX 源码有真实文字变更时",
         ):
             with self.subTest(protected=protected):
@@ -121,9 +121,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
             "已被当前结果、图表或引用支持的结果说明",
             "保持对象、数值、范围、条件、比较基准、指标方向、引用范围与 Claim Strength 不变",
             "Keep / Compress / Re-subject / Delete",
-            "只操作与受保护内容可明确分离的过渡句、纯冗余句、语序，以及上述已被证据支持的结果叙述",
+            "整理可与保护内容分离的过渡句、纯冗余句、语序，以及已被当前结果、图表或引用支持的结果说明",
             "原研究对象、事实、语气、结论强度",
-            "无法证明可分离时，不作局部替换",
+            "保护内容与普通语言混在一句且无法分离时，保留原文并记录位置",
         ):
             self.assertIn(protected, self.cleanup)
 
@@ -141,7 +141,7 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
 
         cleanup_section = self.cleanup.split("### C1. 普通自然语言去模板化", 1)[1].split("### C2.", 1)[0]
         for phrase in (
-            "只允许移除包装，不得顺带改写其后的事实",
+            "只删除“遗憾的是”，保留对象、指标、基线、差异方向与数值",
             "差异方向与数值",
             "不是禁词",
             "真实负面结果",
@@ -209,9 +209,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
 
     def test_no_user_checker_or_new_human_approval_is_declared(self):
         for phrase in (
-            "不新增项目状态、审批、逐句哈希台账或用户本地 checker",
+            "沿用现有项目状态、批准和审查记录，不增加逐句哈希台账或用户本地 checker",
             "机器审计不得自动重写正文",
-            "不据表面自然度升级为 Hard 错误",
+            "不得使用 `first_person_ratio`、`human_like_score`、`AI_like_score` 判断作者身份或将表面自然度定为 Hard 错误",
         ):
             self.assertIn(phrase, self.cleanup)
         self.assertNotIn("ai_cleanup_checker:", self.cleanup)

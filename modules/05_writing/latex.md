@@ -1,36 +1,24 @@
 # Module 05B：LaTeX Adapter
 
-本模块只负责把已经确定的论文内容放入当前 LaTeX 载体。**Template-First adapter architecture introduced in v8.0.1**；当前 Skill release 版本只由活动 release carriers（如 `core/bootstrap.yaml`）声明，本标题不再携带历史 release 号。本文件不再拥有正文结构或表达规则。
+本模块负责把已确定的论文内容放入当前 LaTeX 模板，提供环境、引用、工程和编译接口。
 
-Template-First 不等于一开始就读取本 Adapter 并生成全文。采用共享模板的新论文先按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 检查 manifest/main，再逐章读取 Writing Protocol 并完成内容；本 Adapter 到命题/伪代码的载体需要或 `latex_assembly_audit_and_compile` 阶段才读取。AI Cleanup 和编译规则也不得提前支配问题重述、问题分析或模型建立及求解的内容取舍。
+按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 执行 Template-First：新稿先查 manifest/main 并逐章完成正文；本 Adapter 在命题/伪代码需要载体实现或 `latex_assembly_audit_and_compile` 阶段读取。
 
-权威边界：
+职责来源：
 
 - `templates/latex/cumcm/hsk/template_manifest.yaml`：共享模块化骨架、一级顺序、问题一级标题和模板文件组合；
-- `modules/05_writing/paper_writing_protocol.md`：普通正文的数学叙事、段落承接、solver 说明、结果解释和验证组织；
-- `core/writing_reasoning_contract.yaml`：跨题型复杂语义、Model / Solver / Validator、命题、Algorithm Trace、Claim Strength 等完整 Authority；
-- `core/writing_runtime_contract.yaml`：CUMCM 普通写作的按章取读条件，以及其他赛事、未知赛事和缺件时适用的完整推理读取要求；
+- `modules/05_writing/paper_writing_protocol.md`：普通正文组织与表达；
+- `core/writing_reasoning_contract.yaml`：数学与证据语义，包括 Model / Solver / Validator、命题、Algorithm Trace 和 Claim Strength；
+- `core/writing_runtime_contract.yaml`：逐章取读、条件分支与完整推理读取要求；
 - 当前 `模型论文框架.md`、按 `core/user_execution_contract.yaml#result_handoff` 核对的工作簿和图表映射：项目事实与证据。
 
-若上述来源冲突，先修复上游事实或 Authority；Adapter 不通过调整排版掩盖数学、结果或证据冲突。
+来源冲突时先核对并修复上游事实或规则，再装配正文。
 
 ## 1. Adapter 拥有与不拥有的内容
 
-本模块拥有：
+本模块处理模板复制、`main.tex` / 子文件装配、公式/图表/命题/算法/附录环境、`label / ref / eqref / cite`、工程路径、objective / constraints 渲染及审计编译。
 
-- 模板复制与 `main.tex` / 子文件装配；
-- 公式、图、表、命题、算法、引用和附录的 LaTeX 环境；
-- `label` / `ref` / `eqref` / `cite` 与工程路径；
-- 载体级 objective / constraints 确定性渲染；
-- 项目审计、编译和交付接口。
-
-本模块不拥有：
-
-- 一级章节及其顺序；
-- 当前模型、solver、validator、参数、结果或验证方法；
-- 问题章节内部的数学叙事规则；
-- 二级/三级标题是否需要及其命名；
-- 页数目标、命题预算、主张强度和风格判断。
+一级骨架、二三级标题与正文组织由上述 Authority 确定；模型、solver、validator、参数、结果、验证、页数、命题预算和主张强度沿用当前项目与审查结论。
 
 本 Adapter 只执行已确定的标题层级映射：正式论文一级、二级、三级分别使用 `\section`、`\subsection`、`\subsubsection`。`\paragraph`、`\subparagraph` 及其星号形式不得作为新的正式第四/第五级章节，也不得用 `\textbf{...}` 独立行、列表项等排版技巧伪装更深章节。三级以下仍需细分时用普通段落、公式组、证明分情况或算法步骤。宏定义、注释、verbatim/listing 示例本身不是已生成论文标题；无法解析的自定义 sectioning 宏交由 Review 复核，不由 Adapter 猜测层级。
 
@@ -50,9 +38,7 @@ python scripts/instantiate_latex_project.py final_latex
 
 ## 3. 槽位填充接口
 
-Adapter 接收 Writing Protocol 已组织好的内容，并放入 manifest 指定槽位。复杂问题可使用 `MODEL → SOLVE → RESULT → VALIDATE` 四个功能槽，但它们不是强制逐字标题；简单题允许合并不必要的槽位。
-
-公式语义服从 `Source → Derivation → Destination`，Adapter 只提供环境和引用：
+将 Writing Protocol 组织好的正文放入 manifest 指定槽位。公式的来源、推导与去向按 Protocol §7，载体使用环境和引用：
 
 ```latex
 \begin{equation}
@@ -105,7 +91,7 @@ Adapter 接收 Writing Protocol 已组织好的内容，并放入 manifest 指�
 - 主文件、子文件、图片与导出资源使用稳定 ASCII 文件名；
 - label 在整个工程唯一；
 - 子文件不得包含 `\documentclass`、`\begin{document}`、`\end{document}` 或全局 `\usepackage`；
-- 图题在图下、表题在表上；正式图的整体标题由 LaTeX caption 承担；
+- 正式图的整体标题由 LaTeX caption 承担；
 - 参考文献位于问题章节和模型评价之后、附录之前；
 - 旧的单文件 LaTeX 项目保持只读兼容，新项目默认使用模块化结构。
 

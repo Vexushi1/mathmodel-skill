@@ -188,7 +188,10 @@ def compare_current(before, after, reference_root, source_root):
         GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, yaml_identity,
     )
 
-    from shared_template_expectations import PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft, expected_ranges, word_review_expected
+    from shared_template_expectations import (
+        PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft,
+        word_review_expected, word_review_protocol_expected,
+    )
 
     if before["source_commit"] != REFERENCE:
         raise ValueError("current comparison requires the frozen v11.4.0 reference")
@@ -234,13 +237,15 @@ def compare_current(before, after, reference_root, source_root):
             for i, (a, b) in enumerate(zip(left[group], right[group])):
                 if a["path"] != b["path"]:
                     continue
+                if word_review and group == "read_now" and a["path"] == PROTOCOL:
+                    # The complete review selection also applies to router-only changes.
+                    left[group][i] = word_review_protocol_expected(reference, candidate)
+                    b["ranges"] = new["behavior"][group][i]["ranges"]
+                    continue
                 old_sha = old["read_source_sha256"][group][i]
                 new_sha = new["read_source_sha256"][group][i]
                 if old_sha == new_sha:
                     a["ranges"] = old["behavior"][group][i]["ranges"]
-                    b["ranges"] = new["behavior"][group][i]["ranges"]
-                elif word_review and a["path"] == PROTOCOL:
-                    a["ranges"] = expected_ranges(reference, candidate, PROTOCOL, a["selectors"])
                     b["ranges"] = new["behavior"][group][i]["ranges"]
         deltas = differences(left, right, strict=True)
         deltas.extend(differences(old_paths, new_paths, "authority_paths"))

@@ -1269,7 +1269,7 @@ def check_templates(errors: list[str]) -> None:
     for token in (
         "普通自然语言润色消费者", "本阶段数学与事实只读", "公式与中文推导",
         "不舍入、不重写、不改变显示格式", "只报告给上游",
-        "连按其他理由主动拆合标题也没有权限", "LaTeX 源码有真实文字变更时",
+        "标题与章节层级保持原状", "LaTeX 源码有真实文字变更时",
     ):
         if token not in cleanup:
             errors.append(f"AI cleanup prose-only invariant missing: {token}")

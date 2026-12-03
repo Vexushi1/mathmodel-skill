@@ -71,7 +71,7 @@ class CUMCMWritingBTests(unittest.TestCase):
         self.assertIn("scientific_notation_to_preserve_order_of_magnitude",
                       policy["ordinary_display_default"]["exceptions"])
         self.assertNotIn("high_precision_default", policy)
-        self.assertIn("不改 accepted 工作簿", self.cleanup)
+        self.assertIn("不改计算或 accepted 工作簿", self.cleanup)
 
     def test_evaluation_budget_is_not_a_hard_quota(self):
         self.assertEqual(self.reasoning["model_evaluation"], {"authority": "modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录"})

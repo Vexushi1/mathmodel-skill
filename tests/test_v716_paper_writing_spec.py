@@ -85,7 +85,7 @@ class TestV716PaperWritingSpec(unittest.TestCase):
         self.assertEqual(granularity["scope"], "within_question_sections_only")
         self.assertFalse(granularity["hard_count_limit"])
         self.assertIn("不限制全文一级章节数量", self.protocol)
-        self.assertIn("不限制也不重排一级章节", self.cleanup)
+        self.assertIn("标题与章节层级保持原状", self.cleanup)
         self.assertIn("问题章节内部二级/三级小节", self.review)
         combined = "\n".join([self.protocol, self.cleanup, self.review])
         self.assertNotIn("一级章节最多", combined)
@@ -118,13 +118,13 @@ class TestV716PaperWritingSpec(unittest.TestCase):
 
     def test_cleanup_detects_teacher_feedback_risks_without_becoming_second_authority(self):
         self.assertIn("modules/05_writing/paper_writing_protocol.md", self.cleanup)
-        self.assertIn("定位并返回相应 Authority / 原有 review finding", self.cleanup)
-        self.assertIn("优化类模型先出现 DE、GA、PSO、ALNS、Dual Annealing", self.cleanup)
-        self.assertIn("自定义模型名", self.cleanup)
+        self.assertIn("在原有 review finding 中记录位置和问题，返回对应 Authority", self.cleanup)
+        self.assertIn("求解顺序", self.cleanup)
+        self.assertIn("模型命名", self.cleanup)
         self.assertIn("标题或章节问题按 Protocol §2、§3.1 报告上游", self.cleanup)
-        self.assertIn("Cleanup 连按其他理由主动拆合标题也没有权限", self.cleanup)
+        self.assertIn("标题与章节层级保持原状", self.cleanup)
         self.assertNotIn("一个二级或三级小节只有一个公式、一张表或一幅普通图", self.cleanup)
-        self.assertIn("摘要中用“先进、高效、精确、最优、显著、强鲁棒”", self.cleanup)
+        self.assertIn("Title Claim", self.cleanup)
 
     def test_review_keeps_granularity_default_not_blocking(self):
         self.assertIn("问题章节内部二级/三级小节按 Protocol §2、§3.1 审查", self.review)
@@ -132,7 +132,7 @@ class TestV716PaperWritingSpec(unittest.TestCase):
         self.assertFalse(self.contract["subsection_granularity"]["hard_count_limit"])
         self.assertFalse(self.contract["subsection_granularity"]["hard_title_length_limit"])
         self.assertIn("正式章节禁止四级及以上", self.review)
-        self.assertIn("以下**不再自动列为 Blocking**：问题章节内部二级/三级小节超过经验数量", self.review)
+        self.assertIn("小节数量、标题长度、语法、公式数量和必要专业术语本身不判 blocking", self.review)
 
     def test_prose_audit_does_not_review_subsection_count_alone(self):
         independent = r"""

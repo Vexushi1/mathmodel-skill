@@ -298,7 +298,7 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         self.assertIn("普通叙事", self.protocol)
         self.assertIn("没有需要追踪的 seam 时允许空表", self.framework)
         self.assertIn("全部 actual active seam 仍在 draft/final review", self.protocol)
-        self.assertIn("普通边界无 map 记录不构成缺项", self.review)
+        self.assertIn("普通边界可无 map 记录", self.review)
         self.assertNotIn("seam.abstract_problem_statement |", self.framework)
 
     def test_no_forced_transition_or_connector_frequency_gate(self):

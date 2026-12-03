@@ -56,7 +56,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertIn("问题二", architecture["top_level_skeleton_rule"])
         self.assertIn("没有权限重排上述一级大章节", self.protocol)
         self.assertIn("不改变问题章节顺序", self.protocol)
-        self.assertIn("写作顺序优化也没有权限重排既定一级大章节", self.cleanup)
+        self.assertIn("目录顺序、文件边界", self.cleanup)
         self.assertIn("既定论文大章节骨架保持不变", self.project_instructions)
 
     def test_within_question_order_uses_local_dependency(self):
@@ -73,7 +73,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertIn("solver 不早于", architecture["local_dependency_rule"])
         self.assertIn("数学认知顺序", architecture["python_log_rule"])
         self.assertIn("局部数学依赖与求解认知顺序", self.protocol)
-        self.assertIn("程序执行步骤直接变成论文小节", self.cleanup)
+        self.assertIn("求解顺序", self.cleanup)
 
     def test_adaptive_separation_protects_navigation_without_reordering(self):
         architecture = self.narrative["within_question_subsection_architecture"]
@@ -81,7 +81,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertEqual(adaptive, {"authority": "Paper Writing Protocol §2.2"})
         self.assertIn("三级标题可正常使用，用于使论文结构与论述更加清晰。", self.protocol)
         self.assertFalse(architecture["scope_boundary"]["may_reorder_top_level_sections"])
-        self.assertIn("Cleanup 连按其他理由主动拆合标题也没有权限", self.cleanup)
+        self.assertIn("标题与章节层级保持原状", self.cleanup)
 
     def test_data_and_shared_sections_are_internal_only(self):
         architecture = self.narrative["within_question_subsection_architecture"]
@@ -131,7 +131,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertIn("不是最终公式", detail["appendix_boundary_rule"])
         self.assertIn("详写意味着关键信息链完整，不等于字数更长", detail["principle"])
         self.assertIn("简单解析或直接计算问题执行 anti-bloat", self.protocol)
-        self.assertIn("不得以字数、句数、公式数", self.cleanup)
+        self.assertIn("不按字数、句数、公式数", self.cleanup)
         self.assertIn("Core Derivation Body Closure Test", self.cleanup)
 
     def test_core_derivation_detail_allocation_keeps_nontrivial_links_in_body(self):
@@ -188,10 +188,10 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
             "reason_must_be_supported_by_model_or_evidence",
         ):
             self.assertIn(token, figure["rules"])
-        self.assertIn("不得只写“结果如图X所示”", figure["identity_rule"])
-        self.assertIn("不为“分析充分”编造机制", figure["cause_rule"])
+        self.assertIn("首次引用图时说明对象关系和当前作用", figure["identity_rule"])
+        self.assertIn("原因须有当前模型或证据支持", figure["cause_rule"])
         self.assertIn("Figure Result Narrative 是信息功能链，不是固定六句话", self.protocol)
-        self.assertIn("为什么此时需要这张图", self.cleanup)
+        self.assertIn("当前作用和唯一一次必要解释均保留", self.cleanup)
 
     def test_table_result_readability_keeps_display_and_numeric_semantics_separate(self):
         table = self.narrative["table_result_readability"]
@@ -199,7 +199,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertIn("比较内容", table["title_rule"])
         self.assertIn("现实含义", table["header_rule"])
         self.assertIn("run id", table["row_label_rule"])
-        self.assertIn("越大越好", table["metric_direction_rule"])
+        self.assertIn("按指标实际定义说明优劣方向", table["metric_direction_rule"])
         self.assertIn("无量纲", table["dimensionless_rule"])
         self.assertIn("一个主要比较问题", table["primary_question_rule"])
         self.assertIn("accepted 数值", table["source_precision_invariant"])
@@ -208,7 +208,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertIn("不逐格复述", table["caption_body_role_rule"])
         self.assertIn("表格首先要能独立读懂", self.protocol)
         self.assertIn("不得把绝对误差改成相对误差", self.protocol)
-        self.assertIn("表格 Cleanup 只改善显示层", self.cleanup)
+        self.assertIn("数据显示及表格拆分由前置写作或绘图阶段处理", self.cleanup)
 
     def test_figure_caption_axes_and_body_have_distinct_roles(self):
         figure = self.narrative["figure_result_narrative"]
