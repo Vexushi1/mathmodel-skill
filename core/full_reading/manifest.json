@@ -284,28 +284,28 @@
     },
     {
       "path": "core/full_reading/volumes/056.md",
-      "bytes": 12225,
-      "sha256": "9d54532f3b848aee93b267119b4bbe37d8f448d67dc8434af1e1c7acec459946"
+      "bytes": 12101,
+      "sha256": "00fcdf8b7f82302deb425ca16784a75180657e1090ca807ea77a4376b4f9c1d1"
     },
     {
       "path": "core/full_reading/volumes/057.md",
-      "bytes": 12280,
-      "sha256": "5245e9dd5dafe5f5bd28ea730ce0175d325ada2479f329400fe68cd82dd511a9"
+      "bytes": 12170,
+      "sha256": "89b00abdcfe49f20df061b04ba182cf3b1a3855aaa3cf9d3457913e9588571af"
     },
     {
       "path": "core/full_reading/volumes/058.md",
-      "bytes": 11965,
-      "sha256": "4c823080f4ff7d4663c8f2c0ecba745d8870aff09092c8fc3e45e5d368026f67"
+      "bytes": 12263,
+      "sha256": "b952bc144ff6c65d924bc9120fd0fc9f9f5e0476e6221e8b235cd0b7d321cdab"
     },
     {
       "path": "core/full_reading/volumes/059.md",
-      "bytes": 12229,
-      "sha256": "889258aa81c3047a15cd01ee1997b9ef94e04746910c3e492c1a6022ac38083c"
+      "bytes": 11712,
+      "sha256": "5dc1ad58be16aa3297a279d3d8e0af6ea5f1eddd96687571560c9bece7e14e9d"
     },
     {
       "path": "core/full_reading/volumes/060.md",
-      "bytes": 11476,
-      "sha256": "48af22507668a730265048f166b6af92340ae8d4b0ed9293fc9c02728888f2b5"
+      "bytes": 6737,
+      "sha256": "77aa427e57928bba8a7d2e7d3c35aa502eb1af98263816df71d231e9ebb57326"
     },
     {
       "path": "core/full_reading/volumes/061.md",
@@ -434,151 +434,146 @@
     },
     {
       "path": "core/full_reading/volumes/086.md",
-      "bytes": 12256,
-      "sha256": "19b5bc7fc2e32d3635ddf3eab9601a2b8bf7586e94af4fb6152941f2df9a2e3b"
+      "bytes": 11427,
+      "sha256": "f896daae29a2074485bfd167fead6e7ee790164255841c81186eb3bba9e2afdd"
     },
     {
       "path": "core/full_reading/volumes/087.md",
-      "bytes": 9069,
-      "sha256": "4354a7f417e03445fc49025b7692ce4c0d4f9e62beb711f21b5f451793d52e0c"
+      "bytes": 6081,
+      "sha256": "34b4d6436344f51d3d3d1c238f694dfda052b563d2c31334fa81e8bac7bdf960"
     },
     {
       "path": "core/full_reading/volumes/088.md",
-      "bytes": 11672,
-      "sha256": "66246f7f266b64a36254e5d70bd85705b402b53875cb817c910155d91c2928ec"
+      "bytes": 10064,
+      "sha256": "a600cc774583fcb7f3f6e4b061d126aab2b30957df7ef1d7f10bd8bc7d1a3c81"
     },
     {
       "path": "core/full_reading/volumes/089.md",
-      "bytes": 12260,
-      "sha256": "6ad735c7637ebe46618f72aa7f6367bd95b19b43bc7bc681e97d40a5a70b7422"
+      "bytes": 12133,
+      "sha256": "6d10348ffedfe3540255cfc39a38c96d1aab76f5559cf91487c42e8ebd2a4c13"
     },
     {
       "path": "core/full_reading/volumes/090.md",
-      "bytes": 7965,
-      "sha256": "9833839d0c477c7b7bcb5bf2d4df9a95786dd01e9cb5b58b0e60ca9e04d7792e"
+      "bytes": 11666,
+      "sha256": "d11d471807696be06a53658b3cdfc4c6e50640504c74c067d2d5ddd947d50897"
     },
     {
       "path": "core/full_reading/volumes/091.md",
-      "bytes": 6860,
-      "sha256": "0cccf7bb69858edf6e4623c2ca26d6caabe9e67cd573328867c9795696d10694"
-    },
-    {
-      "path": "core/full_reading/volumes/092.md",
       "bytes": 12250,
       "sha256": "9405c429e8d0584236bd4bd1849aca6c217eef9c4e844d22729075f7f5f8f931"
     },
     {
-      "path": "core/full_reading/volumes/093.md",
+      "path": "core/full_reading/volumes/092.md",
       "bytes": 12247,
       "sha256": "7bbc3beeed1ded2ab800fee5cb032cff8311bdcac13773a94d345b1e6b4d5b7d"
     },
     {
-      "path": "core/full_reading/volumes/094.md",
+      "path": "core/full_reading/volumes/093.md",
       "bytes": 12240,
       "sha256": "9f26a66da0eebe403db698ca518e9e5adc4fd947ba20bdf336d04ccf439b4cae"
     },
     {
-      "path": "core/full_reading/volumes/095.md",
+      "path": "core/full_reading/volumes/094.md",
       "bytes": 12234,
       "sha256": "35f20aba45d749e9da0a2be04bdba9c9f46710c11c92ce232c08f38eb13ddd29"
     },
     {
-      "path": "core/full_reading/volumes/096.md",
+      "path": "core/full_reading/volumes/095.md",
       "bytes": 10713,
       "sha256": "0458bad820faafdedab903132e836320419538684624a89d557799b61aaf3b21"
     },
     {
-      "path": "core/full_reading/volumes/097.md",
+      "path": "core/full_reading/volumes/096.md",
       "bytes": 5827,
       "sha256": "e60fdf40a4d20a11ab207c27faf2a24439746c526535993cdfa3e5b5f7791ec1"
     },
     {
-      "path": "core/full_reading/volumes/098.md",
+      "path": "core/full_reading/volumes/097.md",
       "bytes": 11274,
       "sha256": "ffacac1fa9933768d1d6b529d58c71924bda88f1e19f771db3260e4d6124ca8c"
     },
     {
-      "path": "core/full_reading/volumes/099.md",
+      "path": "core/full_reading/volumes/098.md",
       "bytes": 10073,
       "sha256": "2b40407eaba1cfac0d3f4313b167607f3e9af161a75d8cf335cb1c7aa699f992"
     },
     {
-      "path": "core/full_reading/volumes/100.md",
+      "path": "core/full_reading/volumes/099.md",
       "bytes": 12202,
       "sha256": "adad9aeb2d4d80e3dc7710d7d2e5847f18ddea3d73f07a4ca6597fd02267c337"
     },
     {
-      "path": "core/full_reading/volumes/101.md",
+      "path": "core/full_reading/volumes/100.md",
       "bytes": 11139,
       "sha256": "c52193efd28a88830e9fc0e7f733de807d3dbb356d18ea64c8f604b78bd6ef1d"
     },
     {
-      "path": "core/full_reading/volumes/102.md",
+      "path": "core/full_reading/volumes/101.md",
       "bytes": 8289,
       "sha256": "c2673cc66b844e345b2bb65777ff53597f1a1f99479783c7bed92bb351131566"
     },
     {
-      "path": "core/full_reading/volumes/103.md",
+      "path": "core/full_reading/volumes/102.md",
       "bytes": 12014,
       "sha256": "a70a24f5e944504bb24a3084e6cdc1ba2fc4a2f33f403a452a64676faca168da"
     },
     {
-      "path": "core/full_reading/volumes/104.md",
+      "path": "core/full_reading/volumes/103.md",
       "bytes": 12161,
       "sha256": "65b290d016b36cd9d58a33abb5fceccce333bd1050d6848284c43b5918e7bca3"
     },
     {
-      "path": "core/full_reading/volumes/105.md",
+      "path": "core/full_reading/volumes/104.md",
       "bytes": 11883,
       "sha256": "6dc7ea16bf9831a297094fbb6af39607080a8e5cfff6148d251ffa0d97e43ed8"
     },
     {
-      "path": "core/full_reading/volumes/106.md",
+      "path": "core/full_reading/volumes/105.md",
       "bytes": 12217,
       "sha256": "7f0ab12b7fb3c02227229776d86064334bcf70b6b59842b6e20b5c5ddbd8bb98"
     },
     {
-      "path": "core/full_reading/volumes/107.md",
+      "path": "core/full_reading/volumes/106.md",
       "bytes": 12266,
       "sha256": "7688200ce7cfcca8a62b1ff24328ebb016534afd11ddb487239a2b0b48f087bc"
     },
     {
-      "path": "core/full_reading/volumes/108.md",
+      "path": "core/full_reading/volumes/107.md",
       "bytes": 12239,
       "sha256": "3b1ba8cae0ca7389403a3ac997455a40d2e655e8fa2a68ec6cfc4c31e68e182f"
     },
     {
-      "path": "core/full_reading/volumes/109.md",
+      "path": "core/full_reading/volumes/108.md",
       "bytes": 11756,
       "sha256": "56a220dbe9d158c91979f484e0fee0446c45548fe9aed03589ee4a167d47a11d"
     },
     {
-      "path": "core/full_reading/volumes/110.md",
+      "path": "core/full_reading/volumes/109.md",
       "bytes": 8846,
       "sha256": "3d6837a26f227e9a326eb9fe3aaa662b85de5e102e818b91715aa1deb98f7c4f"
     },
     {
-      "path": "core/full_reading/volumes/111.md",
+      "path": "core/full_reading/volumes/110.md",
       "bytes": 8146,
       "sha256": "d30966b6f5f6c9dd5483fc4056ff60d72f071eb4c230fb38ad21edfe9e525be1"
     },
     {
-      "path": "core/full_reading/volumes/112.md",
+      "path": "core/full_reading/volumes/111.md",
       "bytes": 6590,
       "sha256": "db9b74f2626c6ba54a158bff6a3b1d9915fe3eaf33ef9934bfc217df58834c8b"
     },
     {
-      "path": "core/full_reading/volumes/113.md",
+      "path": "core/full_reading/volumes/112.md",
       "bytes": 12055,
       "sha256": "9937107446f15d957ddaa385f1e78aecfdda29b6aacad94969944ce8c094cb91"
     },
     {
-      "path": "core/full_reading/volumes/114.md",
+      "path": "core/full_reading/volumes/113.md",
       "bytes": 12067,
       "sha256": "012e0117f6da156b5803bb0d3e4d940ada6cfb65f56da367044263bc8a1615d3"
     },
     {
-      "path": "core/full_reading/volumes/115.md",
+      "path": "core/full_reading/volumes/114.md",
       "bytes": 4489,
       "sha256": "22cba99de3e8e7396533d1032a3a87955cc473d841f10bc96d763e8d2bceb40e"
     }
@@ -1750,59 +1745,59 @@
       "path": "modules/02_model_design.md",
       "role": "module",
       "aliases": [],
-      "bytes": 53335,
-      "sha256": "0976cdabe05220556433b6f0881e3df2a6dc1dab68ffdf9f0bb778ea1fb5366a",
-      "git_blob_sha1": "5d4716d3af6967b7117374090939fe8cb93b5777",
+      "bytes": 48143,
+      "sha256": "23f345271ea9e97fb4512aefab5752f33d14d4c1ccef91930370804b80b5eefc",
+      "git_blob_sha1": "fcd46e014820de431ecb08d96992b926c998d60d",
       "parts": [
         {
           "volume": "core/full_reading/volumes/056.md",
           "start": 0,
-          "end": 5787,
+          "end": 5663,
           "line_start": 1,
-          "line_end": 85,
+          "line_end": 81,
           "volume_start": 6438,
-          "volume_end": 12225,
-          "sha256": "066264cb521036339d16f6750ae88c7aea049d2575f8975f501f1e77b942b09b"
+          "volume_end": 12101,
+          "sha256": "c31331d929bfd95b7ff4c5722db56285cff1a193edd4b4de3250fc6f790f2e28"
         },
         {
           "volume": "core/full_reading/volumes/057.md",
-          "start": 5787,
-          "end": 17968,
-          "line_start": 86,
-          "line_end": 257,
+          "start": 5663,
+          "end": 17734,
+          "line_start": 82,
+          "line_end": 265,
           "volume_start": 99,
-          "volume_end": 12280,
-          "sha256": "2725e72470bfd97eddf38955a0e17b1351c6b5d77982db8f801618ce7024f621"
+          "volume_end": 12170,
+          "sha256": "2f1bbcfb85688666ba7ac7eab0166f5b5fabf8a3b8964418eb31fa3800cf8c8d"
         },
         {
           "volume": "core/full_reading/volumes/058.md",
-          "start": 17968,
-          "end": 29832,
-          "line_start": 258,
-          "line_end": 458,
+          "start": 17734,
+          "end": 29896,
+          "line_start": 266,
+          "line_end": 462,
           "volume_start": 101,
-          "volume_end": 11965,
-          "sha256": "a11b1dae228a0ca2197eb26656a3f14b27b064d82cc2b5f929e50abb54506e89"
+          "volume_end": 12263,
+          "sha256": "af98edf98cb7626bd5b2028c435ff78bf1eab5128c2b1710cdba1604703cf55d"
         },
         {
           "volume": "core/full_reading/volumes/059.md",
-          "start": 29832,
-          "end": 41960,
-          "line_start": 459,
-          "line_end": 603,
+          "start": 29896,
+          "end": 41507,
+          "line_start": 463,
+          "line_end": 597,
           "volume_start": 101,
-          "volume_end": 12229,
-          "sha256": "17afcd322838618b5e1a47cbfa17b8a2cc73c409498df788771a75244edfdea2"
+          "volume_end": 11712,
+          "sha256": "78386ffc51fe871a15dc8e966126d29b188bd2177f45eb9578e753bf2e712c4f"
         },
         {
           "volume": "core/full_reading/volumes/060.md",
-          "start": 41960,
-          "end": 53335,
-          "line_start": 604,
-          "line_end": 698,
+          "start": 41507,
+          "end": 48143,
+          "line_start": 598,
+          "line_end": 658,
           "volume_start": 101,
-          "volume_end": 11476,
-          "sha256": "ed22c32b48ad6d3ec98bb915a33d28bccd2c2ac8fe796f5c416b80dd99270e06"
+          "volume_end": 6737,
+          "sha256": "f86080cd2db3571c2a661638139f743665a9f05a312a67281164863cc76bcd5d"
         }
       ]
     },
@@ -2480,19 +2475,19 @@
       "path": "packs/task/classifier.md",
       "role": "conditional_pack",
       "aliases": [],
-      "bytes": 3651,
-      "sha256": "9dbad116d4d47e31ac55e3cb928c475721fb600c9d6d515de48f0c0a2967b87c",
-      "git_blob_sha1": "675a4c57a060cb712869e7ea4421b04f05de9a9b",
+      "bytes": 2822,
+      "sha256": "17d8e1b7e5ffa22e49730803e0903ef787a819663eaac6e6b2c1ca6c18c06412",
+      "git_blob_sha1": "32d730219723950fa79fe20bf114a18604e89bb2",
       "parts": [
         {
           "volume": "core/full_reading/volumes/086.md",
           "start": 0,
-          "end": 3651,
+          "end": 2822,
           "line_start": 1,
-          "line_end": 71,
+          "line_end": 59,
           "volume_start": 101,
-          "volume_end": 3752,
-          "sha256": "9dbad116d4d47e31ac55e3cb928c475721fb600c9d6d515de48f0c0a2967b87c"
+          "volume_end": 2923,
+          "sha256": "17d8e1b7e5ffa22e49730803e0903ef787a819663eaac6e6b2c1ca6c18c06412"
         }
       ]
     },
@@ -2510,8 +2505,8 @@
           "end": 2690,
           "line_start": 1,
           "line_end": 39,
-          "volume_start": 3853,
-          "volume_end": 6543,
+          "volume_start": 3024,
+          "volume_end": 5714,
           "sha256": "a0e2c938e2e8ef0679f20bcf816bd36753ffbe303d74b17b4a28d36977337a41"
         }
       ]
@@ -2530,8 +2525,8 @@
           "end": 2748,
           "line_start": 1,
           "line_end": 40,
-          "volume_start": 6650,
-          "volume_end": 9398,
+          "volume_start": 5821,
+          "volume_end": 8569,
           "sha256": "a39acde81b34841667b79709111f3375a5508245f24951a0ede903ed6d9ab23e"
         }
       ]
@@ -2550,8 +2545,8 @@
           "end": 2751,
           "line_start": 1,
           "line_end": 41,
-          "volume_start": 9505,
-          "volume_end": 12256,
+          "volume_start": 8676,
+          "volume_end": 11427,
           "sha256": "ff81f928c01ca4f1db0598c91c4a5c67dec128ac5023aff7e6b4fe7224f5556a"
         }
       ]
@@ -2560,19 +2555,19 @@
       "path": "packs/task/mechanism.md",
       "role": "conditional_pack",
       "aliases": [],
-      "bytes": 8970,
-      "sha256": "abe3b90df01c4d0c5fdc606dd432484ee2a5dfbbe229f38ea86e518f13d512d9",
-      "git_blob_sha1": "b8738d15ea39f521f80fa43421680cda1b3907da",
+      "bytes": 5982,
+      "sha256": "abd7787b5570aef826d6a47e0d65c365bca58cd046694711af0e915a745685ae",
+      "git_blob_sha1": "beb0b62d951e2107a8fccf79e2f7ea109d7a29fe",
       "parts": [
         {
           "volume": "core/full_reading/volumes/087.md",
           "start": 0,
-          "end": 8970,
+          "end": 5982,
           "line_start": 1,
-          "line_end": 130,
+          "line_end": 78,
           "volume_start": 99,
-          "volume_end": 9069,
-          "sha256": "abe3b90df01c4d0c5fdc606dd432484ee2a5dfbbe229f38ea86e518f13d512d9"
+          "volume_end": 6081,
+          "sha256": "abd7787b5570aef826d6a47e0d65c365bca58cd046694711af0e915a745685ae"
         }
       ]
     },
@@ -2580,19 +2575,19 @@
       "path": "packs/task/optimization.md",
       "role": "conditional_pack",
       "aliases": [],
-      "bytes": 11567,
-      "sha256": "96e99d05af918c344df698a8dc75aaa7059ce3d5aa19eadf44215c594fa6952b",
-      "git_blob_sha1": "184f84fbe1303099dd0b55b8f373a6e673bbee54",
+      "bytes": 6673,
+      "sha256": "7a0334e26ad9254b23e5682fef3d7ac2d57a0dffbb3f30c6239208da9c9f1010",
+      "git_blob_sha1": "7fcbcf5b71ed58db6f1d8e0f4505a1f7838fe807",
       "parts": [
         {
           "volume": "core/full_reading/volumes/088.md",
           "start": 0,
-          "end": 11567,
+          "end": 6673,
           "line_start": 1,
-          "line_end": 150,
+          "line_end": 79,
           "volume_start": 105,
-          "volume_end": 11672,
-          "sha256": "96e99d05af918c344df698a8dc75aaa7059ce3d5aa19eadf44215c594fa6952b"
+          "volume_end": 6778,
+          "sha256": "7a0334e26ad9254b23e5682fef3d7ac2d57a0dffbb3f30c6239208da9c9f1010"
         }
       ]
     },
@@ -2605,13 +2600,13 @@
       "git_blob_sha1": "afb7fe2389bc51adaa91d5a3e43c0a411a880858",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/089.md",
+          "volume": "core/full_reading/volumes/088.md",
           "start": 0,
           "end": 3185,
           "line_start": 1,
           "line_end": 40,
-          "volume_start": 101,
-          "volume_end": 3286,
+          "volume_start": 6879,
+          "volume_end": 10064,
           "sha256": "00bb9d42539084eefe29a400d2bb0aaed7eb171b92fe1946fa981b258ce01f43"
         }
       ]
@@ -2630,8 +2625,8 @@
           "end": 2886,
           "line_start": 1,
           "line_end": 39,
-          "volume_start": 3387,
-          "volume_end": 6273,
+          "volume_start": 101,
+          "volume_end": 2987,
           "sha256": "4f91145b4e185a882234e64b595f7d111ef350044d6e1f4e273c20f3f9d08918"
         }
       ]
@@ -2650,8 +2645,8 @@
           "end": 2938,
           "line_start": 1,
           "line_end": 39,
-          "volume_start": 6374,
-          "volume_end": 9312,
+          "volume_start": 3088,
+          "volume_end": 6026,
           "sha256": "1069cbd73607a1db465ffbb1bd8e7cd04bc7875c741dc981877be3b812d8aab5"
         }
       ]
@@ -2670,8 +2665,8 @@
           "end": 2853,
           "line_start": 1,
           "line_end": 40,
-          "volume_start": 9407,
-          "volume_end": 12260,
+          "volume_start": 6121,
+          "volume_end": 8974,
           "sha256": "607299369ab2226b95a4769193eca05043f0a5959acc5654d8aaf075cb943b34"
         }
       ]
@@ -2685,13 +2680,13 @@
       "git_blob_sha1": "bfa387579c0f8a368f25345ee23bb6f69a1a698a",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/090.md",
+          "volume": "core/full_reading/volumes/089.md",
           "start": 0,
           "end": 3052,
           "line_start": 1,
           "line_end": 40,
-          "volume_start": 107,
-          "volume_end": 3159,
+          "volume_start": 9081,
+          "volume_end": 12133,
           "sha256": "fd696ba63b058594a432c8a738eb6a18437ee13a30ff763d7477873243f7b4ec"
         }
       ]
@@ -2710,8 +2705,8 @@
           "end": 4675,
           "line_start": 1,
           "line_end": 59,
-          "volume_start": 3290,
-          "volume_end": 7965,
+          "volume_start": 131,
+          "volume_end": 4806,
           "sha256": "429d425a05b68835efe185def882ea7c711ca1cfb4f75c3920ad596dbc283bbc"
         }
       ]
@@ -2725,13 +2720,13 @@
       "git_blob_sha1": "cb78d0cd735379ce4708944bd1754455b3876c74",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/091.md",
+          "volume": "core/full_reading/volumes/090.md",
           "start": 0,
           "end": 6741,
           "line_start": 1,
           "line_end": 69,
-          "volume_start": 119,
-          "volume_end": 6860,
+          "volume_start": 4925,
+          "volume_end": 11666,
           "sha256": "78b5ab7f450a76efac82f91b648b7749a8977a43e4d04e19b51b30c005e8b7b1"
         }
       ]
@@ -2745,7 +2740,7 @@
       "git_blob_sha1": "49d1329eca382ad51be788ffaf3b577272caafee",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/092.md",
+          "volume": "core/full_reading/volumes/091.md",
           "start": 0,
           "end": 7235,
           "line_start": 1,
@@ -2765,7 +2760,7 @@
       "git_blob_sha1": "553db6460ac4e7f2cbd3bb210ea4cf9588518a66",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/092.md",
+          "volume": "core/full_reading/volumes/091.md",
           "start": 0,
           "end": 4767,
           "line_start": 1,
@@ -2775,7 +2770,7 @@
           "sha256": "4c76eb0d9481e44b904bcef476074daf90c242d94021e7effcde2c9c9eb724e9"
         },
         {
-          "volume": "core/full_reading/volumes/093.md",
+          "volume": "core/full_reading/volumes/092.md",
           "start": 4767,
           "end": 13005,
           "line_start": 48,
@@ -2795,7 +2790,7 @@
       "git_blob_sha1": "b8f1e4845fd4cf2f90a18f0fc6da488ecceaf85f",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/093.md",
+          "volume": "core/full_reading/volumes/092.md",
           "start": 0,
           "end": 3727,
           "line_start": 1,
@@ -2805,7 +2800,7 @@
           "sha256": "c35d3a1df0d2ae296c4f1d6933bfe71fc616794cd83ac32961b4c8633d1762fe"
         },
         {
-          "volume": "core/full_reading/volumes/094.md",
+          "volume": "core/full_reading/volumes/093.md",
           "start": 3727,
           "end": 15812,
           "line_start": 72,
@@ -2815,7 +2810,7 @@
           "sha256": "5df81e9854fc058e50e0226fee318b5b40a1536c6ec38092608a389f314b2d16"
         },
         {
-          "volume": "core/full_reading/volumes/095.md",
+          "volume": "core/full_reading/volumes/094.md",
           "start": 15812,
           "end": 27889,
           "line_start": 321,
@@ -2825,7 +2820,7 @@
           "sha256": "dc9ac3f151c573480e581a26573356738975c2f0e724bd5cd9aa362dd863e320"
         },
         {
-          "volume": "core/full_reading/volumes/096.md",
+          "volume": "core/full_reading/volumes/095.md",
           "start": 27889,
           "end": 34716,
           "line_start": 471,
@@ -2845,7 +2840,7 @@
       "git_blob_sha1": "f7ba3298d7811a9c8d3d9521b683fd041c66128e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/096.md",
+          "volume": "core/full_reading/volumes/095.md",
           "start": 0,
           "end": 3592,
           "line_start": 1,
@@ -2865,7 +2860,7 @@
       "git_blob_sha1": "375bbdbd3de5a37986886937030e69f58102de62",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/097.md",
+          "volume": "core/full_reading/volumes/096.md",
           "start": 0,
           "end": 3016,
           "line_start": 1,
@@ -2885,7 +2880,7 @@
       "git_blob_sha1": "b19797170767aa431bf78cb7b685e978def2e851",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/097.md",
+          "volume": "core/full_reading/volumes/096.md",
           "start": 0,
           "end": 2559,
           "line_start": 1,
@@ -2905,7 +2900,7 @@
       "git_blob_sha1": "cab3c1b987f129b3029be2ff2b05d2de0437ec45",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/098.md",
+          "volume": "core/full_reading/volumes/097.md",
           "start": 0,
           "end": 9946,
           "line_start": 1,
@@ -2925,7 +2920,7 @@
       "git_blob_sha1": "7b7a9868f77321f08e29cf2c489a660cf72936e8",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/098.md",
+          "volume": "core/full_reading/volumes/097.md",
           "start": 0,
           "end": 1038,
           "line_start": 1,
@@ -2945,7 +2940,7 @@
       "git_blob_sha1": "91cf13db43c3ac9ed98fd812f6eff79f30a29663",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/099.md",
+          "volume": "core/full_reading/volumes/098.md",
           "start": 0,
           "end": 2537,
           "line_start": 1,
@@ -2965,7 +2960,7 @@
       "git_blob_sha1": "d2ef9ed915eb8d526594fde4411fdb85dd4844bf",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/099.md",
+          "volume": "core/full_reading/volumes/098.md",
           "start": 0,
           "end": 2571,
           "line_start": 1,
@@ -2985,7 +2980,7 @@
       "git_blob_sha1": "50e4582e0acaa8c0107144f0266dd8262c777940",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/099.md",
+          "volume": "core/full_reading/volumes/098.md",
           "start": 0,
           "end": 4556,
           "line_start": 1,
@@ -3005,7 +3000,7 @@
       "git_blob_sha1": "08a34c05035b7d0d7f9cbbdbdfe6c4c5704259f0",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/100.md",
+          "volume": "core/full_reading/volumes/099.md",
           "start": 0,
           "end": 5196,
           "line_start": 1,
@@ -3025,7 +3020,7 @@
       "git_blob_sha1": "e956c011b9c832258fafc5be78bb1c5765d338cc",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/100.md",
+          "volume": "core/full_reading/volumes/099.md",
           "start": 0,
           "end": 5958,
           "line_start": 1,
@@ -3045,7 +3040,7 @@
       "git_blob_sha1": "284f842698a5ad37e0bf589632679932a6200a0d",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/100.md",
+          "volume": "core/full_reading/volumes/099.md",
           "start": 0,
           "end": 633,
           "line_start": 1,
@@ -3065,7 +3060,7 @@
       "git_blob_sha1": "f8cd3e02e62f376b633365db02de4df3f429714e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 114,
           "line_start": 1,
@@ -3085,7 +3080,7 @@
       "git_blob_sha1": "f852289084205f42409f451722a3bd7f658fa290",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 528,
           "line_start": 1,
@@ -3105,7 +3100,7 @@
       "git_blob_sha1": "b530f2065517e60a5e031c1b6d60a337543e710f",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 1719,
           "line_start": 1,
@@ -3125,7 +3120,7 @@
       "git_blob_sha1": "c123557d52d4a766bc1f94b08fb2e62f2bf12b65",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 680,
           "line_start": 1,
@@ -3145,7 +3140,7 @@
       "git_blob_sha1": "3736b13298819c9dc66ba7b453b97200ea2249ad",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 1859,
           "line_start": 1,
@@ -3165,7 +3160,7 @@
       "git_blob_sha1": "774d24be7e00684e6e4174dba6ae77705be6de14",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 741,
           "line_start": 1,
@@ -3185,7 +3180,7 @@
       "git_blob_sha1": "dabb35a965846f171595a115110262cfdab84490",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 1138,
           "line_start": 1,
@@ -3205,7 +3200,7 @@
       "git_blob_sha1": "c74279d3a648240c8e8921dfdc16d53691b43cbc",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 282,
           "line_start": 1,
@@ -3225,7 +3220,7 @@
       "git_blob_sha1": "9b9af80db9edf36ead7af8be4d9dddacb665e57e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 591,
           "line_start": 1,
@@ -3245,7 +3240,7 @@
       "git_blob_sha1": "ebc35787aa0c64684b9cc978b4bc9d8e22261c07",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 502,
           "line_start": 1,
@@ -3265,7 +3260,7 @@
       "git_blob_sha1": "b2fb65cf2374b1f89602cf08690e4af76c914f6c",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/101.md",
+          "volume": "core/full_reading/volumes/100.md",
           "start": 0,
           "end": 1264,
           "line_start": 1,
@@ -3285,7 +3280,7 @@
       "git_blob_sha1": "867e4b6bd51551222ab0466ad8ea3b86cb9e6dc0",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/102.md",
+          "volume": "core/full_reading/volumes/101.md",
           "start": 0,
           "end": 2885,
           "line_start": 1,
@@ -3305,7 +3300,7 @@
       "git_blob_sha1": "8b63113efe591bcf7464dd9768f20f216d04ad4b",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/102.md",
+          "volume": "core/full_reading/volumes/101.md",
           "start": 0,
           "end": 1775,
           "line_start": 1,
@@ -3325,7 +3320,7 @@
       "git_blob_sha1": "449a1a7acea3a40ed48d0e74950affab9bbe77f2",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/102.md",
+          "volume": "core/full_reading/volumes/101.md",
           "start": 0,
           "end": 1353,
           "line_start": 1,
@@ -3345,7 +3340,7 @@
       "git_blob_sha1": "86e91fa68512c1c0801dd2aa47bca59442f9181e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/102.md",
+          "volume": "core/full_reading/volumes/101.md",
           "start": 0,
           "end": 763,
           "line_start": 1,
@@ -3365,7 +3360,7 @@
       "git_blob_sha1": "2fa490ff062538e0a3a235a272072c2903e3761d",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/102.md",
+          "volume": "core/full_reading/volumes/101.md",
           "start": 0,
           "end": 700,
           "line_start": 1,
@@ -3385,7 +3380,7 @@
       "git_blob_sha1": "afad543f45730cc3780447954014ba130f0d3512",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/103.md",
+          "volume": "core/full_reading/volumes/102.md",
           "start": 0,
           "end": 11496,
           "line_start": 1,
@@ -3405,7 +3400,7 @@
       "git_blob_sha1": "61d8dcb6e2bcd531fbd415ba3091e2ff845cfb22",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/103.md",
+          "volume": "core/full_reading/volumes/102.md",
           "start": 0,
           "end": 256,
           "line_start": 1,
@@ -3415,7 +3410,7 @@
           "sha256": "c0c9347eece2a0f6f3b9458230fcf19a268ab28bfd8931ff75969e33baaf2dcc"
         },
         {
-          "volume": "core/full_reading/volumes/104.md",
+          "volume": "core/full_reading/volumes/103.md",
           "start": 256,
           "end": 12306,
           "line_start": 5,
@@ -3425,7 +3420,7 @@
           "sha256": "df5f4eda4055121140dce8991bd0e7dd9a522a97723e2948b6e3b35d6317440c"
         },
         {
-          "volume": "core/full_reading/volumes/105.md",
+          "volume": "core/full_reading/volumes/104.md",
           "start": 12306,
           "end": 23524,
           "line_start": 157,
@@ -3445,7 +3440,7 @@
       "git_blob_sha1": "ab0f09d4fdd34cde87f9eca78457f1339cc55c76",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/105.md",
+          "volume": "core/full_reading/volumes/104.md",
           "start": 0,
           "end": 423,
           "line_start": 1,
@@ -3465,7 +3460,7 @@
       "git_blob_sha1": "9f6299bb3d66bf2afca176415408559fc8dc772b",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/106.md",
+          "volume": "core/full_reading/volumes/105.md",
           "start": 0,
           "end": 293,
           "line_start": 1,
@@ -3485,7 +3480,7 @@
       "git_blob_sha1": "6c9ad8c47a39b15db86b4c8dcce5bf493a589b52",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/106.md",
+          "volume": "core/full_reading/volumes/105.md",
           "start": 0,
           "end": 2709,
           "line_start": 1,
@@ -3505,7 +3500,7 @@
       "git_blob_sha1": "d430404fc90db6e3b5ce6f358105d216771ef58e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/106.md",
+          "volume": "core/full_reading/volumes/105.md",
           "start": 0,
           "end": 1684,
           "line_start": 1,
@@ -3525,7 +3520,7 @@
       "git_blob_sha1": "70eef2e74fac185953b30ad09267d22f751737da",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/106.md",
+          "volume": "core/full_reading/volumes/105.md",
           "start": 0,
           "end": 6985,
           "line_start": 1,
@@ -3535,7 +3530,7 @@
           "sha256": "fa28682e3f718565af28c765ee5711afb22a9af3b03378fa8399ab95523972fe"
         },
         {
-          "volume": "core/full_reading/volumes/107.md",
+          "volume": "core/full_reading/volumes/106.md",
           "start": 6985,
           "end": 19109,
           "line_start": 149,
@@ -3545,7 +3540,7 @@
           "sha256": "b3d6e41c0bc455a5e2da0001778fa3211eb769dc69f7b7fbc769182637ced503"
         },
         {
-          "volume": "core/full_reading/volumes/108.md",
+          "volume": "core/full_reading/volumes/107.md",
           "start": 19109,
           "end": 31205,
           "line_start": 370,
@@ -3555,7 +3550,7 @@
           "sha256": "4903d472b9b789a1f7886268b76ebb7c7b900a58279304b18146d65a41abeccf"
         },
         {
-          "volume": "core/full_reading/volumes/109.md",
+          "volume": "core/full_reading/volumes/108.md",
           "start": 31205,
           "end": 35532,
           "line_start": 587,
@@ -3575,7 +3570,7 @@
       "git_blob_sha1": "0177587d190448fc60e843d93d6de1249e174539",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/109.md",
+          "volume": "core/full_reading/volumes/108.md",
           "start": 0,
           "end": 420,
           "line_start": 1,
@@ -3595,7 +3590,7 @@
       "git_blob_sha1": "54efe21294d82df7b39c0d6d189fd7cbb35561dc",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/109.md",
+          "volume": "core/full_reading/volumes/108.md",
           "start": 0,
           "end": 6624,
           "line_start": 1,
@@ -3615,7 +3610,7 @@
       "git_blob_sha1": "ce5c23914b84fe3b8d7247623c26a8e0a66ac2b2",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/110.md",
+          "volume": "core/full_reading/volumes/109.md",
           "start": 0,
           "end": 684,
           "line_start": 1,
@@ -3635,7 +3630,7 @@
       "git_blob_sha1": "f54dc8b473f4ee69c9eb816860959dc2fb400849",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/110.md",
+          "volume": "core/full_reading/volumes/109.md",
           "start": 0,
           "end": 1764,
           "line_start": 1,
@@ -3655,7 +3650,7 @@
       "git_blob_sha1": "1138445054d795c827b9acf5453785380c873223",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/110.md",
+          "volume": "core/full_reading/volumes/109.md",
           "start": 0,
           "end": 1188,
           "line_start": 1,
@@ -3675,7 +3670,7 @@
       "git_blob_sha1": "fa1f44277e7510393963191d1ad512023ae1e466",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/110.md",
+          "volume": "core/full_reading/volumes/109.md",
           "start": 0,
           "end": 779,
           "line_start": 1,
@@ -3695,7 +3690,7 @@
       "git_blob_sha1": "9699bc2d0b430b51afc569ef4e8487962951b4a4",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/110.md",
+          "volume": "core/full_reading/volumes/109.md",
           "start": 0,
           "end": 3760,
           "line_start": 1,
@@ -3715,7 +3710,7 @@
       "git_blob_sha1": "d971eda5309cb54220526885b76868137131eb28",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/111.md",
+          "volume": "core/full_reading/volumes/110.md",
           "start": 0,
           "end": 3865,
           "line_start": 1,
@@ -3735,7 +3730,7 @@
       "git_blob_sha1": "a79f99811955e08ef81118214a36a50165fcd96f",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/111.md",
+          "volume": "core/full_reading/volumes/110.md",
           "start": 0,
           "end": 1171,
           "line_start": 1,
@@ -3755,7 +3750,7 @@
       "git_blob_sha1": "c48dc3af256eb6f74ffe69e018649e08a8a3e61e",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/111.md",
+          "volume": "core/full_reading/volumes/110.md",
           "start": 0,
           "end": 2699,
           "line_start": 1,
@@ -3775,7 +3770,7 @@
       "git_blob_sha1": "590893cb839a2780d4d7bc02e9d54fd719205627",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/112.md",
+          "volume": "core/full_reading/volumes/111.md",
           "start": 0,
           "end": 4186,
           "line_start": 1,
@@ -3795,7 +3790,7 @@
       "git_blob_sha1": "5cd5de417bd23c7ccec10bf4dc40ceaf6bae756a",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/112.md",
+          "volume": "core/full_reading/volumes/111.md",
           "start": 0,
           "end": 2118,
           "line_start": 1,
@@ -3815,7 +3810,7 @@
       "git_blob_sha1": "6d6855f51dcef6c6a052ac148d3ba458fd9b7d81",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/113.md",
+          "volume": "core/full_reading/volumes/112.md",
           "start": 0,
           "end": 8444,
           "line_start": 1,
@@ -3835,7 +3830,7 @@
       "git_blob_sha1": "10be657eeb6f2dab4674f646404d7f886ca0df39",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/113.md",
+          "volume": "core/full_reading/volumes/112.md",
           "start": 0,
           "end": 3432,
           "line_start": 1,
@@ -3855,7 +3850,7 @@
       "git_blob_sha1": "cf04975509a32a3046f830f1bf2fa93292a8b7ff",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 712,
           "line_start": 1,
@@ -3865,7 +3860,7 @@
           "sha256": "01cd3765dba6e6479e8ecf0400e18795231c4024d83b4291263d8dcf03c5b1c8"
         },
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 23047,
           "end": 23260,
           "line_start": 795,
@@ -3875,7 +3870,7 @@
           "sha256": "1a5e7764dd4588f1e1efdce78d6377888445715db066d31d9450436f8d7231de"
         },
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 28824,
           "end": 30521,
           "line_start": 959,
@@ -3895,7 +3890,7 @@
       "git_blob_sha1": "d1c115a159829b971abea84a8ae2ead9a6ba6e72",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 571,
           "line_start": 1,
@@ -3915,7 +3910,7 @@
       "git_blob_sha1": "7d93648c98a88419c5695de60bed536a669fe261",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 426,
           "line_start": 1,
@@ -3935,7 +3930,7 @@
       "git_blob_sha1": "f53a6c94d2bd2f3c6391895427e12de2c7ba8991",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 78,
           "line_start": 1,
@@ -3955,7 +3950,7 @@
       "git_blob_sha1": "617391f5f7b4fb6a86cbe791c76b46249f123840",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 92,
           "line_start": 1,
@@ -3975,7 +3970,7 @@
       "git_blob_sha1": "0ba2eb95048bd55803a9003cd8d41bc0fd1f9335",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 453,
           "line_start": 1,
@@ -3995,7 +3990,7 @@
       "git_blob_sha1": "ab2c61cd568977c9282b18ceb190444a1036eb17",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 258,
           "line_start": 1,
@@ -4015,7 +4010,7 @@
       "git_blob_sha1": "2e25228f6956287a56f4538933ce2f8daa7279dd",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 1480,
           "line_start": 1,
@@ -4035,7 +4030,7 @@
       "git_blob_sha1": "c247c08e85e707110b21d01ce2d126f4f9432b02",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 604,
           "line_start": 1,
@@ -4055,7 +4050,7 @@
       "git_blob_sha1": "6c88ad19bdb45aece517acb34438daacf847bae7",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 1112,
           "line_start": 1,
@@ -4075,7 +4070,7 @@
       "git_blob_sha1": "96b6823e9e0516b9ffcc5ba613f745cc6734c92b",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 688,
           "line_start": 1,
@@ -4095,7 +4090,7 @@
       "git_blob_sha1": "700c75f1f078d56f0dc7f53bbfaabf8ead88eada",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/114.md",
+          "volume": "core/full_reading/volumes/113.md",
           "start": 0,
           "end": 1553,
           "line_start": 1,
@@ -4115,7 +4110,7 @@
       "git_blob_sha1": "6448d84d1487706ba95ab0e6c6504cc4734a6acf",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/115.md",
+          "volume": "core/full_reading/volumes/114.md",
           "start": 0,
           "end": 1229,
           "line_start": 1,
@@ -4135,7 +4130,7 @@
       "git_blob_sha1": "914c9976ee2e036f8eccc9a530efb49ec9c663aa",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/115.md",
+          "volume": "core/full_reading/volumes/114.md",
           "start": 0,
           "end": 1408,
           "line_start": 1,
@@ -4155,7 +4150,7 @@
       "git_blob_sha1": "9ba8c2b996c447fa77af9406f5e54ae6d422b544",
       "parts": [
         {
-          "volume": "core/full_reading/volumes/115.md",
+          "volume": "core/full_reading/volumes/114.md",
           "start": 0,
           "end": 1470,
           "line_start": 1,
