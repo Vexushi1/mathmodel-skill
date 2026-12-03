@@ -1,6 +1,6 @@
 # HSK Active Skill File Index
 
-当前 Skill 版本：11.6.0
+当前 Skill 版本：11.6.1
 
 本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。
 兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。
@@ -162,8 +162,6 @@
 - `core/full_reading/volumes/109.md`
 - `core/full_reading/volumes/110.md`
 - `core/full_reading/volumes/111.md`
-- `core/full_reading/volumes/112.md`
-- `core/full_reading/volumes/113.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`

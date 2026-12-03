@@ -1,4 +1,4 @@
-version: 11.6.0
+version: 11.6.1
 bootstrap: core/bootstrap.yaml
 
 # default_load / load_policy 描述本次业务动作的路由资源。开场读取方式由
@@ -523,6 +523,7 @@ reading_policy:
             - '## 10. 结果与验证的分层'
             - '## 11. Result → Validation Bridge'
             - '## 12. 跨问递进'
+            - '## 13. 图结果叙事'
             - '## 14. 摘要'
             - '## 15. 模型评价、逐问结论与附录'
             - '## 16. 引用与正文语言'
@@ -542,9 +543,6 @@ reading_policy:
         - path: modules/05_writing/paper_writing_protocol.md
           headings: ['## 5A. Cross-File Chapter Handoff']
           when: current_shared_modular_latex_review
-        - path: modules/05_writing/paper_writing_protocol.md
-          headings: ['### 13.0 CUMCM 图表的正文落点：先论证职责，后图型']
-          when: current_cumcm_review
         - path: templates/latex/cumcm/hsk/template_manifest.yaml
           yaml_paths: [paper_skeleton]
           when: current_shared_modular_latex_review

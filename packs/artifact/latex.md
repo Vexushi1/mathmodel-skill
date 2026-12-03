@@ -1,28 +1,20 @@
 # Artifact Pack：LaTeX 终稿
 
-本 Pack 只负责 **LaTeX 工程、编译和交付**。普通正文结构与表达服从 `modules/05_writing/paper_writing_protocol.md`，跨竞赛推理、规则等级、命题预算和 Citation Evidence 服从 `core/writing_reasoning_contract.yaml`；`modules/05_writing/latex.md` 只负责 LaTeX 载体、环境、引用、审计与编译接口。
+本 Pack 负责 LaTeX 工程与交付。正文按 `modules/05_writing/paper_writing_protocol.md`，数学与证据按 `core/writing_reasoning_contract.yaml`；`modules/05_writing/latex.md` 只负责 LaTeX 载体、环境、引用、审计与编译接口。
 
 ## 一、进入条件
 
 用户要求 LaTeX、可编译终稿、PDF 终稿或从 DOCX 迁移时加载。
 
-进入终稿前：
-
-- `模型论文框架.md` 为 current；
-- 当前模型、结果、主要图表和命题状态已锁定；
-- 具体数值按 `core/user_execution_contract.yaml#result_handoff` 追溯到实际工作簿；
-- Citation Evidence 已至少达到可审查状态；
-- stale 内容没有进入当前正文。
+进入终稿前，从 current `模型论文框架.md` 恢复模型、逐问结果、主要图表映射和命题，确认这些状态已锁定、Citation Evidence 可审查。摘要、正文、表格及附录的具体数值按 `core/user_execution_contract.yaml#result_handoff` 从实际工作簿复核；stale 内容先回上游更新。
 
 ## 二、输入与工程契约
 
 - 新建各赛事论文按 `config/competition_profiles.yaml#default_latex_template` 实例化共享模块化工程；
 - 工程根目录、主文件、图片和文献数据库使用 ASCII 文件名与路径；
-- 正式结果图来自标准工作簿与项目选定的 Python/MATLAB 绘图脚本；
-- 当前模型、逐问结果摘要、图表映射、命题和 Citation Evidence 从 `模型论文框架.md` 恢复；
-- 摘要、正文、表格和附录的具体数值重新从工作簿复核。
+- 正式结果图来自标准工作簿与项目选定的 Python/MATLAB 绘图脚本。
 
-新建且模板支持的工程默认采用 **模块化 LaTeX 源码**。下例中的 `main.tex` 泛指工程主文件；共享工程实例化后保留实际名称 `hsk_main.tex`，命令和审计以实际入口为准。`main.tex` 只承担文档入口、全局配置加载、章节编排、参考文献与附录入口，不作为长正文容器。最低工程：
+新建且模板支持的工程采用**模块化 LaTeX 源码**。下例 `main.tex` 泛指工程主文件；共享工程保留实际名称 `hsk_main.tex`，命令和审计使用实际入口。最低工程：
 
 ```text
 项目根目录/
@@ -57,27 +49,11 @@ CUMCM 工程使用仓库旧版 `cumcmthesis.cls` 时，`scripts/render_paper.py`
 
 ### 2.1 Modular LaTeX Source Contract
 
-模块化源码是 **Default**，不是为了拆文件而拆文件。目标是让语义 fragment 与物理 `.tex` 文件尽量一一对应，使局部 stale 能落实为局部源码修改。
+模块化源码是 **Default**。语义 fragment 与物理 `.tex` 文件对应，使局部 stale 落实为局部源码修改。
 
 #### `main.tex` 的职责
 
-`main.tex` 默认只包含：
-
-- `\documentclass`；
-- `\input{config/...}` 等全局配置入口；
-- `\begin{document}` / `\end{document}`；
-- `\maketitle`；
-- `\input{frontmatter/...}`、`\input{sections/...}`、`\input{appendices/...}`；
-- bibliography 入口及 CUMCM HSK 的全局命令。
-
-`main.tex` 默认不直接保存：
-
-- 长正文自然段；
-- 具体模型推导；
-- 大段结果分析；
-- 长公式、表格、figure、算法主体；
-- 完整摘要正文。
-
+`main.tex` 编排 `\documentclass`、`\input{config/...}`、文档环境、`\maketitle`、frontmatter、sections、bibliography、appendices 和全局命令。摘要、模型推导、结果分析及公式、图表、算法主体放入相应子文件。
 
 #### 子文件职责
 
@@ -126,9 +102,7 @@ model_review  -> final_latex/sections/09_evaluation.tex
 - 未知工程无法可靠识别时显式指定 `--profile`；
 - 编译统一调用 `scripts/render_paper.py`，必要时先 `--clean`。
 
-模块化工程的 **正式验收始终以 `main.tex` 全量编译为准**。单纯使用 `\input`/`\include` 不应宣传为显著缩短完整编译时间；它的直接收益是源码隔离、局部修改安全、错误定位和 diff 可读性。
-
-允许按需建立局部 preview 工程以加快章节排版迭代，但 preview 只用于视觉与局部语法检查，不能替代正式编译，因为它可能无法覆盖全局编号、跨章节引用、bibliography、目录、浮动体位置和分页。
+正式验收使用实际主文件全量审计和编译；局部 preview 用于排版与局部语法迭代。模块拆分便于局部修改、定位错误和查看 diff，全局编号、跨章节引用、bibliography、目录、浮动体与分页仍由完整工程检查。
 
 推荐迭代链：
 
@@ -157,13 +131,9 @@ model_review  -> final_latex/sections/09_evaluation.tex
 
 ## 五、Citation Evidence 与模块化工程检查
 
-助手通过 `scripts/render_paper.py` 编译工程并生成 `final_latex/latex_audit_report.yaml`。独立诊断接口见 `scripts/README.md`，模板 manifest 仍按 LaTeX Adapter 单独检查。
+助手通过 `scripts/render_paper.py` 调用 `audit_latex_project.py`，按实际主文件所在工程根目录递归展开 `\input` / `\include`，检查工程图，再将完整正文交给 `audit_paper_prose.py` 检查 prose/structure/BibTeX/framework。结果写入 `final_latex/latex_audit_report.yaml`；模板 manifest 另按 LaTeX Adapter 第七节检查。
 
-正式审计必须使用当前框架；显式提供但不存在的 `--framework` 必须 blocking，`--require-framework` 不允许退化为无框架审计。独立诊断只有按 formal 模式写出 current attestation 后才可参与正式证明链。
-
-审计递归展开项目内的 `\input` 和 `\include`。`scripts/audit_paper_prose.py` 继续作为包装器内部的 prose/structure/BibTeX/framework 审查实现，可用于维护级单元测试，但不再作为活动 LaTeX route 的默认入口。
-
-`audit_latex_project.py` 负责按 `main.tex` 所在工程根目录解析并递归展开项目内 `\input` / `\include`，执行确定性工程图检查，再把展开后的完整正文委托给 `audit_paper_prose.py` 的现有 prose/structure/BibTeX/framework 审查逻辑。拒绝正式编译无法按同一工程根目录解析的“子文件目录相对路径”。
+正式审计使用当前框架；显式提供但不存在的 `--framework` 为 blocking，`--require-framework` 保持框架必需。独立诊断接口见 `scripts/README.md`，只有 formal 模式生成的 current attestation 可进入正式证明链。`audit_paper_prose.py` 保持包装器内部实现及维护测试用途。
 
 模块化工程应确定性检查：
 
@@ -181,13 +151,12 @@ model_review  -> final_latex/sections/09_evaluation.tex
 ## 六、验收条件
 
 - 模块化工程交付当前 `.tex` 模块、模板类/样式文件、图片、`.bib`、PDF 和完整最新版 `模型论文框架.md`；
-- `hsk_main.tex` 装配各章节，正文写入模块；
 - 框架通过 `scripts/validate_model_paper_framework.py`；
 - 模块化项目由 `audit_latex_project.py` 递归覆盖主文件引用的全部当前 `.tex` fragment，且未留下 blocking，未解释的 review_required 已处理；
 - 正文核心图表有显式引用并与真实工作簿及所选 Python/MATLAB 绘图来源一致；
 - citation key 全部可解析，参考文献数据库无结构性冲突；
 - `scripts/render_paper.py` 自动生成的 `compile_report.yaml` 为 passed，当前 source bundle/PDF hash 与编译时记录一致；
-- 编译日志无 Error、未定义引用、缺失文献、缺图、字体错误和不可接受的 Overfull box；
-- 目录、页码、摘要、命题、图表和附录编号正确；
 - CUMCM HSK 工程通过仓库编译检查；
-- 助手已按 `modules/05_latex_compile_quality.md#终稿检查` 完成当前 PDF 逐页检查，正文数值、命题、图表和参考文献与当前框架/工作簿一致。
+- 正文数值、命题、图表和参考文献与当前框架/工作簿一致。
+
+交付前完整读取 `modules/05_latex_compile_quality.md`，完成日志、证明链、编号与版式检查。助手按其中“终稿检查”查看当前 PDF 的全部页面，并在已有终审记录中填写实际覆盖与发现。

@@ -14,7 +14,8 @@ class TestWritingExpressionProtocol(unittest.TestCase):
         for token in ("问题分析", "模型建立", "求解结果", "Local Narrative Chain", "Numeric Profile"):
             self.assertIn(token, protocol)
         self.assertIn("LaTeX Adapter", adapter)
-        self.assertIn("本文件不再拥有正文结构或表达规则", adapter)
+        self.assertIn("本模块负责把已确定的论文内容放入当前 LaTeX 模板，提供环境、引用、工程和编译接口", adapter)
+        self.assertIn("一级骨架、二三级标题与正文组织由上述 Authority 确定", adapter)
 
     def test_docx_and_cleanup_reference_shared_authorities(self):
         protocol = "modules/05_writing/paper_writing_protocol.md"
@@ -25,7 +26,7 @@ class TestWritingExpressionProtocol(unittest.TestCase):
             self.assertIn(reasoning, text, relative)
         cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
         self.assertIn("仅编辑普通自然语言的表达层", cleanup)
-        self.assertIn("定位并返回相应 Authority / 原有 review finding", cleanup)
+        self.assertIn("在原有 review finding 中记录位置和问题，返回对应 Authority", cleanup)
 
     def test_output_contract_points_to_shared_authorities(self):
         policy = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))["writing_policy"]

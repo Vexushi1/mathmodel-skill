@@ -15,6 +15,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import v10270_runtime_measurement as MEASURE
 import g1a_current_behavior as CURRENT
+import shared_template_expectations as EXPECTED
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,6 +104,129 @@ class CurrentG1ATests(unittest.TestCase):
 
     def compare(self, after):
         return MEASURE.compare_current(self.before, after, self.reference, self.current)
+
+    def test_word_review_requires_complete_protocol_for_same_and_changed_blob(self):
+        headings = [
+            "## 2. 模板与写作职责", "## 3. 每问的四个功能槽",
+            "## 4. Local Narrative Chain", "## 5. Paragraph Handoff Test",
+            "## 6. 前置章节内容", "## 7. 模型建立", "## 8. 模型求解",
+            "## 9. 求解结果、数值与术语", "## 10. 结果与验证的分层",
+            "## 11. Result → Validation Bridge", "## 12. 跨问递进",
+            "## 13. 图结果叙事", "## 14. 摘要",
+            "## 15. 模型评价、逐问结论与附录", "## 16. 引用与正文语言",
+        ]
+        section13 = "## 13. 图结果叙事"
+        old_headings = [heading for heading in headings if heading != section13]
+        original = "# Protocol fixture\nGlobal applicability.\n## 0. Unselected\nOutside review.\n"
+        for heading in headings:
+            original += heading + "\nCurrent rule.\n"
+            if heading == "## 5. Paragraph Handoff Test":
+                original += "## 5A. Cross-File Chapter Handoff\nConditional source.\n"
+            if heading == section13:
+                original += "### 13.0 Figure placement\nWord caption rule.\nAccepted value and unit rule.\n"
+        original += "## 17. Unselected\nOutside review.\n"
+        for root in (self.reference, self.current):
+            path = root / EXPECTED.PROTOCOL
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(original.encode("utf-8"))
+            (root / self.corpus).write_bytes(
+                b"schema_version: 1\ncases: [{id: review_word_readonly, request: review}]\n")
+            router = root / "core/router.yaml"
+            selection = old_headings if root == self.reference else headings
+            router.write_bytes(router.read_bytes() + yaml.safe_dump(
+                {"review_protocol": selection}, allow_unicode=True).encode("utf-8"))
+            self.commit(root)
+
+        def fixture_ranges(raw, selected_headings):
+            # This tiny source has only H2 sections and one H3 child.
+            lines = raw.decode("utf-8").splitlines()
+            boundaries = [i for i, line in enumerate(lines) if line.startswith("## ")]
+            selected = set(range(boundaries[0]))
+            for heading in selected_headings:
+                start = lines.index(heading)
+                end = next((i for i in boundaries if i > start), len(lines))
+                selected.update(range(start, end))
+            ranges = []
+            for index in sorted(selected):
+                if ranges and index == ranges[-1][1]:
+                    ranges[-1][1] = index + 1
+                else:
+                    ranges.append([index + 1, index + 1])
+            return ranges
+
+        def capture(root, selected_headings):
+            report = self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+            case = report["cases"][0]
+            case["id"] = "review_word_readonly"
+            case["behavior"].update(load_order=list(EXPECTED.WORD_REVIEW_LOAD),
+                                    writing_mode=None, writing_stage_ids=[])
+            raw = (root / EXPECTED.PROTOCOL).read_bytes()
+            case["behavior"]["read_now"].append({
+                "path": EXPECTED.PROTOCOL, "origin": "skill", "resolution": "exact", "when": None,
+                "selectors": {"headings": list(selected_headings)},
+                "ranges": fixture_ranges(raw, selected_headings),
+            })
+            case["read_source_sha256"]["read_now"].append(hashlib.sha256(raw).hexdigest())
+            return report
+
+        def expected_ranges(reference, candidate, path, selectors):
+            self.assertEqual(path, EXPECTED.PROTOCOL)
+            self.assertEqual(set(selectors), {"headings"})
+            return fixture_ranges(candidate.source(path), selectors["headings"])
+
+        self.before = capture(self.reference, old_headings)
+        # The fixture isolates this read_now row; its conditional contract is explicitly empty.
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]), \
+                patch.object(EXPECTED, "word_review_expected", return_value=[]), \
+                patch.object(EXPECTED, "expected_ranges", side_effect=expected_ranges):
+            for changed in (False, True):
+                if changed:
+                    path = self.current / EXPECTED.PROTOCOL
+                    path.write_bytes(original.replace("Word caption rule.",
+                                                     "Current Word caption rule.\nCurrent reference rule.").encode("utf-8"))
+                    self.commit(self.current)
+                after = capture(self.current, headings)
+                self.assertEqual(
+                    self.before["cases"][0]["read_source_sha256"]["read_now"][-1]
+                    == after["cases"][0]["read_source_sha256"]["read_now"][-1], not changed,
+                )
+                with self.subTest(changed_blob=changed):
+                    self.assertEqual(self.compare(after)["status"], "pass")
+                for mutation in ("omit_section13", "truncate_section13", "selector", "selector_order",
+                                 "when", "other_source_order", "pause", "gate", "execution"):
+                    broken = deepcopy(after)
+                    case = broken["cases"][0]
+                    behavior = case["behavior"]
+                    row = behavior["read_now"][-1]
+                    raw = (self.current / EXPECTED.PROTOCOL).read_bytes()
+                    if mutation == "omit_section13":
+                        row["selectors"]["headings"].remove(section13)
+                        row["ranges"] = fixture_ranges(raw, row["selectors"]["headings"])
+                    elif mutation == "truncate_section13":
+                        # Keep the section heading, but omit its final substantive line.
+                        omitted = raw.decode("utf-8").splitlines().index("## 14. 摘要")
+                        row["ranges"] = [part for start, end in row["ranges"]
+                                         for part in ([[start, omitted - 1], [omitted + 1, end]]
+                                                      if start <= omitted <= end else [[start, end]])
+                                         if part[0] <= part[1]]
+                    elif mutation == "selector":
+                        row["selectors"]["headings"][-1] = "## 17. Unselected"
+                    elif mutation == "selector_order":
+                        row["selectors"]["headings"].reverse()
+                    elif mutation == "when":
+                        row["when"] = "current_cumcm_review"
+                    elif mutation == "other_source_order":
+                        behavior["read_now"][:2] = reversed(behavior["read_now"][:2])
+                        hashes = case["read_source_sha256"]["read_now"]
+                        hashes[:2] = reversed(hashes[:2])
+                    elif mutation == "pause":
+                        behavior["pause_state"] = "awaiting_model_approval"
+                    elif mutation == "gate":
+                        behavior["pre_delivery_gates"] = [{"name": "model_approval"}]
+                    else:
+                        behavior["task_code_execution_allowed"] = True
+                    with self.subTest(changed_blob=changed, mutation=mutation):
+                        self.assertEqual(self.compare(broken)["status"], "blocked")
 
     def test_comparison_rejects_mismatched_report_identity(self):
         after = self.capture_fixture(self.current, [[1, 2]], [[1, 1], [3, 4]])

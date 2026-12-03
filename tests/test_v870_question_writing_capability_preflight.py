@@ -265,7 +265,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("final_model_relation", self.cleanup)
         self.assertIn("key_bridge_relation", self.cleanup)
         self.assertIn("routine_algebra", self.cleanup)
-        self.assertIn("不能仅因“不是最终模型公式”删除", self.cleanup)
+        self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
         self.assertIn("用户本轮没有再次提到这些能力", self.cleanup)
 
     def test_review_checks_state_to_activation_instead_of_keywords(self):

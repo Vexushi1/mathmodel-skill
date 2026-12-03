@@ -1,6 +1,6 @@
 # Artifact Pack：算法推理与论文流程呈现
 
-本 Pack 只负责把**已经确定的数学模型与真实求解逻辑**转成论文可读的算法流程。跨竞赛的准入、三态选择、Algorithm Trace 与证据闭环服从 `core/writing_reasoning_contract.yaml#algorithm_presentation`；正文位置与表达服从 `modules/05_writing/paper_writing_protocol.md`。本文件不得把通用算法百科、求解源码或题目专属实现复制成第二套模型规则。
+本 Pack 将已确定的数学模型和真实计算步骤写成论文算法。准入、三态选择、Algorithm Trace 与证据闭环按 `core/writing_reasoning_contract.yaml#algorithm_presentation`；正文位置与表达按 `modules/05_writing/paper_writing_protocol.md`。
 
 机理/几何题中的精确事件判据、Event Topology、Reduction Provenance、Multi-resource Composition 和 Solver Applicability 由 `modules/02_model_design.md` 与对应 Task Pack 在模型设计阶段确定；本 Pack 只消费 current 语义并把真实控制逻辑呈现出来。
 
@@ -71,25 +71,7 @@
 
 ## 三、Algorithm Trace
 
-正式采用 `stepwise` 或 `pseudocode` 前，先在 current 项目框架中建立轻量 Algorithm Trace。建议字段：
-
-```text
-Algorithm ID
-对应小问
-算法作用
-输入
-状态/决策变量
-核心操作
-循环/分支或阶段转换
-Formula anchors
-Proposition anchors
-Constraint anchors
-终止条件
-输出
-Implementation code anchors
-presentation mode
-status
-```
+正式采用 `stepwise` 或 `pseudocode` 前，按 `core/writing_reasoning_contract.yaml#algorithm_presentation.internal_trace` 在当前项目框架中建立 Algorithm Trace。字段与状态按该合同填写，连接本问相关的公式、命题、约束、真实代码和结果锚点。
 
 Trace 的目标闭环为：
 
@@ -155,8 +137,6 @@ Trace 的目标闭环为：
 ### 6.2 分阶段数学步骤版
 
 适合 `stepwise`。使用 `Step 1`、`Step 2` 等阶段标题，每一步可直接嵌入本题公式、参数范围和停止条件。阶段数量由真实求解链决定，不固定为 4、5 或 6 步。
-
-该形式尤其适合“全局搜索 + 局部精修”“标定 + 反演 + 后处理”“分层优化”“训练 + 校准 + 决策”“候选事件定位 + 局部边界精修”“代理分配 + 原模型回算”等多阶段过程。
 
 ## 七、LaTeX 与模板安全
 

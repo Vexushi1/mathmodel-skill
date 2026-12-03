@@ -204,7 +204,9 @@ class TestV800WritingRuntime(unittest.TestCase):
     def test_latex_is_adapter_not_structure_authority(self):
         self.assertIn("LaTeX Adapter", self.adapter)
         self.assertIn("Template-First", self.adapter)
-        self.assertIn("本文件不再拥有正文结构或表达规则", self.adapter)
+        self.assertIn("本模块负责把已确定的论文内容放入当前 LaTeX 模板", self.adapter)
+        self.assertIn("modules/05_writing/paper_writing_protocol.md", self.adapter)
+        self.assertIn("一级骨架、二三级标题与正文组织由上述 Authority 确定", self.adapter)
         self.assertIn("目标函数不得为了大括号整齐而塞进约束系统", self.adapter)
         self.assertIn("template_id / instruction_source / override_scope", self.adapter)
 

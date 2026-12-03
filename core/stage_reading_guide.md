@@ -113,14 +113,13 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/writing_reasoning_contract.yaml`
 - read_now: `core/output_contract.yaml`; selector=['per_question']
 - read_now: `core/workbook_schema.yaml`
-- read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 2. 模板与写作职责', '## 3. 每问的四个功能槽', '## 4. Local Narrative Chain', '## 5. Paragraph Handoff Test', '## 6. 前置章节内容', '## 7. 模型建立', '## 8. 模型求解', '## 9. 求解结果、数值与术语', '## 10. 结果与验证的分层', '## 11. Result → Validation Bridge', '## 12. 跨问递进', '## 14. 摘要', '## 15. 模型评价、逐问结论与附录', '## 16. 引用与正文语言']
+- read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 2. 模板与写作职责', '## 3. 每问的四个功能槽', '## 4. Local Narrative Chain', '## 5. Paragraph Handoff Test', '## 6. 前置章节内容', '## 7. 模型建立', '## 8. 模型求解', '## 9. 求解结果、数值与术语', '## 10. 结果与验证的分层', '## 11. Result → Validation Bridge', '## 12. 跨问递进', '## 13. 图结果叙事', '## 14. 摘要', '## 15. 模型评价、逐问结论与附录', '## 16. 引用与正文语言']
 - read_now: `modules/04_figure_evidence.md`; selector=['## C 类：各问结果图合同', '## Figure Evidence 层级', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## 图题、配色与风格', '## 入文闭环']
 - read_now: `config/competition_profiles.yaml`
 - read_now: `packs/artifact/review.md`
 - read_now: `templates/review/final_review_matrix.yaml`
 - read_now: `packs/artifact/algorithm_flow.md`
 - conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['## 5A. Cross-File Chapter Handoff']; when=current_shared_modular_latex_review
-- conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['### 13.0 CUMCM 图表的正文落点：先论证职责，后图型']; when=current_cumcm_review
 - conditional: `templates/latex/cumcm/hsk/template_manifest.yaml`; selector=['paper_skeleton']; when=current_shared_modular_latex_review
 - conditional: `core/writing_runtime_contract.yaml`; selector=['per_question_writing_capability_preflight']; when=current_shared_progressive_writing_review
 - conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review

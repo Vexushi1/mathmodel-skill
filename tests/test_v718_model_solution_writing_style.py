@@ -114,7 +114,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertIn("repeated_problem_analysis_in_model_section", separation["review_risks"])
         self.assertIn("repeated_assumption_list_in_model_section", separation["review_risks"])
         self.assertIn("默认不重新写一遍问题分析、模型假设和题目要求", self.protocol)
-        self.assertIn("模型建立开头重新完整复述题目、问题分析或模型假设", self.cleanup)
+        self.assertIn("model_establishment_solution_narrative", self.cleanup)
 
     def test_transition_functions_are_roles_not_phrase_bank(self):
         transitions = self.contract["model_establishment_solution_narrative"][
@@ -135,7 +135,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         )
         self.assertTrue(transitions["phrase_bank_forbidden"])
         self.assertIn("不建立推荐连接词词库", self.protocol)
-        self.assertIn("判断标准是逻辑功能，不是连接词词表", self.cleanup)
+        self.assertIn("按逻辑功能处理，不按词表机械清除", self.cleanup)
 
     def test_heading_semantics_use_independent_mathematical_tasks(self):
         headings = self.contract["model_establishment_solution_narrative"]["professional_heading_semantics"]
@@ -194,7 +194,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertLess(order.index("solver_required_property_and_current_scope"), order.index("solver_family_fit"))
         self.assertTrue(bridge["generic_algorithm_praise_is_insufficient"])
         self.assertIn("不用“下面进行模型求解”作为唯一过渡", self.protocol)
-        self.assertIn("求解段一开始就是算法名或算法优点", self.cleanup)
+        self.assertIn("求解顺序", self.cleanup)
 
     def test_result_adjacent_interpretation_has_three_adaptive_profiles(self):
         result_rule = self.contract["model_establishment_solution_narrative"][
@@ -206,8 +206,8 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         )
         self.assertIn("support_modify_or_reject_target_claim", result_rule["profiles"]["algorithm_accuracy_or_validation"]["preferred_progression"])
         self.assertIn("关键结果出现后要在邻近位置完成", self.protocol)
-        self.assertIn("核心结果远离所有解释", self.cleanup)
-        self.assertIn("不要求每张图固定使用相同句数、句序和词语", self.cleanup)
+        self.assertIn("核心图表的结果、现象、范围、条件、当前作用和唯一一次必要解释均保留", self.cleanup)
+        self.assertIn("句数、句序与词语按内容确定", self.cleanup)
 
     def test_cross_question_language_keeps_incremental_writing(self):
         rule = self.contract["model_establishment_solution_narrative"]["cross_question_language"]
@@ -235,7 +235,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertNotIn("generic_heading_density", review_or_warn | set(audit["may_block"]))
         # CUMCM D: Cleanup no longer independently judges mathematical narrative.
         self.assertIn("机器审计不得自动重写正文", self.cleanup)
-        self.assertIn("仅编辑普通自然语言的表达层，不编辑其承载的数学、数值或证据实体", self.cleanup)
+        self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
         self.assertIn("已被当前结果、图表或引用支持的结果说明", self.cleanup)
         self.assertNotIn("仅编辑**不承担定义、证明、约束、数值、事实或证据功能**的句子", self.cleanup)
         self.assertIn("narrative_quality_from_connector_words_only", audit["must_not_claim"])

@@ -1,10 +1,8 @@
 schema_version: 1.11.0
 role: >-
-  跨数学建模竞赛的正文推理与证据治理权威。约束核心公式的来源—推导—去向、共享基础模型、
-  跨问递进、结构化简、模型/求解器/验证器角色、优化模型表达、模型建立理由与适用边界、
-  模型建立—求解—结果解释的连续叙事、问题章节内部小节架构、详略分配、图表结果叙事、算法说明、
-  数值参数证据、命题预算、引用证据、术语一致性、数字与单位展示、标题主张、深化证据处置和正文必要性；
-  不规定具体题型、固定算法、固定章节名或载体排版细节。
+  数学推理与证据语义的权威：定义公式闭环、共享与跨问依赖、结构化简、模型/求解器/验证器角色、
+  建模与求解依据、命题和算法、参数与引用证据、术语、数值、主张强度及依赖失效。
+  正文组织与表达由 modules/05_writing/paper_writing_protocol.md 定义；本合同保留其语义约束和兼容索引。
 
 scope:
   competitions: all
@@ -494,8 +492,8 @@ model_establishment_solution_narrative:
     - detail_allocation
     - figure_result_narrative
   principle: >-
-    已批准的模型数学语义进入正文后，应沿当前对象、关系、计算困难与证据自然推进；
-    不把变量、公式、算法和结果按合同字段拼成彼此断裂的技术报告，也不为追求流畅改写模型事实。
+    保持已批准的数学语义，按当前对象、关系、计算困难与证据推进。
+    正文组织和表达执行 Paper Writing Protocol §2–§13。
   authority_links:
     formula_semantics: formula_reasoning_chain
     formula_roles: formula_reasoning_chain.formula_role_taxonomy
@@ -511,8 +509,7 @@ model_establishment_solution_narrative:
     claim_strength: claim_strength_calibration
   stage_separation:
     rule: >-
-      进入“问题X模型建立与求解”后默认不重新完整复述问题分析、模型假设或题目要求；
-      只保留推动当前数学关系所需的短承接，以及某个既有假设对当前公式或边界的直接后果。
+      模型建立不重新完整复述问题分析、模型假设或题目要求；只承接当前关系所需的条件及其对公式、边界的直接后果。
     review_risks:
       - repeated_problem_analysis_in_model_section
       - repeated_assumption_list_in_model_section
@@ -526,12 +523,9 @@ model_establishment_solution_narrative:
       - state_structural_or_problem_consequence
       - continue_to_next_relation_final_model_or_solution
     reasoning_unit_rule: >-
-      一个自然段可以承载多个彼此依赖的推理动作，只要它们围绕同一局部数学任务连续推进；
-      当模型选择、solver 介绍、指标定义、结果解释等内容彼此没有直接依赖或需要不同证据来源时，应分成独立推理单元，
-      不能为了“少段落”压成一个长句或一个信息过载段。
+      彼此依赖的推理动作可在同段连续展开；模型选择、solver 介绍、指标定义、结果解释若无直接依赖或证据来源不同，则分段。
     paragraph_split_rule: >-
-      分段依据语义依赖、对象切换、证据角色和下游任务变化，不按固定字符数、句数、公式数或版面长度切分。
-      同一推理链很长时可以跨多个自然段连续展开；短段若已完整闭合一个独立推理单元也不因字数少而合并。
+      按语义依赖、对象、证据角色和下游任务分段，不按固定字符数、句数、公式数或版面长度切分；完整短段可独立，长链可跨段。
     rules:
       - 相邻公式服务同一数学任务时优先连续推演，不为每个关系机械命名一个“模型”。
       - 一个自然段可同时承担解释、公式与下游用途，只要逻辑连续；不要求“公式一段、解释一段”。
@@ -542,23 +536,19 @@ model_establishment_solution_narrative:
     consumes: formula_reasoning_chain
     functional_sequence: [need, basis, formula, meaning, consequence]
     context_recoverability_rule: >-
-      对非显然公式或连续公式组，邻近正文应让读者恢复“当前已知什么、还缺什么关系、为什么引入本式、依据怎样推出、得到后有什么作用”。
-      这是信息关系而不是固定句序；多个功能可合并表达，但不能省掉决定理解的桥接。
+      非显然公式或公式组的邻近正文应说明当前已知什么、还缺什么关系、本式的依据及后续作用；表达方式见 Paper Writing Protocol §7。
     compression_rule: >-
-      need、basis、meaning、consequence 可以合并成一到数句，不要求五个标签逐项显式出现；
-      对核心关系，邻近正文至少应让读者恢复“为什么此时需要该式”和“该式得到后下一步怎样变化”。
+      need、basis、meaning、consequence 可合并表达；核心关系仍须交代此时引入的理由与下一步用途。
     condition_locality_rule: >-
-      关键成立条件、近似范围、定义域、边界、局部性或失效条件应尽量贴近对应公式/变换首次使用处；
-      若这些条件已经在邻近段或明确锚点完整给出，可引用而不重复。不得把决定公式适用性的条件统一拖到章节末尾。
+      关键成立条件、近似范围、定义域、边界、局部性和失效条件贴近首次使用处；邻近段或明确锚点已有完整条件时可引用。
     meaning_priority: >-
-      符号首次出现时先完成必要定义；符号已经定义后，公式后的正文优先解释结构作用、问题转化、可行域变化、
-      判据变化或下一计算用途，而不是逐个翻译符号。
+      首次出现先定义符号；符号已经定义后，优先解释公式对结构、可行域、判据或下一计算的作用。
     low_value_patterns:
       - source_free_related_theory_statement
       - repeated_symbol_translation_without_new_role
       - formula_declared_as_model_without_downstream_consequence
   transition_function_governance:
-    principle: 不建立连接词词库；过渡句的价值由逻辑功能决定，而不是由“因此、进一步、下面”等表面词决定。
+    principle: 按真实逻辑功能组织过渡，表达方式见 Paper Writing Protocol §7–§8。
     functional_roles:
       - inherit
       - gap
@@ -569,8 +559,7 @@ model_establishment_solution_narrative:
       - interpret
       - increment
     rule: >-
-      模型建立、求解与结果之间的过渡至少承担一种真实逻辑功能；纯“下面建立模型、下面进行求解、接下来分析结果、
-      本节主要研究”一类管理型元话语若没有同时传递对象、困难、转化、求解入口或结果含义，应删除或并入有效句。
+      过渡须传递对象、困难、转化、求解入口或结果含义；无此作用的阶段预告删除或并入有效句。
     phrase_bank_forbidden: true
   professional_heading_semantics:
     governance_level: default
@@ -632,8 +621,7 @@ model_establishment_solution_narrative:
           - level_three_is_invalid_from_count_only
           - proof_case_algorithm_step_or_table_group_is_heading_depth
     principle: >-
-      既定论文大章节结构保持不变；只在当前大章节内部，根据真实局部数学依赖与求解认知顺序安排二级/三级小节、
-      公式、solver、结果和验证。局部顺序用于恢复解题思路，不得升级为重排问题一、问题二、问题三的全文排序权。
+      保持论文大章节及问题顺序；本问内部按真实数学依赖与求解认知顺序安排小节、公式、solver、结果和验证。
     ordering_basis:
       - local_mathematical_dependency
       - local_solution_reasoning_sequence
@@ -660,32 +648,25 @@ model_establishment_solution_narrative:
         validate: 针对真实风险或备选方法使用已验收证据检验结论、明确稳定范围及失效边界。
       heading_choice_rule: 见 Paper Writing Protocol §3.1。
       optional_validation_rule: >-
-        只有独立且有真实证据支持的模型检验或对照任务才独立设置 VALIDATE；
-        两者均无必要时不设置该二级标题，也不虚构实验、检验图或 03B。
+        独立且有真实证据的检验或对照任务设置 VALIDATE；无此任务时省略，不补造实验、图或 03B。
       comparison_naming_rule: >-
-        已实际执行并验收可比较的替代数学模型或同一数学模型的不同算法对照时，
-        可使用“模型检验与对照”，并区分 model comparator 与 algorithm comparator；
-        只有参数变化、现实场景扰动或敏感性而无独立 comparator 时使用“模型检验”。
-        仅设想过其他模型/算法、没有 accepted evidence 时不得使用“与对照”冒充已完成比较。
+        已执行并验收的可比 model comparator 或 algorithm comparator 使用“模型检验与对照”，并说明比较类型；
+        仅参数、场景或敏感性检验且无独立 comparator 时使用“模型检验”。标题对应实际 accepted evidence。
       local_result_rule: >-
-        “模型求解结果与分析”既呈现关键答案也解释决定性趋势、数值与问题含义；
-        不把主要结果解释挪到 VALIDATE。
+        “模型求解结果与分析”就地呈现关键答案、决定性趋势和数值含义。
     third_level_judge_readability:
       governance_level: default
       authority: Paper Writing Protocol §2.1
     adaptive_separation:
       authority: Paper Writing Protocol §2.2
     local_dependency_rule: >-
-      同一大章节内部若任务 B 的定义、判据、可行域、目标或计算依赖任务 A，则默认先完成 A 再展开 B；
-      solver 不早于其消费的模型结构，结果不早于计算依据，验证不早于被验证的主结果。
+      本问任务 B 依赖 A 的定义、判据、可行域、目标或计算时，先完成 A；solver 不早于模型结构，结果不早于计算依据，验证不早于主结果。
     top_level_skeleton_rule: >-
-      中文国赛既有“符号说明 → 数据说明/必要数据预处理 → 共享基础模型/模型准备 → 问题一 → 问题二 → ……”
-      大章节骨架及问题顺序不由本规则改变；可选章节是否启用继续服从既有 Authority。
+      沿用 Template Manifest 的“符号说明 → 数据/预处理 → 共享基础 → 问题一 → 问题二 → ……”骨架和可选章条件。
     python_log_rule: >-
-      “符合求解顺序”指数学认知顺序，不是读取数据、构造缓存、并行搜索、保存文件等代码执行日志顺序；
-      实现细节只有改变数学方法或复现结论时才进入正文。
+      正文按数学认知顺序展开；读取、缓存、并行、保存等实现细节仅在影响方法或结论复现时入文。
     cross_question_rule: >-
-      后问对前问的真实依赖只改变后问开头的继承说明和新增数学任务，不把后问专属内容提前到前问章节，也不重排问题章节。
+      后问在本章说明真实继承和新增任务，保持问题章节顺序及专属内容归属。
     data_section_internal_order:
       - model_required_data_object_or_field
       - necessary_quality_treatment
@@ -713,14 +694,11 @@ model_establishment_solution_narrative:
   detail_allocation_governance:
     governance_level: default
     principle: >-
-      正文篇幅按“对模型成立、求解方法、结果可信和最终答案的决定性”分配，而不是平均分配给所有公式、算法和结果；
-      详写意味着关键信息链完整，不等于字数更长。
+      按内容对模型成立、求解、结果可信和答案的作用分配篇幅；详写意味着关键信息链完整，不等于字数更长。
     role_allocation_review: >-
-      写作前先按独立数学任务分配 MODEL/SOLVE/RESULT/VALIDATE 内容，再确定需要三级标题的关键任务；
-      MODEL 优先保留非显然建模理由、公式桥接与决定性约束，SOLVE 优先说明本题特定 solver 适配与计算前提，
-      RESULT 优先呈现直接答案及其局部解释，VALIDATE 仅对实际证据支持的风险或对照展开。
-      不因普通变量定义、单一图表、通用算法知识占据篇幅而压缩核心推导与结果含义；
-      也不设置各功能槽的字数、图数和标题数量配额。
+      按真实任务分配 MODEL/SOLVE/RESULT/VALIDATE，再确定小节。
+      优先保留建模理由与核心推导、solver 适配及前提、直接答案与解释、实际检验与对照；具体组织见 Paper Writing Protocol §3、§7–§11。
+      普通定义和算法背景不挤占核心链，各功能槽不设字数、图数或标题配额。
     expand_when_any:
       - determines_model_structure
       - determines_predicate_or_boundary
@@ -776,8 +754,7 @@ model_establishment_solution_narrative:
     no_word_count_rule: true
     simple_problem_anti_bloat: true
     simple_problem_rule: >-
-      若本问只有直接解析关系或简单计算，不强制增加多个小节、算法段、核心模型汇总、结果图或额外验证；
-      Detail Allocation 只能压缩和突出已有必要信息，不能制造不存在的复杂性。
+      直接解析或简单计算题只保留必要信息；小节、算法、模型汇总、图和验证按实际需要设置。
     machine_audit_scope:
       may_review:
         - decisive_derivation_overcompressed
@@ -798,14 +775,12 @@ model_establishment_solution_narrative:
       - parameter_accuracy_termination_or_convergence_condition
       - map_solver_output_back_to_model_variables
     bridge_rule: >-
-      模型建立结束后进入 solver 时，邻近文字应至少说明最终可计算结构、求解困难、可利用性质、关键 solver 前提、搜索对象或目标评价方式之一；
-      不用“下面进行模型求解”作为唯一桥接。
+      solver 入口说明当前可计算结构、困难、可利用性质、必要前提、搜索对象或目标评价方式；表达见 Paper Writing Protocol §8。
     method_introduction_rule: >-
-      标准算法未修改时只介绍与本题变量、目标、约束、参数、初值和停止规则有关的内容；
-      算法真正改进时才说明新增算子或更新规则及其对应的模型困难。
+      标准算法只介绍本题的变量、目标、约束、参数、初值和停止规则；有实际改进时说明新增算子、更新规则及所解决的困难。
     generic_algorithm_praise_is_insufficient: true
   result_adjacent_interpretation:
-    principle: 核心结果出现后应在邻近位置解释其数学或现实含义，不把所有解释推迟到章节末尾，也不逐格复述表格或逐点复述曲线。
+    principle: 核心结果附近解释数学或现实含义，按 Paper Writing Protocol §8、§13 提炼决定性信息。
     profiles:
       point_optimum_or_parameter:
         preferred_progression:
@@ -829,7 +804,7 @@ model_establishment_solution_narrative:
           - whether_core_conclusion_changes
           - support_modify_or_reject_target_claim
     rule: >-
-      上述 progression 是信息功能清单而非固定句数；根据当前证据压缩或合并，不要求每张图、每张表完整重复同一模式。
+      按当前证据组合上述信息功能，不设固定句数或统一图表叙述模式。
   figure_result_narrative:
     governance_level: default
     functional_sequence:
@@ -840,27 +815,22 @@ model_establishment_solution_narrative:
       - explain_supported_reason_when_available
       - close_to_answer_or_next_step_when_needed
     identity_rule: >-
-      图第一次进入当前结果段时，邻近正文应让评委知道图展示哪些变量/对象之间的关系以及它在当前问题中的作用；
-      不得只写“结果如图X所示”，也不逐字重复完整 caption。
+      首次引用图时说明对象关系和当前作用；具体表达见 Paper Writing Protocol §13。
     caption_body_role_rule: >-
-      图题负责识别对象、关系、范围和必要统计口径；坐标轴、图例、colorbar、panel label 与必要直接标注负责读数；
-      正文负责决定性特征、证据支持的解释和对当前问题的含义。三层不得机械重复，也不得把长篇结果分析塞入 caption。
+      图题负责识别对象、关系、范围和统计口径；坐标轴、图例、colorbar、panel label 和直接标注负责读数；正文负责决定性特征、解释和题意。各层分工见 Paper Writing Protocol §13。
     feature_rule: >-
-      只分析决定当前结论的趋势、极值、拐点、阈值、稳定区间、分组差异、收敛区间、空间结构或异常，不逐点读图。
+      按当前结论提炼决定性趋势、极值、拐点、阈值、区间、分组差异、空间结构或异常。
     quantify_rule: >-
-      只把阈值、极值、最优点、关键区间、误差、相对变化量、关键时间/坐标等决定判断的数值带入正文；精度继续服从 Numeric Profile。
+      正文量化决定判断的阈值、极值、区间、误差、变化量和时间/坐标，精度按 Numeric Profile。
     question_link_rule: >-
-      图分析必须说明关键特征如何缩小参数范围、选择策略、判断要求、支持当前答案或为下一局部求解步骤提供依据，不能停留在视觉描述。
+      说明关键特征怎样支持参数范围、策略、题目要求、当前答案或下一步求解。
     cause_rule: >-
-      原因解释优先来自当前模型方程、约束活跃性、物理/几何机制、统计结构、资源竞争、边界效应或已证实数据规律；
-      若现有模型/证据不足以解释原因，只描述可确认现象与问题含义，不为“分析充分”编造机制。
+      原因须有当前模型或证据支持；依据不足时只描述已确认现象与问题含义，具体来源见 Paper Writing Protocol §13。
     closure_rule: >-
-      当图承担当前局部任务的关键证据且前文尚未完成 answer link 时，可用一句简短语言收回当前结论、参数区间、答案或下一步输入；
-      若前一句已经完成收束，不重复总结。
+      关键图证据尚未接到答案时，补明当前结论、参数区间或下一步输入；已有收束时省略重复总结。
     cumcm_evidence_slot_placement:
       principle: >-
-        优先将图表放在它首次支撑关键数学判断或答案的位置，而不是根据图型、文件名、
-        来源工作簿或 Figure level 机械分类；同一图表原则上在主要落点呈现一次，其他章节按编号回指。
+        图表放在首次支撑关键判断或答案处，主要落点呈现一次，其余章节按编号回指；实际落位执行 Paper Writing Protocol §13.0。
       default_by_primary_role:
         model: 机理、几何、网络结构及关键约束来源示意，支撑模型关系和判据。
         solve: 算法实际计算逻辑、必要的离散精度、残差、收敛和可行性证据。
@@ -876,9 +846,7 @@ model_establishment_solution_narrative:
         只有已验收的 current 数值/图证据可入文，03B 缺失时不得补造敏感性与对照图。
         预登记到正文的盘点、落位和实际引用回填统一消费 modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型，在 CUMCM HSK 骨架中按实际小问落位。
       figure_table_prose_rule: >-
-        图表应紧邻首次有效引用与决定性解释；图题/表题识别对象及比较口径，
-        轴/图例/表头/表注负责读数，正文解释关键值、趋势、差异、题意与证据边界；
-        精确单点结果优先文字或表格，不机械将全部结果制成图，也不连续裸堆图表。
+        图表紧邻首次有效引用和决定性解释，各层职责见 Paper Writing Protocol §13；精确单点结果优先文字或表格。
       revision_boundary: >-
         只修改图表论文落点、caption 或邻近正文时，不使已批准数学模型或 accepted 数值自动失效，
         也不触发主计算或 03B 重算；但相应 Figure/Framework、LaTeX source bundle、
@@ -887,7 +855,7 @@ model_establishment_solution_narrative:
       - introduce_local_role -> figure -> nearby_feature_value_question_link_reason -> next_local_task
       - short_introduction -> decisive_value_when_needed -> figure -> interpretation_and_closure
     multi_panel_rule: >-
-      多面板图先说明共同问题，再只解释各 panel 对结论有独立贡献的差异；若多个 panel 重复同一趋势，用一句综合解释即可。
+      先说明共同问题，再解释各 panel 的独立贡献；重复趋势合并说明。
     adaptive_profiles:
       parameter_response_or_sensitivity: [trend, threshold, stable_interval, conclusion_change]
       optimization_convergence: [objective_change, stable_region, termination_or_accuracy_support, no_global_optimum_inference]
@@ -915,32 +883,26 @@ model_establishment_solution_narrative:
   table_result_readability:
     governance_level: default
     purpose: >-
-      让结果表在不依赖作者内部运行命名的情况下可被评委快速读懂，同时保持 accepted workbook 的数值、单位、指标定义和精度不变。
+      按 Paper Writing Protocol §13 呈现可独立读懂的表格，保持 accepted workbook 的数值、单位、指标定义和精度。
     title_rule: >-
-      表题应说明研究对象、比较内容或关系；必要时补充时间、地区、场景、样本或统计口径。
-      “模型结果”“算法对比”“结果表”一类标题若不能说明比较什么，应补足对象或比较任务。
+      表题说明研究对象、比较内容或关系，并按需补充时间、地区、场景、样本和统计口径。
     header_rule: >-
-      列名优先使用现实含义，必要时保留符号；单位放在表头或紧邻表注中并与实际量纲一致。
-      仅写 t_c、Cmax、eps 等内部符号时，若读者不能就地恢复含义，应补充可读名称或邻近解释。
+      列名说明现实含义，必要时保留符号或邻近解释；表头或表注给出符合实际量纲的单位。
     row_label_rule: >-
-      行名优先使用模型、方案、样本、地区或场景的可读名称。内部 run id、代码变量名、文件名或实验编号只有在正文确实需要追踪时才保留，
-      并应给出对应显示名称，不能让评委自行解码内部标识。
+      行名用可读的模型、方案、样本、地区或场景名称；确需追踪的 run id、代码名、文件名或实验号同时给出显示名称。
     comparison_context_rule: >-
-      比较表必须让读者恢复比较基准、时间/场景范围、样本口径及必要的 baseline；不同计算口径的同名指标必须区分。
+      交代比较基准、时间/场景、样本和 baseline；区分计算口径不同的同名指标。
     metric_direction_rule: >-
-      不能默认所有指标“越大越好”。误差、风险、损失、拟合、收益、约束余量等按实际定义说明优劣方向；
-      方向已由上下文明确时不重复解释，方向不显然时在表头、表注或邻近正文说明。
+      按指标实际定义说明优劣方向；上下文已明确时复用，否则在表头、表注或邻近正文补明。
     dimensionless_rule: >-
-      无量纲量标明“无量纲”或给出清楚定义；不得为了表头整齐虚构单位。
+      无量纲量标明“无量纲”或给出清楚定义，单位以实际量纲为准。
     primary_question_rule: >-
-      一张表通常服务一个主要比较问题，可以包含共同支撑该问题的多个指标；若多个互不相关任务混在同一宽表中，应拆分比较维度或使用分组表头，
-      不靠缩小字号、压缩列名或省略单位硬塞。
+      一张表服务一个主要比较问题；无关任务拆表或分组，保留可读字号、完整列名和单位。
     source_precision_invariant: >-
       可读性修改只改变显示名称、说明和布局，不改变 accepted 数值、单位、百分比/百分点口径、绝对/相对误差定义、排序规则或 Numeric Profile 精度。
       题目指定表格格式和官方输出结构优先，不得为了论文美观改写工作簿字段或提交格式。
     caption_body_role_rule: >-
-      表题负责识别对象与比较任务，表头/行名/表注负责读数条件，正文只提炼决定性差异、排序、约束状态、不确定区间及其题意；
-      不逐格复述，也不把全部解释塞入表题或表注。
+      表题识别比较任务，表头/行名/表注提供读数条件，正文提炼决定性差异、排序、约束状态、不确定区间及题意，不逐格复述。
     machine_audit_scope:
       may_review:
         - table_internal_identifier_exposed_without_display_context
@@ -955,15 +917,12 @@ model_establishment_solution_narrative:
   cross_question_language:
     consumes: cross_question_progression
     rule: >-
-      后问正文优先用短承接恢复已继承结构和本问新增条件，只展开新增数学关系与求解变化；
-      若前问结构在本问失效，应明确指出失效部分，不用“同理”掩盖真实变化；
-      如果 solver 沿用，说明哪些结构仍保持；如果 solver 更换，说明新增维度、离散性、耦合、非光滑或规模怎样改变求解需求；
-      这种继承只影响后问内部承接，不改变问题一、问题二、问题三等大章节的既定顺序。
+      后问承接已继承结构，说明新增条件及失效部分，只展开新增数学关系与求解变化。
+      沿用 solver 时说明保留的结构；如果 solver 更换，说明结构变化带来的求解需求。保持问题章节顺序，表达见 Paper Writing Protocol §12。
   question_section_narrative_closure:
     governance_level: default
     principle: >-
-      每个“问题X模型建立及求解”大章节结束前，应能从本章内部恢复“局部数学任务怎样逐步建立 → 模型如何闭合 → solver 如何消费 →
-      结果如何解释 → 本问如何被直接回答”的证据链；该检查没有权限重排全文大章节。
+      本章内闭合“数学任务 → 模型 → solver → 结果解释 → 本问答案”；该检查没有权限重排全文大章节，表达见 Paper Writing Protocol §11、§15。
     closure_checks:
       - local_prerequisite_before_use
       - model_rationale_recoverable_when_nontrivial
@@ -975,9 +934,9 @@ model_establishment_solution_narrative:
       - local_validation_targets_declared_claim_when_present
       - no_question_specific_content_moved_across_top_level_question_sections
     optional_final_sentence_rule: >-
-      不机械设置“小问结论”或固定总结句；若最后一个结果/解释段已经直接回答本问，则视为闭合。
+      末段已直接回答本问即为闭合，无须另设“小问结论”或固定总结句。
     top_level_guard: >-
-      闭环审查只在当前问题大章节内部工作，不以“更连贯”为理由重排符号说明、数据说明、共享基础、问题一、问题二等一级大章节。
+      闭环审查限定在当前问题大章节内，保持 Template Manifest 的一级骨架。
     machine_audit_scope:
       may_review:
         - local_question_section_not_closed_to_answer
@@ -997,9 +956,7 @@ model_establishment_solution_narrative:
       - direct_question_implication
       - boundary_or_exception_effect
     rule: >-
-      正文语言保持规范、朴素、具体和专业；“适当分析”必须增加数学、求解或证据信息，
-      “结果较好、模型有效、算法性能优异、符合实际”若没有具体机制、基线或范围，不构成有效分析。
-      作者表达按 Paper Writing Protocol §7.3 执行。
+      分析须增加具体数学、求解或证据信息；正文表达按 Paper Writing Protocol §7.3 执行。
   anti_template_boundary:
     - 见 scope.anti_template_boundary。
   machine_audit_scope:
@@ -1046,8 +1003,7 @@ subsection_granularity:
   governance_level: default
   scope: within_question_sections_only
   principle: >-
-    控制问题章节内部二级/三级小节的逻辑颗粒度，不限制一级章节数量。目标是同时避免机械切碎与过度合并，
-    让复杂模型具有清晰导航，让简单模型保持连续紧凑。
+    按 Paper Writing Protocol §2–§3.1 组织本问二级/三级小节，保持复杂模型的导航与简单模型的连续性；一级骨架不变。
   preferred_question_section_shape:
     - model_construction
     - model_solution
@@ -1479,10 +1435,8 @@ paragraph_necessity:
     - result_evidence
     - necessary_boundary
   rule: >-
-    每一段正文至少承担一种不可替代的信息功能。若删去后不丢失题意、机制、数学关系、求解依据、结果证据或必要边界，
-    应优先删除、合并或移附录。该规则是 Formula Destination 在段落层的对应物。
-    建模选择、取舍及数学作用的解释按 Paper Writing Protocol §5/7--9 纳入这些信息功能；
-    没有新增公式或数值不等于冗余，清理后仍须能恢复选择理由和成立边界。不新增项目必填记录。
+    段落须有上述信息作用；保留建模选择、取舍理由和成立边界，按 Paper Writing Protocol §5、§7–§9 处理重复。
+    没有新增公式或数值也可承担必要解释；沿用现有项目记录。
   common_removal_targets:
     - generic_algorithm_history
     - textbook_definition_without_current_use
@@ -1524,8 +1478,7 @@ paper_fragment_stale_governance:
 prose_style:
   name: evidence_driven_undergraduate_academic
   target: >-
-    规范、朴素、技术含义稳定；允许有依据的观察、发问、判断、取舍、简化、引入、解释与验证，
-    不追求期刊式抽象包装，也不通过聊天化或代词频率制造“人工感”。
+    规范、朴素、具体，保持技术含义；表达方式见 Paper Writing Protocol §7.3、§16。
   preferred_sentence_flow:
     - concrete_object_or_condition
     - current_mathematical_difficulty
@@ -1543,8 +1496,7 @@ prose_style:
   human_reasoning_trace:
     prose_authority: modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释
     principle: >-
-      作者声音用于显式呈现可核查的建模认知动作，而不是增加第一人称频率、模拟聊天语气、
-      暗示作者身份或替代公式、数据、证明与验证证据。
+      作者表达呈现可核查的建模思考及证据，按 prose_authority 执行；身份与代词频率不作为评价目标。
     speech_acts:
       - observation
       - open_question
@@ -1572,8 +1524,7 @@ prose_style:
       prohibition:
         - rhetorical_question_without_mathematical_destination
       rule: >-
-        自然发问必须进入相邻推导、真实检验、明确后续任务，或清楚保留为当前未验证问题；
-        不得以问句制造探究感后在缺少证据时直接宣布答案。
+        发问后给出相邻推导、真实检验、明确后续任务，或标明尚未验证。
     subject_roles:
       quota: none
       rule: 见 Paper Writing Protocol §7.3.2。
@@ -1586,8 +1537,7 @@ prose_style:
         - unverified_conjecture
       rule: prose_claim_strength_must_not_exceed_evidence_strength
       boundary: >-
-        已证明数学事实和已核验数值通常直接陈述；“我们认为”适合有依据的建模取舍与评价，
-        不能把启发式解、图像共现或有限样本观察升级为全局最优、因果、普遍规律或严格证明。
+        已证明事实与已核验数值直接陈述，建模取舍按证据表达；结论等级遵守 claim_strength_calibration。
     prohibit:
       - pronoun_frequency_target
       - authorship_inference_from_voice
@@ -1690,7 +1640,7 @@ authority_boundaries:
   latex_adapter: modules/05_writing/latex.md
   compact_runtime: core/writing_runtime_contract.yaml
   docx_role: 只定义 Word 审阅载体与排版差异。
-  ai_cleanup_role: 只识别模板化、空泛、重复、推理呈现风险。
+  ai_cleanup_role: 润色普通自然语言，保持数学、事实与结构原文；问题返回原审查。
   review_role: 只映射 Authority 到检查级别与交付判定。
   artifact_pack_role: 只定义加载条件、输入、输出、编译或载体特有验收。
   project_framework_role: 只保存当前项目事实、选择、状态和证据位置。

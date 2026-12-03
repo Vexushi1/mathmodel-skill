@@ -61,9 +61,10 @@ class CUMCMQuestionWritingStructureTests(unittest.TestCase):
 
     def test_no_comparator_does_not_imply_comparison_heading(self):
         self.assertIn("敏感性", self.policy["comparison_naming_rule"])
-        self.assertIn("同一数学模型的不同算法", self.policy["comparison_naming_rule"])
+        self.assertIn("model comparator 或 algorithm comparator", self.policy["comparison_naming_rule"])
+        self.assertIn("不同数学模型或同模型不同算法的独立对照", self.writing)
         self.assertIn("accepted evidence", self.policy["comparison_naming_rule"])
-        self.assertIn("不设置", self.policy["optional_validation_rule"])
+        self.assertIn("无此任务时省略", self.policy["optional_validation_rule"])
         self.assertEqual(self.policy["heading_choice_rule"], "见 Paper Writing Protocol §3.1。")
         self.assertIn("简单解析题可以只保留模型关系和结果", self.writing)
 

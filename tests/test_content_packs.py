@@ -188,7 +188,7 @@ class TestContentPacks(unittest.TestCase):
 
         cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
         self.assertIn("公式来源、推导、命题证明、伪代码及求解细节", cleanup)
-        self.assertIn("Cleanup 不缩减、迁移、重排或删除", cleanup)
+        self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", cleanup)
 
         latex = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
         self.assertIn("普通正文流中紧接 `hskproof`", latex)
@@ -208,7 +208,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("不能单独构成", appendix["note"])
 
         review = review_text(ROOT)
-        self.assertIn("不能仅因篇幅、难度、数量预算或版式", review)
+        self.assertIn("篇幅、难度、数量预算和版式不构成外移依据", review)
 
     def test_docx_checklist_is_framework_aware_without_redefining_hard_rules(self):
         writing = ROOT / "templates/writing"

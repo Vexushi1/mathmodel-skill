@@ -119,7 +119,8 @@ class RepositoryHygieneTests(unittest.TestCase):
 
         self.assertIn("conditional per-question layout contract", review)
         self.assertIn("基础三文件", review)
-        self.assertIn("仅 Analysis Necessity Gate=`required` 时追加 03B代码 与 workbook", review)
+        self.assertIn("core/output_contract.yaml#per_question", review)
+        self.assertIn("仅 Analysis Necessity Gate=`required` 时追加同后端独立 03B 代码与实际分析工作簿", review)
         self.assertIn("Gate=`not_required`", review)
         self.assertIn("不构成 layout finding", review)
         self.assertNotIn("新项目每问数值目录必须符合当前五文件合同", review)

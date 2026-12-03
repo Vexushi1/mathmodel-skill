@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import reading_plan as READING
 from resolve_runtime import resolve_runtime
 from validate_model_paper_framework import sha256_text
 from reading_plan_cases import CASES, build_project
+from shared_template_expectations import PROTOCOL, REVIEW_PROTOCOL_HEADINGS
 
 
 def tree_hashes(root):
@@ -870,10 +872,70 @@ class ReadingPlanTests(unittest.TestCase):
             self.assertTrue(any(r["path"] == path and r["when"] for r in reading["conditional"]))
 
     def test_review_profile_reads_delegated_authorities_and_preserves_competition_pack(self):
-        cases = (("CUMCM", "packs/competition/cumcm.md"), ("MCM", "packs/competition/mcm_icm.md"))
-        for competition, competition_pack in cases:
-            with self.subTest(competition=competition):
-                plan = resolve_runtime("review", competition=competition)
+        commit = subprocess.check_output(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True,
+        ).strip()
+        raw = (ROOT / PROTOCOL).read_bytes()
+        self.assertEqual(raw, subprocess.check_output(["git", "-C", str(ROOT), "show", f"{commit}:{PROTOCOL}"]))
+        digest = hashlib.sha256(raw).hexdigest()
+        lines = raw.decode("utf-8").splitlines(keepends=True)
+        titles = [line.rstrip("\r\n") for line in lines]
+        section_heading, next_heading = "## 13. 图结果叙事", "## 14. 摘要"
+        self.assertEqual(titles.count(section_heading), 1)
+        self.assertEqual(titles.count(next_heading), 1)
+        section13 = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
+        preface = "".join(lines[:next(i for i, line in enumerate(lines) if line.startswith("## "))])
+
+        def consume(plan):
+            rows = [row for row in plan["reading_plan"]["read_now"] if row["path"] == PROTOCOL]
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual(row["resolution"], "exact")
+            self.assertIsNone(row["fallback_reason"])
+            first = read_stage.extract(plan, ROOT, commit, "read_now", PROTOCOL, chunk_lines=2048)
+            parts = [first] + [
+                read_stage.extract(plan, ROOT, commit, "read_now", PROTOCOL,
+                                   chunk_lines=2048, chunk_index=index)
+                for index in range(1, first["chunk_count"])
+            ]
+            for part in parts:
+                self.assertEqual(part["source_identity"], {
+                    "path": PROTOCOL, "selected_commit": commit, "sha256": digest, "blob_id": None,
+                })
+                self.assertEqual(part["resolution"], "exact")
+                self.assertEqual(part["gate_status"], "not_executed_by_reader")
+                self.assertEqual(part["required_ranges"], row["ranges"])
+            coverage = READING.validate_chunk_coverage(
+                row["ranges"], [part["returned_chunk"] for part in parts], expected_source=raw,
+            )
+            self.assertTrue(coverage["complete"], coverage)
+            self.assertEqual(coverage["byte_verification"], "verified")
+            selected = "".join(part["returned_chunk"]["text"] for part in parts)
+            self.assertEqual(len(selected.encode("utf-8")), row["planned_bytes"])
+            return selected
+
+        def assert_complete_protocol(selected):
+            self.assertIn(preface, selected)
+            self.assertIn(section13, selected)
+            for rule in (
+                "非 CUMCM 不强套本节列举的 CUMCM 字面标题",
+                "Word 按实际标题、题注或交叉引用核对",
+                "不得改 accepted workbook 数值", "不得改百分比/百分点、单位、排序规则和 Numeric Profile 精度",
+            ):
+                self.assertIn(rule, selected)
+
+        cases = (
+            ("cumcm", "review", "CUMCM", "packs/competition/cumcm.md", None),
+            ("mcm", "review", "MCM", "packs/competition/mcm_icm.md", None),
+            ("unknown", "review", "Synthetic Contest", "packs/competition/auto.md", None),
+            ("unspecified", "review", None, "packs/competition/auto.md", None),
+            ("word_readonly", None, "CUMCM", "packs/competition/cumcm.md", "只审查 Word 论文，不修改任何文件"),
+        )
+        measurements = []
+        for case_id, intent, competition, competition_pack, request in cases:
+            with self.subTest(case=case_id):
+                plan = resolve_runtime(intent, competition=competition, request=request)
+                self.assertEqual(plan["intents"], ["review"])
                 reading = plan["reading_plan"]
                 self.assertEqual(reading["profile"], "review")
                 paths = {row["path"] for row in reading["read_now"]}
@@ -890,6 +952,13 @@ class ReadingPlanTests(unittest.TestCase):
                     competition_pack,
                 }.issubset(paths))
                 self.assertNotIn("templates/latex/cumcm/hsk/template_manifest.yaml", paths)
+                source = next(row for row in reading["read_now"] if row["path"] == PROTOCOL)
+                self.assertEqual(source["selectors"], {"headings": REVIEW_PROTOCOL_HEADINGS})
+                self.assertIsNone(source["when"])
+                reasoning = next(row for row in reading["read_now"]
+                                 if row["path"] == "core/writing_reasoning_contract.yaml")
+                self.assertEqual(reasoning["selectors"], {})
+                self.assertEqual(reasoning["planned_bytes"], reasoning["source_bytes"])
                 conditional = reading["conditional"]
                 self.assertTrue(any(row["path"] == "templates/latex/cumcm/hsk/template_manifest.yaml"
                                     and row["when"] == "current_shared_modular_latex_review"
@@ -899,12 +968,48 @@ class ReadingPlanTests(unittest.TestCase):
                                     for row in conditional))
                 self.assertTrue(any(row["path"] == "modules/05_writing/paper_writing_protocol.md"
                                     and row["when"] == "current_shared_modular_latex_review"
+                                    and row["selectors"] == {"headings": ["## 5A. Cross-File Chapter Handoff"]}
                                     for row in conditional))
+                self.assertFalse(any(row["when"] == "current_cumcm_review" for row in conditional))
                 self.assertEqual(reading["machine_dependencies"], plan["assurance"]["dependency_closure"])
                 self.assertEqual(reading["authority_fingerprint"], plan["assurance"]["authority_fingerprint"])
                 gate_names = [row["name"] for row in plan["pre_delivery_gates"]]
                 tool_names = [row["name"] for row in reading["tool_interfaces"]]
                 self.assertEqual(tool_names, gate_names)
+                selected = consume(plan)
+                assert_complete_protocol(selected)
+                actual_section13 = selected[selected.index(section_heading):selected.index(next_heading)]
+                self.assertEqual(actual_section13, section13)
+                measurements.append({
+                    "case": case_id, "competition": competition,
+                    "carrier": "Word" if case_id == "word_readonly" else "review",
+                    "actual_protocol_bytes": len(selected.encode("utf-8")),
+                    "actual_section13_bytes": len(actual_section13.encode("utf-8")),
+                    "whole_file_fallback": False, "complete": True,
+                })
+
+        self.assertEqual(len(measurements), len(cases))
+        # The old conditional-only layout still returns text, but omits a whole rule section.
+        router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
+        profile = router["reading_policy"]["profiles"]["review"]
+        declared = next(row for row in profile["read_now"] if row["path"] == PROTOCOL)
+        declared["headings"].remove(section_heading)
+        profile["conditional"].insert(1, {
+            "path": PROTOCOL, "headings": ["### 13.0 CUMCM 图表的正文落点：先论证职责，后图型"],
+            "when": "current_cumcm_review",
+        })
+        legacy = deepcopy(plan)
+        manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_bytes())
+        legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
+        selected = consume(legacy)
+        self.assertIn("## 12. 跨问递进", selected)
+        self.assertTrue(any(row["when"] == "current_cumcm_review"
+                            for row in legacy["reading_plan"]["conditional"]))
+        with self.assertRaises(AssertionError):
+            assert_complete_protocol(selected)
+        print(json.dumps({"review_protocol_consumption": measurements, "source_commit": commit,
+                          "source_sha256": digest}, ensure_ascii=False, separators=(",", ":")))
+
     def test_progressive_writing_delegates_existing_preflight(self):
         plan = self.plans["cumcm_writing"]
         self.assertEqual(plan["reading_plan"]["delegated_writing_sequence"], plan["writing_runtime"])

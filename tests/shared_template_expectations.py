@@ -24,6 +24,24 @@ WORD_REVIEW_LOAD = [
     "core/workbook_schema.yaml", ADAPTER, "modules/06_review_delivery.md",
 ]
 
+REVIEW_PROTOCOL_HEADINGS = [
+    "## 2. 模板与写作职责",
+    "## 3. 每问的四个功能槽",
+    "## 4. Local Narrative Chain",
+    "## 5. Paragraph Handoff Test",
+    "## 6. 前置章节内容",
+    "## 7. 模型建立",
+    "## 8. 模型求解",
+    "## 9. 求解结果、数值与术语",
+    "## 10. 结果与验证的分层",
+    "## 11. Result → Validation Bridge",
+    "## 12. 跨问递进",
+    "## 13. 图结果叙事",
+    "## 14. 摘要",
+    "## 15. 模型评价、逐问结论与附录",
+    "## 16. 引用与正文语言",
+]
+
 EXPANSION = "relevant_stage_or_scope_expansion_requires_this_resource"
 MODULAR_REVIEW = "current_shared_modular_latex_review"
 # Each row names the specific reason a Word-only review may expand to this authority.
@@ -33,7 +51,6 @@ WORD_CONDITIONAL = [
     (OUTPUT, {}, "current_delivery_scope_or_file_layout_requires_definition"),
     (ADAPTER, {}, EXPANSION),
     (PROTOCOL, {"headings": ["## 5A. Cross-File Chapter Handoff"]}, MODULAR_REVIEW),
-    (PROTOCOL, {"headings": ["### 13.0 CUMCM 图表的正文落点：先论证职责，后图型"]}, "current_cumcm_review"),
     (MANIFEST, {"yaml_paths": ["paper_skeleton"]}, MODULAR_REVIEW),
     (RUNTIME, {"yaml_paths": ["per_question_writing_capability_preflight"]}, "current_shared_progressive_writing_review"),
     ("modules/05_latex_compile_quality.md", {"headings": ["## 终稿检查"]}, "final_latex_pdf_review"),
@@ -82,3 +99,9 @@ def word_review_expected(reference, candidate):
     return [{"path": path, "selectors": selectors, "origin": "skill", "resolution": "exact",
              "when": when, "ranges": expected_ranges(reference, candidate, path, selectors)}
             for path, selectors, when in WORD_CONDITIONAL]
+
+
+def word_review_protocol_expected(reference, candidate):
+    selectors = {"headings": list(REVIEW_PROTOCOL_HEADINGS)}
+    return {"path": PROTOCOL, "selectors": selectors, "origin": "skill", "resolution": "exact",
+            "when": None, "ranges": expected_ranges(reference, candidate, PROTOCOL, selectors)}

@@ -1,11 +1,11 @@
 # Module 05E：可选 DOCX 审阅分支
 
-DOCX 仅在用户明确要求 Word 审阅、批注、协作或特定提交格式时启用。它是可选审阅载体，不是默认流程阶段，也不是 LaTeX 的前置事实源。
+本模块在用户明确要求 Word 审阅、批注、协作或提交时启用，负责 Word 排版与可编辑性交付。
 
-正文的**问题重述、问题分析、模型假设、符号说明、模型推导、核心模型收束、求解、结果解释、命题、模型评价、引用证据和语言风格**统一服从：
+正文和证据使用以下来源：
 
 - `modules/05_writing/paper_writing_protocol.md`：普通正文组织与表达权威；
-- `core/writing_reasoning_contract.yaml`：跨竞赛推理、规则等级、命题预算和 Citation Evidence 权威。
+- `core/writing_reasoning_contract.yaml`：数学与证据语义，包括命题、算法和 Citation Evidence。
 
 `modules/05_writing/latex.md` 仅提供从 DOCX 迁移到正式 LaTeX 时的载体接口。
 
@@ -50,13 +50,7 @@ Word 只负责呈现：
 
 ## 四、图表与证据审阅
 
-DOCX 人工审阅重点检查：
-
-- 核心图表是否在邻近正文中显式引用编号；
-- 图表解释是否写出主要趋势/关键数值和模型含义，而不是只靠题注；
-- 表格、图、正文关键数字是否与当前工作簿一致；
-- 正式图内是否没有冗余整体 `title/sgtitle`，Word 图题与正文解释是否分工清楚；
-- 当前 Citation Evidence 是否在正文实际出现，不为凑参考文献数量放无用途引用。
+按 Writing Protocol §9、§13 和 §16 核对数值、图表正文引用与解释、Citation Evidence，记录在 `templates/writing/docx_check.md`。Word 图题、表题和样式按本模块第二节执行。
 
 ## 五、结构修改与框架同步
 
@@ -72,7 +66,7 @@ DOCX 中若只是字体、间距、换页和题注位置调整，不修改模型
 
 ## 六、输出与验收
 
-输出前执行 `templates/writing/docx_check.md`。正式 DOCX 交付至少包括：
+输出前完整读取并完成 `templates/writing/docx_check.md`。正式 DOCX 交付至少包括：
 
 - 可编辑 `.docx`；
 - 完整最新版 `模型论文框架.md`；

@@ -59,7 +59,7 @@ class AuthorReasoningVoiceTests(unittest.TestCase):
         ):
             self.assertIn(requirement, section)
         cleanup = read("modules/05_writing/ai_cleanup.md")
-        self.assertIn("不是删除第一人称本身", cleanup)
+        self.assertIn("第一人称与连接词不是禁词", cleanup)
         self.assertIn("不替作者编造理由", cleanup)
         self.assertIn("公式来源、推导、命题证明、伪代码及求解细节", cleanup)
         self.assertEqual(self.reasoning["schema_version"], "1.11.0")

@@ -105,11 +105,20 @@ class P3BWritingRoleTests(unittest.TestCase):
     def selected_source_text(self, rows, relative):
         matching = [row for row in rows if row.get("origin") == "skill" and row["path"] == relative]
         self.assertTrue(matching, relative)
-        lines = read(relative).splitlines(keepends=True)
+        raw = (ROOT / relative).read_bytes()
+        lines = raw.decode("utf-8").splitlines(keepends=True)
         selected = set()
         for row in matching:
+            self.assertEqual(row["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(row["resolution"], "exact")
+            row_indices = set()
             for start, end in row["ranges"]:
+                self.assertGreaterEqual(start, 1)
+                self.assertLessEqual(start, end)
+                self.assertLessEqual(end, len(lines))
                 selected.update(range(start - 1, end))
+                row_indices.update(range(start - 1, end))
+            self.assertEqual(row["planned_bytes"], len("".join(lines[i] for i in sorted(row_indices)).encode("utf-8")))
         return "".join(lines[index] for index in sorted(selected))
 
     def test_review_stages_consume_delegated_authorities_and_final_pdf_rules(self):
@@ -127,15 +136,23 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertTrue(common.issubset(final_paths))
         self.assertNotIn(pdf_rules, draft_paths)
         self.assertIn(pdf_rules, final_paths)
-        protocol_text = self.selected_source_text(draft, protocol)
-        self.assertIn("5A. Cross-File Chapter Handoff", protocol_text)
-        self.assertIn("13.0 CUMCM 图表的正文落点", protocol_text)
-        self.assertIn("7.0 Model Construction Rationale", protocol_text)
-        figure_text = self.selected_source_text(draft, figure)
-        self.assertIn("Figure Portfolio Scientific Quality Gate", figure_text)
-        self.assertIn("Missing Scientific Evidence Check", figure_text)
-        manifest_text = self.selected_source_text(draft, manifest)
-        self.assertIn("paper_skeleton:", manifest_text)
+        source_lines = (ROOT / protocol).read_bytes().decode("utf-8").splitlines(keepends=True)
+        titles = [line.rstrip("\r\n") for line in source_lines]
+        section13 = "".join(source_lines[titles.index("## 13. 图结果叙事"):titles.index("## 14. 摘要")])
+        preface = "".join(source_lines[:next(i for i, line in enumerate(source_lines) if line.startswith("## "))])
+        for stage, rows in (("draft", draft), ("final", final)):
+            with self.subTest(stage=stage):
+                protocol_text = self.selected_source_text(rows, protocol)
+                self.assertIn(preface, protocol_text)
+                self.assertIn(section13, protocol_text)
+                self.assertIn("5A. Cross-File Chapter Handoff", protocol_text)
+                self.assertIn("7.0 Model Construction Rationale", protocol_text)
+                self.assertIn("7.0.1 Formula Roles", protocol_text)
+                self.assertIn("7.0.2 Structural Reduction", protocol_text)
+                figure_text = self.selected_source_text(rows, figure)
+                self.assertIn("Figure Portfolio Scientific Quality Gate", figure_text)
+                self.assertIn("Missing Scientific Evidence Check", figure_text)
+                self.assertIn("paper_skeleton:", self.selected_source_text(rows, manifest))
         pdf_text = self.selected_source_text(final, pdf_rules)
         self.assertIn("按实际页序检查当前 PDF 的全部页面", pdf_text)
         self.assertIn("rendered_page_surface", pdf_text)
@@ -170,10 +187,10 @@ class P3BWritingRoleTests(unittest.TestCase):
                 self.assertIn("silently", activation[family]["rules"]["missing"]["prohibition"])
 
     def test_fw07_cleanup_cannot_delete_required_bridge_or_expand_local_scope(self):
-        self.assertIn("不能仅因“不是最终模型公式”删除", self.cleanup)
-        self.assertIn("局部修改默认只读当前目标 fragment", self.cleanup)
+        self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
+        self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
+        self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
         self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
-        self.assertIn("不能因为“顺便润色”重写无关章节", self.cleanup)
 
     def test_fw08_mcm_and_docx_consume_their_actual_carriers(self):
         mcm = self.resolver.resolve_runtime("latex", competition="MCM")
@@ -196,9 +213,8 @@ class P3BWritingRoleTests(unittest.TestCase):
 
     def test_local_scope_expands_only_for_real_dependencies_or_full_review(self):
         self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
-        self.assertIn("局部修改默认只读当前目标 fragment", self.cleanup)
-        self.assertIn("只有跨问依赖", self.cleanup)
-        self.assertIn("final review", self.cleanup)
+        self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
+        self.assertIn("只有跨问依赖、Title/Abstract、assembled seam、真实 Terminology/Numeric/Claim 冲突或 final review 需要时才扩大范围", self.cleanup)
 
     def test_cleanup_and_review_are_consumers_not_second_math_authorities(self):
         for text in (self.cleanup, self.review):

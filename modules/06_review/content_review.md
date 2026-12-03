@@ -4,19 +4,19 @@
 
 ## 二、题意、框架与局部 stale 审查
 
-核验题目要求、附件、输出格式、单位和精度；从 current `模型论文框架.md` 恢复模型，按 `core/user_execution_contract.yaml#result_handoff` 读取实际工作簿。模型/结果/图/命题/正文 fragment 的 stale 只沿真实依赖传播，不能“整篇保险起见”全部判旧。
+核验题目、附件、输出格式、单位和精度；从 current `模型论文框架.md` 恢复模型，按 `core/user_execution_contract.yaml#result_handoff` 读取实际工作簿。模型、结果、图、命题和正文 fragment 的 stale 沿真实依赖检查。
 
 框架应能恢复当前模型身份、Model/Solver/Validator、Formula/Algorithm Trace、Model Construction Rationale、Reduction Provenance、solver precondition、关键参数依据、Terminology/Numeric/Title/Claim 状态、结果和图表证据位置；具体数值回到实际工作簿。每问文件与目录只核对 `core/output_contract.yaml#per_question`。
 
 ### Cross-File Assembled Seam Sweep
 
-本检查**只消费** Protocol §5A、Template Manifest、当前论文与已存在的 Chapter Handoff Map（如有）。draft review 与 final review 均执行 `assembled seam sweep`：按最终 active physical-file 顺序逐对检查实际邻接；普通边界无 map 记录不构成缺项；inactive slot 不建立虚假 seam；摘要按最终阅读位置检查，不按最后写作位置连接评价章。
+按 Protocol §5A、Template Manifest、当前论文和已有 Chapter Handoff Map 执行 `assembled seam sweep`。draft review 与 final review 均按最终 active physical-file 顺序逐对检查实际邻接；普通边界可无 map 记录，inactive slot 跳过；摘要按最终阅读位置检查。
 
-对每个 seam 检查对象、符号/术语、真实依赖、claim、重复与 bridge_need；真正需跨阶段追踪的依赖或未闭合冲突仍应有 current 锚点/记录，不能因空表或缺少普通叙事行跳过审查。`bridge_need=required` 需要真实语义桥，但不强制独立“过渡段”；独立小问不虚构跨问继承。机器可核文件/记录/stale 冲突，不能由物理邻接、连接词或 token 相似断言语义连续。
+逐项核对象、符号/术语、真实依赖、claim、重复和 bridge_need；跨阶段依赖及未闭合冲突须有 current 锚点。`bridge_need=required` 要有语义桥，可融入邻近正文；独立小问按自身任务衔接。机器核文件、记录和 stale，语义连续性由实际正文判断。
 
 ## 三、公式、模型角色、算法、命题与数值证据审查
 
-核心公式按 reasoning Authority 的 Source → Derivation → Destination、Core Derivation Body Closure 与 Formula Role 检查；模型建立、求解和结果解释按 Protocol 检查当前 gap、结构选择、适用边界、solver 消费、结果意义和验证边界。数学错误回上游修复，不能由风格润色掩盖。
+按 reasoning Authority 核对 Source → Derivation → Destination、Core Derivation Body Closure 与 Formula Role；按 Protocol 核对 gap、结构选择、适用边界、solver 消费、结果意义和验证边界。数学错误回原阶段修复。
 
 ### Question Writing Capability Activation Review
 
@@ -24,8 +24,8 @@
 
 1. Formula Roles：`final_model_relation / key_bridge_relation / supporting_derivation` 与下游作用一致，必要 bridge 与恢复非显然核心推导所需的 supporting derivation 未被 Cleanup 删除；
 2. Core Model Summary：`required/inline/not_applicable` 来自显式裁决；
-3. Proposition：`planned/current` 自动激活 reasoning + proposition pack，candidate 只审必要性，stale 不作为 current；同时核对核心证明是否按数学作用留在正文完整可恢复，不能仅因篇幅、难度、数量预算或版式把“完整证明”降成“关键链 + 见附录”；
-4. Algorithm：`stepwise/pseudocode` 自动激活 current Algorithm Trace 与 algorithm-flow pack，即使用户没有再次说“伪代码”；`not_needed` 不造装饰算法框；current trace 还必须能闭合到**真实代码实现**及对应结果/验证证据；
+3. Proposition：`planned/current` 激活 reasoning + proposition pack；candidate 审必要性，stale 先处理失效。核心证明按数学作用在正文完整可恢复；篇幅、难度、数量预算和版式不构成外移依据；
+4. Algorithm：`stepwise/pseudocode` 按项目事实激活 current Algorithm Trace 与 algorithm-flow pack，并核对真实代码实现及结果/验证证据；`not_needed` 保持简洁呈现；
 5. Missing / Stale：关键状态 missing → `needs_adjudication`，stale/review_required 不得通过 Cleanup 降级；
 6. **Compact Runtime Boundary**：完整 reasoning、proof pack、algorithm pack 仍条件加载，不恢复开篇全量 preload。
 
@@ -41,13 +41,11 @@
 
 ### Core Derivation Body Closure Review
 
-消费 `formula_reasoning_chain.core_derivation_body_closure` 与 Protocol §7，不新建 Gate。按其适用条件核对当前题非显然链的正文可恢复性。
-
-普通代数可省；若缺失使模型成立、化简合法性、关键边界/可行域、solver 适用性或主要结论来源无法恢复，则按既有严重度处理，必要时 blocking。机器不能根据公式数量、篇幅、连接词或 citation 存在自动判定推导完整/正确。
+按 `formula_reasoning_chain.core_derivation_body_closure` 与 Protocol §7 核对非显然链的正文可恢复性。普通代数可省；模型成立、化简、边界/可行域、solver 前提或主要结论来源缺失时，按既有严重度处理，必要时 blocking。机器不能根据公式数量、篇幅、连接词或 citation 判定推导完整/正确。
 
 ### Model Construction & Solution Rationale Review
 
-只消费 Model Construction Rationale、Reduction Provenance、solver preconditions、Numerical Parameter Rationale 和 Protocol 对应段落：
+按 Model Construction Rationale、Reduction Provenance、solver preconditions、Numerical Parameter Rationale 和 Protocol 检查：
 
 - 重要模型能恢复 `current structure → gap → chosen structure → why → applicability → downstream role`；简单直接题允许 not_applicable；
 - exact / proven_sufficient / heuristic 的缩减语言匹配证据，**启发式缩域**不得写成等价或严格充分；
@@ -60,7 +58,7 @@
 
 ### Terminology
 
-按 current Registry 检查 canonical term、discouraged alias 和 confusable terms；不为“词汇丰富”轮换同义词，也不由机器自判陌生词等价。对领域专有词、项目自定义指标和专业缩写，人工审阅其首次实质出现处是否有准确、简短、邻近的含义与本题作用说明；已经解释后不要求重复定义。普通解释不足属于写作可读性问题，若术语漂移造成不同量、单位、模型类型或算法角色混淆，则按既有事实/数学严重度处理。
+按 current Registry 核对 canonical term、discouraged alias 和 confusable terms。领域术语、自定义指标及专业缩写首次实质出现处应有准确、简短、邻近的含义与本题作用说明，后文复用。解释不足按可读性处理；量、单位、模型类型或算法角色混淆按事实/数学严重度处理。术语等价由人工核实。
 
 ### Numeric Style
 
@@ -78,7 +76,7 @@ Title Claim 中的主方法/机制必须在正文实质使用并有结果证据�
 
 三级标题的准确、清楚、易懂及正常使用按 Protocol §2.1、§2.2 复核。
 
-以下**不再自动列为 Blocking**：问题章节内部二级/三级小节超过经验数量、标题较长、使用“基于/的”等语法、段落公式较多，或标题含必要专业术语。只有实际造成语义断裂、证据缺失、模板违规或 Hard 冲突时才 blocking。
+小节数量、标题长度、语法、公式数量和必要专业术语本身不判 blocking；实际语义断裂、证据缺失、模板违规或 Hard 冲突按对应严重度处理。
 
 ### v7.20/v8.0.1 章节能力保全检查
 
@@ -86,19 +84,19 @@ Title Claim 中的主方法/机制必须在正文实质使用并有结果证据�
 
 ## 六、深化分析、图表与结果证据审查
 
-图表和结果必须来自 current evidence source。验证/深化分析说明它具体支持、修改或否决哪个 claim；评价不能代替验证。核心图有正文解释，解释抓决定性趋势/阈值/结构并回答设问；不逐点读图，也不补造机制。Figure portfolio 与视觉质量继续委托 Figure Authority。
+核对图表与结果的 current evidence source，以及验证/深化分析对具体 claim 的支持、修改或否决。按 Protocol §13 检查核心图的决定性特征、依据和题意解释；按 Figure Authority 检查 portfolio 与视觉质量。模型评价不能代替验证。
 
 `figure_table_information_value` 继续作为既有终审 coverage family，不新增新的可读性检查族。人工/混合审阅至少核对：
 
 - 按 Protocol §13.0 核对预登记与入文；
-- 图题/表题是否让评委知道对象、比较内容或范围，而不是“结果图/结果表/算法对比”一类空标题；
-- 图的轴、图例、colorbar、panel label 与表的行名、列名、单位、表注是否足以读数；正文是否只解释决定性特征和题意，未与 caption/表注机械重复；
-- 表格内部 run id、代码变量、文件名和裸符号是否已经转换或补充为可读显示名，且没有改变 canonical term、数据字段或模型含义；
-- 指标方向、baseline、时间/场景、样本和统计口径在需要时是否明确；无量纲量未虚构单位；
+- 图题/表题是否说明对象、比较内容和范围；
+- 轴、图例、colorbar、panel label、行列名、单位和表注是否足以读数；正文是否提炼决定性特征与题意，避免重复 caption/表注；
+- 内部 run id、代码变量、文件名和裸符号是否有可读显示名，且保持 canonical term、数据字段和模型含义；
+- 指标方向、baseline、时间/场景、样本和统计口径是否按需说明；无量纲量按真实定义标示；
 - 可读性调整是否保持 accepted 数值、单位、绝对/相对误差、百分比/百分点、排序规则和 Numeric Profile 精度不变；
-- 一张表是否服务明确的主要比较问题；过宽/过密是否通过真实结构拆分而非缩字、删单位或降精度处理。
+- 一张表是否服务明确比较问题；过宽/过密时是否按真实结构拆分并保留字号、单位和精度。
 
-这些缺口通常是 writing/layout 的 review_required 或 warning；若已造成数值、单位、指标定义、官方格式或答案语义错误，则按对应既有 Hard 规则处理，不能因为“图表可读性”统一降级。机器可以核显式字段/引用/注册单位冲突，但不得仅凭列数、标题长度、指标名称或字符串相似度判断图表语义质量。
+普通可读性缺口记 writing/layout 的 review_required 或 warning；数值、单位、指标定义、官方格式或答案语义错误按既有 Hard 规则处理。机器核显式字段、引用和注册单位冲突，不得仅凭列数、标题长度、指标名或字符串相似度判断语义质量。
 
 ## 七、Citation Evidence 与参考文献审查
 
