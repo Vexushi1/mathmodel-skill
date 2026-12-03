@@ -3,7 +3,7 @@
 > 修订日期：2026-12-03  
 > 实施基线：**v11.5.0**，`ef4ecb87a23f251af12cf06ce79f9dd910bfc3a6`  
 > 维护记录：本文件随各批 PR 更新；原始计划保持既定批次顺序。  
-> 当前状态：PR-12、PR-04、PR-06A、PR-07A、PR-01、PR-03、PR-05、PR-09A、PR-09B 均已完成，候选与主线验收通过。共 16 批，已完成 9 批，剩余 7 批。PR-10 正在实施：精简建模模块与任务包，完成后按既定顺序验收。原 PR-01～PR-12 编号保留，用于追溯修改范围。
+> 当前状态：PR-12、PR-04、PR-06A、PR-07A、PR-01、PR-03、PR-05、PR-09A、PR-09B、PR-10 均已完成，候选与主线验收通过。共 16 批，已完成 10 批，剩余 6 批。PR-07B 正在实施：精简绘图规划与轻模板，随后按既定顺序验收。原 PR-01～PR-12 编号保留，用于追溯修改范围。
 
 ## 1. 目标与基线
 
@@ -384,15 +384,15 @@
 | PR-05 | 已完成 | [#395](https://github.com/Vexushi1/mathmodel-skill/pull/395)；最终 head `2bb2412407b3add9ffbffa16d1b98ab5204586aa`；main `bec9c10f3df2daea2bcd522b2ac55bbcf7f90b5f` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46934709279)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46934710436)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46939568032) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/46939568075) 全部通过。候选与 main 两套 Python 均各 3,138 项完整覆盖，各 3,130 项通过、8 项预期跳过；合并文件树一致，耗时见 PR 记录。五源文件 104,615 → 94,912 B，减少 9,703 B（9.27%）；03P 减少 52.41%。正式正文同量减少，145 来源、215 片段保持，117 → 116 卷。交叉审查与四个首次使用场景完成；39 个场景行为保持，17 个场景预计初读各减 907 或 1,879 B，项目读量和已有实际样本保持。程序、Schema、工程阈值和测试未改 |
 | PR-09A | 已完成 | [#396](https://github.com/Vexushi1/mathmodel-skill/pull/396)；最终 head `56a845bc7039b0d8d73e2f7811dd0dcd5f04210b`；main `4bc1a6bb72018248c0cc40fe70079d39eab523da` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47040563515)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47040566915)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47043704141) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47043704037) 全部通过。候选与 main 两套 Python 均各 3,139 项完整覆盖，3,131 成功、8 个原有跳过；逐项结果一致，合并文件树一致。旧回执追加、A7、工作簿读写和原生作业全部通过。三份业务源码净减 512 B，正式全文正文净减 404 B，145 来源／215 片段／116 卷保持。39 个场景行为保持；包含完整 Schema 的场景预计初读各减 404 B，项目读量及已有实际首块样本保持。三方耗时与同分片控制未显示本批独立持续开销；测试、版本说明成本和单项波动见 PR。维护版本 11.5.1，工作簿格式 2.4.0，发布默认值仍为 11.5.0 |
 | PR-09B | 已完成 | [#397](https://github.com/Vexushi1/mathmodel-skill/pull/397)；最终 head `7a4c38e73d2321f4ad047f4918d45fa3417968cf`；main `00f52bcb7fbdbce986c3f871fc4037801f353a50` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47108867628)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47108873543)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47114261891) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47114262153) 全部通过。候选与 main 两套 Python 均各 3,140 项完整覆盖，3,132 成功、8 个原有跳过；合并文件树一致。三份规范源 72,555 → 61,173 B，净减 11,382 B（15.69%）；正式全文正文同量减少，145 来源保持，215 → 213 片段、116 → 115 卷。39 个对照场景行为保持，常见完整执行合同路径预计初读减 2,792 B、独立同步减 539 B、回执/工作簿验收减 278 B；项目读量保持，实际首块样本未覆盖完整规则。读取对照保留身份与完整子树检查；独立使用复核及双平台正式验收通过，成本见 PR |
-| PR-10 | 实施中 | 分支 `docs/pr10-model-task-packs-20261203`；基线 `00f52bcb7fbdbce986c3f871fc4037801f353a50` | 合并建模内部重复和 Task Pack 通用说明，保留独立同步原文及完整条件补读；正式验收待完成 |
-| PR-07B | 待实施 | — | — |
+| PR-10 | 已完成 | [#398](https://github.com/Vexushi1/mathmodel-skill/pull/398)；最终 head `41e26f08cdf02a44113fff812360c9992f93d1f5`；main `f2b0ea031b247051843d3687e5f6ae698840f547` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47122806195)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47122811667)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47127421920) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47127421642) 全部通过。候选与 main 两版 Python 均各 3,140 项完整覆盖，3,132 成功、8 个原有跳过；逐项结果、跳过理由和合并文件树一致。四份规范源 77,523 → 63,620 B，净减 13,903 B（17.93%）；正式全文正文同量减少，145 来源、213 片段保持，115 → 114 卷。39 场景通过，P2 的 11 例预计初读各减 5,192 B，G1A/G1B 各 3 例各减 6,021 B；项目读量和六个实际首块样本保持。八场景独立语义审查通过；独立补读成本与运行耗时见 PR，两份原测试按规则归属适配 |
+| PR-07B | 实施中 | 分支 `docs/pr07b-figure-templates-20261203`；基线 `f2b0ea031b247051843d3687e5f6ae698840f547` | 精简五份绘图模板，保留 Figure ID、来源、用途、预期位置、实际导出及引用的各自含义；正式验收待完成 |
 | PR-06B | 待实施 | — | — |
 | PR-08A | 待实施 | — | — |
 | PR-11 | 待实施 | — | — |
 | PR-02 | 待实施 | — | — |
 | PR-08B | 待实施 | — | — |
 
-已完成九批相对 v11.5.0 基线，正式全文正文 1,337,823 → 1,245,714 B，累计净减 92,109 B（89.95 KiB，6.89%）；145 个来源保持，片段 221 → 213、分卷 124 → 115。含包装的分卷总字节 1,364,615 → 1,271,727 B，累计减少 92,888 B（90.71 KiB，6.81%）；其中包装 26,792 → 26,013 B，净减 779 B。
+已完成十批相对 v11.5.0 基线，正式全文正文 1,337,823 → 1,231,811 B，累计净减 106,012 B（103.53 KiB，7.92%）；145 个来源保持，片段 221 → 213、分卷 124 → 114。含包装的分卷总字节 1,364,615 → 1,257,824 B，累计减少 106,791 B（104.29 KiB，7.83%）；其中包装 26,792 → 26,013 B，净减 779 B。
 
 ## 来源
 
