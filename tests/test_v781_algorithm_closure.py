@@ -59,6 +59,68 @@ class TestV781AlgorithmClosure(unittest.TestCase):
             "## 待办与缺口\n"
         )
 
+    @classmethod
+    def shared_framework(cls, anchors: dict[str, str], *, shared_anchor: str = "", extra_rows: str = "") -> str:
+        text = cls.framework("stepwise", "A1", "stepwise", python_anchor=shared_anchor)
+        shared, questions = text.split("## 各问模型与结果\n\n", 1)
+        section, tail = questions.split("## 图表证据链", 1)
+        shared = shared.replace("| A1 | Q1 |", "| A1 | Q1/Q2 |")
+        if extra_rows:
+            shared = shared.rstrip() + "\n" + extra_rows + "\n\n"
+        sections = []
+        for question in ("Q1", "Q2"):
+            current = section.replace("Q1", question)
+            current = current.replace(
+                "- 关联 Algorithm ID：`A1`\n",
+                "- 关联 Algorithm ID：`A1`\n"
+                f"- 代码实现锚点：{anchors.get(question, '')}\n",
+            )
+            sections.append(current)
+        return shared + "## 各问模型与结果\n\n" + "".join(sections) + "## 图表证据链" + tail
+
+    def test_legacy_role_python_header_and_unregistered_free_anchor_remain_readable(self):
+        text = self.framework("stepwise", "A1", "stepwise")
+        self.assertIn("| 作用 |", text)
+        self.assertIn("| Python 锚点 |", text)
+        self.assertNotIn("Formula ID", text)
+        self.assertEqual([], self.validator.validate_framework_text(text, strict=True))
+        canonical = text.replace("| 作用 |", "| 角色 |").replace("| Python 锚点 |", "| 代码锚点 |")
+        self.assertEqual([], self.validator.validate_framework_text(canonical, strict=True))
+        extended = "\n".join(line + (" --- |" if line.startswith("|---") else " 附注 |")
+                             if line.startswith("|") else line for line in canonical.splitlines())
+        self.assertEqual([], self.validator.validate_framework_text(extended, strict=True))
+        malformed = canonical.replace("| 输入/状态 | 核心操作 |", "| 核心操作 | 输入/状态 |", 1)
+        issues = self.validator.validate_framework_text(malformed)
+        self.assertTrue(any("header" in issue for issue in issues), issues)
+
+    def test_legacy_trace_without_header_requires_its_known_heading(self):
+        text = self.framework("stepwise", "A1", "stepwise")
+        text = "\n".join(line for line in text.splitlines()
+                         if not line.startswith(("| Algorithm ID |", "|---")))
+        self.assertEqual([], self.validator.validate_framework_text(text))
+        self.assertEqual([], self.validator.validate_framework_text(text.replace("| x |", "| 范围 |")))
+        issues = self.validator.validate_framework_text(text.replace("### Algorithm Trace", "### 实现备忘"))
+        self.assertTrue(any("missing Algorithm Trace" in issue for issue in issues), issues)
+
+    def test_shared_algorithm_requires_each_solved_questions_own_binding(self):
+        state = {
+            "paper_framework": {"mode": "compact"},
+            "subproblems": {
+                question: {
+                    "status": "solved", "framework_section": f"### {question}：测试",
+                    "result_summary_status": "current", "result_summary_anchor": "#### 结果摘要",
+                }
+                for question in ("Q1", "Q2")
+            },
+        }
+        text = self.shared_framework({"Q1": "solve_q1()", "Q2": "solve_q2()"})
+        self.assertEqual([], self.validator.validate_framework_text(text, state=state))
+        text = self.shared_framework({"Q1": "solve_q1()"})
+        issues = self.validator.validate_framework_text(text, state=state, question_scope={"Q2"})
+        self.assertTrue(any("implementation code anchor" in issue for issue in issues), issues)
+        state["subproblems"]["Q2"]["status"] = "designed"
+        self.assertEqual([], self.validator.validate_framework_text(text, state=state, question_scope={"Q2"}))
+
     def test_stepwise_requires_linked_current_trace(self):
         issues = self.validator.validate_framework_text(self.framework("stepwise"))
         self.assertTrue(any("has no 关联 Algorithm ID" in issue for issue in issues))
