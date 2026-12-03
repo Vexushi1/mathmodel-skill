@@ -114,7 +114,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/output_contract.yaml`; selector=['per_question']
 - read_now: `core/workbook_schema.yaml`
 - read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 2. 模板与写作职责', '## 3. 每问的四个功能槽', '## 4. Local Narrative Chain', '## 5. Paragraph Handoff Test', '## 6. 前置章节内容', '## 7. 模型建立', '## 8. 模型求解', '## 9. 求解结果、数值与术语', '## 10. 结果与验证的分层', '## 11. Result → Validation Bridge', '## 12. 跨问递进', '## 13. 图结果叙事', '## 14. 摘要', '## 15. 模型评价、逐问结论与附录', '## 16. 引用与正文语言']
-- read_now: `modules/04_figure_evidence.md`; selector=['## C 类：各问结果图合同', '## Figure Evidence 层级', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## 图题、配色与风格', '## 入文闭环']
+- read_now: `modules/04_figure_evidence.md`; selector=['## C 类：各问结果图合同', '## Figure Evidence 层级', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## Publication Rendering Grammar：成熟论文图实现层', '## 图题、配色与风格', '## 入文闭环']
 - read_now: `config/competition_profiles.yaml`
 - read_now: `packs/artifact/review.md`
 - read_now: `templates/review/final_review_matrix.yaml`
@@ -125,11 +125,14 @@ not detect context compression or substitute for checking current project eviden
 - conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review
 - conditional: `core/compile_profiles.yaml`; when=final_latex_pdf_review
 - conditional: `modules/05_writing/latex.md`; selector=['## 5. 图、表、命题和算法环境']; when=algorithm_presentation_review_in_scope
+- conditional: `modules/04_figure_evidence.md`; selector=['## A 类：机理与推导图']; when=mechanism_review_in_scope
+- conditional: `templates/figure/mechanism_qa.md`; when=mechanism_review_in_scope
 
 ### figure_style
 
 - read_now: `modules/04_figure_evidence.md`; selector=['## 正确顺序', '### 视觉修改与语义修改分流', '## C 类：各问结果图合同', '## Publication Rendering Grammar：成熟论文图实现层', '## 实表读取规则', '## 图题、配色与风格', '## 入文闭环']
 - read_now: `templates/figure/result_figure_qa.md`
+- conditional: `templates/matlab/README.md`; when=matlab_plot_api_in_scope
 
 ### figure_design
 
@@ -139,6 +142,7 @@ not detect context compression or substitute for checking current project eviden
 - conditional: `templates/figure/chart_selection.md`; when=candidate_visual_structure_is_being_selected
 - conditional: `templates/figure/figure_enhancement_patterns.md`; when=selected_enhancement_requires_an_implementation_pattern
 - conditional: `modules/04_figure_evidence.md`; selector=['## B 类：项目级预处理证据图']; when=project_level_preprocessing_figure_is_in_scope
+- conditional: `templates/matlab/README.md`; when=matlab_plot_api_in_scope
 
 ### mechanism
 
@@ -261,11 +265,15 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/04_figure_evidence.md#Figure Evidence 层级`
 - read_now: `modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate`
 - read_now: `modules/04_figure_evidence.md#Missing Scientific Evidence Check`
+- read_now: `modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层`
 - read_now: `modules/04_figure_evidence.md#图题、配色与风格`
 - read_now: `modules/04_figure_evidence.md#入文闭环`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
 - read_now: `modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff`
 - read_now: `current_model_paper_framework#Chapter-Handoff-Map`
+- conditional branch: `mechanism_review_in_scope`; when=本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
+- conditional source: `modules/04_figure_evidence.md#A 类：机理与推导图`
+- conditional source: `templates/figure/mechanism_qa.md`
 
 ### ai_cleanup
 
@@ -309,6 +317,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/04_figure_evidence.md#Figure Evidence 层级`
 - read_now: `modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate`
 - read_now: `modules/04_figure_evidence.md#Missing Scientific Evidence Check`
+- read_now: `modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层`
 - read_now: `modules/04_figure_evidence.md#图题、配色与风格`
 - read_now: `modules/04_figure_evidence.md#入文闭环`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
@@ -318,3 +327,6 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `packs/competition/cumcm.md`
 - read_now: `templates/review/final_review_matrix.yaml`
 - read_now: `current_latex_audit_and_compile_reports`
+- conditional branch: `mechanism_review_in_scope`; when=本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
+- conditional source: `modules/04_figure_evidence.md#A 类：机理与推导图`
+- conditional source: `templates/figure/mechanism_qa.md`
