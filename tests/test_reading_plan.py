@@ -20,7 +20,11 @@ import reading_plan as READING
 from resolve_runtime import resolve_runtime
 from validate_model_paper_framework import sha256_text
 from reading_plan_cases import CASES, build_project
-from shared_template_expectations import PROTOCOL, REVIEW_PROTOCOL_HEADINGS
+from shared_template_expectations import (
+    FIGURE, MATLAB_PLOT_API, MATLAB_README, MECHANISM_HEADING, MECHANISM_QA,
+    MECHANISM_REVIEW, PROTOCOL, PUBLICATION_HEADING, REVIEW_FIGURE_HEADINGS,
+    REVIEW_PROTOCOL_HEADINGS, RUNTIME,
+)
 
 
 def tree_hashes(root):
@@ -672,6 +676,39 @@ class ReadingPlanTests(unittest.TestCase):
                     raise AssertionError("Resolver wrote to synthetic project")
                 cls.plans[identifier] = plan
 
+    def consume_rule_source(self, plan, path, surface="read_now", condition=None):
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        raw = (ROOT / path).read_bytes()
+        self.assertEqual(raw, subprocess.check_output(["git", "-C", str(ROOT), "show", f"{commit}:{path}"]))
+        rows, _ = read_stage.select_sources(plan, ROOT, surface, condition=condition)
+        matching = [row for row in rows if row["path"] == path]
+        self.assertEqual(len(matching), 1)
+        row = matching[0]
+        self.assertEqual(row["resolution"], "exact")
+        self.assertIsNone(row["fallback_reason"])
+        first = read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, chunk_lines=2048)
+        parts = [first] + [
+            read_stage.extract(plan, ROOT, commit, surface, path, condition=condition,
+                               chunk_lines=2048, chunk_index=index)
+            for index in range(1, first["chunk_count"])
+        ]
+        for part in parts:
+            self.assertEqual(part["source_identity"], {
+                "path": path, "selected_commit": commit, "sha256": hashlib.sha256(raw).hexdigest(), "blob_id": None,
+            })
+            self.assertEqual(part["resolution"], "exact")
+            self.assertIsNone(part["fallback_reason"])
+            self.assertEqual(part["gate_status"], "not_executed_by_reader")
+            self.assertEqual(part["required_ranges"], row["ranges"])
+        coverage = READING.validate_chunk_coverage(
+            row["ranges"], [part["returned_chunk"] for part in parts], expected_source=raw,
+        )
+        self.assertTrue(coverage["complete"], coverage)
+        self.assertEqual(coverage["byte_verification"], "verified")
+        selected = "".join(part["returned_chunk"]["text"] for part in parts)
+        self.assertEqual(len(selected.encode("utf-8")), row["planned_bytes"])
+        return selected
+
     def test_verified_facts_and_style_are_narrow(self):
         for case, profile in (("facts_current", "framework_result_sync"), ("style_current", "figure_style")):
             with self.subTest(case=case):
@@ -720,6 +757,17 @@ class ReadingPlanTests(unittest.TestCase):
                      "templates/figure/figure_enhancement_patterns.md"):
             self.assertTrue(any(row["path"] == path and row["when"]
                                 for row in reading["conditional"]))
+        matlab = [row for row in reading["conditional"] if row["path"] == MATLAB_README]
+        self.assertEqual(len(matlab), 1)
+        self.assertEqual(matlab[0]["when"], MATLAB_PLOT_API)
+        self.assertEqual(matlab[0]["selectors"], {})
+        matlab_text = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
+        self.assertEqual(matlab_text.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+        print(json.dumps({"matlab_api_consumption": [{
+            "case": "style_and_design", "condition": MATLAB_PLOT_API,
+            "source_sha256": matlab[0]["sha256"], "actual_bytes": len(matlab_text.encode("utf-8")),
+            "complete": True, "whole_file_fallback": False,
+        }]}, ensure_ascii=False, separators=(",", ":")))
         self.assertEqual(
             [tool["name"] for tool in reading["tool_interfaces"]],
             [gate["name"] for gate in plan["pre_delivery_gates"]],
@@ -870,6 +918,27 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertNotIn("templates/figure/figure_enhancement_patterns.md", paths)
         for path in ("templates/figure/chart_selection.md", "templates/figure/figure_enhancement_patterns.md"):
             self.assertTrue(any(r["path"] == path and r["when"] for r in reading["conditional"]))
+        measurements = []
+        for case in ("new_field", "style_current"):
+            with self.subTest(case=case):
+                plan = self.plans[case]
+                selected = plan["reading_plan"]
+                self.assertNotIn(MATLAB_README, {row["path"] for row in selected["read_now"]})
+                rows = [row for row in selected["conditional"] if row["path"] == MATLAB_README]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["when"], MATLAB_PLOT_API)
+                self.assertEqual(rows[0]["selectors"], {})
+                unresolved, symbolic = read_stage.select_sources(plan, ROOT, "conditional")
+                self.assertEqual(unresolved, [])
+                self.assertEqual(symbolic[0]["status"], "unresolved_condition")
+                # Explicit condition selection proves source consumption, not automatic eligibility.
+                consumed = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
+                self.assertEqual(consumed.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+                measurements.append({
+                    "case": case, "condition": MATLAB_PLOT_API, "source_sha256": rows[0]["sha256"],
+                    "actual_bytes": len(consumed.encode("utf-8")), "complete": True, "whole_file_fallback": False,
+                })
+        print(json.dumps({"matlab_api_consumption": measurements}, ensure_ascii=False, separators=(",", ":")))
 
     def test_review_profile_reads_delegated_authorities_and_preserves_competition_pack(self):
         commit = subprocess.check_output(
@@ -885,6 +954,19 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertEqual(titles.count(next_heading), 1)
         section13 = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
         preface = "".join(lines[:next(i for i, line in enumerate(lines) if line.startswith("## "))])
+        figure_raw = (ROOT / FIGURE).read_bytes()
+        figure_lines = figure_raw.decode("utf-8").splitlines(keepends=True)
+        figure_titles = [line.rstrip("\r\n") for line in figure_lines]
+        boundaries = [i for i, line in enumerate(figure_lines) if line.startswith("## ")]
+        figure_preface = "".join(figure_lines[:boundaries[0]])
+
+        def section(heading):
+            self.assertEqual(figure_titles.count(heading), 1)
+            start = figure_titles.index(heading)
+            end = next((i for i in boundaries if i > start), len(figure_lines))
+            return "".join(figure_lines[start:end])
+
+        publication, mechanism = section(PUBLICATION_HEADING), section(MECHANISM_HEADING)
 
         def consume(plan):
             rows = [row for row in plan["reading_plan"]["read_now"] if row["path"] == PROTOCOL]
@@ -980,11 +1062,32 @@ class ReadingPlanTests(unittest.TestCase):
                 assert_complete_protocol(selected)
                 actual_section13 = selected[selected.index(section_heading):selected.index(next_heading)]
                 self.assertEqual(actual_section13, section13)
+                figure_row = next(row for row in reading["read_now"] if row["path"] == FIGURE)
+                self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
+                self.assertIsNone(figure_row["when"])
+                figure_text = self.consume_rule_source(plan, FIGURE)
+                self.assertIn(figure_preface, figure_text)
+                self.assertIn(publication, figure_text)
+                self.assertNotIn(mechanism, figure_text)
+                branch = [row for row in conditional if row["when"] == MECHANISM_REVIEW]
+                self.assertEqual([row["path"] for row in branch], [FIGURE, MECHANISM_QA])
+                self.assertEqual([row["selectors"] for row in branch],
+                                 [{"headings": [MECHANISM_HEADING]}, {}])
+                unresolved, _ = read_stage.select_sources(plan, ROOT, "conditional")
+                self.assertEqual(unresolved, [])
+                mechanism_text = self.consume_rule_source(plan, FIGURE, "conditional", MECHANISM_REVIEW)
+                self.assertIn(figure_preface, mechanism_text)
+                self.assertIn(mechanism, mechanism_text)
+                qa = self.consume_rule_source(plan, MECHANISM_QA, "conditional", MECHANISM_REVIEW)
+                self.assertEqual(qa.encode("utf-8"), (ROOT / MECHANISM_QA).read_bytes())
                 measurements.append({
                     "case": case_id, "competition": competition,
                     "carrier": "Word" if case_id == "word_readonly" else "review",
                     "actual_protocol_bytes": len(selected.encode("utf-8")),
                     "actual_section13_bytes": len(actual_section13.encode("utf-8")),
+                    "actual_figure_bytes": len(figure_text.encode("utf-8")),
+                    "actual_publication_bytes": len(publication.encode("utf-8")),
+                    "explicit_mechanism_condition_bytes": len((mechanism_text + qa).encode("utf-8")),
                     "whole_file_fallback": False, "complete": True,
                 })
 
@@ -1007,18 +1110,29 @@ class ReadingPlanTests(unittest.TestCase):
                             for row in legacy["reading_plan"]["conditional"]))
         with self.assertRaises(AssertionError):
             assert_complete_protocol(selected)
+        figure_declared = next(row for row in profile["read_now"] if row["path"] == FIGURE)
+        figure_declared["headings"].remove(PUBLICATION_HEADING)
+        legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
+        old_figure = self.consume_rule_source(legacy, FIGURE)
+        self.assertIn("## 图题、配色与风格", old_figure)
+        self.assertNotIn(publication, old_figure)
         print(json.dumps({"review_protocol_consumption": measurements, "source_commit": commit,
-                          "source_sha256": digest}, ensure_ascii=False, separators=(",", ":")))
+                          "source_sha256": digest, "figure_source_sha256": hashlib.sha256(figure_raw).hexdigest(),
+                          "mechanism_qa_sha256": hashlib.sha256((ROOT / MECHANISM_QA).read_bytes()).hexdigest()},
+                         ensure_ascii=False, separators=(",", ":")))
 
     def test_progressive_writing_delegates_existing_preflight(self):
         plan = self.plans["cumcm_writing"]
         self.assertEqual(plan["reading_plan"]["delegated_writing_sequence"], plan["writing_runtime"])
+        self.assertEqual(plan["runtime_plan"]["writing_runtime"], plan["writing_runtime"])
+        authority = yaml.safe_load((ROOT / RUNTIME).read_bytes())["template_first_progressive_authoring"]["stages"]
+        self.assertEqual(plan["writing_runtime"]["authoring_sequence"], authority)
         self.assertEqual(plan["writing_runtime"]["execution_mode"], "template_first_progressive_authoring")
 
     def test_all_configured_selectors_match_current_sources(self):
         for identifier, plan in self.plans.items():
             with self.subTest(case=identifier):
-                for row in plan["reading_plan"]["read_now"]:
+                for row in plan["reading_plan"]["read_now"] + plan["reading_plan"]["conditional"]:
                     self.assertEqual(row["resolution"], "exact", row["fallback_reason"])
 
     def test_read_projection_does_not_mutate_input_plan(self):

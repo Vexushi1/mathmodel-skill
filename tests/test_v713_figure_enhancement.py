@@ -38,7 +38,8 @@ class TestV713FigureEnhancement(unittest.TestCase):
             "Conditional 3D",
             "Data Honesty",
             "modules/04_figure_evidence.md",
-            "数据来源和视觉预算仍由 Module 04 决定",
+            "当前动作适用的完整原文",
+            "保留各模式的数据条件和 API",
         ):
             self.assertIn(token, text)
 
@@ -82,7 +83,8 @@ class TestV713FigureEnhancement(unittest.TestCase):
         self.assertIn("多条曲线大量交叉", chart)
         self.assertIn("第三维具有真实结构", chart)
         self.assertIn("## 权威边界", chart)
-        self.assertIn("本文件只负责候选图型与视觉问题索引", chart)
+        self.assertIn("本文件提供候选结构、Rendering Profile 与局部准入条件", chart)
+        self.assertIn("当前动作适用的完整原文", chart)
         self.assertIn("Evidence Structure", chart)
         self.assertIn("Scientific Rendering Profile", chart)
         self.assertNotIn("## 图标题与图注", chart)

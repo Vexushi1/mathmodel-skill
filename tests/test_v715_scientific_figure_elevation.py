@@ -95,17 +95,24 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
 
     def test_matlab_guidance_keeps_simple_core_figures_and_conditional_composites(self):
         readme = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
+        authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         q1 = (ROOT / "templates/matlab/q1_plot.m").read_text(encoding="utf-8")
         process = (ROOT / "templates/matlab/data_process.m").read_text(encoding="utf-8")
-        for text in (readme, q1, process):
+        for token in ("modules/04_figure_evidence.md", "当前动作适用的完整原文",
+                      "Basic-form Challenge", "Composite Encoding Preference",
+                      "Figure Portfolio Scientific Quality Gate", "完整 Figure Layout Gate"):
+            self.assertIn(token, readme)
+        for text in (q1, process):
             self.assertIn("Basic-form Challenge", text)
             self.assertRegex(text, r"可(?:以)?直接承担核心")
             self.assertIn("真实互补信息和可读性增益", text)
             self.assertIn("没有实际区间就不画带", text)
             self.assertNotIn("优先 Composite Encoding", text)
-        self.assertIn("不凑第二候选", readme)
-        self.assertIn("不按 plain 图数量或占比触发返工", readme)
-        self.assertIn("不强制 hero panel 或不对称布局", readme)
+        for token in ("可直接承担核心论证", "真实互补信息和可读性增益",
+                      "没有实际区间就不画置信带", "不为填写合同凑第二候选",
+                      "不以 plain 图数量或占比触发返工", "不要求 hero panel、不对称布局"):
+            self.assertIn(token, authority)
+        self.assertNotIn("优先 Composite Encoding", readme)
         self.assertNotIn("只有数据结构本身确实是一维简单比较时", readme)
         self.assertNotIn("如果大量都是 plain bar", readme)
         self.assertNotIn("按 Evidence Structure 升级", process)

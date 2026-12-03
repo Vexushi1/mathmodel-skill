@@ -119,6 +119,8 @@ current Framework + Mechanism Contract
 
 每张结果图至少记录：Core conclusion、Evidence level、Primary question、Figure role、Available evidence dimensions、Evidence structure、Figure level、Candidate visual structures、Selected visual structure、Basic-form challenge、Composite encoding、Scientific Rendering Profile、In-figure title=`none`、论文 caption、Panel map、Layout decision、Split decision、Enhancement、Enhancement rationale、Source workbook、Worksheet、Required headers、Expected positions（可选）、当前后端的 Plot script、Statistics/error、Reviewer risk、Paper location 和 Caption duty。
 
+图表合同和交接记录写入 `模型论文框架.md`，不额外生成证据 YAML。
+
 图表制作时，`Paper location` 先交接“对应小问或共享范围＋预期论证功能”，例如“问题一／求解精度依据；具体小节写作时确定”；归属待定时说明原因，正文尚未写成时不伪填实际引用或源码行号。`Figure role` 仍描述图形证据用途，不改作章节槽。写作如何消费预登记、落实位置并回填，统一服从 `modules/05_writing/paper_writing_protocol.md` §13.0；预登记不代表图片已生成、已导出或已批准入文。
 
 结果证据优先来自本问 current 合法工作簿集合：
@@ -330,7 +332,7 @@ Scientific Figure Synthesis、Scientific Rendering Profile、Figure Layout 与 F
 
 ### 1. Palette Profile Selection
 
-数据驱动正式 Figure **不设默认配色或默认 palette profile**。完成对象与变量语义映射后，按当前图的比较任务、对象数量、图型密度、最终栏宽和输出介质选择颜色。可以参考具体 SCI 期刊或 Nature 论文中的配色与排版，并检查当前图的可读性。
+数据驱动正式 Figure **不设默认配色或默认 palette profile**，没有蓝红优先或强制中高饱和要求。完成对象与变量语义映射后，按当前图的比较任务、对象数量、图型密度、最终栏宽和输出介质选择颜色。可以参考具体 SCI 期刊或 Nature 论文中的配色与排版，并检查当前图的可读性。
 
 颜色先服从变量类型：
 
@@ -353,7 +355,7 @@ Scientific Figure Synthesis、Scientific Rendering Profile、Figure Layout 与 F
 
 普通二维 Cartesian 数据图可从 **open-axis publication frame** 起步：上/右边框弱化或隐藏、刻度朝外、轴线清楚但不厚重、无边框 legend。白底、边框、网格与线宽按当前图的坐标判读和版面选择；需要网格时保持浅、稀并位于数据后方。heatmap / image-like matrix、3D/polar、边界本身具有解释意义或完整 frame 明显提高判读时，可保留完整边框。不得为统一模板抹掉必要的空间参照。
 
-字号按最终显示尺寸和信息层级选择，保证坐标、单位、legend 与 colorbar 可读；不要求所有图固定 tick 16 / axis label 18，也不以过小字号容纳过多内容。panel label 只承担 a/b/c/d 导航。中文字体执行稳定 fallback，不把特定本机字体作为唯一依赖。
+字号按最终显示尺寸和信息层级选择，保证中文坐标轴、单位、图例、必要直接标注与 colorbar 清晰可读；不要求所有图固定 tick 16 / axis label 18，也不以过小字号容纳过多内容。panel label 只承担 a/b/c/d 导航。中文字体执行稳定 fallback，不把特定本机字体作为唯一依赖。
 
 颜色、字号、数据线宽、轴线宽、网格和边框放在脚本的集中参数区，便于用户在选定的 MATLAB 或 Python 工具中手调。对象、标签、legend/colorbar 创建完成后，基础样式只调用一次，再进行当前图的局部覆盖；重复套用基础样式会覆盖这些局部选择。接口示例：`hsk_apply_scientific_style(fig, "", style)` 只应用基础字体与框架，不设置数据颜色、`ColorOrder` 或 colormap；`hsk_publication_profile()` 的 palette 为空。显式候选例如 `hsk_publication_profile("journal_balanced")` 只提供可选择的 RGB，不会自动为图形对象着色。具体参数与实现示例见模板。
 
@@ -441,9 +443,9 @@ end
 
 正式论文图不设置整体 `title` 或 `sgtitle`。DOCX/LaTeX caption 承担正式图号、图名与必要统计口径；多面板按需只保留 a/b/c/d 等 panel label，坐标轴、单位、图例、阈值线和必要直接标注用于读图。若本地探索阶段临时加调试标题，进入正式 `figures` 交付前必须移除。
 
-数据驱动结果图的颜色与排版按前述 Publication Rendering Grammar 逐图选择；没有默认色板、蓝红优先或强制中高饱和要求。中文坐标轴、单位、图例与必要直接标注保持清晰，实际颜色、字号、线宽、网格和边框由脚本集中配置。A 类正式机理/推导图仍遵循前述 monochrome-first 规则。
+颜色与排版按完整 Publication Rendering Grammar 执行；机理/推导图按完整 A 类的 monochrome-first 规则执行。
 
-外观由用户在项目选定的绘图工具中人工调整和确认；静态代码检查只核对接口、参数与契约。
+外观由用户在项目选定的绘图工具中人工调整和确认，不设自动视觉评分；静态代码检查只核对接口、参数与契约。
 
 脚本静态交付、用户实际运行、人工外观确认和正式图片入文分别据实记录。只完成静态检查时明确写“仅静态检查，未验证实际绘图运行”；确知尚未运行时注明“绘图脚本未运行”。可交付已完成静态检查的脚本并保留待办；不得据此声称运行通过、图形已验收或将其列为 `approved_figures`。用户在 MATLAB 中打开图窗、手动调整并按需导出，不要求提交截图或填写额外审美表单。现有项目状态字段和待办记录的用法见框架模板。
 
@@ -461,6 +463,8 @@ end
 6. Scientific Figure Synthesis / Basic-form Challenge / Rendering Profile 的选择理由是否与实际证据一致，必要的视觉证据缺口是否已记录。
 
 不得设置图型种类、复杂度或 F2/F3 占比配额。多张清楚的折线或点图可以形成完整的核心论证；互补证据确有需要时也允许复合图。决定去留的是论证覆盖、真实性、可读性和重复程度。
+
+饼图、雷达图、3D 曲面和复杂网络图须通过适用的高级图表准入检查，否则降级或删除。统一扰动模板、无通过标准、只说明“变化不大”、从摘要手工录入数据或无法支持正文判断的图全部删除。
 
 ## Missing Scientific Evidence Check
 

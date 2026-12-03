@@ -1,6 +1,6 @@
 # Mechanism draw.io 实现参考
 
-本文件只提供 `templates/figure/mechanism_drawio_spec.yaml` 的实现模式。是否需要机理图、画什么以及图能否入文，由 `modules/04_figure_evidence.md` 决定。
+使用前先取得 `modules/04_figure_evidence.md` 的完整前言与 A 类原文。本文件说明 `templates/figure/mechanism_drawio_spec.yaml` 的实现方法。
 
 ## 1. 使用顺序
 
@@ -30,15 +30,7 @@ python scripts/validate_drawio_figure.py \
 
 ## 2. 后端选择
 
-| 证据结构 | 首选后端 | 判断依据 |
-|---|---|---|
-| 对象关系、机制链、反馈、状态切换、约束来源 | draw.io | 关系离散且赛中需要快速编辑节点、箭头和文字 |
-| 工作簿驱动的结果、敏感性、误差、空间场 | 项目选定的 Python/MATLAB | 坐标、数值、区间和统计量必须来自真实表格 |
-| 精确二维几何、连续曲线、切线或坐标推导 | MATLAB / TikZ / GeoGebra | 需要比例、坐标或解析几何精度 |
-| 简短公式依赖且需紧贴 LaTeX 字体 | TikZ | 与公式排版直接一致 |
-| 临时讨论草图 | PPT / 手绘 | 只能作为草案，入文前转为正式后端 |
-
-不要因为 draw.io 可编辑就把所有图改成盒箭图。一个直接二维图已经能准确证明结论时，应使用更直接的后端。
+按 A 类的 Mechanism Diagram Backend Selection Gate 选择后端，再进入本实现。工作簿数据图使用项目选定的 Python/MATLAB；精确比例、切线和连续曲线使用 MATLAB / TikZ / GeoGebra。
 
 ## 3. Spec 建模边界
 
@@ -97,18 +89,18 @@ python scripts/validate_drawio_figure.py \
 
 ## 7. 视觉语法
 
-正式 draw.io 机理图默认使用 **黑白线稿 + 灰度层级**，不再按 `primary / secondary / risk` 自动分配蓝、绿、红色。
+按 A 类的黑白线稿与灰度规则，Spec 的 emphasis 映射为：
 
 - `primary`：白底、黑/深灰主轮廓，适度加粗；
 - `secondary`：白底、中深灰轮廓，常规线宽；
 - `risk`：浅灰或白底、深色加粗轮廓，必要时结合线型/边界符号，而不是红色填充；
 - `context`：极浅灰底与浅灰轮廓，主动降权。
 
-视觉区分优先级为 `shape / geometry → line style / line width → grayscale → optional accent color`。默认输出不得包含蓝/绿/红多色语义填充；若人工精修确需强调色，应先证明黑白编码不足，通常只允许 1 个强调色，极少数复杂图最多 2 个，并保证黑白打印仍可辨识。
+视觉区分依次使用 `shape / geometry → line style / line width → grayscale → optional accent color`；强调色按 A 类的条件选用。
 
 节点优先使用与题意实体一致的规则几何图形。稳定图元包括矩形/圆角矩形、圆/椭圆、三角形、菱形、四边形、六边形、圆柱投影，以及用圆形/椭圆轮廓表达的球体。不要把所有对象退化成圆角矩形盒子。精确几何比例、切线、曲线和坐标边界仍应转 MATLAB / TikZ / GeoGebra。
 
-禁止 rainbow/jet、渐变装饰、拟物阴影、大面积高饱和底色、外部图标和装饰性 3D。正式论文缩放后必须保持文字、箭头、变量、虚实线和边界可读。
+本实现不使用外部图标。正式论文缩放后，文字、箭头、变量、虚实线和边界应保持可读。
 
 ## 8. 静态校验与人工 QA 边界
 
@@ -122,15 +114,7 @@ python scripts/validate_drawio_figure.py \
 - 是否嵌入位图、外部 URL、脚本或远程资源；
 - 声明的 hash 和预览文件是否 current。
 
-静态脚本不能判断：
-
-- 箭头方向是否符合真实机制；
-- 变量、公式、阈值或约束是否数学正确；
-- 是否遗漏关键对象、不利状态或反例；
-- 图是否美观、是否足以支撑正文 claim；
-- 复杂连接交叉是否在语义上允许。
-
-因此 `structure_checked` 绝不等于 `approved_for_paper`。必须查看最新渲染预览，并按 `templates/figure/mechanism_qa.md` 先检查语义真实性，再检查版式。
+结构检查后，查看最新渲染预览，按 `templates/figure/mechanism_qa.md` 先核对语义与证据，再检查版式；复杂连接交叉也要核对其语义。`structure_checked` 表示结构已检，人工审查通过后才登记 `approved_for_paper`。
 
 ## 9. 预览与导出
 
@@ -162,10 +146,10 @@ figures/q1_<slug>.svg
 
 ## 10. 修改分流
 
-只移动节点、调整间距/颜色/字体/线宽/圆角、换行、改变不影响端点的连线路径或重新导出，不改变模型语义，也不触发重新 Model Approval 或 03A/03B 重算。
+纯视觉、布局和导出调整按 A 类刷新 Figure Evidence，沿用已有模型批准与数值结果。
 
 新增/删除对象，改变 source、target、direction、relation type、变量、公式、约束、阈值、反馈或可行侧时，先对照 current Framework 与模型 Authority：
 
 - Framework 正确、只是图画错：修图并刷新 Figure Evidence；
 - 图的问题暴露模型或 Framework 冲突：回退现有语义治理链；
-- 不能确认是哪一种：停止批准图，要求人工判定。
+- 尚不能区分：人工确认修改类型后再批准图。

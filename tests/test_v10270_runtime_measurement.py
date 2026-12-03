@@ -35,6 +35,10 @@ class CurrentG1ACorpusTests(unittest.TestCase):
         self.assertGreater(metrics["planned_skill_read_bytes"], 0)
         self.assertIsNone(metrics["actual_returned_read_bytes"])
         self.assertIsNone(metrics["actual_read_tokens"])
+        self.assertNotIn(EXPECTED.MATLAB_README, {source["path"] for source in row["behavior"]["read_now"]})
+        matlab = [source for source in row["behavior"]["conditional"] if source["path"] == EXPECTED.MATLAB_README]
+        self.assertEqual(len(matlab), 1)
+        self.assertEqual((matlab[0]["selectors"], matlab[0]["when"]), ({}, EXPECTED.MATLAB_PLOT_API))
 
 
 class CurrentG1ATests(unittest.TestCase):
@@ -227,6 +231,173 @@ class CurrentG1ATests(unittest.TestCase):
                         behavior["task_code_execution_allowed"] = True
                     with self.subTest(changed_blob=changed, mutation=mutation):
                         self.assertEqual(self.compare(broken)["status"], "blocked")
+
+    def test_figure_reads_require_current_complete_sources_and_exact_conditions(self):
+        identifiers = ("pure_python_figures", "explicit_figure_scope", "review_word_readonly")
+        design = EXPECTED.FIGURE_PROFILE_HEADINGS["figure_design"]
+        review = EXPECTED.REVIEW_FIGURE_HEADINGS
+        old_review = [heading for heading in review if heading != EXPECTED.PUBLICATION_HEADING]
+        headings = list(dict.fromkeys(design + [EXPECTED.MECHANISM_HEADING, EXPECTED.PREPROCESSING_FIGURE_HEADING]))
+        figure = "# Figure fixture\n适用范围与上下文。\n## Unselected\nOutside selection.\n"
+        for heading in headings:
+            figure += heading + "\n完整当前规则。\n### " + heading[3:] + " child condition\n保留子级条件和规则。\n"
+        figure += "## Outside\nNot selected.\n"
+        for root in (self.reference, self.current):
+            for path, content in ((EXPECTED.FIGURE, figure),
+                                  (EXPECTED.MATLAB_README, "# MATLAB API\n适用上下文。\n## API\n完整调用方式。\n"),
+                                  (EXPECTED.MECHANISM_QA, "# Mechanism QA\n完整当前核对清单。\n")):
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            (root / self.corpus).write_text(yaml.safe_dump({
+                "schema_version": 1, "cases": [{"id": name, "request": "figures"} for name in identifiers],
+            }), encoding="utf-8")
+            router = root / "core/router.yaml"
+            router.write_bytes(router.read_bytes() + yaml.safe_dump({
+                "review_figure": old_review if root == self.reference else review,
+                "matlab_condition": None if root == self.reference else EXPECTED.MATLAB_PLOT_API,
+            }, allow_unicode=True).encode("utf-8"))
+            self.commit(root)
+
+        def fixture_ranges(raw, selectors):
+            lines = raw.decode("utf-8").splitlines()
+            if not selectors:
+                return [[1, len(lines)]]
+            boundaries = [i for i, line in enumerate(lines) if line.startswith("## ")]
+            selected = set(range(boundaries[0]))
+            for heading in selectors["headings"]:
+                start = lines.index(heading)
+                end = next((i for i in boundaries if i > start), len(lines))
+                selected.update(range(start, end))
+            ranges = []
+            for index in sorted(selected):
+                if ranges and index == ranges[-1][1]:
+                    ranges[-1][1] = index + 1
+                else:
+                    ranges.append([index + 1, index + 1])
+            return ranges
+
+        def row(root, path, selectors, when=None):
+            return {"path": path, "origin": "skill", "resolution": "exact", "when": when,
+                    "selectors": deepcopy(selectors), "ranges": fixture_ranges((root / path).read_bytes(), selectors)}
+
+        def capture(root, current):
+            report = self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+            original = report["cases"][0]
+            report["cases"] = []
+            for name in identifiers:
+                case = deepcopy(original)
+                case["id"] = name
+                behavior = case["behavior"]
+                word = name == "review_word_readonly"
+                selected = (review if current else old_review) if word else design
+                behavior["read_now"].append(row(root, EXPECTED.FIGURE, {"headings": selected}))
+                if word:
+                    behavior.update(load_order=list(EXPECTED.WORD_REVIEW_LOAD), writing_mode=None, writing_stage_ids=[])
+                    if current:
+                        behavior["conditional"] = [
+                            row(root, EXPECTED.FIGURE, {"headings": [EXPECTED.MECHANISM_HEADING]}, EXPECTED.MECHANISM_REVIEW),
+                            row(root, EXPECTED.MECHANISM_QA, {}, EXPECTED.MECHANISM_REVIEW),
+                        ]
+                else:
+                    behavior["conditional"] = [row(root, EXPECTED.FIGURE, {
+                        "headings": [EXPECTED.PREPROCESSING_FIGURE_HEADING]}, EXPECTED.PREPROCESSING_FIGURE)]
+                    if current:
+                        behavior["conditional"].append(row(root, EXPECTED.MATLAB_README, {}, EXPECTED.MATLAB_PLOT_API))
+                case["read_source_sha256"] = {
+                    group: [hashlib.sha256((root / source["path"]).read_bytes()).hexdigest() for source in behavior[group]]
+                    for group in ("read_now", "conditional")
+                }
+                report["cases"].append(case)
+            return report
+
+        def independent_ranges(reference, candidate, path, selectors):
+            return fixture_ranges(candidate.source(path), selectors)
+
+        def word_conditions(reference, candidate):
+            # The small fixture isolates these two additions; the real five-route test reads every source.
+            return [{"path": path, "origin": "skill", "resolution": "exact", "when": EXPECTED.MECHANISM_REVIEW,
+                     "selectors": selectors, "ranges": independent_ranges(reference, candidate, path, selectors)}
+                    for path, selectors in ((EXPECTED.FIGURE, {"headings": [EXPECTED.MECHANISM_HEADING]}),
+                                            (EXPECTED.MECHANISM_QA, {}))]
+
+        self.before = capture(self.reference, False)
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]), \
+                patch.object(EXPECTED, "expected_ranges", side_effect=independent_ranges), \
+                patch.object(EXPECTED, "word_review_expected", side_effect=word_conditions):
+            for changed in (False, True):
+                if changed:
+                    (self.current / EXPECTED.FIGURE).write_text(figure.replace("完整当前规则。", "当前完整规则与示例。\n额外说明。"), encoding="utf-8")
+                    with (self.current / EXPECTED.MATLAB_README).open("a", encoding="utf-8") as stream:
+                        stream.write("当前 MATLAB 参数示例。\n")
+                    self.commit(self.current)
+                after = capture(self.current, True)
+                self.assertEqual(self.before["cases"][0]["read_source_sha256"]["read_now"][-1]
+                                 == after["cases"][0]["read_source_sha256"]["read_now"][-1], not changed)
+                self.assertEqual(self.compare(after)["status"], "pass")
+                mutations = ("publication", "publication_truncated", "publication_h3", "preface", "selector",
+                             "selector_order", "when", "conditional_missing", "missing_a", "conditional_when",
+                             "conditional_order", "conditional_range", "gate", "pause", "execution")
+                for case_index, name in enumerate(identifiers):
+                    for mutation in mutations:
+                        if mutation == "missing_a" and name != "review_word_readonly":
+                            continue
+                        broken = deepcopy(after)
+                        case = broken["cases"][case_index]
+                        behavior = case["behavior"]
+                        selected = behavior["read_now"][-1]
+                        conditional = behavior["conditional"]
+                        if mutation == "publication":
+                            selected["selectors"]["headings"].remove(EXPECTED.PUBLICATION_HEADING)
+                            selected["ranges"] = fixture_ranges((self.current / EXPECTED.FIGURE).read_bytes(), selected["selectors"])
+                        elif mutation == "publication_truncated":
+                            lines = (self.current / EXPECTED.FIGURE).read_text(encoding="utf-8").splitlines()
+                            start = lines.index(EXPECTED.PUBLICATION_HEADING)
+                            omitted = next(i for i, line in enumerate(lines) if i > start and line.startswith("## "))
+                            selected["ranges"] = [part for first, last in selected["ranges"]
+                                                  for part in ([[first, omitted - 1], [omitted + 1, last]]
+                                                               if first <= omitted <= last else [[first, last]])
+                                                  if part[0] <= part[1]]
+                        elif mutation == "publication_h3":
+                            titles = selected["selectors"]["headings"]
+                            titles[titles.index(EXPECTED.PUBLICATION_HEADING)] = "### " + EXPECTED.PUBLICATION_HEADING[3:] + " child condition"
+                            selected["ranges"] = fixture_ranges((self.current / EXPECTED.FIGURE).read_bytes(), selected["selectors"])
+                        elif mutation == "preface":
+                            selected["ranges"][0][0] += 1
+                        elif mutation == "selector":
+                            selected["selectors"]["headings"][-1] = "## Outside"
+                        elif mutation == "selector_order":
+                            selected["selectors"]["headings"].reverse()
+                        elif mutation == "when":
+                            selected["when"] = "unregistered_condition"
+                        elif mutation == "conditional_missing":
+                            conditional.pop()
+                            case["read_source_sha256"]["conditional"].pop()
+                        elif mutation == "missing_a":
+                            conditional.pop(0)
+                            case["read_source_sha256"]["conditional"].pop(0)
+                        elif mutation == "conditional_when":
+                            conditional[-1]["when"] = "unregistered_condition"
+                        elif mutation == "conditional_order":
+                            conditional.reverse()
+                            case["read_source_sha256"]["conditional"].reverse()
+                        elif mutation == "conditional_range":
+                            selected = conditional[0] if name == "review_word_readonly" else conditional[-1]
+                            selected["ranges"][-1][1] -= 1
+                            if selected["path"] == EXPECTED.MATLAB_README:
+                                selected["selectors"] = {"headings": ["## API"]}
+                        elif mutation == "gate":
+                            behavior["pre_delivery_gates"] = [{"name": "extra_gate"}]
+                        elif mutation == "pause":
+                            behavior["pause_state"] = "awaiting_model_approval"
+                        else:
+                            behavior["task_code_execution_allowed"] = True
+                        with self.subTest(changed_blob=changed, case=name, mutation=mutation):
+                            self.assertEqual(self.compare(broken)["status"], "blocked")
+                forged = deepcopy(after)
+                forged["cases"][0]["read_source_sha256"]["conditional"][-1] = "0" * 64
+                with self.assertRaisesRegex(ValueError, "read fingerprint"):
+                    self.compare(forged)
 
     def test_comparison_rejects_mismatched_report_identity(self):
         after = self.capture_fixture(self.current, [[1, 2]], [[1, 1], [3, 4]])

@@ -10,7 +10,11 @@ import subprocess
 import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
-from shared_template_expectations import expected_cumcm_draft, expected_ranges
+from shared_template_expectations import (
+    FIGURE, MATLAB_README, RUNTIME,
+    expected_cumcm_draft, expected_ranges, expected_review_sequence,
+    figure_expected, matlab_plot_expected, preprocessing_figure_expected,
+)
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
@@ -144,6 +148,48 @@ def project_sync_expected_reading(reference, candidate):
             for path, selectors in sources]
 
 
+def expect_figure_rows(identifier, before, after, observed, reference, candidate):
+    profiles = {"new_field": "figure_design", "style_current": "figure_style", "mechanism": "mechanism"}
+    profile = profiles[identifier]
+    updates = [("read_now", figure_expected(reference, candidate, profile))]
+    if profile == "figure_design":
+        updates.append(("conditional", preprocessing_figure_expected(reference, candidate)))
+    for group, expected in updates:
+        matches = [i for i, row in enumerate(before[group])
+                   if row["path"] == FIGURE and row["when"] == expected["when"]]
+        if len(matches) != 1:
+            raise ValueError("Figure reading source is missing or duplicated")
+        index = matches[0]
+        before[group][index] = {**expected, "fallback_reason": None}
+        if index < len(after[group]):
+            after[group][index]["ranges"] = observed[group][index]["ranges"]
+    if profile in {"figure_design", "figure_style"}:
+        positions = [i for i, row in enumerate(before["conditional"]) if row["path"] == MATLAB_README]
+        if positions and positions != [len(before["conditional"]) - 1]:
+            raise ValueError("MATLAB API condition is duplicated or reordered")
+        expected = {**matlab_plot_expected(reference, candidate), "fallback_reason": None}
+        if positions:
+            before["conditional"][-1] = expected
+        else:
+            before["conditional"].append(expected)
+        index = len(before["conditional"]) - 1
+        if index < len(after["conditional"]):
+            after["conditional"][index]["ranges"] = observed["conditional"][index]["ranges"]
+
+
+def expect_review_stages(before, before_reading, reference, candidate):
+    original = yaml.load(reference.source(RUNTIME), Loader=LOADER)["template_first_progressive_authoring"]["stages"]
+    current = yaml.load(candidate.source(RUNTIME), Loader=LOADER)["template_first_progressive_authoring"]["stages"]
+    expected = expected_review_sequence(original)
+    if differences(expected, current):
+        raise ValueError("current Git writing stages differ from the two Figure review additions")
+    for mirror in (before["writing_runtime"], before["runtime_plan"]["writing_runtime"],
+                   before_reading["delegated_writing_sequence"]):
+        if differences(original, mirror["authoring_sequence"]):
+            raise ValueError("reference writing stage projection differs from its Git authority")
+        mirror["authoring_sequence"] = deepcopy(expected)
+
+
 def compare_case(first, second, baseline, candidate):
     result = {"id": first["id"]}
     try:
@@ -151,7 +197,16 @@ def compare_case(first, second, baseline, candidate):
         b, br, bm = checked_behavior(second, candidate, baseline)
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
-            result["current_expectations"] = ["shared CUMCM draft with no supplied edition"]
+            expect_review_stages(a, ar, baseline, candidate)
+            result["current_expectations"] = [
+                "shared CUMCM draft with no supplied edition",
+                "all three writing projections add complete Publication and conditional mechanism review only",
+            ]
+        if first["id"] in {"new_field", "style_current", "mechanism"}:
+            expect_figure_rows(first["id"], ar, br, second["plan"]["reading_plan"], baseline, candidate)
+            result["current_expectations"] = [
+                "unchanged Figure selectors read complete current source and MATLAB APIs remain conditional",
+            ]
         if first["id"] == "facts_current":
             paths = ("core/writing_reasoning_contract.yaml", "modules/02_model_design.md")
             for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):

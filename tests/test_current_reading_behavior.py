@@ -10,6 +10,9 @@ import yaml
 
 from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
 from reading_plan_observer import worker
+from shared_template_expectations import (
+    FIGURE, MATLAB_README, MECHANISM_REVIEW, PUBLICATION_HEADING, RUNTIME,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,6 +107,85 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                                     or result.get("invalid_observation"), result)
                     if mutation in {"project_root", "state_path"}:
                         self.assertIn(f"assurance.context.{mutation}", result["resolver_differences"])
+
+    def test_current_figure_sources_and_review_stages_keep_only_declared_changes(self):
+        indices = (8, 9, 14, 18)
+        current_cases = {index: worker(ROOT, index) for index in indices}
+        with tempfile.TemporaryDirectory(prefix="p2-current-figure-") as directory:
+            reference = Path(directory) / "reference"
+            subprocess.check_output([
+                "git", "-c", "core.autocrlf=false", "clone", "--quiet", "--local", str(ROOT), str(reference),
+            ])
+            router = reference / "core/workflow_router.yaml"
+            text = router.read_text(encoding="utf-8")
+            matlab_row = "        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}\n"
+            self.assertEqual(text.count(matlab_row), 2)
+            text = text.replace("      conditional:\n" + matlab_row, "", 1).replace(matlab_row, "")
+            router.write_text(text, encoding="utf-8")
+            runtime = reference / RUNTIME
+            text = runtime.read_text(encoding="utf-8")
+            publication = f"        - {FIGURE}#{PUBLICATION_HEADING[3:]}\n"
+            mechanism = (
+                "      conditional_reads_before_relevant_passage:\n"
+                "        mechanism_review_in_scope:\n"
+                "          when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。\n"
+                f"          read:\n            - {FIGURE}#A 类：机理与推导图\n"
+                "            - templates/figure/mechanism_qa.md\n"
+            )
+            self.assertEqual(text.count(publication), 2)
+            self.assertEqual(text.count(mechanism), 2)
+            runtime.write_text(text.replace(publication, "").replace(mechanism, ""), encoding="utf-8")
+            git = ["git", "-C", str(reference), "-c", "core.autocrlf=false",
+                   "-c", "user.name=Test", "-c", "user.email=test@example.org"]
+            for changed in (False, True):
+                if changed:
+                    source = reference / FIGURE
+                    source.write_bytes(source.read_bytes().replace(
+                        b"\n", "\n测试用的先前绘图说明。\n".encode("utf-8"), 1,
+                    ))
+                    with (reference / MATLAB_README).open("a", encoding="utf-8") as stream:
+                        stream.write("先前 MATLAB 接口补充说明。\n")
+                subprocess.check_output([*git, "add", "."])
+                subprocess.check_output([*git, "commit", "--quiet", "-m", "test prior Figure declarations"])
+                pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+                checkout = VerifiedCheckout(reference, pin)
+                self.assertEqual(checkout.source(FIGURE) == self.checkout.source(FIGURE), not changed)
+                for index in indices:
+                    before = json.loads(subprocess.check_output([
+                        sys.executable, "-X", "utf8", str(ROOT / "tests/reading_plan_observer.py"),
+                        "--worker", str(reference), str(index),
+                    ], text=True, encoding="utf-8"))
+                    after = current_cases[index]
+                    with self.subTest(changed_blob=changed, case=after["id"]):
+                        result = compare_case(before, after, checkout, self.checkout)
+                        self.assertTrue(result["pass"], result)
+                    if index == 18:
+                        continue
+                    for mutation in ("shortened", "selector", "when", "order", "conditional_missing"):
+                        if mutation == "conditional_missing" and index == 14:
+                            continue
+                        broken = deepcopy(after)
+                        reading = broken["plan"]["reading_plan"]
+                        rows = reading["read_now"]
+                        position = next(i for i, row in enumerate(rows) if row["path"] == FIGURE)
+                        row = rows[position]
+                        if mutation == "shortened":
+                            raw = self.checkout.source(FIGURE).splitlines(keepends=True)
+                            omitted = len(raw[row["ranges"][-1][1] - 1])
+                            row["ranges"][-1][1] -= 1
+                            row["planned_bytes"] -= omitted
+                            reading["metrics"]["planned_skill_read_bytes"] -= omitted
+                        elif mutation == "selector":
+                            row["selectors"]["headings"].reverse()
+                        elif mutation == "when":
+                            row["when"] = "unregistered_condition"
+                        elif mutation == "order":
+                            rows[position - 1], rows[position] = rows[position], rows[position - 1]
+                        else:
+                            reading["conditional"] = [row for row in reading["conditional"] if row["path"] != MATLAB_README]
+                        with self.subTest(changed_blob=changed, case=after["id"], mutation=mutation):
+                            result = compare_case(before, broken, checkout, self.checkout)
+                            self.assertFalse(result["pass"], result)
 
     def test_project_sync_requires_complete_ordered_sources_and_unchanged_tool_interface(self):
         reference = worker(ROOT, 15)
@@ -338,13 +420,15 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertEqual(runtime, reference["plan"]["runtime_plan"]["writing_runtime"])
         self.assertFalse(runtime["full_reasoning_authority_preloaded"])
         self.assertGreater(len(runtime["fallback_triggers"]), 1)
-        for mirror in ("writing_runtime", "runtime_plan.writing_runtime"):
-            for mode in ("extra", "duplicate", "missing", "order", "preload", "stage"):
+        for mirror in ("writing_runtime", "runtime_plan.writing_runtime", "delegated_writing_sequence"):
+            for mode in ("extra", "duplicate", "missing", "order", "preload", "stage",
+                         "publication", "mechanism_condition", "mechanism_source", "run_now"):
                 with self.subTest(mirror=mirror, mode=mode):
                     candidate = deepcopy(reference)
                     plan = candidate["plan"]
-                    current = (plan["writing_runtime"] if mirror == "writing_runtime"
-                               else plan["runtime_plan"]["writing_runtime"])
+                    current = (plan["reading_plan"][mirror] if mirror == "delegated_writing_sequence" else
+                               plan["writing_runtime"] if mirror == "writing_runtime" else
+                               plan["runtime_plan"]["writing_runtime"])
                     triggers = current["fallback_triggers"]
                     if mode == "extra":
                         triggers.append("unregistered_fallback_reason")
@@ -356,14 +440,25 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         triggers.reverse()
                     elif mode == "preload":
                         current["full_reasoning_authority_preloaded"] = True
-                    else:
+                    elif mode == "stage":
                         current["authoring_sequence"][0]["read_now"].append("unregistered_source")
+                    else:
+                        stage = next(row for row in current["authoring_sequence"] if row["id"] == "draft_semantic_review")
+                        if mode == "publication":
+                            stage["read_now"].remove(f"{FIGURE}#{PUBLICATION_HEADING[3:]}")
+                        elif mode == "mechanism_condition":
+                            stage["conditional_reads_before_relevant_passage"][MECHANISM_REVIEW]["when"] = "unregistered"
+                        elif mode == "mechanism_source":
+                            stage["conditional_reads_before_relevant_passage"][MECHANISM_REVIEW]["read"].reverse()
+                        else:
+                            stage["run_now"].append("unregistered_gate")
                     result = compare_case(reference, candidate, self.checkout, self.checkout)
                     self.assertFalse(result["pass"], result)
                     field = ("full_reasoning_authority_preloaded" if mode == "preload" else
-                             "authoring_sequence[0].read_now" if mode == "stage" else "fallback_triggers")
-                    self.assertTrue(any(path.startswith(f"{mirror}.{field}")
-                                        for path in result["resolver_differences"]), result)
+                             "authoring_sequence" if mode in {"stage", "publication", "mechanism_condition",
+                                                              "mechanism_source", "run_now"} else "fallback_triggers")
+                    differences = result["reading_differences"] if mirror == "delegated_writing_sequence" else result["resolver_differences"]
+                    self.assertTrue(any(path.startswith(f"{mirror}.{field}") for path in differences), result)
 
     def test_missing_case_fails_as_incomplete(self):
         with self.assertRaisesRegex(ValueError, "P2 case IDs"):

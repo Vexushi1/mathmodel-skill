@@ -1,6 +1,6 @@
 # Figure Enhancement Patterns
 
-本文件只提供 `modules/04_figure_evidence.md` 中 Figure Enhancement Gate、Composite Encoding Preference 与 Scientific Rendering Profile 的实现模式。是否启用 Enhancement、Evidence level、Primary question、Evidence structure、布局、数据来源和视觉预算仍由 Module 04 决定。
+使用前先取得 `modules/04_figure_evidence.md` 中当前动作适用的完整原文。本文件提供 Figure Enhancement、Composite Encoding 与 Scientific Rendering Profile 的实现模式，保留各模式的数据条件和 API。
 
 ## 1. Local Zoom
 
@@ -189,7 +189,7 @@ Composite Diagnostic 仅在多个 axes 提供真实互补信息且组合更易�
 
 ## 6A. Publication Rendering Pattern Library（C9--C16）
 
-本节补充成熟论文图的**实现模式**，不改变 Module 04 的 Figure 决策权。所有 pattern 都必须先通过 Scientific Figure Synthesis、对应 Rendering Profile、Layout 与 Data Honesty Gate。
+按 Module 04 完成视觉结构与布局选择后，使用以下 Publication Rendering 实现模式。
 
 ### C9 Multi-Metric Comparison Strip
 
@@ -336,21 +336,15 @@ MATLAB 没有直接等价于所有 matplotlib 高阶接口时，可以用 `histc
 
 ## 9. Data Honesty
 
-Figure Enhancement 不能改变结果语义。
-
-- 离散实验点、独立场景点、离散参数扫描、迭代记录默认使用 marker + 直线段或真实离散表达；
-- 不得仅为美观对离散点使用 spline、Bezier 等平滑并制造新峰谷或拐点；
-- 只有连续函数、明确连续模型响应或 求解实现已输出连续预测网格时才允许平滑连续曲线；
-- inset、small multiples、background band、KDE 和 3D 都必须来自 Figure Contract 登记的数据源；
-- KDE/密度估计属于统计显示，样本量不足或带宽选择会误导时改用 ECDF、直方图或原始点。
+数据来源与平滑条件按 Module 04 的数据诚实与增强边界执行。离散实验、场景、扫描和迭代记录默认用 marker + 直线段或真实离散表达；KDE/密度估计属于统计显示，样本量或带宽不足以支持当前判断时，改用 ECDF、直方图或原始点。
 
 ## 10. Annotation Budget
 
-关键标注只保留极值、交点、阈值、推荐点、拐点或临界状态等不可替代位置。单图关键数值标注通常不超过 3--5 个；不给所有数据点贴标签；标注不得压线；大量精确数字应进入表格而不是把图变成数据表。
+按 Module 04 的数据诚实与视觉注意力预算选取关键标注。标签避开数据线，成批精确数值放入表格。
 
 ## 11. MATLAB 实现提示
 
-颜色、字号、数据线宽、轴线宽、网格与边框在脚本参数区集中设置，不建立所有图共用的固定外观。线条、散点和色块按其支持的 `Color`、`FaceColor`、`EdgeColor` 等属性显式给出当前图的 RGB；连续场显式选择 colormap。具体 SCI / Nature 论文的配色可作为参考，不对应仓库默认值或统一官方色板。
+按 Module 04 的 Publication Rendering Grammar 在脚本参数区集中设置外观。线条、散点和色块通过其支持的 `Color`、`FaceColor`、`EdgeColor` 等属性显式给出当前图的 RGB；连续场显式选择 colormap。
 
 样式接口的调用顺序：
 
