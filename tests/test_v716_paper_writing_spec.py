@@ -39,7 +39,12 @@ class TestV716PaperWritingSpec(unittest.TestCase):
         self.assertIn("model", roles["definitions"])
         self.assertIn("solver", roles["definitions"])
         self.assertIn("validator", roles["definitions"])
-        self.assertIn("MODEL      = 数学上求什么", self.optimization)
+        self.assertIn("数学上求什么", roles["definitions"]["model"])
+        self.assertIn("如何求解或估计既定模型", roles["definitions"]["solver"])
+        self.assertIn("如何独立检查求解结果或主张", roles["definitions"]["validator"])
+        self.assertIn("core/writing_reasoning_contract.yaml", self.optimization)
+        self.assertIn("model_solver_validator_roles", self.optimization)
+        self.assertIn("取得同一固定提交的完整原文及前言、父段", self.optimization)
         self.assertIn("solver / validator", self.protocol)
 
     def test_optimization_abstract_requires_objective_semantics(self):

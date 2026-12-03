@@ -69,7 +69,7 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
         self.assertIn("只在主工作簿 accepted 后进入 Module 03B", self.mechanism)
         self.assertIn("不能把 heuristic 提升为证明", self.mechanism)
         self.assertIn("与当前 locked model 同语义下", self.mechanism)
-        self.assertIn("不得在 03A 借此引入替代模型/结构比较", self.mechanism)
+        self.assertIn("替代模型/结构的比较按 03B 处理", self.mechanism)
 
     def test_optimization_pack_tracks_reduction_solver_and_original_model(self):
         for token in (
@@ -86,10 +86,13 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
             "### 03B：accepted 后的结论深化",
         ):
             self.assertIn(token, self.optimization)
-        self.assertIn("不得在 Human Approval 前由助手运行题目专属代码", self.optimization)
-        self.assertIn("不能把 surrogate objective 直接当作原问题最终目标值", self.optimization)
-        self.assertIn("不得设置跨赛题通用的固定比例、维数或目标阈值", self.optimization)
-        self.assertIn("post-hoc 调整判据", self.optimization)
+        self.assertIn("取得同一固定提交的完整原文及前言、父段", self.optimization)
+        self.assertIn("取得 Module 02 §4.8.4 原文", self.optimization)
+        self.assertIn("取得 Module 02 §4.8.6 原文", self.optimization)
+        self.assertIn("审批前只能定义 protocol、阈值来源、solver 分支与 fallback，不能由助手执行题目专属数值试跑", self.module)
+        self.assertIn("不能把 surrogate objective 直接冒充原问题最终目标值", self.module)
+        self.assertIn("不得设置跨赛题通用的固定比例、维数或目标阈值", self.module)
+        self.assertIn("post-hoc 调整判据", self.module)
         self.assertIn("不因本 Pack 自动新增主质量门", self.optimization)
 
     def test_authority_boundaries_are_consumed_not_redefined(self):
@@ -163,7 +166,8 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, combined)
         self.assertIn("不能只因为决策变量连续就默认局部梯度 NLP 适用", self.module)
-        self.assertIn("不得在 Human Approval 前由助手运行题目专属代码", self.optimization)
+        self.assertIn("审批前只能定义 protocol、阈值来源、solver 分支与 fallback，不能由助手执行题目专属数值试跑", self.module)
+        self.assertIn("按执行合同交付用户运行", self.optimization)
 
     def test_no_new_standalone_mechanism_architecture_is_introduced(self):
         for relative in (
