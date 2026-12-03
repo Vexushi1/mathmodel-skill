@@ -5,6 +5,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 import yaml
@@ -79,6 +80,135 @@ def yaml_identity(raw):
     # scalar values. In particular, a '#' inside a literal scalar belongs to its value.
     tree = yaml.compose(raw, Loader=LOADER)
     return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
+
+
+def state_schema_equivalent(reference_raw: bytes, candidate_raw: bytes) -> bool:
+    """Compare every Node after expanding only claim_derivation's disjoint op groups."""
+    if reference_raw == candidate_raw:
+        return True
+    try:
+        trees = [yaml.compose(raw, Loader=LOADER) for raw in (reference_raw, candidate_raw)]
+        if any(tree is None for tree in trees):
+            return trees[0] is None and trees[1] is None
+        if yaml.serialize(trees[0], canonical=True) == yaml.serialize(trees[1], canonical=True):
+            return True
+        tag = "tag:yaml.org,2002:"
+
+        def mapping(node):
+            if not isinstance(node, yaml.MappingNode) or node.tag != tag + "map":
+                raise ValueError("expected a standard mapping")
+            fields = {}
+            for key, value in node.value:
+                if (not isinstance(key, yaml.ScalarNode) or key.tag != tag + "str"
+                        or key.value in fields):
+                    raise ValueError("mapping keys must be unique strings")
+                fields[key.value] = value
+            return fields
+
+        def children(node):
+            if isinstance(node, yaml.MappingNode):
+                return [child for pair in node.value for child in pair]
+            return node.value if isinstance(node, yaml.SequenceNode) else ()
+
+        def strings(node):
+            if not isinstance(node, yaml.SequenceNode) or node.tag != tag + "seq" or not node.value:
+                raise ValueError("expected a nonempty string sequence")
+            values = []
+            for item in node.value:
+                if not isinstance(item, yaml.ScalarNode) or item.tag != tag + "str" or not item.value:
+                    raise ValueError("expected a nonempty string")
+                values.append(item.value)
+            if len(values) != len(set(values)):
+                raise ValueError("string sequence contains duplicates")
+            return values
+
+        for tree in trees:
+            # Count each incoming edge before pruning revisits, including the root entry.
+            incoming, nodes, pending = {}, {}, [tree]
+            while pending:
+                node = pending.pop()
+                identity = id(node)
+                incoming[identity] = incoming.get(identity, 0) + 1
+                if identity in nodes:
+                    continue
+                nodes[identity] = node
+                pending.extend(children(node))
+
+            # Reordering oneOf cannot preserve pointers into its positions or nested resources.
+            for node in nodes.values():
+                if not isinstance(node, yaml.MappingNode):
+                    continue
+                for key, value in node.value:
+                    if not isinstance(key, yaml.ScalarNode):
+                        continue
+                    if key.value in {"$anchor", "$dynamicAnchor", "$dynamicRef",
+                                     "$recursiveAnchor", "$recursiveRef"}:
+                        raise ValueError("unsupported Schema reference scope")
+                    if key.value in {"$ref", "$id"}:
+                        if (key.tag != tag + "str" or not isinstance(value, yaml.ScalarNode)
+                                or value.tag != tag + "str"):
+                            raise ValueError("Schema references must be standard strings")
+                        if key.value == "$id" and node is not tree:
+                            raise ValueError("nested Schema resource")
+                        if key.value == "$ref" and not re.fullmatch(r"#/\$defs/[A-Za-z_][A-Za-z0-9_]*", value.value):
+                            raise ValueError("reference does not name a root definition")
+
+            definitions = mapping(tree)["$defs"]
+            derivation = mapping(definitions)["claim_derivation"]
+            variants = mapping(derivation)["oneOf"]
+            if (not isinstance(variants, yaml.SequenceNode) or variants.tag != tag + "seq"
+                    or not variants.value):
+                raise ValueError("claim_derivation needs a nonempty oneOf")
+            target, pending = {}, [variants]
+            while pending:
+                node = pending.pop()
+                if id(node) in target:
+                    continue
+                target[id(node)] = node
+                pending.extend(children(node))
+            protected = set(target) | {id(tree), id(definitions), id(derivation)}
+            if any(incoming[identity] != 1 for identity in protected):
+                raise ValueError("claim_derivation or its ancestors share Nodes")
+            for node in target.values():
+                if isinstance(node, yaml.MappingNode):
+                    mapping(node)
+                elif isinstance(node, yaml.SequenceNode):
+                    if node.tag != tag + "seq":
+                        raise ValueError("nonstandard target sequence")
+                elif node.tag not in {tag + name for name in ("str", "int", "float", "bool", "null")}:
+                    raise ValueError("nonstandard target scalar")
+
+            expanded, seen = [], set()
+            for branch in variants.value:
+                fields = mapping(branch)
+                kind = fields["type"]
+                if (not isinstance(kind, yaml.ScalarNode) or kind.tag != tag + "str"
+                        or kind.value != "object" or "op" not in strings(fields["required"])):
+                    raise ValueError("each branch must require an object's op")
+                operation = mapping(mapping(fields["properties"])["op"])
+                if set(operation) == {"const"}:
+                    value = operation["const"]
+                    if not isinstance(value, yaml.ScalarNode) or value.tag != tag + "str" or not value.value:
+                        raise ValueError("op const must be a nonempty string")
+                    operations = [value.value]
+                elif set(operation) == {"enum"}:
+                    operations = strings(operation["enum"])
+                else:
+                    raise ValueError("op must have only const or enum")
+                if seen.intersection(operations):
+                    raise ValueError("op groups overlap")
+                seen.update(operations)
+                for op in operations:
+                    copied = deepcopy(branch)
+                    # Each complete branch owns its descendants; external aliases stay untouched.
+                    op_node = mapping(mapping(copied)["properties"])["op"]
+                    op_node.value = [(yaml.ScalarNode(tag + "str", "const"),
+                                      yaml.ScalarNode(tag + "str", op))]
+                    expanded.append((op, copied))
+            variants.value = [branch for _, branch in sorted(expanded)]
+        return yaml.serialize(trees[0], canonical=True) == yaml.serialize(trees[1], canonical=True)
+    except (KeyError, ValueError, yaml.YAMLError):
+        return False
 
 
 def read_coverage(row, raw):

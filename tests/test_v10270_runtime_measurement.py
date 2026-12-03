@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,142 @@ import g1a_current_behavior as CURRENT
 import shared_template_expectations as EXPECTED
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _state_schema_pair():
+    """Independent small schemas for the Node comparison, without production fixtures."""
+    prefix = ("$id: https://example.test/state\nschema_version: 1\ndescription: Stable schema.\n"
+              "$defs:\n  claim_derivation:\n    oneOf:\n")
+    separate = """    - type: object
+      additionalProperties: false
+      required: [op, inputs]
+      properties:
+        op: {const: identity}
+        inputs:
+          type: array
+          minItems: 2
+          maxItems: 512
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Z]+$'}
+    - type: object
+      additionalProperties: false
+      required: [op, inputs]
+      properties:
+        op: {const: percent_to_ratio}
+        inputs:
+          type: array
+          minItems: 2
+          maxItems: 512
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Z]+$'}
+"""
+    grouped = """    - type: object
+      additionalProperties: false
+      required: [op, inputs]
+      properties:
+        op: {enum: [identity, percent_to_ratio]}
+        inputs:
+          type: array
+          minItems: 2
+          maxItems: 512
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Z]+$'}
+"""
+    suffix = ("  other:\n    oneOf: [{type: string}, {type: integer}]\n"
+              "outside: &external\n  marker: !!int 1\n  required: [a, b]\n"
+              "outside_copy: *external\nallOf:\n- $ref: '#/$defs/claim_derivation'\n")
+    return prefix + separate + suffix, prefix + grouped + suffix
+
+
+class StateSchemaEquivalenceTests(unittest.TestCase):
+    def test_only_disjoint_target_groups_are_normalized(self):
+        before, after = _state_schema_pair()
+        swapped = before.replace("const: identity", "const: temporary").replace(
+            "const: percent_to_ratio", "const: identity").replace("const: temporary", "const: percent_to_ratio")
+        unsupported = before.replace("#/$defs/claim_derivation", "#/$defs/claim_derivation/oneOf/0")
+        cases = [
+            ("grouping with external aliases", before, after, True),
+            ("oneOf and enum ordering", swapped,
+             after.replace("[identity, percent_to_ratio]", "[percent_to_ratio, identity]"), True),
+            ("same-tree fast path", unsupported, "# comment\n" + unsupported, True),
+            ("small legacy fixture", "type: object\n", "# comment\ntype: object\n", True),
+            ("empty document", "", after, False),
+            ("missing target", "type: object\n", after, False),
+            ("wrong root Node", "[]\n", after, False),
+            ("wrong definitions Node", "$defs: []\n", after, False),
+            ("wrong branch Node", "$defs: {claim_derivation: {oneOf: [false]}}\n", after, False),
+        ]
+        for name, old, new in (
+            ("required order", "[op, inputs]", "[inputs, op]"),
+            ("missing op", "[op, inputs]", "[inputs]"),
+            ("array minimum", "minItems: 2", "minItems: 1"),
+            ("array maximum", "maxItems: 512", "maxItems: 513"),
+            ("unique inputs", "uniqueItems: true", "uniqueItems: false"),
+            ("string length", "maxLength: 64", "maxLength: 65"),
+            ("pattern", "^[A-Z]+$", "^[a-z]+$"),
+            ("closed fields", "additionalProperties: false", "additionalProperties: true"),
+            ("empty enum", "[identity, percent_to_ratio]", "[]"),
+            ("empty op", "[identity, percent_to_ratio]", "['', percent_to_ratio]"),
+            ("nonstring op", "[identity, percent_to_ratio]", "[1, percent_to_ratio]"),
+            ("duplicate op", "[identity, percent_to_ratio]", "[identity, identity]"),
+            ("description", "Stable schema.", "Changed schema."),
+            ("version", "schema_version: 1", "schema_version: 2"),
+            ("root id", "https://example.test/state", "https://example.test/changed"),
+            ("other oneOf", "[{type: string}, {type: integer}]", "[{type: integer}, {type: string}]"),
+            ("outside tag", "marker: !!int 1", "marker: !!str 1"),
+            ("outside duplicate key", "  marker: !!int 1\n", "  marker: !!int 1\n  marker: !!int 1\n"),
+            ("outside list order", "required: [a, b]", "required: [b, a]"),
+            ("outside mapping order", "  marker: !!int 1\n  required: [a, b]\n",
+             "  required: [a, b]\n  marker: !!int 1\n"),
+        ):
+            cases.append((name, before, after.replace(old, new, 1), False))
+        for name, old, new in (
+            ("object type required", "- type: object", "- title: branch"),
+            ("op required in both", "required: [op, inputs]", "required: [inputs]"),
+            ("extra op constraint", "op: {", "op: {type: string, "),
+            ("target duplicate key", "      additionalProperties: false\n",
+             "      additionalProperties: false\n      additionalProperties: false\n"),
+            ("target sequence tag", "    oneOf:\n", "    oneOf: !variants\n"),
+            ("target mapping tag", "op: {", "op: !operation {"),
+            ("target key tag", "        op:", "        !key op:"),
+        ):
+            cases.append((name, before.replace(old, new), after.replace(old, new), False))
+        cases.append(("overlapping branches", before.replace("const: percent_to_ratio", "const: identity"),
+                      after.replace("[identity, percent_to_ratio]", "[identity]"), False))
+        for name, old, new in (
+            ("shared definitions", "$defs:\n", "$defs: &target\n"),
+            ("shared derivation", "  claim_derivation:\n", "  claim_derivation: &target\n"),
+            ("shared oneOf", "    oneOf:\n", "    oneOf: &target\n"),
+            ("shared branch", "    - type: object\n", "    - &target\n      type: object\n"),
+            ("shared required", "required: [op, inputs]", "required: &target [op, inputs]"),
+            ("shared op", "op: {", "op: &target {"),
+            ("shared inputs", "        inputs:\n", "        inputs: &target\n"),
+        ):
+            cases.append((name, before.replace(old, new, 1) + "shared_target: *target\n",
+                          after.replace(old, new, 1) + "shared_target: *target\n", False))
+        cases.append(("shared scalar", before.replace("const: identity", "const: &target identity", 1)
+                      + "shared_target: *target\n",
+                      after.replace("[identity, percent_to_ratio]", "[&target identity, percent_to_ratio]")
+                      + "shared_target: *target\n", False))
+        cases.append(("shared root", "&target\n" + before + "shared_target: *target\n",
+                      "&target\n" + after + "shared_target: *target\n", False))
+        for reference in ("#/$defs/claim_derivation/oneOf/0", "#/%24defs/claim_derivation",
+                          "#/$defs/claim%5Fderivation", "#anchor", "other.yaml#/$defs/claim_derivation"):
+            cases.append((reference, before.replace("#/$defs/claim_derivation", reference),
+                          after.replace("#/$defs/claim_derivation", reference), False))
+        for keyword in ("$anchor", "$dynamicAnchor", "$dynamicRef", "$recursiveAnchor", "$recursiveRef"):
+            extra = f"{keyword}: target\n"
+            cases.append((keyword, before + extra, after + extra, False))
+        for name, old, new in (
+            ("nested id", "  other:\n", "  other:\n    $id: nested\n"),
+            ("reference key tag", "- $ref:", "- !key $ref:"),
+            ("reference value tag", "- $ref: '", "- $ref: !uri '"),
+        ):
+            cases.append((name, before.replace(old, new), after.replace(old, new), False))
+        for name, left, right, expected in cases:
+            with self.subTest(case=name):
+                self.assertEqual(CURRENT.state_schema_equivalent(left.encode("utf-8"), right.encode("utf-8")), expected)
+                self.assertEqual(CURRENT.state_schema_equivalent(right.encode("utf-8"), left.encode("utf-8")), expected)
 
 
 class CurrentG1ACorpusTests(unittest.TestCase):
@@ -108,6 +245,81 @@ class CurrentG1ATests(unittest.TestCase):
 
     def compare(self, after):
         return MEASURE.compare_current(self.before, after, self.reference, self.current)
+
+    def test_schema_regrouping_keeps_verified_sources_and_behavior_strict(self):
+        separate, grouped = _state_schema_pair()
+        for root, source in ((self.reference, separate), (self.current, grouped)):
+            (root / CURRENT.STATE_SCHEMA).write_bytes(source.encode("utf-8"))
+            self.commit(root)
+        router_ranges = [[1, 1], [3, 4]]
+        self.before = self.capture_fixture(self.reference, [[1, len(separate.splitlines())]], router_ranges)
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+            after = self.capture_fixture(self.current, [[1, len(grouped.splitlines())]], router_ranges)
+            result = self.compare(after)
+            self.assertEqual((result["status"], result["unapproved_delta_count"]), ("pass", 0))
+            self.assertFalse(result["state_schema_semantics_changed"])
+            self.assertNotEqual(CURRENT.yaml_identity(separate.encode("utf-8")),
+                                CURRENT.yaml_identity(grouped.encode("utf-8")))
+            self.assertNotEqual(result["cases"][0]["source_identity_before"],
+                                result["cases"][0]["source_identity_after"])
+            baseline_report = self.current.parent / "baseline.json"
+            candidate_report = self.current.parent / "candidate.json"
+            output = self.current.parent / "comparison.json"
+            baseline_report.write_bytes(json.dumps(self.before).encode("utf-8"))
+            argv = ["measure", "compare-current", "--baseline-report", str(baseline_report),
+                    "--candidate-report", str(candidate_report), "--reference-root", str(self.reference),
+                    "--source-root", str(self.current), "--output", str(output)]
+            for name, consumer, pause, status, failures in (
+                ("consumer passed", {"status": "pass", "issues": []}, False, "pass", 0),
+                ("consumer mismatch", {"status": "blocked", "issues": ["value differs", "source differs"]},
+                 False, "blocked", 2),
+                ("consumer fixture missing", {"status": "blocked", "issues": ["missing consumer fixture"]},
+                 False, "blocked", 1),
+                ("existing pause remains", {"status": "pass", "issues": []}, True, "blocked", 1),
+            ):
+                candidate = deepcopy(after)
+                if pause:
+                    candidate["cases"][0]["behavior"]["pause_state"] = "awaiting_model_approval"
+                candidate_report.write_bytes(json.dumps(candidate).encode("utf-8"))
+                with self.subTest(cli=name), patch.object(sys, "argv", argv), \
+                        patch.object(MEASURE, "measure_state_consumers", return_value=consumer) as measure, \
+                        patch("builtins.print"):
+                    self.assertEqual(MEASURE.main(), int(status == "blocked"))
+                measure.assert_called_once_with(self.before, candidate, self.reference, self.current)
+                saved = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual((saved["status"], saved["unapproved_delta_count"]), (status, failures))
+                self.assertEqual(saved["state_consumers"], consumer)
+                self.assertFalse(saved["state_schema_semantics_changed"])
+            for field, value in (("pause_state", "awaiting_model_approval"),
+                                 ("pre_delivery_gates", [{"name": "extra_gate"}]),
+                                 ("task_code_execution_allowed", True)):
+                broken = deepcopy(after)
+                broken["cases"][0]["behavior"][field] = value
+                with self.subTest(behavior=field):
+                    rejected = self.compare(broken)
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
+                    self.assertFalse(rejected["state_schema_semantics_changed"])
+                    self.assertEqual(rejected["cases"][0]["behavior_deltas"][0]["path"], field)
+            forged = deepcopy(after)
+            forged["cases"][0]["read_source_sha256"]["read_now"][0] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "read fingerprint"):
+                self.compare(forged)
+            incomplete = deepcopy(after)
+            incomplete["cases"][0]["behavior"]["read_now"][0]["ranges"][0][1] -= 1
+            with self.assertRaisesRegex(ValueError, "incomplete full-source"):
+                self.compare(incomplete)
+            for name, source in (("outside target", grouped.replace("Stable schema.", "Changed schema.")),
+                                 ("inside target", grouped.replace("maxItems: 512", "maxItems: 511"))):
+                (self.current / CURRENT.STATE_SCHEMA).write_bytes(source.encode("utf-8"))
+                self.commit(self.current)
+                changed = self.capture_fixture(self.current, [[1, len(source.splitlines())]], router_ranges)
+                with self.subTest(constraint=name):
+                    rejected = self.compare(changed)
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
+                    self.assertTrue(rejected["state_schema_semantics_changed"])
+            (self.current / CURRENT.STATE_SCHEMA).write_bytes(grouped.encode("utf-8"))
+            with self.assertRaisesRegex(ValueError, "working source differs"):
+                self.compare(changed)
 
     def test_word_review_requires_complete_protocol_for_same_and_changed_blob(self):
         headings = [
