@@ -108,7 +108,7 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
             self.assertIn("真实互补信息和可读性增益", text)
             self.assertIn("没有实际区间就不画带", text)
             self.assertNotIn("优先 Composite Encoding", text)
-        for token in ("可直接承担核心论证", "真实互补信息和可读性增益",
+        for token in ("可以直接承担核心论证", "真实互补信息和可读性增益",
                       "没有实际区间就不画置信带", "不为填写合同凑第二候选",
                       "不以 plain 图数量或占比触发返工", "不要求 hero panel、不对称布局"):
             self.assertIn(token, authority)
