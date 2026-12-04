@@ -23,7 +23,8 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         self.assertIn("one project-wide Python/MATLAB numerical backend", plugin["description"])
         self.assertEqual(bootstrap["startup_contract"]["activation"]["candidate_selector"], "v11_full_read")
         instructions = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
-        self.assertIn("v11.5.0", instructions)
+        self.assertIn("未指定时使用 v11.6.4", instructions)
+        self.assertIn("未指定时用 v11.6.4", instructions)
         self.assertIn("v11_full_read", instructions)
         for relative in (
             "core/workflow_router.yaml", "core/module_manifest.yaml",
