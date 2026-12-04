@@ -247,8 +247,8 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
     question["semantic_text_hash"] = binding.SEMANTIC.inspect_question_semantics(section, "Q1")["semantic_text_hash"]
     question.update(code=PATHS["code"], solution_workbook=PATHS["workbook"], data_hash=data_hash,
                     validated_data_hash=data_hash, primary_code_sha256=hashes["primary_code"], artifacts_stale=False,
-                    status="written", selected_model=identity["research_object"], framework_section="Q1",
-                    result_summary_status="current", result_summary_anchor="Q1/结果摘要",
+                    status="written", selected_model=identity["research_object"], framework_section="### Q1：第一问",
+                    result_summary_status="current", result_summary_anchor="#### 结果摘要",
                     classification={"objective": "explanation" if proof else "evaluation", "structures": ["temporal"]},
                     capabilities=dict(has_explicit_constraints=proof, requires_feasibility_check=False,
                                       requires_equilibrium_residual=proof, requires_conservation_residual=False,
@@ -359,7 +359,9 @@ def observe(root: Path, metadata: dict) -> dict:
     data_hash = combined_hash_from_entries([(paths["input"], hashes["input"])])
     code_bundle = combined_hash_from_entries([(paths["code"], hashes["code"])])
     artifact_hashes = {"data": data_hash, "primary_code": hashes["code"], "solution_workbook": hashes["workbook"]}
-    if (paper["sync_status"] != "current" or paper["sha256"] != hashes["framework"]
+    if (paper["sync_status"] != "current" or paper["sha256"] != hashes["framework"] or paper["path"] != paths["framework"]
+            or question["status"] != "written" or question["result_summary_status"] != "current"
+            or not all(anchor in texts["framework"].splitlines() for anchor in (question["framework_section"], question["result_summary_anchor"]))
             or fragment["status"] != "current" or fragment["source_file"] != paths["body"]
             or question["artifacts_stale"] or question["human_model_approval_status"] != "approved"
             or question["model_challenge_status"] != "passed" or question["primary_execution_status"] != "accepted"
