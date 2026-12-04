@@ -37,13 +37,17 @@ PROPOSITION = {
 }
 BODY = {
     "proof": r"""\subsection{长期稳态}\label{sec:q1}
-命题 P1：给定 $x_0,b\in\mathbb R$、$0<a<2$，递推 $x_{k+1}=(1-a)x_k+b$ 有唯一稳态，
+\begin{hskproposition}{线性递推的唯一稳态与全局收敛}\label{prop:q1-stability}
+给定 $x_0,b\in\mathbb R$、$0<a<2$，递推 $x_{k+1}=(1-a)x_k+b$ 有唯一稳态，
 且任意初值的轨道收敛到该稳态。
-\paragraph{证明} 稳态满足 $a x^*=b$。由 $a>0$ 得 $x^*=b/a$，代入原式即知它存在且唯一。
+\end{hskproposition}
+\begin{hskproof}
+稳态满足 $a x^*=b$。由 $a>0$ 得 $x^*=b/a$，代入原式即知它存在且唯一。
 置 $e_k=x_k-x^*$，两式相减得 $e_{k+1}=(1-a)e_k$。从 $k=0$ 归纳，
 \begin{equation}e_k=(1-a)^k e_0.\label{eq:p1-error}\end{equation}
 由式~\eqref{eq:p1-error} 与 $|1-a|<1$ 知 $e_k\to0$。当 $a=2$ 且 $e_0\ne0$ 时误差正负交替，不收敛。
-据命题 P1，长期水平可用 $ax=b$ 计算。给定 $a=0.5,b=2,x_0=1$，稳态为 4，原方程绝对残差为 0。
+\end{hskproof}
+据命题~\ref{prop:q1-stability}，长期水平可用 $ax=b$ 计算。给定 $a=0.5,b=2,x_0=1$，稳态为 4，原方程绝对残差为 0。
 """,
     "stepwise": r"""\subsection{双站采样汇总}\label{sec:q1}
 算法 A1 使用两站在 $0,2,4,6$ 秒的同步观测，阈值为 8，观测量无量纲。
@@ -56,17 +60,15 @@ A 站峰值 9（2、6 秒），B 站峰值 7（2、4 秒）。A 站在 2 秒触�
 """,
     "pseudocode": r"""\subsection{双站采样汇总}\label{sec:q1}
 算法 A1 输入按时间排列的两站无量纲观测、秒时刻 $T=(0,2,4,6)$ 和阈值 8。
-\begin{tabbing}
-\quad\=\quad\=\quad\=\kill
-对每站 $i$：\\
-\> $p_i\gets\max_t c_{it}$，建立空峰时表和空事件时刻表。\\
-\> 按时刻遍历四个采样点：\\
-\>\> 若 $c_{it}=p_i$，追加当前时刻到峰时表。\\
-\>\> 若 $c_{it}\ge8$，追加当前时刻到事件时刻表。\\
-\> 非空时返回首个事件时刻；否则返回未触发、空时刻及低于阈值的原因。\\
-跨站按时刻求和，返回 $\max_t\sum_i c_{it}$。\\
-停止：已用完四个采样点，末时刻为 6 秒。
-\end{tabbing}
+\begin{enumerate}
+\item 对每站 $i$：
+\item \hspace*{1em} $p_i\gets\max_t c_{it}$，建立空峰时表和空事件时刻表。
+\item \hspace*{1em} 按时刻遍历四个采样点：
+\item \hspace*{2em} 若 $c_{it}=p_i$，追加当前时刻到峰时表。
+\item \hspace*{2em} 若 $c_{it}\ge8$，追加当前时刻到事件时刻表。
+\item \hspace*{1em} 输出峰值和全部峰时。若事件表非空，取首个事件时刻，否则记录未触发、空时刻及原因。
+\item 跨站按时刻求和，输出 $\max_t\sum_i c_{it}$，记录样本数 4 和末时刻 6 秒后停止。
+\end{enumerate}
 A 站峰值 9（2、6 秒），B 站峰值 7（2、4 秒）。A 站在 2 秒触发，B 站全部采样值低于阈值，全网同步峰值为 16。
 """,
 }

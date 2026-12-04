@@ -266,9 +266,15 @@ class P3BWritingRoleTests(unittest.TestCase):
         algorithm = activation["algorithm_presentation"]["rules"]["pseudocode"]["activate"]
         self.assertIn("core/writing_reasoning_contract.yaml", proposition)
         self.assertIn("packs/artifact/proposition_proof.md", proposition)
-        self.assertIn("core/writing_reasoning_contract.yaml", algorithm)
         self.assertIn("packs/artifact/algorithm_flow.md", algorithm)
         self.assertIn("modules/05_writing/latex.md#5-图表命题和算法环境", algorithm)
+
+        reasoning = "core/writing_reasoning_contract.yaml"
+        plan = self.resolver.resolve_runtime("latex", competition="CUMCM", question="Q1")
+        body = self.consume_stage_source(
+            plan, "question_model_solution_result_validation", reasoning, condition="stepwise_or_pseudocode",
+        )
+        self.assertEqual(body.encode("utf-8"), (ROOT / reasoning).read_bytes())
 
     def test_fw06_missing_state_requires_adjudication(self):
         activation = self.runtime_contract["per_question_writing_capability_preflight"]["activation"]
