@@ -229,6 +229,37 @@ class WritingStageSourceTests(unittest.TestCase):
         self.assertIn("Selected.", selected)
         self.assertNotIn("Other.", selected)
 
+    def test_consecutive_yaml_anchors_match_individual_reads(self):
+        path = "core/contract.yaml"
+        directory = self.root / "core"
+        directory.mkdir(exist_ok=True)
+        (self.root / path).write_bytes(b"scope: full\nproof:\n  claims: one\n  inputs: two\nother: unused\n")
+        for anchors in (
+            ["#scope", "#proof/claims", "#scope"],
+            ["#missing", "#proof/inputs", "#last_missing"],
+            ["#scope", "", "packs/artifact/proposition_proof.md", "#proof/claims"],
+        ):
+            with self.subTest(anchors=anchors):
+                entries = [path + a if not a or a.startswith("#") else a for a in anchors]
+                reference = SourceReader(self.root)
+                expected = reference.consolidate([
+                    row for entry in entries for row in READER.describe_resources(
+                        reference, READER._selector_spec(self.root, entry), stage_id="example")
+                ])
+                plan = {"writing_runtime": {"authoring_sequence": [{"id": "example", "read_now": entries}]}}
+                with mock.patch.object(READER.yaml, "compose", wraps=READER.yaml.compose) as parses:
+                    rows, unresolved = READER.select_sources(plan, self.root, "writing_stage", stage_id="example")
+                self.assertEqual(rows, expected)
+                self.assertEqual(unresolved, [])
+                if anchors == ["#scope", "#proof/claims", "#scope"]:
+                    self.assertEqual(parses.call_count, 1)
+
+        missing = ["core/missing.yaml#scope", "modules/missing.md#section"]
+        plan = {"writing_runtime": {"authoring_sequence": [{"id": "example", "read_now": missing}]}}
+        with self.assertRaises(FileNotFoundError) as first_error:
+            READER.select_sources(plan, self.root, "writing_stage", stage_id="example")
+        self.assertEqual(first_error.exception.args[0], (self.root / "core/missing.yaml").resolve())
+
     def test_preflight_before_question_body_and_unknown_proof_branch(self):
         plan = {"reading_plan": {}, "writing_runtime": {"authoring_sequence": [{
             "id": "question_model_solution_result_validation",

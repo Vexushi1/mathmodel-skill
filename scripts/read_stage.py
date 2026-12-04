@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 import sys
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from reading_plan import (
 from runtime_assurance import ProjectStateSnapshot, authority_fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
+STAGE_SOURCE_DIRS = ("core/", "modules/", "templates/", "packs/", "config/")
 
 
 def verify_plan_context(root: Path, plan: dict[str, Any], selected_commit: str) -> None:
@@ -94,7 +96,7 @@ def _selector_spec(root: Path, resource: str) -> dict[str, Any] | None:
     """Resolve an existing writing-stage source anchor, not a project-fact alias."""
     path, sep, anchor = resource.partition("#")
     path = path.strip()
-    if not (path.startswith(("core/", "modules/", "templates/", "packs/", "config/"))
+    if not (path.startswith(STAGE_SOURCE_DIRS)
             and Path(path).suffix.lower() in {".md", ".yaml", ".yml", ".tex"}):
         return None
     spec: dict[str, Any] = {"path": path}
@@ -134,6 +136,15 @@ def _selector_spec(root: Path, resource: str) -> dict[str, Any] | None:
     else:
         spec["headings"] = headings
     return spec
+
+
+def _yaml_anchor_path(entry: Any) -> str | None:
+    if isinstance(entry, str):
+        path, marker, _ = entry.partition("#")
+        path = path.strip()
+        if marker and path.startswith(STAGE_SOURCE_DIRS) and Path(path).suffix.lower() in {".yaml", ".yml"}:
+            return path
+    return None
 
 
 def select_sources(
@@ -177,16 +188,28 @@ def select_sources(
                 "when": str(branch.get("when") or ""),
             })
     reader = SourceReader(root)
-    candidates: list[dict[str, Any]] = []
-    for entry in entries:
-        if not isinstance(entry, str):
-            symbolic.append({"source": str(entry), "status": "unresolved_stage_entry"})
+    candidates = []
+    for path, group in groupby(entries, key=_yaml_anchor_path):
+        if path is None:
+            for entry in group:
+                if not isinstance(entry, str):
+                    symbolic.append({"source": str(entry), "status": "unresolved_stage_entry"})
+                    continue
+                spec = _selector_spec(root, entry)
+                if spec is None:
+                    symbolic.append({"source": entry, "status": "project_fact_or_conditional_input"})
+                else:
+                    candidates.extend(describe_resources(reader, spec, stage_id=stage_id))
             continue
-        spec = _selector_spec(root, entry)
-        if spec is None:
-            symbolic.append({"source": entry, "status": "project_fact_or_conditional_input"})
+        specs = [_selector_spec(root, entry) for entry in group]
+        anchors = list(dict.fromkeys(key for spec in specs for key in spec["yaml_paths"]))
+        rows = describe_resources(reader, {"path": path, "yaml_paths": anchors}, stage_id=stage_id)
+        if len(specs) == 1 or all(row["resolution"] == "exact" for row in rows):
+            candidates.extend(rows)
         else:
-            candidates.extend(describe_resources(reader, spec, stage_id=stage_id))
+            # Individual lookups preserve the established reason when several anchors fail.
+            for spec in specs:
+                candidates.extend(describe_resources(reader, spec, stage_id=stage_id))
     selected = reader.consolidate(candidates)
     validate_review_rows(root, selected)
     return selected, symbolic

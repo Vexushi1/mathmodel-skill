@@ -8,7 +8,7 @@
 
 - `templates/latex/cumcm/hsk/template_manifest.yaml`：共享模块化骨架、一级顺序、问题一级标题和模板文件组合；
 - `modules/05_writing/paper_writing_protocol.md`：普通正文组织与表达；
-- `core/writing_reasoning_contract.yaml`：数学与证据语义，包括 Model / Solver / Validator、命题、Algorithm Trace 和 Claim Strength；
+- `core/writing_reasoning_contract.yaml`：数学与证据语义，包括 Model / Solver / Validator、命题治理、Algorithm Trace 和 Claim Strength；
 - `core/writing_runtime_contract.yaml`：逐章取读、条件分支与完整推理读取要求；
 - 当前 `模型论文框架.md`、按 `core/user_execution_contract.yaml#result_handoff` 核对的工作簿和图表映射：项目事实与证据。
 
@@ -82,7 +82,7 @@ python scripts/instantiate_latex_project.py final_latex
 - 伪代码环境只呈现数学对象和控制逻辑，不复制代码工程细节；
 - 参考文献使用模板既有的 biblatex/Biber 接口，`\cite{}` key 必须存在于 `references.bib`。
 
-具体图表解释、算法说明、命题治理与结果—验证承接不在本文件重复，分别回到 Writing Protocol 和完整 reasoning Authority。
+图表解释和结果与验证的衔接见 Writing Protocol。命题与算法按 `core/writing_runtime_contract.yaml` 的当前写作条件读取推理规则。
 
 ## 6. 工程规则
 

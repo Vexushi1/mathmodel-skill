@@ -57,6 +57,75 @@ MECHANISM_REVIEW_BRANCH = {
     "read": [f"{FIGURE}#A 类：机理与推导图", MECHANISM_QA],
 }
 
+QUESTION_STAGE = "question_model_solution_result_validation"
+REASONING = "core/writing_reasoning_contract.yaml"
+PROOF_PACK = "packs/artifact/proposition_proof.md"
+ALGORITHM_PACK = "packs/artifact/algorithm_flow.md"
+ALGORITHM_LATEX = f"{ADAPTER}#5-图表命题和算法环境"
+PRIOR_QUESTION_BRANCHES = {
+    "proposition_or_proof": {
+        "when": ("当前问 preflight 的 derived proposition_proof state 为 planned/current，或 candidate/stale/missing/review_required 需要语义裁决， "
+                 "或用户明确要求创建/修改/审查命题、引理、推论、等价性/可行性/单调性证明或误差界；显式请求不得覆盖 stale/missing 冲突。"),
+        "read": [REASONING, PROOF_PACK],
+        "required_outcome": "命题具有真实下游作用，前提、结论、证明边界和对后续变量/约束/solver/解释的作用闭合；数值实验不得冒充证明。",
+    },
+    "stepwise_or_pseudocode": {
+        "when": ("当前问 preflight 已裁决 Algorithm Trace presentation_mode 为 stepwise 或 pseudocode，而不是 not_needed； "
+                 "mode 来自项目状态即可触发，不要求用户 prompt 再出现“伪代码/算法流程”。"),
+        "read": [REASONING, ALGORITHM_PACK, ALGORITHM_LATEX],
+        "required_outcome": "算法块前说明本题需要与输入，块内只写数学对象和控制逻辑，块后说明输出怎样进入结果或下一阶段，并与真实实现及证据一致。",
+    },
+}
+COMMON_REASONING = ["role", "scope", "rule_governance", "authority_boundaries",
+                    "paper_fragment_stale_governance", "adaptive_core_model_summary"]
+PRESENTATION_NODES = {
+    "proof": [*COMMON_REASONING, "formula_reasoning_chain", "proposition_governance", "proposition_downstream_consequence",
+              "claim_strength_calibration", "model_construction_rationale", "solver_justification"],
+    "algorithm": [*COMMON_REASONING, "algorithm_presentation", "structure_before_algorithm", "model_solver_validator_roles",
+                  "solver_justification", "numerical_parameter_evidence", "claim_strength_calibration", "formula_reasoning_chain"],
+}
+CURRENT_QUESTION_BRANCHES = {
+    "proposition_or_proof": {
+        **PRIOR_QUESTION_BRANCHES["proposition_or_proof"],
+        "when": ("本问命题为 planned/current、candidate/stale/missing/review_required 需要裁决，或用户明确要求创建、修改、审查命题或证明。 "
+                 "仅调整现有证明编号或分页且证据一致时，使用 current_proof_presentation。"),
+    },
+    "stepwise_or_pseudocode": {
+        **PRIOR_QUESTION_BRANCHES["stepwise_or_pseudocode"],
+        "when": ("本问 Algorithm Trace 为 stepwise 或 pseudocode 时按项目状态启用，not_needed 跳过。 "
+                 "仅调整现有流程排版且证据一致时，使用 current_algorithm_presentation。"),
+    },
+    "current_proof_presentation": {
+        "when": "本问已有完整的 current 证明，本次只调整编号或分页。",
+        "read": [f"{REASONING}#{node}" for node in PRESENTATION_NODES["proof"]] + [PROOF_PACK, ALGORITHM_LATEX],
+        "required_outcome": "命题编号与正文引用对应，分页后的证明完整，前提、结论和下游用途与原证明一致。",
+    },
+    "current_algorithm_presentation": {
+        "when": "本问已有 current Algorithm Trace，本次只调整既有步骤或伪代码的排版、缩进或行号。",
+        "read": [f"{REASONING}#{node}" for node in PRESENTATION_NODES["algorithm"]]
+                + [ALGORITHM_PACK, f"{PROTOCOL}#8-模型求解", ALGORITHM_LATEX],
+        "required_outcome": "排版后的步骤或伪代码与现行 Trace、实现和工作簿一致，输入、分支、更新、停止条件和输出保持原义。",
+    },
+}
+OTHER_QUESTION_BRANCHES = ["complex_semantic_dispute", "reasoning_example", "model_construction_solution_example"]
+CURRENT_FALLBACK_TRIGGERS = [
+    "proposition_or_proof_semantics_are_being_created_or_revised",
+    "algorithm_trace_semantics_are_being_created_or_revised",
+    "question_preflight_requires_semantic_adjudication",
+    "model_construction_rationale_or_applicability_is_in_dispute",
+    "reduction_provenance_is_in_dispute",
+    "solver_precondition_or_fit_is_in_dispute",
+    "model_solver_validator_role_is_ambiguous",
+    "optimization_semantics_are_in_dispute",
+    "cross_question_dependency_is_in_dispute",
+    "terminology_or_numeric_profile_semantics_are_in_dispute",
+    "citation_evidence_scope_is_in_dispute",
+    "title_claim_or_claim_strength_requires_semantic_adjudication",
+    "model_or_algorithm_comparison_claim_exceeds_accepted_evidence_scope",
+    "final_review_requires_full_authority",
+]
+PRIOR_FALLBACK_TRIGGERS = ["proposition_or_proof_is_being_created_or_revised", *CURRENT_FALLBACK_TRIGGERS[1:]]
+
 WORD_REVIEW_LOAD = [
     "core/bootstrap.yaml", "core/hsk_core_policy.md", "core/writing_reasoning_contract.yaml",
     "packs/artifact/review.md", "templates/review/final_review_matrix.yaml",
@@ -167,9 +236,38 @@ def matlab_plot_expected(reference, candidate):
             "when": MATLAB_PLOT_API, "ranges": expected_ranges(reference, candidate, MATLAB_README, {})}
 
 
+class WritingDeclarationLoader(LOADER):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("duplicate key in the Git writing runtime declaration")
+        return mapping
+
+
+def writing_declarations(checkout):
+    runtime = yaml.load(checkout.source(RUNTIME), Loader=WritingDeclarationLoader)
+    return (runtime["template_first_progressive_authoring"]["stages"],
+            runtime["semantic_capabilities"]["load_full_reasoning_authority_when_any"])
+
+
+def question_conditions(stages):
+    questions = [stage for stage in stages if stage["id"] == QUESTION_STAGE]
+    if len(questions) != 1:
+        raise ValueError("question writing stage is missing or duplicated")
+    return questions[0]["conditional_reads_before_relevant_passage"]
+
+
 def expected_review_sequence(stages):
-    """Apply only the two Figure review additions to a verified prior stage sequence."""
+    """Apply the declared question and Figure changes to a verified stage sequence."""
     expected = deepcopy(stages)
+    branches = question_conditions(expected)
+    known = CURRENT_QUESTION_BRANCHES if "current_proof_presentation" in branches else PRIOR_QUESTION_BRANCHES
+    if list(branches) != [*known, *OTHER_QUESTION_BRANCHES] or any(branches[key] != row for key, row in known.items()):
+        raise ValueError("question proof or algorithm declarations differ from the registered source")
+    others = {key: branches[key] for key in OTHER_QUESTION_BRANCHES}
+    branches.clear()
+    branches.update(deepcopy(CURRENT_QUESTION_BRANCHES))
+    branches.update(others)
     required = {"draft_semantic_review", "final_review_and_delivery"}
     found = [stage["id"] for stage in expected if stage["id"] in required]
     if len(found) != len(required) or set(found) != required:

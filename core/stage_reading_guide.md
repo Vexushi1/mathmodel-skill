@@ -212,12 +212,44 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/05_writing/paper_writing_protocol.md#12-跨问递进`
 - read_now: `modules/05_writing/paper_writing_protocol.md#13-图结果叙事`
 - read_now: `current_question_model_formula_algorithm_result_and_figure_evidence`
-- conditional branch: `proposition_or_proof`; when=当前问 preflight 的 derived proposition_proof state 为 planned/current，或 candidate/stale/missing/review_required 需要语义裁决， 或用户明确要求创建/修改/审查命题、引理、推论、等价性/可行性/单调性证明或误差界；显式请求不得覆盖 stale/missing 冲突。
+- conditional branch: `proposition_or_proof`; when=本问命题为 planned/current、candidate/stale/missing/review_required 需要裁决，或用户明确要求创建、修改、审查命题或证明。 仅调整现有证明编号或分页且证据一致时，使用 current_proof_presentation。
 - conditional source: `core/writing_reasoning_contract.yaml`
 - conditional source: `packs/artifact/proposition_proof.md`
-- conditional branch: `stepwise_or_pseudocode`; when=当前问 preflight 已裁决 Algorithm Trace presentation_mode 为 stepwise 或 pseudocode，而不是 not_needed； mode 来自项目状态即可触发，不要求用户 prompt 再出现“伪代码/算法流程”。
+- conditional branch: `stepwise_or_pseudocode`; when=本问 Algorithm Trace 为 stepwise 或 pseudocode 时按项目状态启用，not_needed 跳过。 仅调整现有流程排版且证据一致时，使用 current_algorithm_presentation。
 - conditional source: `core/writing_reasoning_contract.yaml`
 - conditional source: `packs/artifact/algorithm_flow.md`
+- conditional source: `modules/05_writing/latex.md#5-图表命题和算法环境`
+- conditional branch: `current_proof_presentation`; when=本问已有完整的 current 证明，本次只调整编号或分页。
+- conditional source: `core/writing_reasoning_contract.yaml#role`
+- conditional source: `core/writing_reasoning_contract.yaml#scope`
+- conditional source: `core/writing_reasoning_contract.yaml#rule_governance`
+- conditional source: `core/writing_reasoning_contract.yaml#authority_boundaries`
+- conditional source: `core/writing_reasoning_contract.yaml#paper_fragment_stale_governance`
+- conditional source: `core/writing_reasoning_contract.yaml#adaptive_core_model_summary`
+- conditional source: `core/writing_reasoning_contract.yaml#formula_reasoning_chain`
+- conditional source: `core/writing_reasoning_contract.yaml#proposition_governance`
+- conditional source: `core/writing_reasoning_contract.yaml#proposition_downstream_consequence`
+- conditional source: `core/writing_reasoning_contract.yaml#claim_strength_calibration`
+- conditional source: `core/writing_reasoning_contract.yaml#model_construction_rationale`
+- conditional source: `core/writing_reasoning_contract.yaml#solver_justification`
+- conditional source: `packs/artifact/proposition_proof.md`
+- conditional source: `modules/05_writing/latex.md#5-图表命题和算法环境`
+- conditional branch: `current_algorithm_presentation`; when=本问已有 current Algorithm Trace，本次只调整既有步骤或伪代码的排版、缩进或行号。
+- conditional source: `core/writing_reasoning_contract.yaml#role`
+- conditional source: `core/writing_reasoning_contract.yaml#scope`
+- conditional source: `core/writing_reasoning_contract.yaml#rule_governance`
+- conditional source: `core/writing_reasoning_contract.yaml#authority_boundaries`
+- conditional source: `core/writing_reasoning_contract.yaml#paper_fragment_stale_governance`
+- conditional source: `core/writing_reasoning_contract.yaml#adaptive_core_model_summary`
+- conditional source: `core/writing_reasoning_contract.yaml#algorithm_presentation`
+- conditional source: `core/writing_reasoning_contract.yaml#structure_before_algorithm`
+- conditional source: `core/writing_reasoning_contract.yaml#model_solver_validator_roles`
+- conditional source: `core/writing_reasoning_contract.yaml#solver_justification`
+- conditional source: `core/writing_reasoning_contract.yaml#numerical_parameter_evidence`
+- conditional source: `core/writing_reasoning_contract.yaml#claim_strength_calibration`
+- conditional source: `core/writing_reasoning_contract.yaml#formula_reasoning_chain`
+- conditional source: `packs/artifact/algorithm_flow.md`
+- conditional source: `modules/05_writing/paper_writing_protocol.md#8-模型求解`
 - conditional source: `modules/05_writing/latex.md#5-图表命题和算法环境`
 - conditional branch: `complex_semantic_dispute`; when=Model/Solver/Validator、优化语义、跨问依赖、术语数值、Model Construction Rationale、Reduction Provenance、solver precondition、Preflight 缺失状态或 Claim Strength 存在争议。
 - conditional source: `core/writing_reasoning_contract.yaml`

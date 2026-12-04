@@ -40,6 +40,9 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         cls.framework = read(FRAMEWORK)
         cls.preflight = cls.runtime["per_question_writing_capability_preflight"]
         cls.activation = cls.preflight["activation"]
+        stages = cls.runtime["template_first_progressive_authoring"]["stages"]
+        question = next(stage for stage in stages if stage["id"] == "question_model_solution_result_validation")
+        cls.question_reads = question["conditional_reads_before_relevant_passage"]
 
     def case(self, case_id):
         return next(case for case in self.cases if case["id"] == case_id)
@@ -80,6 +83,15 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
 
         if not state.get("formula_roles") and overall == "current":
             overall = "needs_adjudication"
+
+        # These fixtures describe first writes, with no existing formatted passage.
+        authority = self.runtime["full_authority_fallback"]["authority"]
+        for required, branch in (
+            (proposition == "current", "proposition_or_proof"),
+            (algorithm in ("stepwise", "pseudocode"), "stepwise_or_pseudocode"),
+        ):
+            if required and authority in self.question_reads[branch]["read"]:
+                active.add(authority)
 
         return overall, active
 
@@ -190,6 +202,20 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("packs/artifact/algorithm_flow.md", stepwise)
         self.assertIn("packs/artifact/algorithm_flow.md", pseudocode)
 
+    def test_current_presentation_selects_reasoning_at_the_question_stage(self):
+        authority = self.runtime["full_authority_fallback"]["authority"]
+        for family, state, branch in (
+            ("proposition_proof", "current", "current_proof_presentation"),
+            ("algorithm_presentation", "stepwise", "current_algorithm_presentation"),
+            ("algorithm_presentation", "pseudocode", "current_algorithm_presentation"),
+        ):
+            with self.subTest(family=family, state=state):
+                self.assertNotIn(authority, self.activation[family]["rules"][state]["activate"])
+                sources = self.question_reads[branch]["read"]
+                self.assertIn(self.activation[family]["authority"], sources)
+                self.assertIn(self.activation[family]["pack"], sources)
+                self.assertNotIn(authority, sources)
+
     def test_high_signal_proposition_review_does_not_auto_create(self):
         not_assessed = self.activation["proposition_proof"]["rules"]["not_assessed"]
         self.assertTrue(not_assessed["high_signal_review_when_any"])
@@ -197,12 +223,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("must_not_auto_create", not_assessed["prohibition"])
 
     def test_explicit_user_proof_request_remains_a_supported_conditional_trigger(self):
-        stages = {
-            stage["id"]: stage
-            for stage in self.runtime["template_first_progressive_authoring"]["stages"]
-        }
-        question = stages["question_model_solution_result_validation"]
-        branch = question["conditional_reads_before_relevant_passage"]["proposition_or_proof"]
+        branch = self.question_reads["proposition_or_proof"]
         self.assertIn("用户明确要求", branch["when"])
         self.assertIn("core/writing_reasoning_contract.yaml", branch["read"])
         self.assertIn("packs/artifact/proposition_proof.md", branch["read"])

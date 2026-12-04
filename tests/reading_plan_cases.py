@@ -147,3 +147,16 @@ def build_project(repo: Path, root: Path, mode: str) -> None:
     elif mode not in {"current", "identity_drift", "stale_dependency"}:
         raise ValueError(f"Unknown reading fixture: {mode}")
     state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def build_presentation_project(repo: Path, root: Path, variant: str) -> dict:
+    from reading_presentation_cases import build
+
+    binding = _load_fixture(repo / "tests/test_v900_semantic_identity_binding.py", "presentation_semantic_binding")
+    return build(repo, root, variant, binding)
+
+
+def observe_presentation_materials(root: Path, metadata: dict) -> dict:
+    from reading_presentation_cases import observe
+
+    return observe(root, metadata)
