@@ -10,7 +10,7 @@
     {
       "path": "core/full_reading/volumes/001.md",
       "bytes": 5089,
-      "sha256": "21b2ff24851993db102ce97740ff57e6ad42e55c7cde9cadb68bacefac753745"
+      "sha256": "229cff5de697f6c98baceab7b80e9c026f7266401646330388c86ef556401dea"
     },
     {
       "path": "core/full_reading/volumes/002.md",
@@ -564,8 +564,8 @@
       "role": "entry",
       "aliases": [],
       "bytes": 5001,
-      "sha256": "716b19b56ed0dec4ca397f84867529adc4dadc1ee1033a4d9015d8e721c6315d",
-      "git_blob_sha1": "fc8fb71b7ee3c68d2f0ded63adbcea457b22885e",
+      "sha256": "f18b0ac3ae2b874e2052c95086637428e7073f39ad2113764bfde3e129ed1835",
+      "git_blob_sha1": "7317943a4556b4657899f025c614d95c74259251",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -575,7 +575,7 @@
           "line_end": 44,
           "volume_start": 88,
           "volume_end": 5089,
-          "sha256": "716b19b56ed0dec4ca397f84867529adc4dadc1ee1033a4d9015d8e721c6315d"
+          "sha256": "f18b0ac3ae2b874e2052c95086637428e7073f39ad2113764bfde3e129ed1835"
         }
       ]
     },
