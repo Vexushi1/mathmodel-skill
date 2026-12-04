@@ -1041,15 +1041,15 @@ def main() -> int:
             args.output.write_bytes(_json_bytes(result) + b"\n")
             result["schema_cost_observation"] = measure_schema_cost(
                 args.source_root, after["source_commit"], args.output.parent / "schema-cost-observation")
-            if result["schema_cost_observation"]["status"] != "pass":
-                result["status"] = "blocked"
-                result["unapproved_delta_count"] += max(1, len(result["schema_cost_observation"]["issues"]))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")
     print(json.dumps({"action": args.action, "output": str(args.output),
-                      "status": result.get("status", "captured"), "cases": len(result["cases"])}))
-    return 1 if args.action != "capture" and result["status"] != "pass" else 0
+                      "status": result.get("status", "captured"), "cases": len(result["cases"]),
+                      "schema_cost_status": result.get("schema_cost_observation", {}).get("status", "not_requested")}))
+    failed = (result.get("status", "pass") != "pass"
+              or result.get("schema_cost_observation", {}).get("status", "pass") != "pass")
+    return int(args.action != "capture" and failed)
 
 
 if __name__ == "__main__":
