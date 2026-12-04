@@ -923,7 +923,7 @@ def measure_schema_cost(source_root, commit, output):
                         (root / STATE_SCHEMA).write_bytes(schema)
                     row["before"] = observe(root, schema)
                     worker_report = output / f"run-{index}-{endpoint}.json"
-                    command = [sys.executable, "-I", "-B", "-c",
+                    command = [sys.executable, "-I", "-B", "-X", "utf8", "-c",
                                "import runpy,sys; runpy.run_path(sys.argv[1], run_name='schema_cost')"
                                "['_schema_cost_worker'](sys.argv[2],sys.argv[3])",
                                str(root / driver_path), str(root), str(worker_report)]
