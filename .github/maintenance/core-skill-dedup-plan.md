@@ -3,7 +3,7 @@
 > 修订日期：2026-12-04  
 > 实施基线：**v11.5.0**，`ef4ecb87a23f251af12cf06ce79f9dd910bfc3a6`  
 > 维护记录：本文件随各批 PR 更新；原始计划保持既定批次顺序。  
-> 当前状态：PR-12、PR-04、PR-06A、PR-07A、PR-01、PR-03、PR-05、PR-09A、PR-09B、PR-10、PR-07B、PR-06B、PR-08A 均已完成，候选与主线验收通过。共 16 批，已完成 13 批，剩余 3 批。PR-11 正在实施：统一绘图规则归属，补齐审稿与 MATLAB 接口的适用原文读取。原 PR-01～PR-12 编号保留，用于追溯修改范围。
+> 当前状态：16 批已完成 14 批，候选与主线验收均通过。PR-02 正在实施 Schema 五组合并，之后进行 PR-08B 条件读取优化。原 PR-01～PR-12 编号保留，用于追溯修改范围。
 
 ## 1. 目标与基线
 
@@ -272,7 +272,7 @@
 
 **文件：**`core/project_state.schema.yaml`、`state_transition_contract.yaml`，受影响的局部 Schema 消费者。
 
-**动作分两步：**先收紧 description 和短小同构定义；再评估 `claim_derivation` 分组合并与 `$defs` 抽取。十类运算可按单输入、单输入带单位、双输入、双输入带方向、聚合五组组织。
+**实施范围：**`claim_derivation` 的十类运算按单输入、单输入带单位、双输入、双输入带方向、聚合五组组织，合并同形分支。description 与状态转移说明各有用途，保留原文；C2 子结构继续内联，本批不增加 `$defs` 或别名。
 
 **关键检查：**逐组保留 `required`、字段类型、pattern、范围和 `additionalProperties`；小写哈希与兼容大小写哈希、不同空白语义分开定义。C2 子结构的引用可解析，内联字段消费者和已存在的结构等价断言仍有效。状态转移保持现有 typed stale 行为。
 
@@ -388,11 +388,11 @@
 | PR-07B | 已完成 | [#399](https://github.com/Vexushi1/mathmodel-skill/pull/399)；最终 head `b676feb41234d46bbf75cfc7094b9a45d4ccab34`；main `9d0eaa0934308ef8bfb70d84545d11cdb5c999ea` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47135491325)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47135498104)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47140036641) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47140036337) 全部通过。候选与 main 两套 Python 均各 3,140 项完整覆盖，3,132 成功、8 个原有跳过；逐项结果与合并文件树一致。五份模板 18,340 → 13,231 B，减少 5,109 B（27.86%）；正式正文同量减少，145 来源、213 片段保持，114 → 113 卷。39 个场景行为保持；P2/G1B 机理图场景预计初读各减 743 B，其余规则读量、项目读量及已有实际首块样本保持。独立复核与实际使用场景完成，耗时和证据见 PR |
 | PR-06B | 已完成 | [#400](https://github.com/Vexushi1/mathmodel-skill/pull/400)；最终 head `77dfd3eb3818e9c403267352c6bbc3a35b1ac7f9`；main `af34007ed517c25c86cc362c3cdc445ef340c490` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47169213520)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47169218097)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47175536125) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47175536113) 全部通过；候选与 main 两版 Python 各 3,163 个唯一 ID，3,155 成功、8 个原有跳过；旧 3,140 项保留，新增 23 项成功，合并文件树一致。39 个对照场景通过，项目读量及已有首块样本保持，具体规则读量和耗时见 PR。共享事实集中登记、旧表和逐问实现兼容；维护版本 11.6.0。正文增加 1,964 B，包装增加 100 B，145 来源、113 卷保持，213 → 214 片段；本批减少项目重复登记 |
 | PR-08A | 已完成 | [#401](https://github.com/Vexushi1/mathmodel-skill/pull/401)；最终 head `751dd76032c2cda6dcbbbddec20a5df0320827c3`；main `838aab412010271ea11111818c14ff42627013cc` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47188425642)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47188425996)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47193752336) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47193753031) 全部通过；候选与 main 两版 Python 各 3,164 个唯一 ID，3,156 成功、8 个原有跳过，旧 3,163 项保留。39 个对照场景通过，五类审稿实际取得完整 Protocol 及 §13，合并文件树一致。11 份规则源净减 17,817 B；正式正文净减 17,967 B，145 来源、214 片段保持，113 → 111 卷。Word 新增完整性读取后初读净减 283 B，其他规则读量、独立语义复核和运行成本见 PR；维护版本 11.6.1 |
-| PR-11 | 验证中 | [#402](https://github.com/Vexushi1/mathmodel-skill/pull/402)；分支 `fix/pr11-figure-authority-v11.6.2`；基线 `838aab412010271ea11111818c14ff42627013cc` | 绘图规则归属、完整 Publication 审稿与条件式机理/MATLAB 接口读取；维护版本 11.6.2。源码和八组独立语义复核完成；六份正文减少 15,287 B，正式全文正文减少 13,968 B。已实际读取完整 Publication、条件 A+QA 和 MATLAB README；Windows fixture 换行及三处旧文案断言已修正。首轮正式的七项非 Python 检查和 Optimization 通过，修正后最终完整验收待完成 |
-| PR-02 | 待实施 | — | — |
+| PR-11 | 已完成 | [#402](https://github.com/Vexushi1/mathmodel-skill/pull/402)；最终 head `983268e3f626a6f550e9391d59d2b35e950a7145`；main `5d09dcf5993de27e505472e9cc1eeed79df183d0` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47212670483)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47212676054)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47217504386) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47217504455) 全部通过；候选与 main 两版 Python 各 3,166 个唯一 ID，3,158 成功、8 个原有跳过，旧项保留，合并文件树一致。六份规则源净减 15,287 B，正式正文净减 13,968 B；145 来源保持，214 → 212 片段、111 → 110 卷。两版审稿、MATLAB、草审与终审共 20 条实际读取路线完整；39 场景预计初读 8 项减少、18 项保持、13 项因补齐原文增加，项目读量保持。独立语义复核、实际读取量和运行成本见 PR；维护版本 11.6.2 |
+| PR-02 | 实施中 | 分支 `fix/pr02-state-schema-v11.6.3`；基线 `5d09dcf5993de27e505472e9cc1eeed79df183d0` | claim_derivation 十分支合为五组，Schema 源码减少 3,340 B；保持字段与接受域，补充现有结构等价和真实双端消费者对照。维护版本 11.6.3，远端验收待完成 |
 | PR-08B | 待实施 | — | — |
 
-已完成十三批相对 v11.5.0 基线，正式全文正文 1,337,823 → 1,210,699 B，累计净减 127,124 B（124.14 KiB，9.50%）；145 个来源保持，片段 221 → 214、分卷 124 → 111。含包装的分卷总字节 1,364,615 → 1,236,807 B，累计减少 127,808 B（124.81 KiB，9.37%）；其中包装 26,792 → 26,108 B，净减 684 B。
+已完成十四批相对 v11.5.0 基线，正式全文正文 1,337,823 → 1,196,731 B，累计净减 141,092 B（137.79 KiB，10.55%）；145 个来源保持，片段 221 → 212、分卷 124 → 110。含包装的分卷总字节 1,364,615 → 1,222,551 B，累计减少 142,064 B（138.73 KiB，10.41%）；其中包装 26,792 → 25,820 B，净减 972 B。
 
 ## 来源
 

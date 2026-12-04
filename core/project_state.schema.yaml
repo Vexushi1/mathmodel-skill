@@ -892,7 +892,7 @@ $defs:
           type: string
           pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
         op:
-          const: identity
+          enum: [identity, percent_to_ratio, ratio_to_percent]
         inputs:
           type: object
           additionalProperties: false
@@ -934,117 +934,13 @@ $defs:
       - id
       - op
       - inputs
-      properties:
-        id:
-          type: string
-          pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
-        op:
-          const: percent_to_ratio
-        inputs:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          properties:
-            value:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-    - type: object
-      additionalProperties: false
-      required:
-      - id
-      - op
-      - inputs
-      properties:
-        id:
-          type: string
-          pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
-        op:
-          const: ratio_to_percent
-        inputs:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          properties:
-            value:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-    - type: object
-      additionalProperties: false
-      required:
-      - id
-      - op
-      - inputs
       - comparison_axis
       properties:
         id:
           type: string
           pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
         op:
-          const: difference
-        inputs:
-          type: object
-          additionalProperties: false
-          required:
-          - baseline
-          - candidate
-          properties:
-            baseline:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-            candidate:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-        comparison_axis:
-          type: string
-          minLength: 1
-          maxLength: 4096
-          pattern: \S
-    - type: object
-      additionalProperties: false
-      required:
-      - id
-      - op
-      - inputs
-      - comparison_axis
-      properties:
-        id:
-          type: string
-          pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
-        op:
-          const: ratio
-        inputs:
-          type: object
-          additionalProperties: false
-          required:
-          - baseline
-          - candidate
-          properties:
-            baseline:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-            candidate:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-        comparison_axis:
-          type: string
-          minLength: 1
-          maxLength: 4096
-          pattern: \S
-    - type: object
-      additionalProperties: false
-      required:
-      - id
-      - op
-      - inputs
-      - comparison_axis
-      properties:
-        id:
-          type: string
-          pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
-        op:
-          const: relative_change
+          enum: [difference, ratio, relative_change, percentage_points]
         inputs:
           type: object
           additionalProperties: false
@@ -1099,37 +995,6 @@ $defs:
           enum:
           - higher
           - lower
-    - type: object
-      additionalProperties: false
-      required:
-      - id
-      - op
-      - inputs
-      - comparison_axis
-      properties:
-        id:
-          type: string
-          pattern: ^[A-Za-z][A-Za-z0-9_-]{0,63}$
-        op:
-          const: percentage_points
-        inputs:
-          type: object
-          additionalProperties: false
-          required:
-          - baseline
-          - candidate
-          properties:
-            baseline:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-            candidate:
-              type: string
-              pattern: ^(source|derivation):[A-Za-z][A-Za-z0-9_-]{0,63}$
-        comparison_axis:
-          type: string
-          minLength: 1
-          maxLength: 4096
-          pattern: \S
     - type: object
       additionalProperties: false
       required:
