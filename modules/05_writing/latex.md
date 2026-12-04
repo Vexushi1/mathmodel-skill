@@ -82,7 +82,7 @@ python scripts/instantiate_latex_project.py final_latex
 - 伪代码环境只呈现数学对象和控制逻辑，不复制代码工程细节；
 - 参考文献使用模板既有的 biblatex/Biber 接口，`\cite{}` key 必须存在于 `references.bib`。
 
-具体图表解释、算法说明、命题治理与结果—验证承接不在本文件重复，分别回到 Writing Protocol 和完整 reasoning Authority。
+图表解释和结果与验证的衔接见 Writing Protocol。命题与算法按 `core/writing_runtime_contract.yaml` 的当前写作条件读取推理规则。
 
 ## 6. 工程规则
 

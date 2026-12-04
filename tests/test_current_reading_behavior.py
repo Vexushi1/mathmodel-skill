@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from textwrap import indent
 import unittest
 from pathlib import Path
 
@@ -11,7 +12,8 @@ import yaml
 from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
 from reading_plan_observer import worker
 from shared_template_expectations import (
-    FIGURE, MATLAB_README, MECHANISM_REVIEW, PUBLICATION_HEADING, RUNTIME,
+    CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, MECHANISM_REVIEW, PRIOR_FALLBACK_TRIGGERS,
+    PRIOR_QUESTION_BRANCHES, PUBLICATION_HEADING, RUNTIME, question_conditions,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +147,14 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                     ))
                     readme = reference / MATLAB_README
                     readme.write_bytes(readme.read_bytes() + "先前 MATLAB 接口补充说明。\n".encode("utf-8"))
+                    text = runtime.read_text(encoding="utf-8")
+                    start = text.index("        proposition_or_proof:\n")
+                    end = text.index("        complex_semantic_dispute:\n", start)
+                    prior = yaml.safe_dump(PRIOR_QUESTION_BRANCHES, sort_keys=False, allow_unicode=True, width=1000)
+                    text = text[:start] + indent(prior, " " * 8) + text[end:]
+                    self.assertEqual(text.count(CURRENT_FALLBACK_TRIGGERS[0]), 1)
+                    text = text.replace(CURRENT_FALLBACK_TRIGGERS[0], PRIOR_FALLBACK_TRIGGERS[0])
+                    runtime.write_bytes(text.encode("utf-8"))
                 subprocess.check_output([*git, "add", "."])
                 subprocess.check_output([*git, "commit", "--quiet", "-m", "test prior Figure declarations"])
                 pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
@@ -414,15 +424,24 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 self.assertFalse(result["pass"], result)
                 self.assertIn(expected, result["resolver_differences"])
 
-    def test_current_writing_runtime_rejects_changes_to_either_mirror(self):
+    def test_current_writing_runtime_rejects_changes_to_each_mirror(self):
         reference = worker(ROOT, 18)
         runtime = reference["plan"]["writing_runtime"]
         self.assertEqual(runtime, reference["plan"]["runtime_plan"]["writing_runtime"])
         self.assertFalse(runtime["full_reasoning_authority_preloaded"])
         self.assertGreater(len(runtime["fallback_triggers"]), 1)
+        question_mutations = {
+            "old_proof_when": ("proposition_or_proof", "when"),
+            "old_algorithm_source": ("stepwise_or_pseudocode", "read"),
+            "proof_source": ("current_proof_presentation", "read"),
+            "proof_outcome": ("current_proof_presentation", "required_outcome"),
+            "algorithm_when": ("current_algorithm_presentation", "when"),
+            "algorithm_source": ("current_algorithm_presentation", "read"),
+        }
         for mirror in ("writing_runtime", "runtime_plan.writing_runtime", "delegated_writing_sequence"):
             for mode in ("extra", "duplicate", "missing", "order", "preload", "stage",
-                         "publication", "mechanism_condition", "mechanism_source", "run_now"):
+                         "publication", "mechanism_condition", "mechanism_source", "run_now",
+                         "condition_order", "condition_missing", "condition_extra", *question_mutations):
                 with self.subTest(mirror=mirror, mode=mode):
                     candidate = deepcopy(reference)
                     plan = candidate["plan"]
@@ -442,6 +461,20 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         current["full_reasoning_authority_preloaded"] = True
                     elif mode == "stage":
                         current["authoring_sequence"][0]["read_now"].append("unregistered_source")
+                    elif mode.startswith("condition_") or mode in question_mutations:
+                        branches = question_conditions(current["authoring_sequence"])
+                        if mode == "condition_order":
+                            branches["current_proof_presentation"] = branches.pop("current_proof_presentation")
+                        elif mode == "condition_missing":
+                            del branches["current_algorithm_presentation"]
+                        elif mode == "condition_extra":
+                            branches["unregistered"] = {}
+                        else:
+                            branch, field = question_mutations[mode]
+                            if field == "read":
+                                branches[branch][field].reverse()
+                            else:
+                                branches[branch][field] = "unregistered"
                     else:
                         stage = next(row for row in current["authoring_sequence"] if row["id"] == "draft_semantic_review")
                         if mode == "publication":
@@ -454,9 +487,12 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                             stage["run_now"].append("unregistered_gate")
                     result = compare_case(reference, candidate, self.checkout, self.checkout)
                     self.assertFalse(result["pass"], result)
+                    if mode == "condition_order":
+                        self.assertIn("reordered", result["invalid_observation"])
+                        continue
                     field = ("full_reasoning_authority_preloaded" if mode == "preload" else
-                             "authoring_sequence" if mode in {"stage", "publication", "mechanism_condition",
-                                                              "mechanism_source", "run_now"} else "fallback_triggers")
+                             "fallback_triggers" if mode in {"extra", "duplicate", "missing", "order"}
+                             else "authoring_sequence")
                     differences = result["reading_differences"] if mirror == "delegated_writing_sequence" else result["resolver_differences"]
                     self.assertTrue(any(path.startswith(f"{mirror}.{field}") for path in differences), result)
 

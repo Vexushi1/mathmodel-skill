@@ -1,4 +1,4 @@
-# HSK Core Policy v11.6.3
+# HSK Core Policy v11.6.4
 
 本文件定义跨阶段要求。按 `core/bootstrap.yaml#authoritative_sources` 和当前路由取得各阶段细则，规则只在对应 Authority 完整定义。
 

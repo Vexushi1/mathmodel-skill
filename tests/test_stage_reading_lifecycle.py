@@ -56,7 +56,7 @@ class StageReadingLifecycleTests(unittest.TestCase):
             for index in range(1, first["chunk_count"])
         ]
         chunks = [output["returned_chunk"] for output in outputs]
-        coverage = validate_chunk_coverage(first["required_ranges"], chunks)
+        coverage = validate_chunk_coverage(first["required_ranges"], chunks, expected_source=original)
         self.assertTrue(coverage["complete"], coverage)
         lines = original.decode("utf-8").splitlines(keepends=True)
         expected = "".join("".join(lines[start - 1:end])
@@ -268,6 +268,11 @@ class StageReadingLifecycleTests(unittest.TestCase):
             with self.subTest(condition=condition):
                 with self.assertRaisesRegex(ValueError, "not uniquely selected"):
                     read_stage.extract(plan, ROOT, self.commit, "writing_stage", path, stage_id=stage)
+                rows, _ = read_stage.select_sources(plan, ROOT, "writing_stage", stage_id=stage, condition=condition)
+                reasoning = next(row for row in rows if row["path"] == "core/writing_reasoning_contract.yaml")
+                self.assertEqual(reasoning["resolution"], "exact")
+                self.assertFalse(reasoning["selectors"])
+                self.assertEqual(reasoning["planned_bytes"], reasoning["source_bytes"])
                 _, outputs = self.consume(
                     plan, path, surface="writing_stage", stage_id=stage, condition=condition)
                 self.assertTrue(any(

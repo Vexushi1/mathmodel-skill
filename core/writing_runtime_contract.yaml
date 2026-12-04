@@ -1,4 +1,4 @@
-version: 11.6.3
+version: 11.6.4
 role: >-
   普通论文写作的按需加载映射：模板、项目事实、证据及 writing_reasoning_contract 中声明的语义能力。
 
@@ -70,7 +70,7 @@ applicability:
     各赛事的新建 LaTeX 论文使用共享模板，按章取得适用原文。赛事身份、语言和已核实的届次规则由项目材料与赛事配置决定。
     CUMCM 普通 LaTeX 写作按既有条件分章取读。其他、未知或未填赛事采用同一骨架，取得完整推理原文。
     模板清单或主入口缺失时标明缺件，读取完整推理原文；DOCX 采用同一 CUMCM HSK 章节结构并读取完整推理原文。
-    涉及命题、复杂算法、数学或证据冲突时按声明的触发条件补读完整 Authority。
+    CUMCM 逐问写作按本问条件读取命题和算法规则。新建证明、改变数学含义或处理证据争议时读取完整推理原文。
 
 writing_module:
   protocol: modules/05_writing/paper_writing_protocol.md
@@ -177,7 +177,6 @@ per_question_writing_capability_preflight:
             - packs/artifact/proposition_proof.md
         current:
           activate:
-            - core/writing_reasoning_contract.yaml
             - packs/artifact/proposition_proof.md
         candidate:
           activate:
@@ -213,12 +212,10 @@ per_question_writing_capability_preflight:
           activate: []
         stepwise:
           activate:
-            - core/writing_reasoning_contract.yaml
             - packs/artifact/algorithm_flow.md
           gate: current_algorithm_trace_required_before_writing_steps
         pseudocode:
           activate:
-            - core/writing_reasoning_contract.yaml
             - packs/artifact/algorithm_flow.md
             - modules/05_writing/latex.md#5-图表命题和算法环境
           gate: current_algorithm_trace_required_before_writing_pseudocode
@@ -238,7 +235,10 @@ per_question_writing_capability_preflight:
     full_reasoning_authority_eager_preload: false
     proposition_pack_eager_preload: false
     algorithm_pack_eager_preload: false
-    rule: 当前写作动作先读逐问状态，再按 activation 选择适用分支。正式开场和恢复的规范取回由启动合同决定。
+    rule: >-
+      正式开场和恢复按启动合同取读。CUMCM 逐问写作先核对本问状态、框架与正文。
+      证明与命题记录一致，或算法与现行 Trace、实现和已验收工作簿一致，才可使用对应的呈现分支。
+      涉及引用、跨问依赖等内容时补读相应原文。存在待裁决项、缺件、过期或冲突时，按原分支读取完整推理原文。
 
 template_first_progressive_authoring:
   mode: mandatory
@@ -439,21 +439,59 @@ template_first_progressive_authoring:
       conditional_reads_before_relevant_passage:
         proposition_or_proof:
           when: >-
-            当前问 preflight 的 derived proposition_proof state 为 planned/current，或 candidate/stale/missing/review_required 需要语义裁决，
-            或用户明确要求创建/修改/审查命题、引理、推论、等价性/可行性/单调性证明或误差界；显式请求不得覆盖 stale/missing 冲突。
+            本问命题为 planned/current、candidate/stale/missing/review_required 需要裁决，或用户明确要求创建、修改、审查命题或证明。
+            仅调整现有证明编号或分页且证据一致时，使用 current_proof_presentation。
           read:
             - core/writing_reasoning_contract.yaml
             - packs/artifact/proposition_proof.md
           required_outcome: 命题具有真实下游作用，前提、结论、证明边界和对后续变量/约束/solver/解释的作用闭合；数值实验不得冒充证明。
         stepwise_or_pseudocode:
           when: >-
-            当前问 preflight 已裁决 Algorithm Trace presentation_mode 为 stepwise 或 pseudocode，而不是 not_needed；
-            mode 来自项目状态即可触发，不要求用户 prompt 再出现“伪代码/算法流程”。
+            本问 Algorithm Trace 为 stepwise 或 pseudocode 时按项目状态启用，not_needed 跳过。
+            仅调整现有流程排版且证据一致时，使用 current_algorithm_presentation。
           read:
             - core/writing_reasoning_contract.yaml
             - packs/artifact/algorithm_flow.md
             - modules/05_writing/latex.md#5-图表命题和算法环境
           required_outcome: 算法块前说明本题需要与输入，块内只写数学对象和控制逻辑，块后说明输出怎样进入结果或下一阶段，并与真实实现及证据一致。
+        current_proof_presentation:
+          when: 本问已有完整的 current 证明，本次只调整编号或分页。
+          read:
+            - core/writing_reasoning_contract.yaml#role
+            - core/writing_reasoning_contract.yaml#scope
+            - core/writing_reasoning_contract.yaml#rule_governance
+            - core/writing_reasoning_contract.yaml#authority_boundaries
+            - core/writing_reasoning_contract.yaml#paper_fragment_stale_governance
+            - core/writing_reasoning_contract.yaml#adaptive_core_model_summary
+            - core/writing_reasoning_contract.yaml#formula_reasoning_chain
+            - core/writing_reasoning_contract.yaml#proposition_governance
+            - core/writing_reasoning_contract.yaml#proposition_downstream_consequence
+            - core/writing_reasoning_contract.yaml#claim_strength_calibration
+            - core/writing_reasoning_contract.yaml#model_construction_rationale
+            - core/writing_reasoning_contract.yaml#solver_justification
+            - packs/artifact/proposition_proof.md
+            - modules/05_writing/latex.md#5-图表命题和算法环境
+          required_outcome: 命题编号与正文引用对应，分页后的证明完整，前提、结论和下游用途与原证明一致。
+        current_algorithm_presentation:
+          when: 本问已有 current Algorithm Trace，本次只调整既有步骤或伪代码的排版、缩进或行号。
+          read:
+            - core/writing_reasoning_contract.yaml#role
+            - core/writing_reasoning_contract.yaml#scope
+            - core/writing_reasoning_contract.yaml#rule_governance
+            - core/writing_reasoning_contract.yaml#authority_boundaries
+            - core/writing_reasoning_contract.yaml#paper_fragment_stale_governance
+            - core/writing_reasoning_contract.yaml#adaptive_core_model_summary
+            - core/writing_reasoning_contract.yaml#algorithm_presentation
+            - core/writing_reasoning_contract.yaml#structure_before_algorithm
+            - core/writing_reasoning_contract.yaml#model_solver_validator_roles
+            - core/writing_reasoning_contract.yaml#solver_justification
+            - core/writing_reasoning_contract.yaml#numerical_parameter_evidence
+            - core/writing_reasoning_contract.yaml#claim_strength_calibration
+            - core/writing_reasoning_contract.yaml#formula_reasoning_chain
+            - packs/artifact/algorithm_flow.md
+            - modules/05_writing/paper_writing_protocol.md#8-模型求解
+            - modules/05_writing/latex.md#5-图表命题和算法环境
+          required_outcome: 排版后的步骤或伪代码与现行 Trace、实现和工作簿一致，输入、分支、更新、停止条件和输出保持原义。
         complex_semantic_dispute:
           when: Model/Solver/Validator、优化语义、跨问依赖、术语数值、Model Construction Rationale、Reduction Provenance、solver precondition、Preflight 缺失状态或 Claim Strength 存在争议。
           read:
@@ -649,7 +687,7 @@ semantic_capabilities:
     - cross_file_chapter_handoff
     - result_validation_governance
   load_full_reasoning_authority_when_any:
-    - proposition_or_proof_is_being_created_or_revised
+    - proposition_or_proof_semantics_are_being_created_or_revised
     - algorithm_trace_semantics_are_being_created_or_revised
     - question_preflight_requires_semantic_adjudication
     - model_construction_rationale_or_applicability_is_in_dispute

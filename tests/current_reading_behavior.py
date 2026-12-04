@@ -11,9 +11,9 @@ import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
 from shared_template_expectations import (
-    FIGURE, MATLAB_README, RUNTIME,
+    CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, PRIOR_FALLBACK_TRIGGERS,
     expected_cumcm_draft, expected_ranges, expected_review_sequence,
-    figure_expected, matlab_plot_expected, preprocessing_figure_expected,
+    figure_expected, matlab_plot_expected, preprocessing_figure_expected, question_conditions, writing_declarations,
 )
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
@@ -177,17 +177,27 @@ def expect_figure_rows(identifier, before, after, observed, reference, candidate
             after["conditional"][index]["ranges"] = observed["conditional"][index]["ranges"]
 
 
-def expect_review_stages(before, before_reading, reference, candidate):
-    original = yaml.load(reference.source(RUNTIME), Loader=LOADER)["template_first_progressive_authoring"]["stages"]
-    current = yaml.load(candidate.source(RUNTIME), Loader=LOADER)["template_first_progressive_authoring"]["stages"]
+def expect_review_stages(before, after, reference, candidate):
+    original, prior_triggers = writing_declarations(reference)
+    current, triggers = writing_declarations(candidate)
+    prior_order = list(question_conditions(original))
+    prior_expected = CURRENT_FALLBACK_TRIGGERS if "current_proof_presentation" in prior_order else PRIOR_FALLBACK_TRIGGERS
+    if prior_triggers != prior_expected or triggers != CURRENT_FALLBACK_TRIGGERS:
+        raise ValueError("Git writing fallback triggers differ from the registered ordered list")
     expected = expected_review_sequence(original)
-    if differences(expected, current):
-        raise ValueError("current Git writing stages differ from the two Figure review additions")
-    for mirror in (before["writing_runtime"], before["runtime_plan"]["writing_runtime"],
-                   before_reading["delegated_writing_sequence"]):
-        if differences(original, mirror["authoring_sequence"]):
-            raise ValueError("reference writing stage projection differs from its Git authority")
+    expected_order = list(question_conditions(expected))
+    if differences(expected, current) or list(question_conditions(current)) != expected_order:
+        raise ValueError("Git writing stages differ from the registered question and Figure declarations")
+    for mirror, observed in zip(before, after):
+        prior_sequence = mirror["authoring_sequence"]
+        if (differences(original, prior_sequence) or list(question_conditions(prior_sequence)) != prior_order
+                or mirror["fallback_triggers"] != prior_triggers):
+            raise ValueError("reference writing projection differs from its Git authority")
         mirror["authoring_sequence"] = deepcopy(expected)
+        mirror["fallback_triggers"] = list(CURRENT_FALLBACK_TRIGGERS)
+        order = list(question_conditions(observed["authoring_sequence"]))
+        if set(order) == set(expected_order) and order != expected_order:
+            raise ValueError("projected question conditions are reordered")
 
 
 def compare_case(first, second, baseline, candidate):
@@ -197,10 +207,12 @@ def compare_case(first, second, baseline, candidate):
         b, br, bm = checked_behavior(second, candidate, baseline)
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
-            expect_review_stages(a, ar, baseline, candidate)
+            projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],
+                            reading["delegated_writing_sequence"]) for plan, reading in ((a, ar), (b, br))]
+            expect_review_stages(*projections, baseline, candidate)
             result["current_expectations"] = [
                 "shared CUMCM draft with no supplied edition",
-                "all three writing projections add complete Publication and conditional mechanism review only",
+                "all three writing projections retain Figure review and select the registered proof and algorithm branches",
             ]
         if first["id"] in {"new_field", "style_current", "mechanism"}:
             expect_figure_rows(first["id"], ar, br, second["plan"]["reading_plan"], baseline, candidate)
@@ -290,7 +302,10 @@ def main():
     write_json(output / "p2-comparison.json", report)
     print(json.dumps({"pass": report["pass"], "cases": len(cases), "failed": [c["id"] for c in cases if not c["pass"]],
                       "baseline": first["commit"], "candidate": second["commit"]}))
-    return 0 if report["pass"] else 1
+    if not report["pass"]:
+        return 1
+    from presentation_reading_observation import compare_presentations
+    return 0 if compare_presentations(candidate, output) else 1
 
 
 if __name__ == "__main__":

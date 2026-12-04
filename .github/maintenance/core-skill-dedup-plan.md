@@ -3,7 +3,7 @@
 > 修订日期：2026-12-04  
 > 实施基线：**v11.5.0**，`ef4ecb87a23f251af12cf06ce79f9dd910bfc3a6`  
 > 维护记录：本文件随各批 PR 更新；原始计划保持既定批次顺序。  
-> 当前状态：16 批已完成 14 批，候选与主线验收均通过。PR-02 正在实施 Schema 五组合并，之后进行 PR-08B 条件读取优化。原 PR-01～PR-12 编号保留，用于追溯修改范围。
+> 当前状态：16 批已完成 15 批。PR-02 已通过候选、主线和同机耗时复核。最后一批 PR-08B 正在优化逐问写作的条件读取。原 PR-01～PR-12 编号保留，用于追溯修改范围。
 
 ## 1. 目标与基线
 
@@ -389,10 +389,10 @@
 | PR-06B | 已完成 | [#400](https://github.com/Vexushi1/mathmodel-skill/pull/400)；最终 head `77dfd3eb3818e9c403267352c6bbc3a35b1ac7f9`；main `af34007ed517c25c86cc362c3cdc445ef340c490` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47169213520)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47169218097)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47175536125) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47175536113) 全部通过；候选与 main 两版 Python 各 3,163 个唯一 ID，3,155 成功、8 个原有跳过；旧 3,140 项保留，新增 23 项成功，合并文件树一致。39 个对照场景通过，项目读量及已有首块样本保持，具体规则读量和耗时见 PR。共享事实集中登记、旧表和逐问实现兼容；维护版本 11.6.0。正文增加 1,964 B，包装增加 100 B，145 来源、113 卷保持，213 → 214 片段；本批减少项目重复登记 |
 | PR-08A | 已完成 | [#401](https://github.com/Vexushi1/mathmodel-skill/pull/401)；最终 head `751dd76032c2cda6dcbbbddec20a5df0320827c3`；main `838aab412010271ea11111818c14ff42627013cc` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47188425642)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47188425996)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47193752336) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47193753031) 全部通过；候选与 main 两版 Python 各 3,164 个唯一 ID，3,156 成功、8 个原有跳过，旧 3,163 项保留。39 个对照场景通过，五类审稿实际取得完整 Protocol 及 §13，合并文件树一致。11 份规则源净减 17,817 B；正式正文净减 17,967 B，145 来源、214 片段保持，113 → 111 卷。Word 新增完整性读取后初读净减 283 B，其他规则读量、独立语义复核和运行成本见 PR；维护版本 11.6.1 |
 | PR-11 | 已完成 | [#402](https://github.com/Vexushi1/mathmodel-skill/pull/402)；最终 head `983268e3f626a6f550e9391d59d2b35e950a7145`；main `5d09dcf5993de27e505472e9cc1eeed79df183d0` | [最终 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47212670483)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47212676054)、[main CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47217504386) 及 [main 生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47217504455) 全部通过；候选与 main 两版 Python 各 3,166 个唯一 ID，3,158 成功、8 个原有跳过，旧项保留，合并文件树一致。六份规则源净减 15,287 B，正式正文净减 13,968 B；145 来源保持，214 → 212 片段、111 → 110 卷。两版审稿、MATLAB、草审与终审共 20 条实际读取路线完整；39 场景预计初读 8 项减少、18 项保持、13 项因补齐原文增加，项目读量保持。独立语义复核、实际读取量和运行成本见 PR；维护版本 11.6.2 |
-| PR-02 | 实施中 | 分支 `fix/pr02-state-schema-v11.6.3`；基线 `5d09dcf5993de27e505472e9cc1eeed79df183d0` | claim_derivation 十分支合为五组，Schema 源码减少 3,340 B；保持字段与接受域，补充现有结构等价和真实双端消费者对照。维护版本 11.6.3，远端验收待完成 |
-| PR-08B | 待实施 | — | — |
+| PR-02 | 已完成 | [#403](https://github.com/Vexushi1/mathmodel-skill/pull/403)，候选 `40f9cc09fac8efae2a9c84fc0a5dd0480b400e23`，main `110c26be9a513b651bc17496c67b383c21fc1d3a` | [候选 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47228065083)、[Optimization](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47228069516)、[主线 CI](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47232841409) 和[主线生成检查](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47232841423)通过。两版 Python 各 3,168 项，3,160 项通过，8 项沿用原跳过。十种主张推导运算合并为五组，Schema 和正式正文各省 3,340 B，70 种结构和 26 个真实消费者场景结果一致。145 来源，211 片段，110 卷。维护版本 11.6.3。同机对照旧版均值 127.127 秒，新版 128.610 秒，增加 1.17%，两对变化方向相反。[同机耗时对照](https://github.com/Vexushi1/mathmodel-skill/actions/runs/47293623419) |
+| PR-08B | 实施中 | 分支 `fix/pr08b-writing-reads-v11.6.4`，基线 `110c26be9a513b651bc17496c67b383c21fc1d3a` | 国赛 LaTeX 逐问写作中，已有证明只改编号或分页、已有算法只调整排版时，读取对应条款。分别实测证明、分步算法和伪代码。独立局部审阅初读已取得完整推理规则和工作簿 Schema，该路线沿用原读法。 |
 
-已完成十四批相对 v11.5.0 基线，正式全文正文 1,337,823 → 1,196,731 B，累计净减 141,092 B（137.79 KiB，10.55%）；145 个来源保持，片段 221 → 212、分卷 124 → 110。含包装的分卷总字节 1,364,615 → 1,222,551 B，累计减少 142,064 B（138.73 KiB，10.41%）；其中包装 26,792 → 25,820 B，净减 972 B。
+截至 PR-02 合入，正式正文从 1,337,823 B 减至 1,193,391 B，累计减少 144,432 B（10.80%）。来源保持 145 个，片段从 221 减至 211，分卷从 124 减至 110。含卷头共 1,219,127 B，比 v11.5.0 少 145,488 B（10.66%）。
 
 ## 来源
 

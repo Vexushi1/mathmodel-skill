@@ -758,6 +758,7 @@ full_fidelity、Evidence ID、主求解脚本冻结
 
 ## 19. 与完整 Authority 的关系
 
-普通写作优先使用本 Protocol。出现命题证明、复杂 Algorithm Trace、Model/Solver/Validator 角色争议、Model Construction Rationale / Reduction Provenance / solver precondition 争议、优化语义争议、跨问依赖争议、Terminology/Numeric Profile/Citation Evidence 语义争议、Title Claim/Claim Strength 裁决或最终评委式终审时，再按需读取 `core/writing_reasoning_contract.yaml` 的完整 Authority。
+普通写作优先使用本 Protocol。CUMCM 逐问写作中，已有证明或算法只调排版时，按 `core/writing_runtime_contract.yaml` 选择本问的呈现分支。
+创建或修改证明和算法的数学内容、处理 Model/Solver/Validator、Model Construction Rationale、Reduction Provenance、solver precondition、优化语义、跨问依赖、Terminology/Numeric Profile/Citation Evidence 或 Title Claim/Claim Strength 的争议，以及最终评委式终审时，读取完整的 `core/writing_reasoning_contract.yaml`。
 
 本 Protocol 不修改模型事实、不替代数值证据，也不通过文字流畅性修复数学错误。
