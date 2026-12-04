@@ -795,6 +795,222 @@ def measure_state_consumers(before, after, reference_root, source_root):
     return result
 
 
+_COST_TEST = (
+    "test_b2b6_rejection_return.B2b6RejectionReturnTests."
+    "test_core_answer_reject_returns_to_solve_and_removes_result_qualification"
+)
+_COST_SCHEMA_BASE = "5d09dcf5993de27e505472e9cc1eeed79df183d0"
+
+
+def _schema_cost_worker(root, output):
+    """Run one existing test with its complete unittest fixture lifecycle."""
+    import importlib.metadata
+    import unittest
+
+    root = Path(root).resolve(strict=True)
+    sys.path[:0] = [str(root / "tests"), str(root / "scripts"), str(root)]
+    started = perf_counter()
+    loader = unittest.TestLoader()
+    suite = loader.loadTestsFromName(_COST_TEST)
+    import_seconds = perf_counter() - started
+    executed = []
+
+    class Result(unittest.TextTestResult):
+        def startTest(self, test):
+            executed.append(test.id())
+            super().startTest(test)
+
+    started = perf_counter()
+    result = unittest.TextTestRunner(stream=sys.stderr, verbosity=2, resultclass=Result).run(suite)
+    suite_seconds = perf_counter() - started
+    modules = {}
+    for name, module in sorted(sys.modules.items()):
+        filename = getattr(module, "__file__", None)
+        if filename and Path(filename).resolve().is_relative_to(root):
+            path = Path(filename).resolve(strict=True)
+            row = {"path": str(path), "relative_path": path.relative_to(root).as_posix(),
+                   "sha256": digest(path.read_bytes())}
+            for key in ("ROOT", "SKILL_ROOT"):
+                module_root = getattr(module, key, None)
+                if isinstance(module_root, Path):
+                    row[key] = str(module_root.resolve(strict=True))
+            modules[name] = row
+    failures = {name: [(test.id(), detail) for test, detail in getattr(result, name)]
+                for name in ("errors", "failures", "skipped", "expectedFailures")}
+    report = {
+        "root": str(root), "source_commit": git_head(root), "test_id": _COST_TEST,
+        "executed_ids": executed, "tests_run": result.testsRun, "loader_errors": loader.errors,
+        "successful": result.wasSuccessful(), **failures,
+        "unexpected_successes": [test.id() for test in result.unexpectedSuccesses],
+        "modules": modules, "python_version": platform.python_version(),
+        "platform": platform.platform(), "executable": sys.executable,
+        "dependencies": {name: importlib.metadata.version(name)
+                         for name in ("PyYAML", "jsonschema", "openpyxl", "referencing", "rpds-py")},
+        "schema_sha256": digest((root / "core/project_state.schema.yaml").read_bytes()),
+        "timings": {"import_seconds": import_seconds, "suite_seconds": suite_seconds},
+    }
+    Path(output).write_bytes(_json_bytes(report) + b"\n")
+    ok = (result.wasSuccessful() and result.testsRun == 1 and executed == [_COST_TEST]
+          and not loader.errors and not any(failures.values()) and not result.unexpectedSuccesses)
+    raise SystemExit(0 if ok else 1)
+
+
+def measure_schema_cost(source_root, commit, output):
+    """Temporary ABBA observation; derived trees are separate from formal head evidence."""
+    from tempfile import TemporaryDirectory
+    from g1a_current_behavior import STATE_SCHEMA, VerifiedCheckout
+
+    result = {"status": "blocked", "issues": [], "method": "same_job_fresh_process_schema_abba",
+              "base_commit": commit, "schema_donor_commit": _COST_SCHEMA_BASE,
+              "test_id": _COST_TEST, "order": ["old", "new", "new", "old"], "runs": []}
+    output.mkdir(parents=True, exist_ok=True)
+    report_path = output / "observation.json"
+    checkout = None
+    started = perf_counter()
+
+    def checkpoint():
+        report_path.write_bytes(_json_bytes(result) + b"\n")
+
+    try:
+        checkout = VerifiedCheckout(source_root, commit)
+        original = {path: checkout.source(path) for path in sorted(checkout.blobs)}
+        driver_path = "tests/v10270_runtime_measurement.py"
+        _require(Path(__file__).read_bytes() == original[driver_path], "cost driver differs from Git")
+        old_schema = subprocess.check_output([
+            "git", "-C", str(checkout.root), "show", f"{_COST_SCHEMA_BASE}:{STATE_SCHEMA}"])
+        _require(old_schema != original[STATE_SCHEMA], "cost comparison has identical Schema bytes")
+        result.update(
+            base_tree=subprocess.check_output([
+                "git", "-C", str(checkout.root), "rev-parse", "HEAD^{tree}"], text=True).strip(),
+            driver_sha256=digest(original[driver_path]),
+            original_sources=[{"path": path, "bytes": len(raw), "sha256": digest(raw)}
+                              for path, raw in original.items()],
+            schemas={name: {"sha256": digest(raw), "bytes": len(raw)} for name, raw in
+                     (("old", old_schema), ("new", original[STATE_SCHEMA]))},
+        )
+
+        def observe(root, schema):
+            _require(git_head(root) == commit, "cost source HEAD changed")
+            paths = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z"]).decode("utf-8")
+            _require(set(paths.rstrip("\0").split("\0")) == set(original), "cost tracked files changed")
+            rows = []
+            changed = []
+            for path, raw in original.items():
+                local = root / path
+                _require(local.resolve(strict=True) == local, f"redirected cost source: {path}")
+                actual = local.read_bytes()
+                expected = schema if path == STATE_SCHEMA else raw
+                _require(actual == expected, f"unexpected cost source bytes: {path}")
+                rows.append({"path": path, "sha256": digest(actual), "bytes": len(actual)})
+                if actual != raw:
+                    changed.append(path)
+            return {"tracked_files": len(rows), "manifest_sha256": digest(_json_bytes(rows)),
+                    "changed_from_head": changed, "schema_sha256": digest(schema)}
+
+        result["original_before"] = observe(checkout.root, original[STATE_SCHEMA])
+        with TemporaryDirectory(prefix="hsk-schema-cost-") as temp:
+            for index, endpoint in enumerate(result["order"], 1):
+                root = Path(temp).resolve() / f"run-{index}-{endpoint}"
+                row = {"index": index, "endpoint": endpoint, "derived_source": True,
+                       "base_commit": commit, "root": str(root)}
+                result["runs"].append(row)
+                checkpoint()
+                try:
+                    subprocess.run(["git", "-C", str(checkout.root), "worktree", "add", "--detach",
+                                    str(root), commit], check=True, capture_output=True)
+                    schema = old_schema if endpoint == "old" else original[STATE_SCHEMA]
+                    if endpoint == "old":
+                        (root / STATE_SCHEMA).write_bytes(schema)
+                    row["before"] = observe(root, schema)
+                    worker_report = output / f"run-{index}-{endpoint}.json"
+                    command = [sys.executable, "-I", "-B", "-c",
+                               "import runpy,sys; runpy.run_path(sys.argv[1], run_name='schema_cost')"
+                               "['_schema_cost_worker'](sys.argv[2],sys.argv[3])",
+                               str(root / driver_path), str(root), str(worker_report)]
+                    run_started = perf_counter()
+                    try:
+                        process = subprocess.run(command, cwd=root, capture_output=True, timeout=240)
+                        row.update(returncode=process.returncode, process_wall_seconds=perf_counter() - run_started)
+                        stdout, stderr = process.stdout, process.stderr
+                    except subprocess.TimeoutExpired as exc:
+                        row.update(timed_out=True, process_wall_seconds=perf_counter() - run_started)
+                        stdout, stderr = exc.stdout or b"", exc.stderr or b""
+                    (output / f"run-{index}-{endpoint}.stdout.log").write_bytes(stdout)
+                    (output / f"run-{index}-{endpoint}.stderr.log").write_bytes(stderr)
+                    row["after"] = observe(root, schema)
+                    _require(row["after"] == row["before"], "cost sources changed during test")
+                    _require(row.get("returncode") == 0, f"cost subprocess failed: run {index}")
+                    worker = json.loads(worker_report.read_bytes())
+                    row["worker"] = worker
+                    _require(worker["source_commit"] == commit and worker["root"] == str(root)
+                             and worker["schema_sha256"] == digest(schema), "cost worker source differs")
+                    _require(worker["test_id"] == _COST_TEST and worker["executed_ids"] == [_COST_TEST]
+                             and worker["tests_run"] == 1 and worker["successful"] is True
+                             and not any(worker[name] for name in
+                                         ("loader_errors", "errors", "failures", "skipped",
+                                          "expectedFailures", "unexpected_successes")), "cost test did not pass")
+                    for module in worker["modules"].values():
+                        path = module["relative_path"]
+                        _require(path in original and Path(module["path"]) == root / path
+                                 and module["sha256"] == digest(original[path]), "cost module identity differs")
+                        for key in ("ROOT", "SKILL_ROOT"):
+                            if key in module:
+                                _require(Path(module[key]) == root, f"cost module {key} differs: {path}")
+                    required = {"test_b2b6_rejection_return": "tests/test_b2b6_rejection_return.py"}
+                    for name in (
+                            "test_b2b5_continuous_acceptance", "test_b2b4_figure_integration",
+                            "test_b2b3c_figure_caption", "test_b2b3b_consumption_integration",
+                            "test_b2b3b_figure_source", "test_b2b3_figure_audit", "test_b2b2_text_gate",
+                            "conformance_a2_smoke", "audit_auxiliary_smoke", "test_model_code_conformance",
+                            "test_sync_project", "test_v900_semantic_identity_binding", "claim_fixture"):
+                        required[f"tests.{name}"] = f"tests/{name}.py"
+                    for name in (
+                            "safe_yaml", "claim_evidence", "claim_consumption", "claim_figure",
+                            "claim_figure_source", "validate_project_state", "sync_project", "runtime_assurance",
+                            "resolve_workflow", "audit_latex_project", "latex_delivery", "hsk_pack_submission",
+                            "validate_submission_package"):
+                        required[name] = f"scripts/{name}.py"
+                    for name, path in required.items():
+                        _require(worker["modules"].get(name, {}).get("relative_path") == path,
+                                 f"missing cost module: {name}")
+                finally:
+                    cleanup = subprocess.run(["git", "-C", str(checkout.root), "worktree", "remove",
+                                              "--force", str(root)], capture_output=True)
+                    row["cleanup_returncode"] = cleanup.returncode
+                    if cleanup.returncode:
+                        result["issues"].append(f"worktree cleanup failed for run {index}")
+                    checkpoint()
+        _require(len(result["runs"]) == 4, "incomplete ABBA observation")
+        environments = [{key: row["worker"][key] for key in
+                         ("python_version", "platform", "executable", "dependencies")} for row in result["runs"]]
+        _require(all(value == environments[0] for value in environments), "cost environment changed")
+        result["means"] = {endpoint: {
+            name: sum(row["worker"]["timings"][name] for row in result["runs"]
+                      if row["endpoint"] == endpoint) / 2
+            for name in ("import_seconds", "suite_seconds")}
+            for endpoint in ("old", "new")}
+        result["suite_new_over_old"] = result["means"]["new"]["suite_seconds"] / result["means"]["old"]["suite_seconds"]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError, RuntimeError,
+            subprocess.SubprocessError, yaml.YAMLError) as exc:
+        result["issues"].append(str(exc))
+    finally:
+        if checkout is not None:
+            try:
+                _require(git_head(checkout.root) == commit, "original cost HEAD changed")
+                for path, raw in checkout.observed.items():
+                    _require((checkout.root / path).read_bytes() == raw, f"original cost source changed: {path}")
+                result["original_source_unchanged"] = True
+                if "original_before" in result:
+                    result["original_after"] = observe(checkout.root, original[STATE_SCHEMA])
+                    _require(result["original_after"] == result["original_before"], "original cost source changed")
+            except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+                result["issues"].append(f"original source recheck: {exc}")
+        result["wall_seconds"] = perf_counter() - started
+        result["status"] = "pass" if not result["issues"] and "suite_new_over_old" in result else "blocked"
+        checkpoint()
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -819,6 +1035,15 @@ def main() -> int:
         if result["state_consumers"]["status"] == "blocked":
             result["status"] = "blocked"
             result["unapproved_delta_count"] += max(1, len(result["state_consumers"]["issues"]))
+        if (result["status"] == "pass"
+                and set(result["state_consumers"].get("endpoints", {})) == {"baseline", "candidate"}):
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_bytes(_json_bytes(result) + b"\n")
+            result["schema_cost_observation"] = measure_schema_cost(
+                args.source_root, after["source_commit"], args.output.parent / "schema-cost-observation")
+            if result["schema_cost_observation"]["status"] != "pass":
+                result["status"] = "blocked"
+                result["unapproved_delta_count"] += max(1, len(result["schema_cost_observation"]["issues"]))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")
