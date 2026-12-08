@@ -512,21 +512,16 @@ reading_policy:
         - {path: core/workbook_schema.yaml}
         - path: modules/05_writing/paper_writing_protocol.md
           headings:
-            - '## 2. 模板与写作职责'
-            - '## 3. 每问的四个功能槽'
-            - '## 4. Local Narrative Chain'
-            - '## 5. Paragraph Handoff Test'
-            - '## 6. 前置章节内容'
-            - '## 7. 模型建立'
-            - '## 8. 模型求解'
-            - '## 9. 求解结果、数值与术语'
-            - '## 10. 结果与验证的分层'
-            - '## 11. Result → Validation Bridge'
-            - '## 12. 跨问递进'
-            - '## 13. 图结果叙事'
-            - '## 14. 摘要'
-            - '## 15. 模型评价、逐问结论与附录'
-            - '## 16. 引用与正文语言'
+            - '## 按当前模板安排章节'
+            - '### 连接段落与各问'
+            - '## 写好前置章节'
+            - '## 解释模型如何建立'
+            - '## 说明算法和求解前提'
+            - '## 给出结果并检验结论'
+            - '## 让图表参与论证'
+            - '## 撰写固定格式摘要'
+            - '## 完成评价与结论并整理附录'
+            - '## 统一术语并规范引用和行文'
         - {path: modules/04_figure_evidence.md, headings: ['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']}
         - {path: config/competition_profiles.yaml}
         - {path: packs/artifact/review.md}
@@ -534,7 +529,7 @@ reading_policy:
         - {path: packs/artifact/algorithm_flow.md}
       conditional:
         - path: modules/05_writing/paper_writing_protocol.md
-          headings: ['## 5A. Cross-File Chapter Handoff']
+          headings: ['### 核对装配后的章节交接']
           when: current_shared_modular_latex_review
         - path: templates/latex/cumcm/hsk/template_manifest.yaml
           yaml_paths: [paper_skeleton]

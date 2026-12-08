@@ -14,7 +14,7 @@ def read(relative: str) -> str:
 class ActiveAuthorityHygieneTests(unittest.TestCase):
     def test_paper_writing_protocol_title_is_release_neutral(self):
         first_line = read("modules/05_writing/paper_writing_protocol.md").splitlines()[0]
-        self.assertEqual(first_line, "# Module 05A：Paper Writing Protocol")
+        self.assertEqual(first_line, "# 论文写作")
         self.assertIsNone(re.search(r"v\d+\.\d+\.\d+", first_line, re.I))
 
     def test_docx_module_has_distinct_optional_branch_label(self):
@@ -29,8 +29,8 @@ class ActiveAuthorityHygieneTests(unittest.TestCase):
                 self.assertNotIn("正文结构与表达服从 `modules/05_writing/latex.md`", text)
         docx = read("packs/artifact/docx.md")
         self.assertIn("modules/05_writing/latex.md", docx)
-        self.assertIn("载体 Adapter", docx)
-        self.assertIn("只负责 LaTeX 载体", read("packs/artifact/latex.md"))
+        self.assertIn("modules/05_writing/docx.md", docx)
+        self.assertIn("modules/05_writing/latex.md", read("packs/artifact/latex.md"))
 
     def test_readme_authority_map_matches_template_first_architecture(self):
         text = read("README.md")

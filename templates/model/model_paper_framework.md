@@ -1,7 +1,7 @@
 # 模型论文框架
 
 > 本文件只保留**当前有效项目事实、选择、状态与证据位置**。历史由 Git 保存。
-> 通用写作规则不在这里重复：推理与证据治理见 `core/writing_reasoning_contract.yaml`，正文结构与表达见 `modules/05_writing/paper_writing_protocol.md`，LaTeX 载体接口见 `modules/05_writing/latex.md`。
+> 写每问前取本表的有效模型、批准及证据位置，按[确认本轮写作输入](../../modules/05_writing/paper_writing_protocol.md#确认本轮写作输入)核对。LaTeX 装配见 `modules/05_writing/latex.md`。
 > 具体数值从实际标准工作簿按 `core/user_execution_contract.yaml#result_handoff` 核对；机器身份与校验状态记录在 `state/project_state.yaml`。
 
 - 项目：`__PROJECT__`
@@ -420,7 +420,7 @@ $$
 |---|---|---|---|---|---|---|
 |  | model / solve / result / validation |  |  |  |  |  |
 
-- 标题规划按 Paper Writing Protocol §2、§3.1：
+- 按[按当前模板安排章节](../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)记录本问实际标题。
 
 **本问理论与引用证据**
 
@@ -510,7 +510,7 @@ $$
 
 本表只记录同一 Figure ID 在本问的用途和论文位置；正式图注、来源、绘图程序、导出文件与正文引用统一填入下方“图表证据链”。绘图程序按实际后端登记，例如 `问题一求解/q1_plot.m`。
 
-“论文位置”在预登记期记录对应小问／共享范围和预期论证功能，具体小节未定时说明原因，例如“问题一／求解精度依据；具体小节写作时确定”；写作时落实当前实际章节／小节标题路径。“正文引用位置”在正文未写时留空，实际入文后才记录真实引用锚点。详细交接按 `modules/05_writing/paper_writing_protocol.md` §13.0，不在此复制流程。
+“论文位置”在预登记期记录对应小问／共享范围和预期论证功能，具体小节未定时说明原因，例如“问题一／求解精度依据；具体小节写作时确定”；写作时落实当前实际章节／小节标题路径。“正文引用位置”在正文未写时留空，实际入文后才记录真实引用锚点。具体处置见[让图表参与论证](../../modules/05_writing/paper_writing_protocol.md#让图表参与论证)。。
 
 | Figure ID | 本问用途 | 论文位置 |
 |---|---|---|
@@ -561,7 +561,7 @@ $$
 
 “导出文件”只登记实际产生的文件，未导出时留空；预定名称留在图表计划中。caption、支撑判断和邻近正文引用按同一 Figure ID 与实际入文图片核对，人工调整后同步受影响登记。
 
-本节是同一 Figure ID 的唯一正式九列登记，逐问映射只回指本表。未实际入文时“正文引用位置”留空，待定用途及待运行／预览／导出事项记入现有待办，不由写作自动升级为入文批准。普通表格按 Writing Protocol §13.0 复用项目已有表标识和来源，不强制加入 Figure 专属登记，也不要求 MATLAB 脚本、图片导出或 B2 Figure 绑定。
+本节是同一 Figure ID 的唯一正式九列登记，逐问映射只回指本表。未实际入文时“正文引用位置”留空，待定用途及待运行／预览／导出事项记入现有待办，不由写作自动升级为入文批准。普通表格沿用已有表标识、来源和实际正文引用。
 
 显式启用 B2 Figure 身份绑定的工作簿驱动结果图，可将“正文引用位置”记为当前活动源码的 `final_latex/...tex:物理行号`，供只读字面引用核对。普通项目沿用原登记方式；身份匹配不证明图片批准对当前字节仍有效或图像语义正确。
 
@@ -598,7 +598,7 @@ $$
 - [ ] surrogate / decomposition 已计划或完成 original-model reevaluation；不能完整回算时写清残余近似、遗漏耦合与 claim scope；
 - [ ] 算法按需要选择 `not_needed/stepwise/pseudocode`；后两者的 Algorithm Trace 为 current，公式/命题/约束、代码、输出和终止条件与当前求解链一致；
 - [ ] 共享基础只定义一次，后问写真实增量；沿用或更换 solver 均说明结构依据；
-- [ ] 小节按独立数学任务组织，已处理碎片化和过度合并；标题与导航按 Paper Writing Protocol §2、§3.1 核对；
+- [ ] 小节按独立数学任务组织，已处理碎片化和过度合并；标题与导航按[按当前模板安排章节](../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)核对。
 - [ ] 关键数值参数有作用、候选范围/来源、精度、收敛或验证证据和选择规则；
 - [ ] 复杂度异常信号已经解释；
 - [ ] semantic revision 与 stale 传播正确；

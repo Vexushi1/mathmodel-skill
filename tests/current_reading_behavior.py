@@ -170,7 +170,7 @@ def expect_review_stages(before, after, reference, candidate):
     expected = expected_review_sequence(original)
     expected_order = list(question_conditions(expected))
     if differences(expected, current) or list(question_conditions(current)) != expected_order:
-        raise ValueError("Git writing stages differ from the registered question and Figure declarations")
+        raise ValueError("Git writing stages differ from the registered writing and Figure selections")
     for mirror, observed in zip(before, after):
         prior_sequence = mirror["authoring_sequence"]
         if (differences(original, prior_sequence) or list(question_conditions(prior_sequence)) != prior_order
@@ -195,7 +195,7 @@ def compare_case(first, second, baseline, candidate):
             expect_review_stages(*projections, baseline, candidate)
             result["current_expectations"] = [
                 "shared CUMCM draft with no supplied edition",
-                "all three writing projections retain Figure review and select the registered proof and algorithm branches",
+                "all three writing projections preserve current section selections, model branches, proof and algorithm evidence",
             ]
         if first["id"] in {"new_field", "style_current", "mechanism"}:
             expect_figure_rows(first["id"], ar, br, first["plan"]["reading_plan"],

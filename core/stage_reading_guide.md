@@ -113,13 +113,13 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/writing_reasoning_contract.yaml`
 - read_now: `core/output_contract.yaml`; selector=['per_question']
 - read_now: `core/workbook_schema.yaml`
-- read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 2. 模板与写作职责', '## 3. 每问的四个功能槽', '## 4. Local Narrative Chain', '## 5. Paragraph Handoff Test', '## 6. 前置章节内容', '## 7. 模型建立', '## 8. 模型求解', '## 9. 求解结果、数值与术语', '## 10. 结果与验证的分层', '## 11. Result → Validation Bridge', '## 12. 跨问递进', '## 13. 图结果叙事', '## 14. 摘要', '## 15. 模型评价、逐问结论与附录', '## 16. 引用与正文语言']
+- read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 按当前模板安排章节', '### 连接段落与各问', '## 写好前置章节', '## 解释模型如何建立', '## 说明算法和求解前提', '## 给出结果并检验结论', '## 让图表参与论证', '## 撰写固定格式摘要', '## 完成评价与结论并整理附录', '## 统一术语并规范引用和行文']
 - read_now: `modules/04_figure_evidence.md`; selector=['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']
 - read_now: `config/competition_profiles.yaml`
 - read_now: `packs/artifact/review.md`
 - read_now: `templates/review/final_review_matrix.yaml`
 - read_now: `packs/artifact/algorithm_flow.md`
-- conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['## 5A. Cross-File Chapter Handoff']; when=current_shared_modular_latex_review
+- conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['### 核对装配后的章节交接']; when=current_shared_modular_latex_review
 - conditional: `templates/latex/cumcm/hsk/template_manifest.yaml`; selector=['paper_skeleton']; when=current_shared_modular_latex_review
 - conditional: `core/writing_runtime_contract.yaml`; selector=['per_question_writing_capability_preflight']; when=current_shared_progressive_writing_review
 - conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review
@@ -180,41 +180,37 @@ not detect context compression or substitute for checking current project eviden
 
 ### problem_restatement
 
-- read_now: `modules/05_writing/paper_writing_protocol.md#6.1-问题重述`
+- read_now: `modules/05_writing/paper_writing_protocol.md#问题重述`
 - read_now: `current_problem_contract`
 - read_now: `original_problem_text`
 
 ### problem_analysis
 
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
-- read_now: `modules/05_writing/paper_writing_protocol.md#6.2-问题分析`
+- read_now: `modules/05_writing/paper_writing_protocol.md#问题分析`
 - read_now: `current_problem_contract`
 - read_now: `current_classification_and_cross_question_dependencies`
 
 ### assumptions_symbols_and_preparation
 
-- read_now: `modules/05_writing/paper_writing_protocol.md#6.3-模型假设与符号说明`
-- read_now: `modules/05_writing/paper_writing_protocol.md#6.4-数据说明与必要预处理`
-- read_now: `modules/05_writing/paper_writing_protocol.md#6.5-共享基础与模型准备`
+- read_now: `modules/05_writing/paper_writing_protocol.md#模型假设与符号说明`
+- read_now: `modules/05_writing/paper_writing_protocol.md#数据说明与预处理`
+- read_now: `modules/05_writing/paper_writing_protocol.md#多问共用的数学基础`
 - read_now: `current_model_paper_framework#预处理判定与共享关系`
 
 ### question_model_solution_result_validation
 
 - preflight: `current_question_evidence_bundle`
 - preflight: `current_model_paper_framework#逐问写作能力预检`
-- preflight: `modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型`
-- read_now: `modules/05_writing/paper_writing_protocol.md#1-写作输入`
-- read_now: `modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽`
-- read_now: `modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test`
-- read_now: `modules/05_writing/paper_writing_protocol.md#7-模型建立`
-- read_now: `modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释`
-- read_now: `modules/05_writing/paper_writing_protocol.md#8-模型求解`
-- read_now: `modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语`
-- read_now: `modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层`
-- read_now: `modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge`
-- read_now: `modules/05_writing/paper_writing_protocol.md#12-跨问递进`
-- read_now: `modules/05_writing/paper_writing_protocol.md#13-图结果叙事`
+- preflight: `modules/05_writing/paper_writing_protocol.md#让图表参与论证`
+- read_now: `modules/05_writing/paper_writing_protocol.md#确认本轮写作输入`
+- read_now: `modules/05_writing/paper_writing_protocol.md#按当前模板安排章节`
+- read_now: `modules/05_writing/paper_writing_protocol.md#连接段落与各问`
+- read_now: `modules/05_writing/paper_writing_protocol.md#从条件推出关键公式`
+- read_now: `modules/05_writing/paper_writing_protocol.md#说明化简和核心模型`
+- read_now: `modules/05_writing/paper_writing_protocol.md#说明算法和求解前提`
+- read_now: `modules/05_writing/paper_writing_protocol.md#给出结果并检验结论`
+- read_now: `modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文`
 - read_now: `current_question_model_formula_algorithm_result_and_figure_evidence`
 - conditional branch: `proposition_or_proof`; when=本问命题为 planned/current、candidate/stale/missing/review_required 需要裁决，或用户明确要求创建、修改、审查命题或证明。 仅调整现有证明编号或分页且证据一致时，使用 current_proof_presentation。
 - conditional source: `core/writing_reasoning_contract.yaml`
@@ -253,8 +249,14 @@ not detect context compression or substitute for checking current project eviden
 - conditional source: `core/writing_reasoning_contract.yaml#claim_strength_calibration`
 - conditional source: `core/writing_reasoning_contract.yaml#formula_reasoning_chain`
 - conditional source: `packs/artifact/algorithm_flow.md`
-- conditional source: `modules/05_writing/paper_writing_protocol.md#8-模型求解`
+- conditional source: `modules/05_writing/paper_writing_protocol.md#说明算法和求解前提`
 - conditional source: `modules/05_writing/latex.md#5-图表命题和算法环境`
+- conditional branch: `optimization_model`; when=本问的批准模型含决策变量、优化目标和可行域。
+- conditional source: `modules/05_writing/paper_writing_protocol.md#用变量表达优化目标与约束`
+- conditional branch: `nonoptimization_model`; when=本问的批准模型用来解释、预测、评价或仿真。
+- conditional source: `modules/05_writing/paper_writing_protocol.md#非优化模型的作用关系`
+- conditional branch: `adaptive_core_model_summary`; when=逐问预检要求集中展示核心模型或将最终关系写在相邻正文中。
+- conditional source: `templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering.semantic_to_rendering_mode`
 - conditional branch: `complex_semantic_dispute`; when=Model/Solver/Validator、优化语义、跨问依赖、术语数值、Model Construction Rationale、Reduction Provenance、solver precondition、Preflight 缺失状态或 Claim Strength 存在争议。
 - conditional source: `core/writing_reasoning_contract.yaml`
 - conditional branch: `reasoning_example`; when=当前段落需要改写示范，或难以区分有效建模解释与空泛铺垫；只读取相关案例，不作为开篇预读。
@@ -265,14 +267,13 @@ not detect context compression or substitute for checking current project eviden
 ### evaluation_references_conclusion_appendix
 
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
-- read_now: `modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录`
-- read_now: `modules/05_writing/paper_writing_protocol.md#16-引用与正文语言`
+- read_now: `modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录`
+- read_now: `modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文`
 - read_now: `current_citation_evidence_and_final_question_answers`
 
 ### abstract_title_and_keywords
 
-- read_now: `modules/05_writing/paper_writing_protocol.md#2-模板与写作职责`
-- read_now: `modules/05_writing/paper_writing_protocol.md#14-摘要`
+- read_now: `modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要`
 - read_now: `current_final_question_answers_and_validation_boundaries`
 
 ### draft_semantic_review
@@ -280,21 +281,16 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/writing_reasoning_contract.yaml`
 - read_now: `core/output_contract.yaml#per_question`
 - read_now: `core/workbook_schema.yaml`
-- read_now: `modules/05_writing/paper_writing_protocol.md#2-模板与写作职责`
-- read_now: `modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽`
-- read_now: `modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test`
-- read_now: `modules/05_writing/paper_writing_protocol.md#6-前置章节内容`
-- read_now: `modules/05_writing/paper_writing_protocol.md#7-模型建立`
-- read_now: `modules/05_writing/paper_writing_protocol.md#8-模型求解`
-- read_now: `modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语`
-- read_now: `modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层`
-- read_now: `modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge`
-- read_now: `modules/05_writing/paper_writing_protocol.md#12-跨问递进`
-- read_now: `modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型`
-- read_now: `modules/05_writing/paper_writing_protocol.md#14-摘要`
-- read_now: `modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录`
-- read_now: `modules/05_writing/paper_writing_protocol.md#16-引用与正文语言`
+- read_now: `modules/05_writing/paper_writing_protocol.md#按当前模板安排章节`
+- read_now: `modules/05_writing/paper_writing_protocol.md#连接段落与各问`
+- read_now: `modules/05_writing/paper_writing_protocol.md#写好前置章节`
+- read_now: `modules/05_writing/paper_writing_protocol.md#解释模型如何建立`
+- read_now: `modules/05_writing/paper_writing_protocol.md#说明算法和求解前提`
+- read_now: `modules/05_writing/paper_writing_protocol.md#给出结果并检验结论`
+- read_now: `modules/05_writing/paper_writing_protocol.md#让图表参与论证`
+- read_now: `modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要`
+- read_now: `modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录`
+- read_now: `modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文`
 - read_now: `modules/06_review_delivery.md`
 - read_now: `modules/06_review/content_review.md`
 - read_now: `modules/04_figure_evidence.md#确定每张图要说明什么`
@@ -303,7 +299,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/04_figure_evidence.md#查看当前成图并处理修改`
 - read_now: `modules/04_figure_evidence.md#将批准图片写入论文`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff`
+- read_now: `modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接`
 - read_now: `current_model_paper_framework#Chapter-Handoff-Map`
 - conditional branch: `mechanism_review_in_scope`; when=本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
 - conditional source: `modules/04_figure_evidence.md#绘制机理和推导图`
@@ -312,8 +308,8 @@ not detect context compression or substitute for checking current project eviden
 ### ai_cleanup
 
 - read_now: `modules/05_writing/ai_cleanup.md`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test`
-- read_now: `modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释`
+- read_now: `modules/05_writing/paper_writing_protocol.md#连接段落与各问`
+- read_now: `modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文`
 - read_now: `resolved_draft_review_findings`
 
 ### latex_assembly_audit_and_compile
@@ -327,22 +323,17 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/writing_reasoning_contract.yaml`
 - read_now: `core/output_contract.yaml#per_question`
 - read_now: `core/workbook_schema.yaml`
-- read_now: `modules/05_writing/paper_writing_protocol.md#2-模板与写作职责`
-- read_now: `modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽`
-- read_now: `modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test`
-- read_now: `modules/05_writing/paper_writing_protocol.md#6-前置章节内容`
-- read_now: `modules/05_writing/paper_writing_protocol.md#7-模型建立`
-- read_now: `modules/05_writing/paper_writing_protocol.md#8-模型求解`
-- read_now: `modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语`
-- read_now: `modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层`
-- read_now: `modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge`
-- read_now: `modules/05_writing/paper_writing_protocol.md#12-跨问递进`
-- read_now: `modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型`
-- read_now: `modules/05_writing/paper_writing_protocol.md#14-摘要`
-- read_now: `modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录`
-- read_now: `modules/05_writing/paper_writing_protocol.md#16-引用与正文语言`
-- read_now: `modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff`
+- read_now: `modules/05_writing/paper_writing_protocol.md#按当前模板安排章节`
+- read_now: `modules/05_writing/paper_writing_protocol.md#连接段落与各问`
+- read_now: `modules/05_writing/paper_writing_protocol.md#写好前置章节`
+- read_now: `modules/05_writing/paper_writing_protocol.md#解释模型如何建立`
+- read_now: `modules/05_writing/paper_writing_protocol.md#说明算法和求解前提`
+- read_now: `modules/05_writing/paper_writing_protocol.md#给出结果并检验结论`
+- read_now: `modules/05_writing/paper_writing_protocol.md#让图表参与论证`
+- read_now: `modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要`
+- read_now: `modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录`
+- read_now: `modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文`
+- read_now: `modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接`
 - read_now: `current_model_paper_framework#Chapter-Handoff-Map`
 - read_now: `modules/06_review_delivery.md`
 - read_now: `modules/06_review/content_review.md`

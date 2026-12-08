@@ -49,7 +49,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
                 "downstream_role",
             ],
         )
-        self.assertIn("Model Construction Rationale", self.protocol)
+        self.assertIn("数学结构补足了什么", self.protocol)
         selection = self.model_design.split("## 选定主模型和对照", 1)[1].split("\n## ", 1)[0]
         for criterion in ("新结构", "成立", "失效", "继续简化会丢失的信息", "继承的参数、模型或结果及其来源"):
             self.assertIn(criterion, selection)
@@ -59,7 +59,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         applicability = self.contract["model_construction_rationale"]["applicability"]
         self.assertIn("局部说明", applicability["principle"])
         self.assertIn("默认不机械新增", applicability["principle"])
-        self.assertIn("模型适用性", self.protocol)
+        self.assertIn("该结构的适用范围", self.protocol)
         self.assertIn("默认不要求独立“模型适用性分析”小节", self.review)
         for token in (
             "generic_model_is_widely_applicable",
@@ -73,7 +73,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         self.assertIn("等价", language["exact"])
         self.assertIn("证明", language["proven_sufficient"])
         self.assertIn("启发式", language["heuristic"])
-        self.assertIn("Reduction Provenance", self.protocol)
+        self.assertIn("等价化简要给出正反方向", self.protocol)
         self.assertIn("启发式缩域", self.review)
 
     def test_solver_preconditions_are_explicit_without_algorithm_name_inference(self):
@@ -98,7 +98,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
             "solver_precondition_satisfaction_from_algorithm_name_only",
             self.contract["machine_audit_boundary"]["must_not_claim"],
         )
-        self.assertIn("Solver Preconditions", self.protocol)
+        self.assertIn("实际采用的算法、依赖的条件", self.protocol)
 
     def test_numerical_parameter_rationale_is_not_forced_robustness(self):
         evidence = self.contract["numerical_parameter_evidence"]
@@ -113,26 +113,23 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         self.assertTrue(evidence["no_forced_sensitivity_rule"])
         self.assertIn("03A", evidence["boundary_with_validation"])
         self.assertIn("03B", evidence["boundary_with_validation"])
-        self.assertIn("Numerical Parameter Rationale", self.protocol)
+        self.assertIn("离散加密是为核验计算精度", self.protocol)
 
     def test_heading_minimality_has_no_hard_character_limit(self):
-        headings = self.contract["model_establishment_solution_narrative"]["professional_heading_semantics"]
-        self.assertFalse(headings["title_minimality"]["hard_character_limit"])
-        self.assertEqual(headings["title_minimality"]["authority"], "Paper Writing Protocol §2.1")
-        self.assertNotIn("heading_compression_test", headings["title_minimality"])
-        self.assertIn("三级标题应准确、清楚、易懂，让读者看出研究对象与任务。", self.protocol)
-        self.assertNotIn("Heading Compression Test", self.cleanup)
-        boundary = set(self.contract["machine_audit_boundary"]["must_not_claim"])
-        self.assertIn("heading_quality_from_character_count_only", boundary)
+        granularity = self.contract["subsection_granularity"]
+        self.assertFalse(granularity["hard_title_length_limit"])
+        self.assertIn("用研究对象与任务命名", self.protocol)
+        self.assertIn("heading_quality_from_character_count_only",
+                      self.contract["machine_audit_boundary"]["must_not_claim"])
 
     def test_adaptive_separation_protects_both_fragmentation_and_overmerge(self):
-        arch = self.contract["model_establishment_solution_narrative"]["within_question_subsection_architecture"]
-        adaptive = arch["adaptive_separation"]
-        self.assertEqual(adaptive, {"authority": "Paper Writing Protocol §2.2"})
-        self.assertIn("三级标题可正常使用，用于使论文结构与论述更加清晰。", self.protocol)
-        self.assertIn("subsection_overmerged_despite_independent_tasks", arch["machine_audit_scope"]["may_review"])
-        self.assertIn("subsection_fragmented_without_independent_task", arch["machine_audit_scope"]["may_review"])
-        self.assertIn("Adaptive Subsection Separation", self.protocol)
+        granularity = self.contract["subsection_granularity"]
+        self.assertFalse(granularity["hard_count_limit"])
+        self.assertIn("declared_question_subsection_overmerge_risk", granularity["machine_audit_scope"]["may_review"])
+        self.assertIn("subsection_should_merge_from_count_only", granularity["machine_audit_scope"]["must_not_claim"])
+        self.assertIn("subsection_should_split_from_length_only", granularity["machine_audit_scope"]["must_not_claim"])
+        self.assertIn("同一组方程中连贯完成的运算可以合写", self.protocol)
+        self.assertIn("比较对象、输入或证据不同", self.protocol)
         for action in ("Keep", "Compress", "Merge", "Split"):
             self.assertIn(action, self.cleanup)
 
@@ -147,14 +144,8 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         )
 
     def test_examples_are_explicitly_non_template_and_cover_anti_bloat(self):
-        for phrase in (
-            "具体模型、算法、参数、标题和证据必须回到当前",
-            "`模型论文框架.md`、Formula/Algorithm Trace、工作簿",
-            "Model Construction Rationale 是重要选择的闭环，不是所有题的扩写器",
-            "见 Paper Writing Protocol §2.1",
-            "不以标题字数、第一人称数量、理由句数量或小节数量评分",
-            "启发式不能写成",
-        ):
+        for phrase in ("本题真实前提", "直接答案即可", "区间内至少有一个根", "严格单调", "同号端点",
+                       "双向映射", "候选范围", "原目标和全部硬约束", "现实参数的鲁棒性"):
             self.assertIn(phrase, self.examples)
 
     def test_cleanup_and_review_reject_regex_style_scoring(self):

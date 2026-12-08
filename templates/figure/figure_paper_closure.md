@@ -1,6 +1,6 @@
 # 图表—论文证据闭环
 
-以同一 Figure ID 复用框架中的来源、实际导出文件和引用锚点，本表是交接视图，无需另交。使用前取得项目固定版本 [Module 04](../../modules/04_figure_evidence.md) 的适用完整规则及前言、父段；写作落位时读取 [Writing Protocol §13.0](../../modules/05_writing/paper_writing_protocol.md#130-cumcm-图表的正文落点先论证职责后图型) 及其前言、父节。
+以同一 Figure ID 复用框架中的来源、实际导出文件和引用锚点，本表是交接视图，无需另交。使用前取得项目固定版本 [Module 04](../../modules/04_figure_evidence.md) 的适用完整规则及前言、父段；写作落位时读取 [让图表参与论证](../../modules/05_writing/paper_writing_protocol.md#让图表参与论证)。
 
 预登记先写“小问/共享范围＋用途”；写作时落实实际标题路径，入文后回填实际 caption 和正文引用。下表的论文位置只是示例。
 

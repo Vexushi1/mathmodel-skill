@@ -10,7 +10,7 @@
 
 ### Cross-File Assembled Seam Sweep
 
-按 Protocol §5A、Template Manifest、当前论文和已有 Chapter Handoff Map 执行 `assembled seam sweep`。draft review 与 final review 均按最终 active physical-file 顺序逐对检查实际邻接；普通边界可无 map 记录，inactive slot 跳过；摘要按最终阅读位置检查。
+按[核对装配后的章节交接](../05_writing/paper_writing_protocol.md#核对装配后的章节交接)对照当前稿件、活动模板和已有章节交接记录。draft review 与 final review 均按最终 active physical-file 顺序逐对检查实际邻接；普通边界可无 map 记录，inactive slot 跳过；摘要按最终阅读位置检查。
 
 逐项核对象、符号/术语、真实依赖、claim、重复和 bridge_need；跨阶段依赖及未闭合冲突须有 current 锚点。`bridge_need=required` 要有语义桥，可融入邻近正文；独立小问按自身任务衔接。机器核文件、记录和 stale，语义连续性由实际正文判断。
 
@@ -33,15 +33,15 @@
 
 ### Author Reasoning Semantic Review
 
-只消费 Protocol §7.3 与 reasoning Authority，核对 Question Closure 与 Claim Strength；段落必要性按 Protocol §5。明确禁止 `first_person_ratio`、`human_like_score`、`AI_like_score`，不根据作者声音判断身份。
+按[统一术语并规范引用和行文](../05_writing/paper_writing_protocol.md#统一术语并规范引用和行文)检查实际提出的问题是否得到回答、结论强度是否符合证据。段落作用见[连接段落和章节](../05_writing/paper_writing_protocol.md#连接段落和章节)。明确禁止 `first_person_ratio`、`human_like_score`、`AI_like_score`，不根据作者声音判断身份。
 
 ### Formula-Rich Narrative Readability Review
 
-消费 Authority / Protocol §7。
+对照[从条件推出关键公式](../05_writing/paper_writing_protocol.md#从条件推出关键公式)，检查连续公式之间的依据、变换和下一步用途。
 
 ### Core Derivation Body Closure Review
 
-按 `formula_reasoning_chain.core_derivation_body_closure` 与 Protocol §7 核对非显然链的正文可恢复性。普通代数可省；模型成立、化简、边界/可行域、solver 前提或主要结论来源缺失时，按既有严重度处理，必要时 blocking。机器不能根据公式数量、篇幅、连接词或 citation 判定推导完整/正确。
+按 `formula_reasoning_chain.core_derivation_body_closure` 与[从条件推出关键公式](../05_writing/paper_writing_protocol.md#从条件推出关键公式)核对非显然链的正文可恢复性。普通代数可省；模型成立、化简、边界/可行域、solver 前提或主要结论来源缺失时，按既有严重度处理，必要时 blocking。机器不能根据公式数量、篇幅、连接词或 citation 判定推导完整/正确。
 
 ### Model Construction & Solution Rationale Review
 
@@ -72,9 +72,9 @@
 
 Title Claim 中的主方法/机制必须在正文实质使用并有结果证据；标题—摘要—关键词—正文模型口径一致。正文段落按 Paragraph Necessity 判断信息作用，不按字数配额。
 
-问题章节内部二级/三级小节按 Protocol §2、§3.1 审查，不改 Template Manifest 一级结构。一级至三级正常可用，正式章节禁止四级及以上；自定义层级不明时人工复核。
+问题章节内部二级/三级小节按[按当前模板安排章节](../05_writing/paper_writing_protocol.md#按当前模板安排章节)审查，不改 Template Manifest 一级结构。一级至三级正常可用，正式章节禁止四级及以上；自定义层级不明时人工复核。
 
-三级标题的准确、清楚、易懂及正常使用按 Protocol §2.1、§2.2 复核。
+三级标题须准确说明当前内容，便于定位研究问题或数学步骤。
 
 小节数量、标题长度、语法、公式数量和必要专业术语本身不判 blocking；实际语义断裂、证据缺失、模板违规或 Hard 冲突按对应严重度处理。
 
@@ -84,11 +84,11 @@ Title Claim 中的主方法/机制必须在正文实质使用并有结果证据�
 
 ## 六、深化分析、图表与结果证据审查
 
-核对图表与结果的 current evidence source，以及验证/深化分析对具体 claim 的支持、修改或否决。按 Protocol §13 检查核心图的决定性特征、依据和题意解释；按 Figure Authority 检查 portfolio 与视觉质量。模型评价不能代替验证。
+核对图表与结果的 current evidence source，以及验证/深化分析对具体 claim 的支持、修改或否决。按[让图表参与论证](../05_writing/paper_writing_protocol.md#让图表参与论证)检查核心图的决定性特征、依据和题意解释；按 Figure Authority 检查 portfolio 与视觉质量。模型评价不能代替验证。
 
 `figure_table_information_value` 继续作为既有终审 coverage family，不新增新的可读性检查族。人工/混合审阅至少核对：
 
-- 按 Protocol §13.0 核对预登记与入文；
+- 核对同一图号从预登记到首次正文引用的位置；
 - 图题/表题是否说明对象、比较内容和范围；
 - 轴、图例、colorbar、panel label、行列名、单位和表注是否足以读数；正文是否提炼决定性特征与题意，避免重复 caption/表注；
 - 内部 run id、代码变量、文件名和裸符号是否有可读显示名，且保持 canonical term、数据字段和模型含义；

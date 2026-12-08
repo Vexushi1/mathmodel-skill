@@ -173,8 +173,8 @@ class TestContentPacks(unittest.TestCase):
         self.assertNotIn("把技术引理移附录", model_design)
 
         protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
-        self.assertIn("全文正文数量、准入、证明等级与位置服从", protocol)
-        self.assertIn("核心证明不能仅因篇幅较长", protocol)
+        self.assertIn("全文正文的正式命题连同共享章节及各问合计最多 4 个", protocol)
+        self.assertIn("支撑主结论的证明随正文，补充引理或重复的技术演算可放附录", protocol)
 
         cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
         self.assertIn("公式来源、推导、命题证明、伪代码及求解细节", cleanup)
@@ -216,7 +216,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("Citation Evidence", checklist)
         self.assertIn("表题是否位于表格正上方", checklist)
         self.assertIn("图题位于图片正下方", checklist)
-        self.assertIn("模型评价是否按 Protocol §15 简要说明实际优点与不足", checklist)
+        self.assertIn("paper_writing_protocol.md#完成评价与结论并整理附录)简要说明实际优点与不足", checklist)
         self.assertNotIn("优缺点条目数量是否由实际模型决定", checklist)
 
     def test_cumcm_hsk_template_has_budgeted_boxed_proposition_environment(self):

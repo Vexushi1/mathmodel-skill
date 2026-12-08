@@ -76,7 +76,7 @@ source_mappings:
   - id: ordinary_prose
     old_scope: '§6 ordinary paragraph and subsection guidance'
     authority: modules/05_writing/paper_writing_protocol.md
-    marker: '## 4. Local Narrative Chain'
+    marker: '### 连接段落与各问'
   - id: compatibility_and_artifacts
     old_scope: '§7 metadata locations and detailed historical compatibility branches'
     authority: core/output_contract.yaml

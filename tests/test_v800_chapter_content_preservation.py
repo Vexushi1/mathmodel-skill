@@ -47,57 +47,31 @@ class TestV800ChapterContentPreservation(unittest.TestCase):
         self.assertIn("coherent_problem_analysis", capabilities)
 
     def test_problem_restatement_preserves_semantics_without_copying_prompt(self):
-        for requirement in (
-            "不得照抄原题",
-            "先从原题抽取对象、条件、量词、单位、边界和输出",
-            "不能成为漏掉条件或改变口径的理由",
-            "不提前写正式模型名、公式、算法、最终数值",
-        ):
-            self.assertIn(requirement, self.protocol)
+        section = self.protocol.split("### 问题重述\n", 1)[1].split("\n### ", 1)[0]
+        for term in ("现实对象", "输出形式", "任一时刻", "数值、单位和边界", "题目给定条件", "作者后续采用的假设"):
+            self.assertIn(term, section)
 
     def test_problem_analysis_is_a_continuous_modeling_argument(self):
-        for requirement in (
-            "逻辑连续的自然段",
-            "困难转化为可建模任务",
-            "不得写成互不承接的",
-            "散乱短句",
-            "软件流水线",
-            "真实继承和结构增量",
-        ):
-            self.assertIn(requirement, self.protocol)
+        section = self.protocol.split("### 问题分析\n", 1)[1].split("\n### ", 1)[0]
+        for term in ("每问用连续文字", "不出现公式或数学表达式", "前问交付了什么", "相互独立的小问"):
+            self.assertIn(term, section)
 
     def test_abstract_keeps_full_per_question_information_chain(self):
-        chain = (
-            "针对的对象/任务",
-            "建立的标准模型类型与题目专属模型",
-            "决定模型的目标、关键条件或核心约束",
-            "使用的数学处理、算法或 solver",
-            "核心结果/方案",
-            "已实施检验对稳定性、误差或适用边界的证据",
-            "对设问的直接结论",
-        )
-        positions = [self.protocol.index(item) for item in chain]
+        abstract = self.protocol.split("## 撰写固定格式摘要\n", 1)[1].split("\n## ", 1)[0]
+        ordered = ["对象或任务", "标准模型", "目标或条件", "数学方法", "核心结果", "直接答案"]
+        positions = [abstract.index(item) for item in ordered]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("未明确要求时，**论文数值默认保留小数点后两位**", self.protocol)
-        self.assertIn("不修改 accepted 工作簿原始数值、计算精度、求解容差或提交数据", self.protocol)
-        self.assertIn("摘要与关键词不超过一页", self.protocol)
-        self.assertIn("研究背景，由背景引出具体问题，最后给出本文的主要模型", self.protocol)
-        self.assertIn("通常为3–4句话，最终 PDF 排版不超过4行", self.protocol)
-        self.assertIn("每个小问段落必须以“针对问题X”开头", self.protocol)
-        self.assertNotIn("不得让每段都机械复制", self.protocol)
-        self.assertIn("绝不能写“敏感性检验显示模型稳定”", self.protocol)
+        for requirement in ("3–4 句话", "不超过 4 行", "以“针对问题X”开头", "摘要与关键词合计不超过一页",
+                            "已实施检验", "修正或否决", "官方依据", "两位小数", "工作簿"):
+            self.assertIn(requirement, abstract)
 
     def test_remaining_chapter_capabilities_are_explicit(self):
-        for heading_or_rule in (
-            "### 6.3 模型假设与符号说明",
-            "问题分析采用纯文本，不出现数学公式或数学表达式。",
-            "模型假设直接分条陈述，简明扼要，无须逐条说明原因、来源或影响",
-            "简要说明模型自身的优点与不足，通常列3项优点、1–2项不足。改进方向和推广按实际情况简述。",
-            "## 15. 模型评价、逐问结论与附录",
-            "不新增模型、数据、推导或未经验证的主张",
-            "正文必须保留理解模型与结论所需的",
-        ):
-            self.assertIn(heading_or_rule, self.protocol)
+        assumptions = self.protocol.split("### 模型假设与符号说明\n", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("分条陈述", assumptions)
+        self.assertIn("局部量在首次出现处定义", assumptions)
+        evaluation = self.protocol.split("## 完成评价与结论并整理附录\n", 1)[1].split("\n## ", 1)[0]
+        for item in ("条件下影响哪项结果", "已完成的答案", "实际需要的附录", "核心证明", "从正文读懂"):
+            self.assertIn(item, evaluation)
 
     def test_canonical_template_carries_non_authoritative_execution_cues(self):
         abstract = (ROOT / "templates/latex/cumcm/hsk/frontmatter/abstract.tex").read_text(
@@ -109,10 +83,11 @@ class TestV800ChapterContentPreservation(unittest.TestCase):
         analysis = (ROOT / "templates/latex/cumcm/hsk/sections/02_problem_analysis.tex").read_text(
             encoding="utf-8"
         )
-        self.assertIn("目标/关键条件或约束", abstract)
-        self.assertIn("不得为了补齐链条虚构", abstract)
-        self.assertIn("逐问段落统一以“针对问题X”开头", abstract)
-        self.assertIn("最终排版不超过4行", abstract)
+        self.assertIn("paper_writing_protocol.md#撰写固定格式摘要", abstract)
+        visible = "\n".join(line for line in abstract.splitlines() if not line.lstrip().startswith("%"))
+        self.assertIn("针对问题一", visible)
+        self.assertIn(r"\keywords{", visible)
+        self.assertLess(visible.index("针对问题一"), visible.index(r"\keywords{"))
         cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
         self.assertIn("AI Cleanup 不得修改摘要", cleanup)
         self.assertIn("仅编辑普通自然语言的表达层", cleanup)
@@ -130,11 +105,11 @@ class TestV800ChapterContentPreservation(unittest.TestCase):
         )
         for text in (framework, check):
             self.assertIn("任务/对象", text)
-            self.assertIn("目标或决定性条件", text)
-            self.assertIn("真实检验证据", text)
+            self.assertIn("工作簿", text)
             self.assertIn("直接", text)
-        self.assertIn("只填写实际模型、算法和真实检验证据", check)
-        self.assertIn("未做独立检验时省略该项或说明现有证据范围", check)
+        self.assertIn("目标或关键条件", check)
+        self.assertIn("实际检验支持的范围（如有）", check)
+        self.assertIn("仅完成主求解时", check)
 
 
 if __name__ == "__main__":

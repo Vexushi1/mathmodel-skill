@@ -465,6 +465,8 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
             "proof_outcome": ("current_proof_presentation", "required_outcome"),
             "algorithm_when": ("current_algorithm_presentation", "when"),
             "algorithm_source": ("current_algorithm_presentation", "read"),
+            "wrong_model": ("optimization_model", "read"),
+            "wrong_summary": ("adaptive_core_model_summary", "read"),
         }
         for mirror in ("writing_runtime", "runtime_plan.writing_runtime", "delegated_writing_sequence"):
             for mode in ("extra", "duplicate", "missing", "order", "preload", "stage",
@@ -499,7 +501,11 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                             branches["unregistered"] = {}
                         else:
                             branch, field = question_mutations[mode]
-                            if field == "read":
+                            if mode == "wrong_model":
+                                branches[branch][field] = list(branches["nonoptimization_model"]["read"])
+                            elif mode == "wrong_summary":
+                                branches[branch][field] = [item.partition("#")[0] for item in branches[branch][field]]
+                            elif field == "read":
                                 branches[branch][field].reverse()
                             else:
                                 branches[branch][field] = "unregistered"

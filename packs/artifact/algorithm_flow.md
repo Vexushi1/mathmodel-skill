@@ -1,6 +1,6 @@
 # Artifact Pack：算法推理与论文流程呈现
 
-本 Pack 将已确定的数学模型和真实计算步骤写成论文算法。准入、三态选择、Algorithm Trace 与证据闭环按 `core/writing_reasoning_contract.yaml#algorithm_presentation`；正文位置与表达按 `modules/05_writing/paper_writing_protocol.md`。
+将已经确定的数学模型和真实计算步骤写成论文算法。呈现位置见[说明算法和求解前提](../../modules/05_writing/paper_writing_protocol.md#说明算法和求解前提)。三种呈现方式、步骤范围与核验依据见 `core/writing_reasoning_contract.yaml#algorithm_presentation`。
 
 按当前模型写出算法真正执行的判定和分支。连续进出条件沿用[机理建模时确定的事件边界](../task/mechanism.md#连续事件的边界定位)。缩域、资源组合和代理求解沿用[优化方案](../task/optimization.md)及其原模型回算结果。
 
@@ -71,7 +71,7 @@
 
 ## 三、Algorithm Trace
 
-正式采用 `stepwise` 或 `pseudocode` 前，按 `core/writing_reasoning_contract.yaml#algorithm_presentation.internal_trace` 在当前项目框架中建立 Algorithm Trace。字段与状态按该合同填写，连接本问相关的公式、命题、约束、真实代码和结果锚点。
+正式采用 `stepwise` 或 `pseudocode` 前，按 `core/writing_reasoning_contract.yaml#algorithm_presentation.internal_trace` 核对项目框架已有 Algorithm Trace，缺少时补入原记录。字段与状态按该合同填写，连接本问相关的公式、命题、约束、真实代码和结果锚点。
 
 Trace 的目标闭环为：
 

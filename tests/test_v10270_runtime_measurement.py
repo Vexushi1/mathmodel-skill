@@ -339,24 +339,18 @@ class CurrentG1ATests(unittest.TestCase):
                 self.compare(changed)
 
     def test_word_review_requires_complete_protocol_for_same_and_changed_blob(self):
-        headings = [
-            "## 2. 模板与写作职责", "## 3. 每问的四个功能槽",
-            "## 4. Local Narrative Chain", "## 5. Paragraph Handoff Test",
-            "## 6. 前置章节内容", "## 7. 模型建立", "## 8. 模型求解",
-            "## 9. 求解结果、数值与术语", "## 10. 结果与验证的分层",
-            "## 11. Result → Validation Bridge", "## 12. 跨问递进",
-            "## 13. 图结果叙事", "## 14. 摘要",
-            "## 15. 模型评价、逐问结论与附录", "## 16. 引用与正文语言",
-        ]
-        section13 = "## 13. 图结果叙事"
-        old_headings = [heading for heading in headings if heading != section13]
+        headings = list(EXPECTED.REVIEW_PROTOCOL_HEADINGS)
+        figure_section = "## 让图表参与论证"
+        old_headings = [heading for heading in headings if heading != figure_section]
         original = "# Protocol fixture\nGlobal applicability.\n## 0. Unselected\nOutside review.\n"
         for heading in headings:
+            if heading == "### 连接段落与各问":
+                original += "## 连接段落和章节\nScope of the local and assembled handoff.\n"
             original += heading + "\nCurrent rule.\n"
-            if heading == "## 5. Paragraph Handoff Test":
-                original += "## 5A. Cross-File Chapter Handoff\nConditional source.\n"
-            if heading == section13:
-                original += "### 13.0 Figure placement\nWord caption rule.\nAccepted value and unit rule.\n"
+            if heading == "### 连接段落与各问":
+                original += "### 核对装配后的章节交接\nConditional source.\n"
+            if heading == figure_section:
+                original += "### Current figure placement\nWord caption rule.\nAccepted value and unit rule.\n"
         original += "## 17. Unselected\nOutside review.\n"
         for root in (self.reference, self.current):
             path = root / EXPECTED.PROTOCOL
@@ -371,13 +365,18 @@ class CurrentG1ATests(unittest.TestCase):
             self.commit(root)
 
         def fixture_ranges(raw, selected_headings):
-            # This tiny source has only H2 sections and one H3 child.
+            # The handoff body is an H3 sibling. Include its parent preamble and omit its other child.
             lines = raw.decode("utf-8").splitlines()
             boundaries = [i for i, line in enumerate(lines) if line.startswith("## ")]
             selected = set(range(boundaries[0]))
             for heading in selected_headings:
                 start = lines.index(heading)
-                end = next((i for i in boundaries if i > start), len(lines))
+                if heading.startswith("### "):
+                    parent = max(i for i in boundaries if i < start)
+                    selected.update(range(parent, start))
+                    end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith(("## ", "### ")))
+                else:
+                    end = next((i for i in boundaries if i > start), len(lines))
                 selected.update(range(start, end))
             ranges = []
             for index in sorted(selected):
@@ -425,19 +424,19 @@ class CurrentG1ATests(unittest.TestCase):
                 )
                 with self.subTest(changed_blob=changed):
                     self.assertEqual(self.compare(after)["status"], "pass")
-                for mutation in ("omit_section13", "truncate_section13", "selector", "selector_order",
+                for mutation in ("omit_figure_section", "truncate_figure_section", "selector", "selector_order",
                                  "when", "other_source_order", "pause", "gate", "execution"):
                     broken = deepcopy(after)
                     case = broken["cases"][0]
                     behavior = case["behavior"]
                     row = behavior["read_now"][-1]
                     raw = (self.current / EXPECTED.PROTOCOL).read_bytes()
-                    if mutation == "omit_section13":
-                        row["selectors"]["headings"].remove(section13)
+                    if mutation == "omit_figure_section":
+                        row["selectors"]["headings"].remove(figure_section)
                         row["ranges"] = fixture_ranges(raw, row["selectors"]["headings"])
-                    elif mutation == "truncate_section13":
+                    elif mutation == "truncate_figure_section":
                         # Keep the section heading, but omit its final substantive line.
-                        omitted = raw.decode("utf-8").splitlines().index("## 14. 摘要")
+                        omitted = raw.decode("utf-8").splitlines().index("## 撰写固定格式摘要")
                         row["ranges"] = [part for start, end in row["ranges"]
                                          for part in ([[start, omitted - 1], [omitted + 1, end]]
                                                       if start <= omitted <= end else [[start, end]])

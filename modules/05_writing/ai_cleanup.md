@@ -1,6 +1,6 @@
 # Module 05C：AI 语言润色与模板感清除
 
-本模块是 **draft_semantic_review 已闭合之后的普通自然语言润色消费者**，整理空泛、重复和机械表达。正文及 Paragraph Necessity 按 `modules/05_writing/paper_writing_protocol.md`，作者表达按 `paper_writing_protocol.md#7.3-作者视角与建模解释`，数学与证据按 `core/writing_reasoning_contract.yaml`，LaTeX 载体按 `modules/05_writing/latex.md`。**Skill 负责原则，脚本负责穷举**。
+初稿语义审查通过后，整理可单独编辑的普通文字，删去空泛、重复和机械表达。段落衔接见[连接段落和章节](paper_writing_protocol.md#连接段落和章节)，作者表达见[统一术语并规范引用和行文](paper_writing_protocol.md#统一术语并规范引用和行文)。
 
 先消费已解决的 draft review findings；有未解决 blocking/review_required 时返回 draft review。局部修改默认只读当前目标 fragment 与直接依赖；只有跨问依赖、Title/Abstract、assembled seam、真实 Terminology/Numeric/Claim 冲突或 final review 需要时才扩大范围。
 
@@ -19,9 +19,9 @@
 
 ## B. Evidence closure
 
-`model_establishment_solution_narrative`、Formula Roles、Core Derivation Body Closure Test 和 Paper Writing Protocol §11 的裁决沿用前置写作与审查结果。代码能复现不能替代数学论证，数值实验不能成为数学证明，启发式结果按现有证据范围表述，不能升级为全局最优。
+按[解释模型如何建立](paper_writing_protocol.md#解释模型如何建立)保留原推导，按[给出结果并检验结论](paper_writing_protocol.md#给出结果并检验结论)保留结论的证据范围。数值实验保留其已检范围，启发式结果只写已有证据支持的最优性。
 
-发现数学、模型命名、求解顺序、数值、图表、引用、Title Claim 或逻辑缺口时，在原有 review finding 中记录位置和问题，返回对应 Authority；只报告给上游。保留真实 `support / modify / reject` 结果，新增计算和 03B 证据按原阶段处理。
+发现数学、模型命名、求解顺序、数值、图表、引用、Title Claim 或逻辑缺口时，在原有 review finding 中记录位置和问题，只报告给上游。数学或证据争议按 `core/writing_reasoning_contract.yaml` 复核。保留真实 `support / modify / reject` 结果，新增计算和 03B 证据按原阶段处理。
 
 ## C. Style & Necessity
 
@@ -37,7 +37,7 @@
 
 压缩已有完整表达后的重复衔接、逐格复述表格、逐点读图和重复 caption 的话术。核心图表的结果、现象、范围、条件、当前作用和唯一一次必要解释均保留；空间/网络图、机理/几何图等按 Protocol / Figure Authority 的实际证据角色处理。句数、句序与词语按内容确定。
 
-图题/表题负责识别对象和范围；caption、轴、图例、表头、数据显示及表格拆分由前置写作或绘图阶段处理。标题或章节问题按 Protocol §2、§3.1 报告上游。
+图题/表题负责识别对象和范围；caption、轴、图例、表头、数据显示及表格拆分由前置写作或绘图阶段处理。标题或章节问题按[按当前模板安排章节](paper_writing_protocol.md#按当前模板安排章节)交还写作阶段。
 
 ### C3. 不确定性与回退
 
@@ -45,6 +45,6 @@
 
 ## D. Optional machine diagnostics
 
-正式 LaTeX 审计使用 `scripts/audit_latex_project.py`。现有 `scripts/audit_paper_prose.py`、`scripts/audit_v8_writing_surface.py` 只定位结构或表面风险；机器审计不得自动重写正文。标题字符数、字数、句数、公式数、连接词、代词频率和算法名不能证明模型理由完整、数学正确性、参数最优性、术语语义等价或物理/统计准确性；citation key 不能证明语义支持。不得使用 `first_person_ratio`、`human_like_score`、`AI_like_score` 判断作者身份或将表面自然度定为 Hard 错误。
+正式 LaTeX 审计使用 `scripts/audit_latex_project.py`。写作审计只标出需人工复读的句段。修改时逐处对照原文。标题字符数、字数、句数、公式数、连接词、代词频率和算法名不能证明模型理由完整、数学正确性、参数最优性、术语语义等价或物理/统计准确性；citation key 不能证明语义支持。不得使用 `first_person_ratio`、`human_like_score`、`AI_like_score` 判断作者身份或将表面自然度定为 Hard 错误。
 
 改动后用现有 draft/final Review 与版本对照核对 A 节全部保护对象及中文推理，确认必要信息和 Claim Strength 保持；发现误改即回退。LaTeX 源码有真实文字变更时，更新编译与当前 PDF 检查。沿用现有项目状态、批准和审查记录，不增加逐句哈希台账或用户本地 checker。

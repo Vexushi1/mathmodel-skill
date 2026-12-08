@@ -50,7 +50,7 @@ Word 只负责呈现：
 
 ## 四、图表与证据审阅
 
-按 Writing Protocol §9、§13 和 §16 核对数值、图表正文引用与解释、Citation Evidence，记录在 `templates/writing/docx_check.md`。Word 图题、表题和样式按本模块第二节执行。
+按[给出结果并检验结论](paper_writing_protocol.md#给出结果并检验结论)核对数值，按[让图表参与论证](paper_writing_protocol.md#让图表参与论证)核对正文引用和解释，引用查实际支持的原文。记录在 `templates/writing/docx_check.md`。Word 图题、表题和样式按本模块第二节执行。
 
 ## 五、结构修改与框架同步
 

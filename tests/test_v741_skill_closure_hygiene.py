@@ -48,17 +48,6 @@ class TestV741SkillClosureHygiene(unittest.TestCase):
         self.assertNotIn("core/writing_reasoning_contract.yaml", routes["figures"]["load"])
         self.assertNotIn("core/writing_reasoning_contract.yaml", routes["returned_workbook_validation"]["load"])
 
-    def test_current_writing_consumers_are_not_second_authorities(self):
-        cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
-        docx = (ROOT / "modules/05_writing/docx.md").read_text(encoding="utf-8")
-        review = (ROOT / "modules/06_review_delivery.md").read_text(encoding="utf-8")
-        self.assertIn("仅编辑普通自然语言的表达层", cleanup)
-        self.assertIn("Word 专属排版规则", docx)
-        self.assertIn("检查、分级、返修排序和交付判定", review)
-        for text in (cleanup, docx, review):
-            self.assertIn("modules/05_writing/paper_writing_protocol.md", text)
-            self.assertIn("core/writing_reasoning_contract.yaml", text)
-
     def test_model_design_has_no_assumption_quota_and_enforces_approved_proposition_limit(self):
         text = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
         self.assertIn("实质改变模型的假设", text)

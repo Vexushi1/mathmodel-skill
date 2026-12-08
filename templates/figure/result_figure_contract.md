@@ -36,6 +36,6 @@
 
 Figure Contract 默认登记在 `模型论文框架.md`，不生成独立 `figure_evidence` 文件。以同一 Figure ID 复用来源、caption、实际入文文件与正文引用；静态检查和用户运行/外观确认的进度记入现有闭环表或框架待办，静态通过不等于 `approved_figures`。`Candidate visual structures / Basic-form challenge / Scientific value rationale` 只记录科研表达决策，不变成样式参数表；Enhancement 只记录决策与理由，**不记录 inset 坐标、透明度等 Python/MATLAB 实现参数**。
 
-预登记不要求先写正文或提前确定源码行号，实际引用只在入文后登记；写作交接统一见 `modules/05_writing/paper_writing_protocol.md` §13.0。
+预登记不要求先写正文或提前确定源码行号，实际引用只在入文后登记；写作交接统一见 [让图表参与论证](../../modules/05_writing/paper_writing_protocol.md#让图表参与论证)。
 
 清楚的单折线、点图或条形图可直接成为核心图；多编码或多面板只有真实互补且更易读时才采用。同一数据的线与点不登记成两份独立证据。

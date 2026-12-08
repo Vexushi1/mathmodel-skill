@@ -38,7 +38,7 @@ python scripts/instantiate_latex_project.py final_latex
 
 ## 3. 槽位填充接口
 
-将 Writing Protocol 组织好的正文放入 manifest 指定槽位。公式的来源、推导与去向按 Protocol §7，载体使用环境和引用：
+将 Writing Protocol 组织好的正文放入 manifest 指定槽位。公式的依据和中间推导见[从条件推出关键公式](paper_writing_protocol.md#从条件推出关键公式)。排版可使用下列环境和引用。
 
 ```latex
 \begin{equation}
@@ -92,8 +92,7 @@ python scripts/instantiate_latex_project.py final_latex
 - label 在整个工程唯一；
 - 子文件不得包含 `\documentclass`、`\begin{document}`、`\end{document}` 或全局 `\usepackage`；
 - 正式图的整体标题由 LaTeX caption 承担；
-- 参考文献位于问题章节和模型评价之后、附录之前；
-- 旧的单文件 LaTeX 项目保持只读兼容，新项目默认使用模块化结构。
+- 参考文献位于问题章节和模型评价之后、附录之前。
 
 ## 7. 审计与编译
 
@@ -104,10 +103,4 @@ python scripts/validate_template_manifest.py templates/latex/cumcm/hsk/template_
 python scripts/render_paper.py final_latex --profile cumcm --clean
 ```
 
-`render_paper.py` 已调用正式 `audit_latex_project.py`，递归展开当前 include graph 并消费 prose audit 与 v8 surface audit，无需把独立 audit 重复列为常规步骤。独立审计接口供助手按需诊断；编译顺序和正式 attestation 继续由 `core/compile_profiles.yaml`、`modules/05_latex_compile_quality.md` 和 `scripts/render_paper.py` 管理。
-
-## 8. v7 兼容索引（非 Authority）
-
-- v7 核心模型收束模式的可读映射由 `core/writing_reasoning_contract.yaml#v8_compatibility` 唯一定义；
-- v7 将本文件称为“正文结构与表达权威”的说法已废弃，替代项分别是 Template Manifest、Paper Writing Protocol 与本 Adapter；
-- 完整迁移边界见 `docs/v8_writing_migration.md`。
+`render_paper.py` 已调用正式 `audit_latex_project.py`，按实际引用顺序展开工程并调用正文审计。独立审计接口供助手按需诊断；编译顺序和正式 attestation 继续由 `core/compile_profiles.yaml`、`modules/05_latex_compile_quality.md` 和 `scripts/render_paper.py` 管理。

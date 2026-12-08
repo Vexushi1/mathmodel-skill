@@ -85,7 +85,7 @@ writing_policy:
   model_construction_rationale_contract: core/writing_reasoning_contract.yaml#model_construction_rationale
   numerical_parameter_evidence_contract: core/writing_reasoning_contract.yaml#numerical_parameter_evidence
   solver_justification_contract: core/writing_reasoning_contract.yaml#solver_justification
-  model_solution_narrative_contract: core/writing_reasoning_contract.yaml#model_establishment_solution_narrative
+  model_solution_narrative_contract: modules/05_writing/paper_writing_protocol.md#解释模型如何建立
   subsection_granularity_contract: core/writing_reasoning_contract.yaml#subsection_granularity
   claim_strength_contract: core/writing_reasoning_contract.yaml#claim_strength_calibration
   citation_evidence_contract: core/writing_reasoning_contract.yaml#citation_evidence

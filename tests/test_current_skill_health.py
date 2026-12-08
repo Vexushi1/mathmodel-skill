@@ -118,7 +118,7 @@ class CurrentSkillHealthTests(unittest.TestCase):
         )
         self.assertEqual(
             writing.get("model_solution_narrative_contract"),
-            "core/writing_reasoning_contract.yaml#model_establishment_solution_narrative",
+            "modules/05_writing/paper_writing_protocol.md#解释模型如何建立",
         )
 
     def test_preprocessing_contract_delegates_figure_style(self):

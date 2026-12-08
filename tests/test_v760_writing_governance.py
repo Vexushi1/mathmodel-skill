@@ -33,7 +33,7 @@ class TestV760WritingGovernance(unittest.TestCase):
         self.assertEqual(rule["count_scope"], "full_paper_body")
         self.assertEqual(rule["governance_level"], "hard")
         self.assertIn("citation_evidence", contract)
-        self.assertEqual(contract["model_evaluation"], {"authority": "modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录"})
+        self.assertEqual(contract["model_evaluation"], {"authority": "modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录"})
         self.assertEqual(
             set(contract["adaptive_core_model_summary"]["modes"]),
             {"required", "inline", "not_applicable"},
@@ -60,13 +60,6 @@ class TestV760WritingGovernance(unittest.TestCase):
         self.assertIn("全文正文正式命题最多 4 个", combined)
         self.assertNotIn("超出预算仍可保留额外命题", combined)
         self.assertIn("required / inline / not_applicable", combined)
-
-        protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
-        self.assertIn("简要说明模型自身的优点与不足，通常列3项优点、1–2项不足。", protocol)
-        self.assertIn("模型评价不能替代误差、残差、可行性", protocol)
-        self.assertNotIn("优点和缺点的数量按模型实际决定", protocol)
-        self.assertNotIn("优点数必须大于缺点数", protocol)
-        self.assertNotIn("优点数量必须大于缺点数量", protocol)
 
     def test_framework_template_is_project_memory_with_formula_and_citation_trace(self):
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")

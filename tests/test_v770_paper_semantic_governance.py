@@ -6,8 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from module06_sources import review_text
-
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,24 +46,12 @@ class TestV770PaperSemanticGovernance(unittest.TestCase):
 
     def test_d02_default_two_decimals_with_explicit_precision_override(self):
         numeric = self.reasoning["numeric_style_contract"]
-        principle = numeric["principle"]
         default = numeric["ordinary_display_default"]
         self.assertEqual(default["governance_level"], "default")
         self.assertEqual(default["decimal_places"], 2)
         self.assertIn("no_explicit_prompt_or_verified_official_precision", default["applies_when_all"])
         self.assertIn("prompt_or_verified_official_precision", default["exceptions"])
         self.assertNotIn("high_precision_default", numeric)
-        for term in ("题目", "两位", "accepted", "提交数据"):
-            self.assertIn(term, principle)
-        protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
-        cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
-        abstract_check = (ROOT / "templates/writing/abstract_result_check.md").read_text(encoding="utf-8")
-        for text in (protocol, abstract_check):
-            self.assertIn("未明确要求时", text)
-            self.assertIn("小数点后两位", text)
-            self.assertNotIn("6--7", text)
-        self.assertIn("不改计算或 accepted 工作簿", cleanup)
-        self.assertNotIn("6--7", cleanup)
         self.assertEqual(self.output["writing_policy"]["numeric_style_contract"],
                          "core/writing_reasoning_contract.yaml#numeric_style_contract")
         self.assertNotIn("high_precision_default_when_scoring_sensitive",
@@ -122,17 +108,6 @@ class TestV770PaperSemanticGovernance(unittest.TestCase):
             "first_use_explanation_is_sufficient_from_parentheses_or_full_name_presence_only",
             terminology["machine_audit_scope"]["must_not_claim"],
         )
-
-        protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
-        cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
-        review = review_text(ROOT)
-        self.assertIn("专业术语首次说明", protocol)
-        self.assertIn("不预设其熟悉当前题目的行业术语", protocol)
-        self.assertIn("canonical term、首次准确解释", cleanup)
-        self.assertIn("首次实质出现处应有准确、简短、邻近", review)
-        self.assertIn("简化显示名称不能改变模型类别、定义、量纲、符号、数据字段或算法角色", protocol)
-        self.assertIn("三级标题应准确、清楚、易懂，让读者看出研究对象与任务。", protocol)
-        self.assertIn("三级标题的准确、清楚、易懂及正常使用按 Protocol §2.1、§2.2 复核", review)
 
     def test_high_precision_numeric_profile_rejects_unjustified_low_abstract_precision(self):
         good = {"numeric_profile": [{
@@ -251,14 +226,6 @@ class TestV770PaperSemanticGovernance(unittest.TestCase):
 """
         findings = self.audit.audit_framework_consistency(tex, framework)
         self.assertTrue(any(x.code == "numeric_precision_drift" for x in findings), findings)
-
-    def test_cleanup_is_layered_not_numbered_rule_accumulation(self):
-        cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
-        for heading in ("## A. Integrity / Hard boundary", "## B. Evidence closure", "## C. Style & Necessity", "## D. Optional machine diagnostics"):
-            self.assertIn(heading, cleanup)
-        self.assertIn("Skill 负责原则，脚本负责穷举", cleanup)
-        self.assertNotIn("99.", cleanup)
-
 
 if __name__ == "__main__":
     unittest.main()
