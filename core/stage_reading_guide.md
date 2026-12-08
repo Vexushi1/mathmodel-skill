@@ -122,7 +122,7 @@ not detect context compression or substitute for checking current project eviden
 - conditional: `modules/05_writing/paper_writing_protocol.md`; selector=['### 核对装配后的章节交接']; when=current_shared_modular_latex_review
 - conditional: `templates/latex/cumcm/hsk/template_manifest.yaml`; selector=['paper_skeleton']; when=current_shared_modular_latex_review
 - conditional: `core/writing_runtime_contract.yaml`; selector=['per_question_writing_capability_preflight']; when=current_shared_progressive_writing_review
-- conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review
+- conditional: `modules/05_latex_compile_quality.md`; selector=['## 查看当前 PDF 的每一页']; when=final_latex_pdf_review
 - conditional: `core/compile_profiles.yaml`; when=final_latex_pdf_review
 - conditional: `modules/05_writing/latex.md`; selector=['## 5. 图、表、命题和算法环境']; when=algorithm_presentation_review_in_scope
 - conditional: `modules/04_figure_evidence.md`; selector=['## 绘制机理和推导图']; when=mechanism_review_in_scope
@@ -344,7 +344,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/04_figure_evidence.md#查看当前成图并处理修改`
 - read_now: `modules/04_figure_evidence.md#将批准图片写入论文`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
-- read_now: `modules/05_latex_compile_quality.md#终稿检查`
+- read_now: `modules/05_latex_compile_quality.md#查看当前-pdf-的每一页`
 - read_now: `core/compile_profiles.yaml`
 - read_now: `config/competition_profiles.yaml`
 - read_now: `packs/competition/cumcm.md`
