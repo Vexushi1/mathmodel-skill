@@ -6,9 +6,8 @@ This is a source and conditional pointer inventory, not source text,
 a duplicate phase registry, proof of reading, an approval, or a gate result.
 Resolve current project facts and use the selected commit of the original Authority.
 
-For a candidate formal start or recovery, follow `core/bootstrap.yaml#startup_contract`
-and open `core/full_reading/manifest.json` at the same pinned commit. The formal
-reader is `scripts/read_stage.py formal`. Use the stage sources below for scoped work.
+正式开场和恢复时，按 `core/bootstrap.yaml#startup_contract` 阅读同一提交的[公共读本](full_reading/README.md)。
+分卷读取命令为 `scripts/read_stage.py formal`。当前阶段另按下表选段。
 
 ## Common source selectors
 
@@ -96,6 +95,23 @@ not detect context compression or substitute for checking current project eviden
 
 
 ## Routing profiles (selection belongs to the resolver)
+
+### ordinary_question_writing
+
+- read_now: `core/writing_runtime_contract.yaml`; selector=['principles', 'required_runtime_inputs', 'carrier_conditional_inputs', 'current_question_evidence_bundle', 'template_first_progressive_authoring.hard_rules', 'semantic_capabilities.load_full_reasoning_authority_when_any', 'full_authority_fallback']
+
+### approved_python_primary
+
+- read_now: `modules/03_solve_validate.md`
+- read_now: `packs/artifact/code.md`
+- read_now: `core/model_approval_contract.yaml`; selector=['human_approval.explicit_only', 'human_approval.prerequisite', 'human_approval.binding', 'human_approval.resume_rule', 'human_approval.machine_binding_rule', 'lock_semantics', 'stale_policy']
+- read_now: `core/global_preprocessing_contract.yaml`; selector=['source_policy', 'downstream_contract.solve_scripts', 'downstream_contract.source_selection', 'downstream_contract.rules']
+- read_now: `core/user_execution_contract.yaml`; selector=['default_mode', 'assistant_policy', 'full_fidelity_flags', 'result_handoff', 'code_bundle', 'code_delivery.data_identity_mode', 'code_delivery.stage_activation.primary', 'code_delivery.runtime_metadata', 'code_delivery.standalone_files_forbidden_by_default', 'code_delivery.canonical_required_config_fields', 'code_delivery.policy_inherited_config_fields', 'code_delivery.backend_config', 'code_delivery.run_receipt_protocol', 'code_delivery.stage_required_config_fields', 'code_delivery.primary_quality_protocol_version', 'code_delivery.approved_primary_quality', 'code_delivery.execution_scale', 'code_delivery.primary_quality_protocol_marker_scope', 'code_delivery.primary_quality_protocol_binding', 'code_delivery.no_placeholder_markers', 'three_stage_policy.primary', 'three_stage_policy.isolation', 'returned_workbook.required_items', 'returned_workbook.versioned_receipt', 'returned_workbook.stage_required_items']
+- read_now: `core/code_quality_contract.yaml`
+- read_now: `core/numerical_verification_contract.yaml`
+- read_now: `core/workbook_schema.yaml`; selector=['global_rules', 'capability_contract', 'solution_workbook']
+- read_now: `core/output_contract.yaml`; selector=['per_question.solver_scripts', 'per_question.mandatory_workbooks', 'per_question.stage_policy', 'per_question.auxiliary_source_contract']
+- read_now: `templates/code/starter/README.md`; selector=['## 生成本问主入口', '## 选择运行回执']
 
 ### case_memory_retrieve
 
