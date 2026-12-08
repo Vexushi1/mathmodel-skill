@@ -243,8 +243,15 @@ class CurrentPlanReaderTests(unittest.TestCase):
     def test_figure_and_review_read_project_backend_selection(self):
         for intent in ("figures", "review"):
             plan = resolve_runtime(intent)
-            out = read_stage.extract(plan, ROOT, self.commit, "read_now", "modules/04_figure_evidence.md", chunk_lines=4096)
-            selected = out["returned_chunk"]["text"]
+            path = "modules/04_figure_evidence.md"
+            first = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096)
+            chunks = [first["returned_chunk"]]
+            for index in range(1, first["chunk_count"]):
+                out = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096, chunk_index=index)
+                chunks.append(out["returned_chunk"])
+            coverage = validate_chunk_coverage(first["required_ranges"], chunks, expected_source=(ROOT / path).read_bytes())
+            self.assertTrue(coverage["complete"], coverage)
+            selected = "".join(chunk["text"] for chunk in chunks)
             self.assertIn("选定统一的 Python 或 MATLAB 绘图后端", selected)
             self.assertIn("与数值求解后端分别选择", selected)
 

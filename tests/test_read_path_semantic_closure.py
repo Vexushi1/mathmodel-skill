@@ -187,11 +187,19 @@ class TestReadPathSemanticClosure(unittest.TestCase):
         self.assertNotIn('case "journal_balanced"', style)
         self.assertNotIn("唯一Python脚本", q1)
 
-    def test_figure_assets_cover_active_v7_line(self):
+    def test_figure_reference_does_not_supply_numerical_evidence(self):
         assets = yaml.safe_load((ROOT / "assets/figure_assets.yaml").read_text(encoding="utf-8"))
         self.assertEqual(assets["skill_compatibility"], ">=7.4.2,<12.0.0")
         self.assertFalse(assets["default_load"])
-        self.assertIn("不得改变模型结果", "".join(assets["rules"]))
+        comparison = assets["reference_index"]["evidence_structures"]["simple_comparison"][0]
+        picture = assets["assets"][comparison]["path"]
+        self.assertTrue((ROOT / picture).is_file())
+        plan = load_runtime_resolver().resolve_runtime(
+            "figures", competition="CUMCM", request="参考样图绘制数值结果图", available_artifacts=[picture],
+        )
+        self.assertIn("figure_evidence:solution_workbook", plan["missing_prerequisites"])
+        evidence = plan["assurance"]["artifact_assurance"]["evidence"]
+        self.assertFalse(any(row["status"] == "verified" for row in evidence))
 
 
 if __name__ == "__main__":

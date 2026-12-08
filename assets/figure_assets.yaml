@@ -5,9 +5,9 @@ default_load: false
 rules:
   - 仅在图型选择、版式对照或多面板设计需要时，通过 reference_index 先选择少量 asset key，再加载对应资产。
   - reference_index 只做 Evidence Structure / publication pattern / layout need 到既有 asset key 的候选映射，不拥有 Figure 决策权。
-  - 资产不能替代 Figure Contract、底层工作簿、模型论文框架或 MATLAB 重绘脚本。
+  - 数值图保留 Figure Contract、源工作簿、框架记录和项目所选后端的绘图脚本。
   - 不按示例图机械复制颜色、面板数量、统计图型、legend 或 annotation。
-  - 按图中实际证据选择图型、编码和面板。视觉参考只提供排版与表达示例。
+  - 按本图已核对的模型结果、统计口径和证据级别选择图型与编码。参考图仅提供版式和表达示例。
   - 默认不得预加载全部图片；消费者只读取本次 lookup 命中的 path/paths。
 reference_index:
   evidence_structures:
