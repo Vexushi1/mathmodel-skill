@@ -410,6 +410,8 @@
 
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/maintenance/core-skill-dedup-plan.md`
+- `.github/maintenance/v12-batch-a-baseline.md`
+- `.github/maintenance/v12_reading_baseline.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`

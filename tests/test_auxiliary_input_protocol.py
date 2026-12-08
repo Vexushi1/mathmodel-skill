@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -10,8 +11,10 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
 
 import yaml
+from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -21,7 +24,8 @@ import stage_inputs
 import sync_project
 import runtime_assurance
 import validate_user_execution as receipts
-from artifact_fingerprint import combined_hash
+from artifact_fingerprint import combined_hash, sha256_file
+from tests.v11_web_app_packet import CATALOG, material_files
 from tests.audit_auxiliary_smoke import prepare_project, deliver_stage, run_smoke
 from tests.test_audit_closure_regressions import project_bytes
 from tests.test_solver_backend_end_to_end import save_state, file_hash
@@ -306,6 +310,129 @@ class AuxiliaryDownstreamTests(unittest.TestCase):
         self.assertEqual(VALIDATOR.validate_package(self.root, good)["status"], "passed")
         bad = archive(self.root, omit=["constraints.json"])
         self.assertNotEqual(VALIDATOR.validate_package(self.root, bad)["status"], "passed")
+
+
+class InputIdentityBaselineTests(unittest.TestCase):
+    """Characterize original attachments and accepted workbooks for the v12 input cutover."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        material = yaml.safe_load(CATALOG.read_bytes())["materials"]["observations"]
+        self.raw = self.root / material["path"]
+        self.raw.write_bytes(material_files(material)[material["path"]])
+
+    def config(self, paths):
+        return {
+            "stage": "primary",
+            "run_receipt_protocol_version": "1.1.0",
+            "data_identity_mode": "combined",
+            "data_paths": [path.relative_to(self.root).as_posix() for path in paths],
+            "data_sha256": combined_hash(paths, self.root),
+        }
+
+    def variant(self, *, first_litres=60):
+        """Repack the frozen workbook with a taller header and an explicitly chosen B2."""
+        result = BytesIO()
+        with ZipFile(self.raw) as source, ZipFile(result, "w") as target:
+            for name in sorted(source.namelist()):
+                data = source.read(name)
+                if name == "xl/worksheets/sheet1.xml":
+                    header = b'<row r="1">'
+                    cell = b'<c r="B2" t="n"><v>60</v></c>'
+                    self.assertEqual(data.count(header), 1)
+                    self.assertEqual(data.count(cell), 1)
+                    data = data.replace(header, b'<row r="1" ht="24" customHeight="1">')
+                    data = data.replace(cell, f'<c r="B2" t="n"><v>{first_litres}</v></c>'.encode())
+                info = ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+                info.create_system = 0
+                info.external_attr = 0x20
+                target.writestr(info, data)
+        return result.getvalue()
+
+    @staticmethod
+    def rows(path):
+        workbook = load_workbook(path, read_only=True, data_only=True)
+        try:
+            return tuple(workbook["校准试验"].values)
+        finally:
+            workbook.close()
+
+    def test_original_attachment_rename_and_move(self):
+        fixed = self.config([self.raw])
+        original_hash = sha256_file(self.raw)
+        self.assertEqual(stage_inputs.observe_inputs(self.root, fixed, {})["issues"], [])
+        for new_path in ["附件1 (1).xlsx", "数据/附件1_校准.xlsx"]:
+            with self.subTest(new_path=new_path):
+                moved = self.root / new_path
+                moved.parent.mkdir(exist_ok=True)
+                self.raw.rename(moved)
+                self.assertEqual(sha256_file(moved), original_hash)
+                row = stage_inputs.observe_inputs(self.root, {**fixed, "data_paths": [new_path]}, {})
+                self.assertNotEqual(row["data_sha256"], fixed["data_sha256"])
+                self.assertTrue(any("RUN_CONFIG" in issue for issue in row["issues"]))
+                moved.rename(self.raw)
+
+    def test_original_attachment_resave_and_value_change(self):
+        fixed = self.config([self.raw])
+        old_rows = self.rows(self.raw)
+        self.assertEqual(len(old_rows), 8)
+        self.assertEqual({len(row) for row in old_rows}, {2})
+        self.assertEqual(old_rows[1], (0, 60))
+        variants = [(60, self.variant()), (600, self.variant(first_litres=600))]
+        for litres, content in variants:
+            with self.subTest(first_litres=litres):
+                self.raw.write_bytes(content)
+                self.assertEqual(self.rows(self.raw), (old_rows[0], (0, litres), *old_rows[2:]))
+                row = stage_inputs.observe_inputs(self.root, fixed, {})
+                self.assertNotEqual(row["data_sha256"], fixed["data_sha256"])
+                self.assertTrue(any("RUN_CONFIG" in issue for issue in row["issues"]))
+
+    def test_enumeration_and_role_assignment_have_distinct_meanings(self):
+        other = self.root / "复核.xlsx"
+        other.write_bytes(self.variant(first_litres=600))
+        roles = {"校准": self.raw, "复核": other}
+        swapped_roles = {"校准": other, "复核": self.raw}
+        same_values = {"校准": 60, "复核": 600}
+        fixed = self.config(list(roles.values()))
+        cases = (
+            ("原顺序", roles, same_values),
+            ("只改枚举顺序", dict(reversed(roles.items())), same_values),
+            ("交换实际用途", swapped_roles, {"校准": 600, "复核": 60}),
+        )
+        for name, assignment, expected_values in cases:
+            with self.subTest(name=name):
+                by_role = {role: self.rows(path)[1][1] for role, path in assignment.items()}
+                self.assertEqual(by_role, expected_values)
+                declared = [path.name for path in assignment.values()]
+                row = stage_inputs.observe_inputs(self.root, {**fixed, "data_paths": declared}, {})
+                self.assertEqual(row["issues"], [])
+                self.assertEqual(row["data_sha256"], fixed["data_sha256"])
+
+    def test_accepted_preprocessing_workbook_requires_identical_bytes(self):
+        relative = "数据预处理/数据预处理结果.xlsx"
+        accepted = self.root / relative
+        accepted.parent.mkdir()
+        accepted.write_bytes(self.raw.read_bytes())
+        digest = sha256_file(accepted)
+        state = {"preprocessing": {"decision": "project_level", "status": "accepted",
+                                  "quality_status": "passed", "workbook": relative,
+                                  "workbook_sha256": digest}}
+        config = {**self.config([accepted]), "data_identity_mode": "preprocessing_workbook",
+                  "data_sha256": digest}
+        self.assertEqual(stage_inputs.observe_inputs(self.root, config, state)["issues"], [])
+        accepted.write_bytes(self.variant())
+        self.assertEqual(self.rows(accepted), self.rows(self.raw))
+        row = stage_inputs.observe_inputs(self.root, config, state)
+        self.assertNotEqual(row["data_sha256"], digest)
+        self.assertTrue(row["issues"])
+        # Even a configuration echoing the new bytes cannot update the accepted State binding.
+        changed = {**config, "data_sha256": sha256_file(accepted)}
+        current = stage_inputs.observe_inputs(self.root, changed, state)
+        self.assertEqual(current["data_sha256"], changed["data_sha256"])
+        self.assertTrue(current["issues"])
+        self.assertEqual(state["preprocessing"]["workbook_sha256"], digest)
 
 
 if __name__ == "__main__":
