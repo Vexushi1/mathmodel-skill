@@ -77,10 +77,6 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
                          "v0.8-project-memory")
 
     def test_renewed_applicability_preserves_each_lower_bound(self):
-        governance = (ROOT / "SKILL_CHANGE_GOVERNANCE.md").read_text(encoding="utf-8")
-        metadata = yaml.safe_load(governance.split("---", 2)[1])
-        self.assertEqual(metadata["governance_version"], "1.0.9")
-        self.assertEqual(metadata["applies_to_skill"], ">=6.3.0,<12.0.0")
         expected = {
             "core/runtime_assurance_contract.yaml": ">=10.0.0,<12.0.0",
             "core/user_execution_contract.yaml": ">=10.0.0,<12.0.0",

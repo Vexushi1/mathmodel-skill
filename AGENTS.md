@@ -14,9 +14,6 @@
 
 ## Repository modification tasks
 
-1. Read current `main` versions of `core/bootstrap.yaml` and `SKILL_CHANGE_GOVERNANCE.md`; confirm the version, latest commit, overlapping PRs and relevant authorities.
-2. Write the required change brief before editing. Use one dedicated branch and a single-theme PR; keep human edits off `main`.
-3. Maintain each rule at its authority. Submit source changes; let GitHub `refresh-generated` rebuild managed files, review the generated diff and record the final head even when generation makes no changes.
-4. Use remote targeted checks during development. Freeze the PR and complete formal validation under governance §9 on its final head; revalidate head changes, merge after success, then inspect `main`. Record PR source head separately from actual checkout commit.
-5. Repository acceptance is GitHub-only. Local lint, tests, generation, MATLAB and LaTeX are not prerequisites; an explicit GitHub-only request excludes local diagnostics. User-run modeling code retains its full-fidelity execution contract.
-6. Follow governance §9.2 for parsing and cache changes. Report actual branch, PR, commits, workflow results, compatibility and unfinished validation; use remote per-test/file timings for speed claims.
+1. Read `core/bootstrap.yaml` and [SKILL_CHANGE_GOVERNANCE.md](SKILL_CHANGE_GOVERNANCE.md) on `main`. Read the code and authoritative rules at the current head of the PR target. Check overlapping PRs and write the change brief before editing.
+2. Use one topic per branch and PR. Ordinary changes target `main`. Major-release batches target the integration branch, which opens the release PR against `main`.
+3. Use GitHub Actions for repository acceptance under governance §8–9. Record the final source SHA after `refresh-generated`, the actual checkout SHA and the runs. After merge, verify the target branch and start the next batch from its refreshed remote head.

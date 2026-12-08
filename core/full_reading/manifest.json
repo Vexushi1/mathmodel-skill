@@ -9,8 +9,8 @@
   "volumes": [
     {
       "path": "core/full_reading/volumes/001.md",
-      "bytes": 5089,
-      "sha256": "229cff5de697f6c98baceab7b80e9c026f7266401646330388c86ef556401dea"
+      "bytes": 5045,
+      "sha256": "71a998836a53cbf45dd7a54d828b1ad691f4fa8a7ec21a819fb28186994f8c53"
     },
     {
       "path": "core/full_reading/volumes/002.md",
@@ -563,19 +563,19 @@
       "path": "PROJECT_INSTRUCTIONS.md",
       "role": "entry",
       "aliases": [],
-      "bytes": 5001,
-      "sha256": "f18b0ac3ae2b874e2052c95086637428e7073f39ad2113764bfde3e129ed1835",
-      "git_blob_sha1": "7317943a4556b4657899f025c614d95c74259251",
+      "bytes": 4957,
+      "sha256": "2569c75ba36dcaacc62f33074f3dac743b701df6a2ceb2b7facee42306faad7f",
+      "git_blob_sha1": "53ebf8bbf88ff8860399babc6a2e2e3e7315d227",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
           "start": 0,
-          "end": 5001,
+          "end": 4957,
           "line_start": 1,
           "line_end": 44,
           "volume_start": 88,
-          "volume_end": 5089,
-          "sha256": "f18b0ac3ae2b874e2052c95086637428e7073f39ad2113764bfde3e129ed1835"
+          "volume_end": 5045,
+          "sha256": "2569c75ba36dcaacc62f33074f3dac743b701df6a2ceb2b7facee42306faad7f"
         }
       ]
     },
@@ -3785,9 +3785,9 @@
       "path": "AGENTS.md",
       "role": "entry",
       "aliases": [],
-      "bytes": 4679,
-      "sha256": "aec12ed9ac8217bb9fa4e9956f79132e90f3c49d32cb0143fb05a73b6b2b0661",
-      "git_blob_sha1": "10be657eeb6f2dab4674f646404d7f886ca0df39",
+      "bytes": 4135,
+      "sha256": "4e6140d937568b8dbae7dcf9dca439952ecdc319a68ac4c611f08c8c0167a3bd",
+      "git_blob_sha1": "871a509696803d215eb09639cb590a8974ad3f29",
       "parts": [
         {
           "volume": "core/full_reading/volumes/108.md",

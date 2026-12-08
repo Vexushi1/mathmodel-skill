@@ -1,10 +1,14 @@
 import re
+import sys
 import unittest
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from lint_skill_checks import check_governance_metadata
+
 ACTIVE_TEXT_DIRS = (
     "core",
     "modules",
@@ -90,18 +94,29 @@ class TestStructure(unittest.TestCase):
         pr_template = ROOT / ".github/pull_request_template.md"
         self.assertTrue(governance.is_file())
         self.assertTrue(pr_template.is_file())
+        for entry in (ROOT / "AGENTS.md", pr_template):
+            self.assertIn(governance.name, entry.read_text(encoding="utf-8"), entry)
         text = governance.read_text(encoding="utf-8")
-        for token in (
-            "每个新聊天的强制启动顺序",
-            "修改简报",
-            "单一事实源",
-            "一次聊天一个分支",
-            "一个 PR 一个主题",
-            "禁止直接写 main",
-            "生成文件规则",
-            "测试与验收",
-        ):
-            self.assertIn(token, text)
+        targets = {link.split("#", 1)[0] for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text)}
+        for authority in ("core/bootstrap.yaml", "core/module_manifest.yaml"):
+            self.assertIn(authority, targets)
+
+    def test_active_governance_covers_current_and_v12_releases(self):
+        text = (ROOT / "SKILL_CHANGE_GOVERNANCE.md").read_text(encoding="utf-8")
+        metadata = yaml.safe_load(text.split("---", 2)[1])
+        revision = tuple(map(int, metadata["governance_version"].split(".")))
+        self.assertGreaterEqual(revision, (1, 1, 0))
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8"))
+        for version in ("6.3.0", "9.0.0", str(bootstrap["skill_version"]), "12.0.0", "12.999.999"):
+            with self.subTest(version=version):
+                errors = []
+                check_governance_metadata(errors, text, version)
+                self.assertEqual(errors, [])
+        for version in ("6.2.999", "13.0.0"):
+            with self.subTest(version=version):
+                errors = []
+                check_governance_metadata(errors, text, version)
+                self.assertTrue(errors)
 
     def test_bootstrap_requires_governance_before_repository_write(self):
         payload = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8"))

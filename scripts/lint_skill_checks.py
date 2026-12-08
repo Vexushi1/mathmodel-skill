@@ -73,6 +73,15 @@ def load_structured(path: Path) -> Any:
     return json.loads(read_text(path)) if path.suffix == ".json" else yaml.safe_load(read_text(path))
 
 
+def markdown_frontmatter(text: str) -> dict | None:
+    match = re.match(r"\A---\n(.*?)\n---(?:\n|$)", text, flags=re.DOTALL)
+    try:
+        data = yaml.safe_load(match.group(1)) if match else None
+    except yaml.YAMLError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def review_source_text() -> str:
     """Inspect the declared canonical review closure, not compatibility stubs."""
     manifest = load_structured(ROOT / "core/module_manifest.yaml") or {}
@@ -182,12 +191,8 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
     end = "<!-- HSK_RUNTIME_ENTRY_CONTRACT_END -->"
 
     def frontmatter_version(text: str, origin: str) -> str | None:
-        match = re.match(r"\A---\n(.*?)\n---(?:\n|$)", text, flags=re.DOTALL)
-        try:
-            data = yaml.safe_load(match.group(1)) if match else None
-        except yaml.YAMLError:
-            data = None
-        if not isinstance(data, dict):
+        data = markdown_frontmatter(text)
+        if data is None:
             errors.append(f"skill entrypoint frontmatter invalid: {origin}")
             return None
         description = data.get("description")
@@ -440,6 +445,23 @@ def check_versions(errors: list[str]) -> None:
         errors.append("workbook schema compatibility must cover 6.3.2 through v11")
 
 
+def check_governance_metadata(errors: list[str], text: str, skill_version: str) -> None:
+    metadata = markdown_frontmatter(text)
+    if metadata is None:
+        errors.append("governance must declare YAML frontmatter")
+        return
+    release = r"[0-9]+(?:\.[0-9]+){2}"
+    if metadata.get("status") != "active" or not re.fullmatch(release, str(metadata.get("governance_version"))):
+        errors.append("governance must be active and declare its own release version")
+    bounds = re.fullmatch(rf">=({release}),\s*<({release})", str(metadata.get("applies_to_skill")))
+    if not bounds or not re.fullmatch(release, skill_version):
+        errors.append("governance applicability requires a bounded skill release range and a valid release")
+        return
+    lower, upper = (tuple(map(int, bound.split("."))) for bound in bounds.groups())
+    if not lower <= tuple(map(int, skill_version.split("."))) < upper:
+        errors.append(f"governance does not cover Skill {skill_version}")
+
+
 def check_bootstrap_and_governance(errors: list[str]) -> None:
     data = load_structured(ROOT / "core/bootstrap.yaml") or {}
     for key, path in (data.get("authoritative_sources", {}) or {}).items():
@@ -468,17 +490,15 @@ def check_bootstrap_and_governance(errors: list[str]) -> None:
         "governance": "SKILL_CHANGE_GOVERNANCE.md",
         "mandatory_before_write": True,
         "read_from_ref": "main",
+        "branch_required": True,
+        "pull_request_required": True,
         "direct_main_write_allowed": False,
     }
     for key, value in expected.items():
         if maintenance.get(key) != value:
             errors.append(f"repository maintenance mismatch: {key}")
     governance = read_text(ROOT / "SKILL_CHANGE_GOVERNANCE.md")
-    for token in ("每个新聊天的强制启动顺序", "修改简报", "单一事实源", "一次聊天一个分支", "一个 PR 一个主题", "禁止直接写 main", "生成文件规则", "测试与验收", "完成报告"):
-        if token not in governance:
-            errors.append(f"governance document lacks section: {token}")
-    if 'applies_to_skill: ">=6.3.0,<12.0.0"' not in governance:
-        errors.append("governance applicability must cover its original lower bound through v11")
+    check_governance_metadata(errors, governance, str(data.get("skill_version", "")))
     for relative, lower in (
         ("core/global_preprocessing_contract.yaml", "7.4.2"),
         ("core/code_quality_contract.yaml", "7.4.2"),

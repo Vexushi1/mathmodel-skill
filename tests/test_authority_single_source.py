@@ -93,8 +93,9 @@ class TestAuthoritySingleSource(unittest.TestCase):
             self.manifest["contracts"]["state_transition"],
             "core/state_transition_contract.yaml",
         )
-        governance = (ROOT / "SKILL_CHANGE_GOVERNANCE.md").read_text(encoding="utf-8")
-        self.assertIn("| 项目状态转换、stale 传播与依赖失效 | `core/state_transition_contract.yaml` |", governance)
+        transition_path = ROOT / self.manifest["contracts"]["state_transition"]
+        transitions = yaml.safe_load(transition_path.read_text(encoding="utf-8"))
+        self.assertIn("typed_dependency_propagation", transitions["authority_boundary"]["owns"])
         assurance = yaml.safe_load((ROOT / "core/runtime_assurance_contract.yaml").read_text(encoding="utf-8"))
         dependencies = assurance["contract_dependency_closure"]["contract_dependencies"]
         for gate in ("gate:semantic_governance", "gate:code_delivery", "gate:project_sync"):
