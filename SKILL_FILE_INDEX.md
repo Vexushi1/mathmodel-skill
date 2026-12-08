@@ -410,6 +410,7 @@
 
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/maintenance/core-skill-dedup-plan.md`
+- `.github/maintenance/v12-structure-governance-plan.md`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
