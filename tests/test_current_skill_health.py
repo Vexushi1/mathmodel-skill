@@ -40,8 +40,8 @@ class CurrentSkillHealthTests(unittest.TestCase):
         agent = yaml.safe_load((ROOT / "agents/openai.yaml").read_text(encoding="utf-8")) or {}
         interface = agent.get("interface") or {}
         agent_short = str(interface.get("short_description", ""))
-        for token in ("条件驱动结构化简", "最小充分主模型", "结构匹配求解"):
-            self.assertIn(token, agent_short)
+        for meaning in ("按题目条件简化模型", "只保留解题所需的变量和约束", "按模型结构选求解方法"):
+            self.assertIn(meaning, agent_short)
         prompt = str(interface.get("default_prompt", ""))
         self.assertIn("core/bootstrap.yaml#startup_contract", prompt)
         self.assertIn("core/user_execution_contract.yaml#result_handoff", prompt)
