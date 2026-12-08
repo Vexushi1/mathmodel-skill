@@ -115,7 +115,7 @@ def figure_profile_specs(profile, *, current=True, matlab_api=True, plotting_bac
         now.append((RESULT_QA, qa, None))
         if matlab_api and (not current or plotting_backend != "python"):
             later.append((MATLAB_README, menu, MATLAB_PLOT_API))
-        if current and profile == "figure_design" and plotting_backend != "matlab":
+        if current and plotting_backend != "matlab":
             later.append((PYTHON_PLOT, menu, "python_plot_api_in_scope"))
     else:
         raise ValueError(f"unknown Figure profile: {profile}")

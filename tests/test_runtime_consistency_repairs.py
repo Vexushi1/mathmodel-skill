@@ -160,6 +160,11 @@ class ActionAndProjectionTests(unittest.TestCase):
                 self.assertNotIn(other, required)
 
     def test_actual_project_plan_and_read_source_agree(self):
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        manuals = {
+            "python": ("templates/plot/python/README.md", "## 预览与导出"),
+            "matlab": ("templates/matlab/README.md", "## MATLAB 配色与排版参数"),
+        }
         for backend in ("python", "matlab"):
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -180,6 +185,18 @@ class ActionAndProjectionTests(unittest.TestCase):
                 expected = "plot_scripts" if backend == "python" else "matlab_scripts"
                 self.assertIn(expected, plan["terminal_outputs"])
                 self.assertNotIn("preprocessing_matlab_script", plan["terminal_outputs"])
+                reading = plan["reading_plan"]
+                self.assertEqual(reading["profile"], "figure_style")
+                handbook, heading = manuals[backend]
+                available = {row["path"] for row in reading["conditional"]}
+                self.assertEqual(available.intersection(path for path, _ in manuals.values()), {handbook})
+                section = read_stage.extract(plan, ROOT, commit, "conditional", handbook,
+                                             condition=f"{backend}_plot_api_in_scope", heading=heading)
+                self.assertEqual(section["resolution"], "exact")
+                ranges = section["required_ranges"]
+                source = (ROOT / handbook).read_text(encoding="utf-8").splitlines()
+                self.assertEqual(source[ranges[-1][0] - 1], heading)
+                self.assertLessEqual(ranges[-1][0] + 1, ranges[-1][1])
                 self.assertEqual(file_bytes(root), before)
 
     def test_missing_optional_pack_falls_back_without_missing_loads(self):
