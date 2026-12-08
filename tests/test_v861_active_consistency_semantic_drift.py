@@ -90,8 +90,9 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         question = self.manifest["cumcm_question_section"]
         self.assertEqual(question["internal_structure"], "adaptive")
         self.assertEqual(question["default_complex_question_headings_role"], "maintained_example_profile_only")
-        adaptive = self.reasoning["model_establishment_solution_narrative"]["within_question_subsection_architecture"]["adaptive_separation"]
-        self.assertEqual(adaptive, {"authority": "Paper Writing Protocol §2.2"})
+        template_authority = "modules/05_writing/paper_writing_protocol.md#按当前模板安排章节"
+        self.assertEqual(question["default_heading_authority"], template_authority)
+        self.assertEqual(self.reasoning["subsection_granularity"]["heading_authority"], template_authority)
 
     def test_output_contract_exposes_v86_reasoning_owners_without_copying_rules(self):
         policy = self.output["writing_policy"]

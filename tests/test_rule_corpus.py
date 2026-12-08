@@ -75,9 +75,16 @@ class RegisteredCorpusTests(unittest.TestCase):
         self.assertIn(original[original.index("## Phase E —"):original.index("## Phase G —")], text)
         self.assertNotIn("## Phase D —", text)
         self.assertNotIn("## Phase G —", text)
-        example = self._reconstruct("modules/05_writing/references/model_solution_reasoning_examples.md").decode()
-        self.assertIn("不是当前项目的结果", example)
-        self.assertNotIn("## 1.", example)
+        examples = {
+            "model_solution_reasoning_examples.md": "## 从题目条件写出变量和约束",
+            "model_construction_solution_rationale_examples.md": "## 建立能回答问题的关系",
+        }
+        for filename, heading in examples.items():
+            path = f"modules/05_writing/references/{filename}"
+            with self.subTest(path=path):
+                source = (ROOT / path).read_bytes()
+                self.assertEqual(source.count((heading + "\n").encode("utf-8")), 1)
+                self.assertEqual(self._reconstruct(path), source[:source.index(heading.encode("utf-8"))])
         self.assertEqual(self.sources["SKILL.md"]["aliases"], ["skills/mathmodel-skill/SKILL.md"])
         self.assertFalse(any(name.startswith(("tests/", "legacy/", "core/full_reading/")) for name in self.sources))
         self.assertNotIn(corpus.REGISTRY_PATH, self.sources)

@@ -2,7 +2,7 @@
 
 先读 `core/output_contract.yaml#per_question` 和 `core/user_execution_contract.yaml#three_stage_policy`，按实际交付填写。
 
-主结果验收后冻结主入口，并完成 Analysis Necessity Gate：`required` 时增加同一数值后端的独立分析入口；`not_required` 时记录理由并跳过 03B。稳健性等结论以实际检验证据为依据。内部状态留在项目记录，附录按 `modules/05_writing/paper_writing_protocol.md` §17 写实际数学动作与复现步骤。
+主结果验收后冻结主入口，并完成 Analysis Necessity Gate：`required` 时增加同一数值后端的独立分析入口；`not_required` 时记录理由并跳过 03B。稳健性等结论以实际检验证据为依据。附录按[完成评价与结论并整理附录](../../modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录)写实际数学动作与复现步骤。
 
 | 项目 | 内容 |
 |---|---|

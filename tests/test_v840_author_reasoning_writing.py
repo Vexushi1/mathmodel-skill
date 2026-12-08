@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = "modules/05_writing/paper_writing_protocol.md"
 EXAMPLES = "modules/05_writing/references/model_solution_reasoning_examples.md"
 RATIONALE_EXAMPLES = "modules/05_writing/references/model_construction_solution_rationale_examples.md"
-AUTHORITY = PROTOCOL + "#7.3-作者视角与建模解释"
+AUTHORITY = PROTOCOL + "#统一术语并规范引用和行文"
 
 
 def read(path):
@@ -21,8 +21,7 @@ class WritingReasoningScopeTests(unittest.TestCase):
     def test_protocol_has_unique_headings_for_the_writing_stages(self):
         headings = [line for line in read(PROTOCOL).splitlines() if line.startswith("## ")]
         for heading in (
-            "4. Local Narrative Chain", "5A. Cross-File Chapter Handoff", "6. 前置章节内容",
-            "10. 结果与验证的分层", "14. 摘要",
+            "连接段落和章节", "写好前置章节", "给出结果并检验结论", "撰写固定格式摘要",
         ):
             with self.subTest(heading=heading):
                 self.assertEqual(headings.count("## " + heading), 1)
@@ -95,8 +94,8 @@ class WritingReasoningScopeTests(unittest.TestCase):
         contract = yaml.safe_load(read("core/writing_reasoning_contract.yaml"))
         self.assertIn("model_construction_rationale", contract)
         self.assertIn("precondition_chain", contract["solver_justification"])
-        self.assertIn("adaptive_separation", contract["model_establishment_solution_narrative"]["within_question_subsection_architecture"])
-        self.assertIn("title_minimality", contract["model_establishment_solution_narrative"]["professional_heading_semantics"])
+        self.assertEqual(contract["subsection_granularity"]["heading_authority"],
+                         "modules/05_writing/paper_writing_protocol.md#按当前模板安排章节")
         self.assertFalse(contract["subsection_granularity"]["hard_count_limit"])
         self.assertFalse(contract["subsection_granularity"]["hard_title_length_limit"])
         for relative in (

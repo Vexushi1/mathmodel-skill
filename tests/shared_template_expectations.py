@@ -199,22 +199,18 @@ WORD_REVIEW_LOAD = [
 ]
 
 REVIEW_PROTOCOL_HEADINGS = [
-    "## 2. 模板与写作职责",
-    "## 3. 每问的四个功能槽",
-    "## 4. Local Narrative Chain",
-    "## 5. Paragraph Handoff Test",
-    "## 6. 前置章节内容",
-    "## 7. 模型建立",
-    "## 8. 模型求解",
-    "## 9. 求解结果、数值与术语",
-    "## 10. 结果与验证的分层",
-    "## 11. Result → Validation Bridge",
-    "## 12. 跨问递进",
-    "## 13. 图结果叙事",
-    "## 14. 摘要",
-    "## 15. 模型评价、逐问结论与附录",
-    "## 16. 引用与正文语言",
+    "## 按当前模板安排章节", "### 连接段落与各问", "## 写好前置章节", "## 解释模型如何建立",
+    "## 说明算法和求解前提", "## 给出结果并检验结论", "## 让图表参与论证", "## 撰写固定格式摘要",
+    "## 完成评价与结论并整理附录", "## 统一术语并规范引用和行文",
 ]
+ASSEMBLED_HANDOFF = "### 核对装配后的章节交接"
+MODEL_PRESENTATIONS = {
+    "optimization_model": ("本问的批准模型含决策变量、优化目标和可行域。", f"{PROTOCOL}#用变量表达优化目标与约束"),
+    "nonoptimization_model": ("本问的批准模型用来解释、预测、评价或仿真。", f"{PROTOCOL}#非优化模型的作用关系"),
+    "adaptive_core_model_summary": ("逐问预检要求集中展示核心模型或将最终关系写在相邻正文中。",
+                                    f"{MANIFEST}#core_model_summary_rendering.semantic_to_rendering_mode"),
+}
+
 
 EXPANSION = "relevant_stage_or_scope_expansion_requires_this_resource"
 MODULAR_REVIEW = "current_shared_modular_latex_review"
@@ -224,7 +220,7 @@ WORD_CONDITIONAL = [
     (PROTOCOL, {}, EXPANSION),
     (OUTPUT, {}, "current_delivery_scope_or_file_layout_requires_definition"),
     (ADAPTER, {}, EXPANSION),
-    (PROTOCOL, {"headings": ["## 5A. Cross-File Chapter Handoff"]}, MODULAR_REVIEW),
+    (PROTOCOL, {"headings": [ASSEMBLED_HANDOFF]}, MODULAR_REVIEW),
     (MANIFEST, {"yaml_paths": ["paper_skeleton"]}, MODULAR_REVIEW),
     (RUNTIME, {"yaml_paths": ["per_question_writing_capability_preflight"]}, "current_shared_progressive_writing_review"),
     ("modules/05_latex_compile_quality.md", {"headings": ["## 终稿检查"]}, "final_latex_pdf_review"),
@@ -394,17 +390,77 @@ def question_conditions(stages):
     return questions[0]["conditional_reads_before_relevant_passage"]
 
 
+def expected_protocol_groups(stage_id):
+    """Independent authoring selections; all interleaved non-prose resources keep their positions."""
+    review = [title.split(" ", 1)[1] for title in REVIEW_PROTOCOL_HEADINGS]
+    handoff = ASSEMBLED_HANDOFF.split(" ", 1)[1]
+    return {
+        "problem_restatement": [["问题重述"]],
+        "problem_analysis": [["问题分析"]],
+        "assumptions_symbols_and_preparation": [["模型假设与符号说明", "数据说明与预处理", "多问共用的数学基础"]],
+        QUESTION_STAGE: [["确认本轮写作输入", "按当前模板安排章节", "连接段落与各问", "从条件推出关键公式",
+                          "说明化简和核心模型", "说明算法和求解前提", "给出结果并检验结论", "统一术语并规范引用和行文"]],
+        "evaluation_references_conclusion_appendix": [["完成评价与结论并整理附录", "统一术语并规范引用和行文"]],
+        "abstract_title_and_keywords": [["撰写固定格式摘要"]],
+        "draft_semantic_review": [review, [handoff]],
+        "ai_cleanup": [["连接段落与各问", "统一术语并规范引用和行文"]],
+        "final_review_and_delivery": [[*review, handoff]],
+    }.get(stage_id, [])
+
+
+def remap_writing_reads(reads, groups):
+    result = []
+    position = 0
+    i = 0
+    while i < len(reads):
+        if not reads[i].startswith(PROTOCOL + "#"):
+            result.append(reads[i])
+            i += 1
+            continue
+        while i < len(reads) and reads[i].startswith(PROTOCOL + "#"):
+            i += 1
+        if position >= len(groups):
+            raise ValueError("unexpected writing source group")
+        result.extend(f"{PROTOCOL}#{title}" for title in groups[position])
+        position += 1
+    if position != len(groups):
+        raise ValueError("missing writing source group")
+    return result
+
+
 def expected_review_sequence(stages):
     """Apply the declared question and Figure changes to a verified stage sequence."""
     expected = deepcopy(stages)
     branches = question_conditions(expected)
-    known = CURRENT_QUESTION_BRANCHES if "current_proof_presentation" in branches else PRIOR_QUESTION_BRANCHES
-    if list(branches) != [*known, *OTHER_QUESTION_BRANCHES] or any(branches[key] != row for key, row in known.items()):
-        raise ValueError("question proof or algorithm declarations differ from the registered source")
+    current = deepcopy(CURRENT_QUESTION_BRANCHES)
+    algorithm_reads = current["current_algorithm_presentation"]["read"]
+    algorithm_reads[algorithm_reads.index(f"{PROTOCOL}#8-模型求解")] = f"{PROTOCOL}#说明算法和求解前提"
+    if "current_proof_presentation" in branches:
+        before_flattening = branches["current_algorithm_presentation"]["read"] != algorithm_reads
+        known = CURRENT_QUESTION_BRANCHES if before_flattening else current
+    else:
+        known = PRIOR_QUESTION_BRANCHES
+    presentations = {key: {"when": when, "read": [source]} for key, (when, source) in MODEL_PRESENTATIONS.items()}
+    extra = presentations if "optimization_model" in branches else {}
+    registered = {**known, **extra}
+    if list(branches) != [*registered, *OTHER_QUESTION_BRANCHES] or any(
+            branches[key] != row for key, row in registered.items()):
+        raise ValueError("question proof, algorithm or model declarations differ from the registered source")
     others = {key: branches[key] for key in OTHER_QUESTION_BRANCHES}
     branches.clear()
-    branches.update(deepcopy(CURRENT_QUESTION_BRANCHES))
+    branches.update(current)
+    branches.update(presentations)
     branches.update(others)
+    for stage in expected:
+        stage["read_now"] = remap_writing_reads(stage["read_now"], expected_protocol_groups(stage["id"]))
+        if stage["id"] == QUESTION_STAGE:
+            preflight = stage["before_write_preflight"]
+            preflight["read_now"] = remap_writing_reads(preflight["read_now"], [["让图表参与论证"]])
+            preflight["gate"] = preflight["gate"].replace("Protocol §13.0", "“让图表参与论证”")
+        if "gate" in stage:
+            for old, new in (("Protocol §6.3", "“模型假设与符号说明”"), ("Protocol §13.0", "“让图表参与论证”"),
+                             ("Protocol §14", "“撰写固定格式摘要”")):
+                stage["gate"] = stage["gate"].replace(old, new)
     required = {"draft_semantic_review", "final_review_and_delivery"}
     found = [stage["id"] for stage in expected if stage["id"] in required]
     if len(found) != len(required) or set(found) != required:

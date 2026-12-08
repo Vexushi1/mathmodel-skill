@@ -998,10 +998,10 @@ class ReadingPlanTests(unittest.TestCase):
         digest = hashlib.sha256(raw).hexdigest()
         lines = raw.decode("utf-8").splitlines(keepends=True)
         titles = [line.rstrip("\r\n") for line in lines]
-        section_heading, next_heading = "## 13. 图结果叙事", "## 14. 摘要"
+        section_heading, next_heading = "## 让图表参与论证", "## 统一术语并规范引用和行文"
         self.assertEqual(titles.count(section_heading), 1)
         self.assertEqual(titles.count(next_heading), 1)
-        section13 = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
+        figure_section = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
         preface = "".join(lines[:next(i for i, line in enumerate(lines) if line.startswith("## "))])
         figure_raw = (ROOT / FIGURE).read_bytes()
         figure_lines = figure_raw.decode("utf-8").splitlines(keepends=True)
@@ -1047,11 +1047,10 @@ class ReadingPlanTests(unittest.TestCase):
 
         def assert_complete_protocol(selected):
             self.assertIn(preface, selected)
-            self.assertIn(section13, selected)
+            self.assertIn(figure_section, selected)
             for rule in (
-                "非 CUMCM 不强套本节列举的 CUMCM 字面标题",
-                "Word 按实际标题、题注或交叉引用核对",
-                "不得改 accepted workbook 数值", "不得改百分比/百分点、单位、排序规则和 Numeric Profile 精度",
+                "活动模板确定一级标题", "Word 查标题、题注与交叉引用",
+                "按原精度判断", "百分点",
             ):
                 self.assertIn(rule, selected)
 
@@ -1099,7 +1098,7 @@ class ReadingPlanTests(unittest.TestCase):
                                     for row in conditional))
                 self.assertTrue(any(row["path"] == "modules/05_writing/paper_writing_protocol.md"
                                     and row["when"] == "current_shared_modular_latex_review"
-                                    and row["selectors"] == {"headings": ["## 5A. Cross-File Chapter Handoff"]}
+                                    and row["selectors"] == {"headings": ["### 核对装配后的章节交接"]}
                                     for row in conditional))
                 self.assertFalse(any(row["when"] == "current_cumcm_review" for row in conditional))
                 self.assertEqual(reading["machine_dependencies"], plan["assurance"]["dependency_closure"])
@@ -1109,8 +1108,8 @@ class ReadingPlanTests(unittest.TestCase):
                 self.assertEqual(tool_names, gate_names)
                 selected = consume(plan)
                 assert_complete_protocol(selected)
-                actual_section13 = selected[selected.index(section_heading):selected.index(next_heading)]
-                self.assertEqual(actual_section13, section13)
+                actual_figure_section = selected[selected.index(section_heading):selected.index(next_heading)]
+                self.assertEqual(actual_figure_section, figure_section)
                 figure_row = next(row for row in reading["read_now"] if row["path"] == FIGURE)
                 self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
                 self.assertIsNone(figure_row["when"])
@@ -1133,7 +1132,7 @@ class ReadingPlanTests(unittest.TestCase):
                     "case": case_id, "competition": competition,
                     "carrier": "Word" if case_id == "word_readonly" else "review",
                     "actual_protocol_bytes": len(selected.encode("utf-8")),
-                    "actual_section13_bytes": len(actual_section13.encode("utf-8")),
+                    "actual_figure_section_bytes": len(actual_figure_section.encode("utf-8")),
                     "actual_figure_bytes": len(figure_text.encode("utf-8")),
                     "actual_publication_bytes": len(publication.encode("utf-8")),
                     "explicit_mechanism_condition_bytes": len((mechanism_text + qa).encode("utf-8")),
@@ -1147,14 +1146,14 @@ class ReadingPlanTests(unittest.TestCase):
         declared = next(row for row in profile["read_now"] if row["path"] == PROTOCOL)
         declared["headings"].remove(section_heading)
         profile["conditional"].insert(1, {
-            "path": PROTOCOL, "headings": ["### 13.0 CUMCM 图表的正文落点：先论证职责，后图型"],
+            "path": PROTOCOL, "headings": [section_heading],
             "when": "current_cumcm_review",
         })
         legacy = deepcopy(plan)
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_bytes())
         legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
         selected = consume(legacy)
-        self.assertIn("## 12. 跨问递进", selected)
+        self.assertIn("### 连接段落与各问", selected)
         self.assertTrue(any(row["when"] == "current_cumcm_review"
                             for row in legacy["reading_plan"]["conditional"]))
         with self.assertRaises(AssertionError):

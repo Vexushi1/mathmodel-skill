@@ -99,7 +99,7 @@ class TestV871CriticalFragmentHealth(unittest.TestCase):
 
     def test_same_file_markdown_link_fragment_resolves(self):
         origin = ROOT / "modules/05_writing/paper_writing_protocol.md"
-        resolved = LINT._markdown_link_target(origin, "#5A-Cross-File-Chapter-Handoff")
+        resolved = LINT._markdown_link_target(origin, "#核对装配后的章节交接")
         self.assertIsNotNone(resolved)
         path, fragment = resolved
         self.assertEqual(origin.resolve(), path)

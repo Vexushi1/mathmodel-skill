@@ -179,7 +179,7 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn(pdf_rules, final_paths)
         source_lines = (ROOT / protocol).read_bytes().decode("utf-8").splitlines(keepends=True)
         titles = [line.rstrip("\r\n") for line in source_lines]
-        section13 = "".join(source_lines[titles.index("## 13. 图结果叙事"):titles.index("## 14. 摘要")])
+        figure_section = "".join(source_lines[titles.index("## 让图表参与论证"):titles.index("## 统一术语并规范引用和行文")])
         preface = "".join(source_lines[:next(i for i, line in enumerate(source_lines) if line.startswith("## "))])
         figure_lines = (ROOT / FIGURE).read_bytes().decode("utf-8").splitlines(keepends=True)
         figure_titles = [line.rstrip("\r\n") for line in figure_lines]
@@ -198,11 +198,13 @@ class P3BWritingRoleTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 protocol_text = self.selected_source_text(rows, protocol)
                 self.assertIn(preface, protocol_text)
-                self.assertIn(section13, protocol_text)
-                self.assertIn("5A. Cross-File Chapter Handoff", protocol_text)
-                self.assertIn("7.0 Model Construction Rationale", protocol_text)
-                self.assertIn("7.0.1 Formula Roles", protocol_text)
-                self.assertIn("7.0.2 Structural Reduction", protocol_text)
+                self.assertIn(figure_section, protocol_text)
+                # Both stages inspect the assembled LaTeX paper. Separate ordinary prose and the
+                # cross-file rules are checked against complete, physically adjacent source sections.
+                for start, stop in (("### 核对装配后的章节交接", "## 解释模型如何建立"),
+                                    ("### 从条件推出关键公式", "### 说明化简和核心模型"),
+                                    ("### 说明化简和核心模型", "### 用变量表达优化目标与约束")):
+                    self.assertIn("".join(source_lines[titles.index(start):titles.index(stop)]), protocol_text)
                 figure_row = next(row for row in rows if row["path"] == FIGURE)
                 self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
                 figure_text = self.consume_stage_source(plan, stage, figure)
@@ -291,7 +293,7 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
         self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
         self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
-        self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
+        self.assertIn("只写一问时，读取该问及其真实上游", self.protocol)
 
     def test_fw08_mcm_and_docx_consume_their_actual_carriers(self):
         mcm = self.resolver.resolve_runtime("latex", competition="MCM")
@@ -313,7 +315,7 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertLess(stages.index("ai_cleanup"), stages.index("final_review_and_delivery"))
 
     def test_local_scope_expands_only_for_real_dependencies_or_full_review(self):
-        self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
+        self.assertIn("只写一问时，读取该问及其真实上游", self.protocol)
         self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
         self.assertIn("只有跨问依赖、Title/Abstract、assembled seam、真实 Terminology/Numeric/Claim 冲突或 final review 需要时才扩大范围", self.cleanup)
 

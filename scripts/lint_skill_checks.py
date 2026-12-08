@@ -1252,10 +1252,6 @@ def check_templates(errors: list[str]) -> None:
             or "prompt_or_verified_official_precision" not in ordinary.get("exceptions", [])
             or "high_precision_default" in numeric_style):
         errors.append("numeric style must default paper displays to two decimals unless prompt/verified official precision overrides")
-    if (reasoning.get("model_evaluation") or {}).get("authority") != "modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录":
-        errors.append("model evaluation must delegate to Paper Writing Protocol")
-
-    writing_protocol = read_text(ROOT / "modules/05_writing/paper_writing_protocol.md")
     latex_adapter = read_text(ROOT / "modules/05_writing/latex.md")
     cleanup = read_text(ROOT / "modules/05_writing/ai_cleanup.md")
     proposition_pack = read_text(ROOT / "packs/artifact/proposition_proof.md")
@@ -1266,9 +1262,6 @@ def check_templates(errors: list[str]) -> None:
     caption_contract = read_text(ROOT / "templates/writing/caption_explanation.md")
     cumcm = read_text(ROOT / "templates/latex/cumcm/hsk/hsk_main.tex")
     prose_audit = read_text(ROOT / "scripts/audit_paper_prose.py")
-    for token in ("MODEL → SOLVE → RESULT → VALIDATE", "Source → Derivation → Destination", "not_needed / stepwise / pseudocode", "Result → Validation Bridge", "页数只作为覆盖度诊断"):
-        if token not in writing_protocol:
-            errors.append(f"paper writing protocol lacks current governance token: {token}")
     for token in ("LaTeX Adapter", "template_manifest.yaml", "paper_writing_protocol.md", "目标函数不得为了大括号整齐而塞进约束系统", "audit_latex_project.py"):
         if token not in latex_adapter:
             errors.append(f"LaTeX adapter lacks current rendering token: {token}")
@@ -1284,12 +1277,8 @@ def check_templates(errors: list[str]) -> None:
             or ("P5+ 稳定 ID" not in full_submission)
             or ("核心证明仍须完整可恢复" not in full_submission)):
         errors.append("final submission must enforce the W3 body proposition cap and preserve core proofs")
-    for token in ("Integrity / Hard boundary", "Evidence closure", "Style & Necessity", "Optional machine diagnostics", "Skill 负责原则，脚本负责穷举"):
-        if token not in cleanup:
-            errors.append(f"AI cleanup lacks v7.7 layered-governance token: {token}")
-    # v10.26.2: preserve text-only permissions, not obsolete mathematical decisions.
     for token in (
-        "普通自然语言润色消费者", "本阶段数学与事实只读", "公式与中文推导",
+        "本阶段数学与事实只读", "公式与中文推导",
         "不舍入、不重写、不改变显示格式", "只报告给上游",
         "标题与章节层级保持原状", "LaTeX 源码有真实文字变更时",
     ):

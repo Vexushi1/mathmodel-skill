@@ -27,33 +27,21 @@ class TestV800V720Regression(unittest.TestCase):
         question = self.manifest["cumcm_question_section"]
         self.assertEqual(question["functional_slots"], ["model", "solve", "result", "validate"])
         self.assertEqual(question["internal_structure"], "adaptive")
-        self.assertIn("MODEL → SOLVE → RESULT → VALIDATE", self.protocol)
-        self.assertIn("认知功能", self.protocol)
-        self.assertIn("简单解析或直接计算问题", self.protocol)
+        prose = self.protocol.split("## 按当前模板安排章节\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("简单解析题可以在同一节", prose)
+        self.assertIn("没有独立检验任务", prose)
 
     def test_local_narrative_and_handoff_are_first_class(self):
-        self.assertIn("Local Narrative Chain", self.protocol)
-        self.assertIn("previous_output", self.protocol)
-        self.assertIn("current_gap", self.protocol)
-        self.assertIn("current_operation", self.protocol)
-        self.assertIn("current_output", self.protocol)
-        self.assertIn("next_use", self.protocol)
-        self.assertIn("Paragraph Handoff Test", self.protocol)
+        section = self.protocol.split("## 连接段落和章节\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("前问输出、范围与本问增量", "所有启用文件的相邻边界",
+                            "独立小问", "结论强度", "符号单位"):
+            self.assertIn(requirement, section)
 
     def test_result_validation_bridge_is_required_when_validation_is_separate(self):
-        self.assertIn("Result → Validation Bridge", self.protocol)
-        # B2 preserves the bridge as an evidence-backed four-part narrative,
-        # not a frozen legacy three-question wording template.
-        for required in (
-            "只有存在真实后续分析任务与有效证据时",
-            "主结果 → 分析动机 → 真实证据 → 结论回收",
-            "主结果已回答什么、风险何在、下一段实际检验什么",
-            "已核对主求解证据",
-            "影响核心答案时同步修改摘要",
-            "不为了语言衔接生成新 03B",
-        ):
-            with self.subTest(required=required):
-                self.assertIn(required, self.protocol)
+        section = self.protocol.split("## 给出结果并检验结论\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("风险影响哪项结论", "改变什么、固定什么", "确已验收", "若否决核心答案",
+                            "图表、结论和摘要", "单个样本或情景"):
+            self.assertIn(requirement, section)
 
     def test_optimization_summary_renders_objective_outside_brace(self):
         rendering = self.manifest["core_model_summary_rendering"]["optimization_example"]
@@ -71,8 +59,10 @@ class TestV800V720Regression(unittest.TestCase):
         self.assertIn("concept_chain", self.surface)
 
     def test_page_length_is_diagnostic_not_generation_target(self):
-        self.assertIn("页数只作为覆盖度诊断", self.protocol)
-        self.assertIn("不为达到目标页数", self.protocol)
+        profile = self.runtime["document_length_profile"]
+        self.assertEqual(profile["default"], "adaptive_coverage_diagnostic")
+        self.assertIn("按当届篇幅要求检查成品", self.protocol)
+        self.assertIn("补缺失的题意响应", self.protocol)
 
 
 if __name__ == "__main__":

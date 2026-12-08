@@ -161,12 +161,12 @@ excerpts:
     role: example_use_conditions
     ranges:
     - - null
-      - '## 1. 从“已有关系”暴露真正的建模缺口'
+      - '## 建立能回答问题的关系'
   modules/05_writing/references/model_solution_reasoning_examples.md:
     role: example_use_conditions
     ranges:
     - - null
-      - '## 1. 约束解决哪个遗漏：Open Question → Introduction'
+      - '## 从题目条件写出变量和约束'
   templates/code/starter/analysis_comparison.py:
     role: implementation_use_conditions
     ranges:

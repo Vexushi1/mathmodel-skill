@@ -255,9 +255,6 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertEqual(["key_bridge_relation"], content["include_when_recoverability_requires"])
         self.assertEqual(["supporting_derivation", "routine_algebra"], content["exclude_by_default"])
         self.assertTrue(content["no_formula_dump_rule"])
-        self.assertIn("final_model_relation", self.protocol)
-        self.assertIn("key_bridge_relation", self.protocol)
-        self.assertIn("公式大全", self.protocol)
 
     def test_direct_readout_and_full_inheritance_can_keep_summary_off(self):
         summary = self.reasoning["adaptive_core_model_summary"]
@@ -273,14 +270,12 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertTrue(case["expect"]["must_not_repeat_entire_parent_model"])
         progression = self.reasoning["cross_question_progression"]
         self.assertIn("increment", str(progression).lower())
-        self.assertIn("不从头复制", self.protocol)
 
-    def test_protocol_requires_preflight_without_prompt_keyword(self):
-        self.assertIn("### 1.1 Per-Question Writing Capability Preflight", self.protocol)
-        self.assertIn("用户未再次提醒", self.protocol)
-        self.assertIn("missing", self.protocol)
-        self.assertIn("stale", self.protocol)
-        self.assertIn("求解段开始前再次消费本问 Preflight", self.protocol)
+    def test_author_checks_each_question_before_drafting(self):
+        source = self.protocol.split("## 确认本轮写作输入\n", 1)[1].split("\n## ", 1)[0]
+        for decision in ("哪些公式直接供求解", "集中展示最终模型", "有需证明的性质吗",
+                         "短文、分步还是伪代码", "记录缺失、结果过期或不同记录冲突"):
+            self.assertIn(decision, source)
 
     def test_cleanup_preserves_final_and_bridge_relations(self):
         self.assertIn("final_model_relation", self.cleanup)

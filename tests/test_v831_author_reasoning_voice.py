@@ -13,7 +13,7 @@ from module06_sources import review_text
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-AUTHORITY = "modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释"
+AUTHORITY = "modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文"
 
 
 def read(relative):
@@ -47,16 +47,12 @@ class AuthorReasoningVoiceTests(unittest.TestCase):
         for consumer in ("modules/05_writing/ai_cleanup.md", "modules/06_review_delivery.md"):
             text = review_text(ROOT) if consumer == "modules/06_review_delivery.md" else read(consumer)
             self.assertIn(AUTHORITY.split("modules/05_writing/", 1)[1], text)
-        self.assertIn("### 7.3 作者视角与建模解释", self.protocol)
+        self.assertIn("## 统一术语并规范引用和行文", self.protocol)
 
     def test_reasoning_information_is_not_a_fixed_voice_template(self):
-        section = self.protocol.split("### 7.3 作者视角与建模解释", 1)[1].split("## 8.", 1)[0]
-        for requirement in (
-            "当前缺口", "选择依据", "数学处理", "解释与用途",
-            "不是固定四句话", "论文中可以使用“我们”，也可以使用“本文”，根据语境自然选择，不限制使用比例。",
-            "不能代替证明", "不为增加人工感编造", "不影响真实 AI 使用披露",
-            "简单解析或直接计算问题", "环境与格式不变",
-        ):
+        section = self.protocol.split("## 统一术语并规范引用和行文\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("研究对象或变量作主语", "作者确实作了选择", "推导或已有检验回答",
+                            "尚待验证", "虚构经历"):
             self.assertIn(requirement, section)
         cleanup = read("modules/05_writing/ai_cleanup.md")
         self.assertIn("第一人称与连接词不是禁词", cleanup)

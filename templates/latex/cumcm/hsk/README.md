@@ -1,10 +1,10 @@
 # HSK CUMCM LaTeX 模板
 
-本目录提供论文骨架、模块化源码和渲染示例。一级章节与槽位由 `template_manifest.yaml` 定义；模型、参数、结果和图表取自当前项目。
+本目录提供论文骨架、模块化源码和渲染示例。`template_manifest.yaml` 定义一级章节及条件槽位，当前项目提供模型、参数、结果和图表。
 
 ## 1. 使用入口
 
-先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件，确定骨架与写作范围。随后按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 逐章取得规则并写作；普通正文读 `modules/05_writing/paper_writing_protocol.md` 的对应章节，装配时读 `modules/05_writing/latex.md`。
+先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件，确定骨架与写作范围。按[按当前模板安排章节](../../../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)选取本章写作规则。装配时使用 `modules/05_writing/latex.md`。
 
 从仓库根目录创建新工程。以下示例用于已核实的 2026 国赛项目：
 
@@ -25,7 +25,7 @@ python scripts/instantiate_latex_project.py /path/to/project/final_latex --compe
 | `sections/09_evaluation.tex`、`10_ai_tool_statement.tex` | 模型评价与 AI 使用声明 |
 | `references.bib`、`appendices/appendices.tex` | 参考文献与附录 |
 
-按实际小问启用对应 `\input`。Q4 及以后可复制 Q3 文件并改写；每个一级章或完整小问使用一个文件，长问再按需要拆分。已有工程继续使用当前底稿；`main.tex` 和 `paper.tex` 保留为编译兼容入口，v7 迁移见 `docs/v8_writing_migration.md`。
+按实际小问启用对应 `\input`。Q4 及以后可复制 Q3 文件并改写；每个一级章或完整小问使用一个文件，长问再按需要拆分。已有工程继续使用当前底稿和实际编译入口。
 
 ## 2. 章节与条件槽
 
@@ -40,7 +40,7 @@ python scripts/instantiate_latex_project.py /path/to/project/final_latex --compe
 
 ## 3. 逐问内容与渲染
 
-常规复杂问按 Writing Protocol §3.1 使用“XX模型的建立”“模型求解”“模型求解结果与分析”；有独立检验证据时增加“模型检验”，有实际可比模型或算法对照时使用“模型检验与对照”。简单解析题和后问继承按实际数学任务组织。
+按[按当前模板安排章节](../../../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)组织每问。常规复杂问使用“XX模型的建立”“模型求解”“模型求解结果与分析”；有独立检验证据时增加“模型检验”，有实际可比模型或算法对照时使用“模型检验与对照”。简单解析题和后问继承按实际数学任务组织。
 
 主结果、检验和直接答案在本问闭合；跨问综合检验有独立作用时再单列。写作顺序由 Writing Runtime 管理：逐问结果和评价稳定后写摘要、标题与关键词，再做初稿审查、去 AI、装配和终审。
 

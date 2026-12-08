@@ -1,23 +1,23 @@
+import sys
 import unittest
 from pathlib import Path
-
-from module06_sources import review_text
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+from read_stage import source_chunks
+from reading_plan import SourceReader
 
 
 class TestV718ModelSolutionWritingStyle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.contract_path = ROOT / "core/writing_reasoning_contract.yaml"
-        cls.contract_text = cls.contract_path.read_text(encoding="utf-8")
-        cls.contract = yaml.safe_load(cls.contract_text)
-        cls.protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
+        cls.contract = yaml.safe_load((ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8"))
         cls.cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
-        cls.review = review_text(ROOT)
         cls.module02 = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
         cls.taxonomy = (ROOT / "core/task_taxonomy.yaml").read_text(encoding="utf-8")
         cls.numerical = (ROOT / "core/numerical_verification_contract.yaml").read_text(encoding="utf-8")
@@ -26,196 +26,41 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         cls.project_state = (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")
         cls.router = (ROOT / "core/workflow_router.yaml").read_text(encoding="utf-8")
 
-    def test_single_narrative_authority_exists(self):
-        self.assertEqual(self.contract["schema_version"], "1.11.0")
-        self.assertIn("model_establishment_solution_narrative", self.contract)
-        self.assertEqual(
-            self.contract["model_establishment_solution_narrative"]["governance_level"],
-            "default",
-        )
-        self.assertIn("core/writing_reasoning_contract.yaml", self.protocol)
-        self.assertIn("model_establishment_solution_narrative", self.cleanup)
-        for relative in (
-            "core/model_solution_writing_contract.yaml",
-            "core/model_establishment_writing_contract.yaml",
-            "packs/artifact/model_solution_prose.md",
-            "modules/model_solution_writing.md",
-        ):
-            self.assertFalse((ROOT / relative).exists(), relative)
+    def read_author_section(self, path, *headings):
+        row = SourceReader(ROOT).describe({"path": path, "headings": list(headings)})
+        self.assertEqual(row["resolution"], "exact", (path, headings))
+        return "".join(chunk["text"] for chunk in source_chunks(ROOT, row, None, 17))
 
-    def test_continuous_mathematical_narrative_is_functional_not_report_like(self):
-        rule = self.contract["model_establishment_solution_narrative"]
-        progression = rule["continuous_mathematical_narrative"]["preferred_progression"]
-        self.assertEqual(
-            progression,
-            [
-                "inherit_current_object_or_relation",
-                "identify_next_mathematical_need",
-                "introduce_only_needed_object_or_quantity",
-                "derive_define_or_transform_relation",
-                "state_structural_or_problem_consequence",
-                "continue_to_next_relation_final_model_or_solution",
-            ],
-        )
-        combined_rules = "\n".join(rule["continuous_mathematical_narrative"]["rules"])
-        self.assertIn("报告式罗列", combined_rules)
-        self.assertIn("连续叙事不是“越少标题越好”", combined_rules)
-        self.assertIn("承接当前对象或上一关系", self.protocol)
-        self.assertIn("为什么此时出现", self.protocol)
-        self.assertIn("出现后下一步怎样变化", self.protocol)
+    def test_direct_answer_and_bridge_relation_remain_distinct(self):
+        guide = "modules/05_writing/paper_writing_protocol.md"
+        example = "modules/05_writing/references/model_construction_solution_rationale_examples.md"
+        body = self.read_author_section(guide, "### 从条件推出关键公式")
+        self.assertIn("关键桥接关系", body)
+        self.assertIn("常规代数", body)
+        self.assertNotIn("## 说明算法和求解前提", body)
+        example_body = self.read_author_section(example, "## 建立能回答问题的关系")
+        # One thermodynamic balance determines an unknown directly. Exposure duration
+        # needs a distinct threshold indicator and the time integral on the stated window.
+        self.assertIn(r"Q_{\mathrm{in}}=Q_{\mathrm{out}}+\Delta S", example_body)
+        self.assertIn(r"I(t)=\mathbf 1\{T(t)>T_{\max}\}", example_body)
+        self.assertIn(r"\int_0^H I(t)\,dt", example_body)
 
-    def test_formula_prose_rhythm_consumes_existing_formula_authority(self):
-        narrative = self.contract["model_establishment_solution_narrative"]
-        formula = narrative["formula_prose_rhythm"]
-        self.assertEqual(formula["consumes"], "formula_reasoning_chain")
-        self.assertEqual(
-            formula["functional_sequence"],
-            ["need", "basis", "formula", "meaning", "consequence"],
-        )
-        self.assertIn("当前已知什么", formula["context_recoverability_rule"])
-        self.assertIn("还缺什么关系", formula["context_recoverability_rule"])
-        self.assertIn("关键成立条件", formula["condition_locality_rule"])
-        self.assertIn("失效条件", formula["condition_locality_rule"])
-        self.assertIn("符号已经定义后", formula["meaning_priority"])
-        self.assertIn("公式后优先说明它如何改变判据、可行域、目标、候选域或计算结构", self.protocol)
-        self.assertIn("Formula-Rich Narrative Test", self.protocol)
-        self.assertNotIn("Need：", self.protocol)
-        self.assertNotIn("Basis：", self.protocol)
+    def test_summary_reads_its_complete_rules_without_the_solver_manual(self):
+        body = self.read_author_section("modules/05_writing/paper_writing_protocol.md", "## 撰写固定格式摘要")
+        for requirement in ("摘要与关键词合计不超过一页", "3–4 句话", "不超过 4 行", "以“针对问题X”开头",
+                            "所优化的现实量", "非优化题", "已实施检验", "修正或否决", "两位小数", "3–6 个"):
+            self.assertIn(requirement, body)
+        self.assertNotIn("## 说明算法和求解前提", body)
 
-    def test_formula_rich_paragraphs_split_by_reasoning_unit_not_length(self):
-        narrative = self.contract["model_establishment_solution_narrative"]
-        continuous = narrative["continuous_mathematical_narrative"]
-        self.assertIn("彼此依赖", continuous["reasoning_unit_rule"])
-        self.assertIn("模型选择", continuous["reasoning_unit_rule"])
-        self.assertIn("solver 介绍", continuous["reasoning_unit_rule"])
-        self.assertIn("固定字符数", continuous["paragraph_split_rule"])
-        self.assertIn("公式数", continuous["paragraph_split_rule"])
-
-        self.assertIn("推理单元", self.protocol)
-        self.assertIn("不按字符数、句数、公式数", self.protocol)
-        self.assertIn("信息过载的长句", self.cleanup)
-        self.assertIn("Formula-Rich Narrative Readability Review", self.review)
-
-        audit = self.contract["machine_audit_boundary"]
-        self.assertIn("formula_condition_or_applicability_detached_from_use", audit["may_review"])
-        self.assertIn("paragraph_mixes_unrelated_reasoning_units", audit["may_review"])
-        self.assertIn(
-            "paragraph_quality_from_character_sentence_or_formula_count_only",
-            audit["must_not_claim"],
-        )
-        self.assertIn(
-            "formula_context_completeness_from_connector_presence_only",
-            audit["must_not_claim"],
-        )
-
-    def test_model_section_does_not_repeat_problem_analysis_or_assumption_lists(self):
-        separation = self.contract["model_establishment_solution_narrative"]["stage_separation"]
-        self.assertIn("不重新完整复述问题分析", separation["rule"])
-        self.assertIn("repeated_problem_analysis_in_model_section", separation["review_risks"])
-        self.assertIn("repeated_assumption_list_in_model_section", separation["review_risks"])
-        self.assertIn("默认不重新写一遍问题分析、模型假设和题目要求", self.protocol)
-        self.assertIn("model_establishment_solution_narrative", self.cleanup)
-
-    def test_transition_functions_are_roles_not_phrase_bank(self):
-        transitions = self.contract["model_establishment_solution_narrative"][
-            "transition_function_governance"
-        ]
-        self.assertEqual(
-            transitions["functional_roles"],
-            [
-                "inherit",
-                "gap",
-                "introduce",
-                "transform",
-                "solve_entry",
-                "result_entry",
-                "interpret",
-                "increment",
-            ],
-        )
-        self.assertTrue(transitions["phrase_bank_forbidden"])
-        self.assertIn("不建立推荐连接词词库", self.protocol)
-        self.assertIn("按逻辑功能处理，不按词表机械清除", self.cleanup)
-
-    def test_heading_semantics_use_independent_mathematical_tasks(self):
-        headings = self.contract["model_establishment_solution_narrative"]["professional_heading_semantics"]
-        self.assertFalse(headings["hard_grammar_rule"])
-        self.assertFalse(headings["title_minimality"]["hard_character_limit"])
-        self.assertEqual(headings["authority"], "Paper Writing Protocol §2.1")
-        self.assertNotIn("preferred_pattern", headings)
-        self.assertNotIn("Heading Compression Test", self.cleanup)
-
-    def test_headings_are_judge_readable_without_losing_technical_meaning(self):
-        headings = self.contract["model_establishment_solution_narrative"]["professional_heading_semantics"]
-        self.assertEqual(headings["title_minimality"]["authority"], "Paper Writing Protocol §2.1")
-        self.assertIn("三级标题应准确、清楚、易懂，让读者看出研究对象与任务。", self.protocol)
-        self.assertNotIn("heading_compression_test", headings["title_minimality"])
-        self.assertNotIn("Judge Readability Test", self.protocol)
-        self.assertNotIn("Judge Readability Test", self.cleanup)
-
-    def test_formal_heading_depth_is_three_without_making_level_three_exceptional(self):
-        architecture = self.contract["model_establishment_solution_narrative"][
-            "within_question_subsection_architecture"
-        ]
-        policy = architecture["formal_heading_depth_policy"]
-        self.assertEqual(policy["maximum_semantic_level"], 3)
-        self.assertEqual(policy["allowed_semantic_levels"], [1, 2, 3])
-        self.assertEqual(policy["level_three_status"], "normal_available_level")
-        self.assertEqual(
-            policy["carrier_mapping"]["latex"]["forbidden_formal_heading_commands"],
-            ["paragraph", "subparagraph"],
-        )
-        self.assertIn("不设三级标题数量上限", "\n".join(policy["rules"]))
-        self.assertIn("正式章节禁止四级及以上", "\n".join(policy["rules"]))
-        self.assertIn("Formal Heading Depth", self.protocol)
-        self.assertIn("三级标题可正常使用，用于使论文结构与论述更加清晰。", self.protocol)
-        self.assertIn("不参与论文标题深度判定", self.protocol)
-        self.assertIn("正式章节禁止四级及以上", self.review)
-
-        audit = self.contract["machine_audit_boundary"]
-        self.assertIn("explicit_active_formal_heading_level_greater_than_three", audit["may_block"])
-        self.assertIn("custom_heading_macro_or_style_depth_unresolved", audit["may_review"])
-        self.assertIn("repository_markdown_heading_depth_is_paper_heading_depth", audit["must_not_claim"])
-
-    def test_solver_narrative_is_structure_before_algorithm(self):
-        bridge = self.contract["model_establishment_solution_narrative"]["model_to_solver_bridge"]
-        self.assertEqual(
-            bridge["consumes"],
-            [
-                "structure_before_algorithm",
-                "model_construction_rationale",
-                "solver_justification",
-                "model_solver_validator_roles",
-            ],
-        )
-        order = bridge["first_use_progression"]
-        self.assertLess(order.index("current_model_structure_or_computational_difficulty"), order.index("solver_family_fit"))
-        self.assertLess(order.index("exploitable_property_or_completed_simplification"), order.index("solver_family_fit"))
-        self.assertLess(order.index("solver_required_property_and_current_scope"), order.index("solver_family_fit"))
-        self.assertTrue(bridge["generic_algorithm_praise_is_insufficient"])
-        self.assertIn("不用“下面进行模型求解”作为唯一过渡", self.protocol)
-        self.assertIn("求解顺序", self.cleanup)
-
-    def test_result_adjacent_interpretation_has_three_adaptive_profiles(self):
-        result_rule = self.contract["model_establishment_solution_narrative"][
-            "result_adjacent_interpretation"
-        ]
-        self.assertEqual(
-            set(result_rule["profiles"]),
-            {"point_optimum_or_parameter", "curve_or_figure", "algorithm_accuracy_or_validation"},
-        )
-        self.assertIn("support_modify_or_reject_target_claim", result_rule["profiles"]["algorithm_accuracy_or_validation"]["preferred_progression"])
-        self.assertIn("关键结果出现后要在邻近位置完成", self.protocol)
-        self.assertIn("核心图表的结果、现象、范围、条件、当前作用和唯一一次必要解释均保留", self.cleanup)
-        self.assertIn("句数、句序与词语按内容确定", self.cleanup)
-
-    def test_cross_question_language_keeps_incremental_writing(self):
-        rule = self.contract["model_establishment_solution_narrative"]["cross_question_language"]
-        self.assertEqual(rule["consumes"], "cross_question_progression")
-        self.assertIn("只展开新增数学关系与求解变化", rule["rule"])
-        self.assertIn("如果 solver 更换", rule["rule"])
-        self.assertIn("共同轨迹、共同概率关系或共同网络结构不从头复制", self.protocol)
-        self.assertIn("同理", self.protocol)
+    def test_one_question_handoff_does_not_request_an_assembled_file_boundary(self):
+        guide = "modules/05_writing/paper_writing_protocol.md"
+        local = self.read_author_section(guide, "### 连接段落与各问")
+        assembled = self.read_author_section(guide, "### 核对装配后的章节交接")
+        self.assertIn("独立小问", local)
+        self.assertIn("新增判据或约束", local)
+        self.assertNotIn("### 核对装配后的章节交接", local)
+        self.assertIn("实际装配顺序", assembled)
+        self.assertNotIn("### 连接段落与各问", assembled)
 
     def test_cleanup_risks_are_review_or_warning_not_new_blocking_semantics(self):
         audit = self.contract["machine_audit_boundary"]
@@ -233,22 +78,11 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertTrue(narrative_risks <= review_or_warn)
         self.assertTrue(narrative_risks.isdisjoint(set(audit["may_block"])))
         self.assertNotIn("generic_heading_density", review_or_warn | set(audit["may_block"]))
-        # CUMCM D: Cleanup no longer independently judges mathematical narrative.
-        self.assertIn("机器审计不得自动重写正文", self.cleanup)
         self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
         self.assertIn("已被当前结果、图表或引用支持的结果说明", self.cleanup)
         self.assertNotIn("仅编辑**不承担定义、证明、约束、数值、事实或证据功能**的句子", self.cleanup)
         self.assertIn("narrative_quality_from_connector_words_only", audit["must_not_claim"])
         self.assertIn("heading_quality_from_character_count_only", audit["must_not_claim"])
-
-    def test_solver_narrative_uses_the_shared_prose_rules(self):
-        anti_template = "\n".join(
-            self.contract["model_establishment_solution_narrative"]["anti_template_boundary"]
-        )
-        self.assertEqual(anti_template, "见 scope.anti_template_boundary。")
-        self.assertEqual(self.contract["scope"]["anti_template_boundary"], ["正文避免无必要地连续重复句式；摘要已规定的固定句式除外。"])
-        self.assertIn("first_use_chain", self.contract["solver_justification"])
-        self.assertIn("alternative_method_rule", self.contract["solver_justification"])
 
     def test_no_modeling_or_runtime_gate_schema_expansion(self):
         forbidden_tokens = (

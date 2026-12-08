@@ -50,7 +50,6 @@ rule_governance:
         - model_solver_validator_role_separation
         - first_use_solver_justification
         - solver_precondition_closure
-        - model_establishment_solution_narrative
         - adaptive_subsection_separation
         - section_title_minimality
         - subsection_granularity
@@ -203,6 +202,7 @@ formula_reasoning_chain:
       正文不得机械显示内部合同列名。
 
 adaptive_core_model_summary:
+  presentation: templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering
   governance_level: default
   semantic_summary_mode:
     field_role: mathematical_narrative_need
@@ -482,536 +482,18 @@ solver_justification:
       - convergence_or_global_optimality_from_algorithm_name
       - precondition_satisfaction_from_method_name_or_keywords_only
 
-model_establishment_solution_narrative:
-  governance_level: default
-  scope:
-    - model_establishment
-    - model_solution
-    - result_adjacent_interpretation
-    - within_question_subsection_architecture
-    - detail_allocation
-    - figure_result_narrative
-  principle: >-
-    保持已批准的数学语义，按当前对象、关系、计算困难与证据推进。
-    正文组织和表达执行 Paper Writing Protocol §2–§13。
-  authority_links:
-    formula_semantics: formula_reasoning_chain
-    formula_roles: formula_reasoning_chain.formula_role_taxonomy
-    shared_foundation: shared_foundation
-    cross_question_progression: cross_question_progression
-    structure_before_algorithm: structure_before_algorithm
-    model_construction_rationale: model_construction_rationale
-    solver_justification: solver_justification
-    role_separation: model_solver_validator_roles
-    subsection_granularity: subsection_granularity
-    numerical_parameter_rationale: numerical_parameter_evidence
-    paragraph_necessity: paragraph_necessity
-    claim_strength: claim_strength_calibration
-  stage_separation:
-    rule: >-
-      模型建立不重新完整复述问题分析、模型假设或题目要求；只承接当前关系所需的条件及其对公式、边界的直接后果。
-    review_risks:
-      - repeated_problem_analysis_in_model_section
-      - repeated_assumption_list_in_model_section
-      - repeated_prompt_restatement_before_model_derivation
-  continuous_mathematical_narrative:
-    preferred_progression:
-      - inherit_current_object_or_relation
-      - identify_next_mathematical_need
-      - introduce_only_needed_object_or_quantity
-      - derive_define_or_transform_relation
-      - state_structural_or_problem_consequence
-      - continue_to_next_relation_final_model_or_solution
-    reasoning_unit_rule: >-
-      彼此依赖的推理动作可在同段连续展开；模型选择、solver 介绍、指标定义、结果解释若无直接依赖或证据来源不同，则分段。
-    paragraph_split_rule: >-
-      按语义依赖、对象、证据角色和下游任务分段，不按固定字符数、句数、公式数或版面长度切分；完整短段可独立，长链可跨段。
-    rules:
-      - 相邻公式服务同一数学任务时优先连续推演，不为每个关系机械命名一个“模型”。
-      - 一个自然段可同时承担解释、公式与下游用途，只要逻辑连续；不要求“公式一段、解释一段”。
-      - “建立A模型—建立B模型—采用C算法”的报告式罗列应重写为对象关系怎样逐步产生下一数学任务。
-      - 连续性不能成为删除边界条件、异常、反例或必要定义的理由。
-      - 连续叙事不是“越少标题越好”；真实独立的证明、结构化简、参数证据或 solver stage 若合并后降低导航性，应保留短标题。
-  formula_prose_rhythm:
-    consumes: formula_reasoning_chain
-    functional_sequence: [need, basis, formula, meaning, consequence]
-    context_recoverability_rule: >-
-      非显然公式或公式组的邻近正文应说明当前已知什么、还缺什么关系、本式的依据及后续作用；表达方式见 Paper Writing Protocol §7。
-    compression_rule: >-
-      need、basis、meaning、consequence 可合并表达；核心关系仍须交代此时引入的理由与下一步用途。
-    condition_locality_rule: >-
-      关键成立条件、近似范围、定义域、边界、局部性和失效条件贴近首次使用处；邻近段或明确锚点已有完整条件时可引用。
-    meaning_priority: >-
-      首次出现先定义符号；符号已经定义后，优先解释公式对结构、可行域、判据或下一计算的作用。
-    low_value_patterns:
-      - source_free_related_theory_statement
-      - repeated_symbol_translation_without_new_role
-      - formula_declared_as_model_without_downstream_consequence
-  transition_function_governance:
-    principle: 按真实逻辑功能组织过渡，表达方式见 Paper Writing Protocol §7–§8。
-    functional_roles:
-      - inherit
-      - gap
-      - introduce
-      - transform
-      - solve_entry
-      - result_entry
-      - interpret
-      - increment
-    rule: >-
-      过渡须传递对象、困难、转化、求解入口或结果含义；无此作用的阶段预告删除或并入有效句。
-    phrase_bank_forbidden: true
-  professional_heading_semantics:
-    governance_level: default
-    authority: Paper Writing Protocol §2.1
-    title_minimality:
-      authority: Paper Writing Protocol §2.1
-      hard_character_limit: false
-    hard_grammar_rule: false
-  within_question_subsection_architecture:
-    governance_level: default
-    scope_boundary:
-      preserves_top_level_paper_skeleton: true
-      may_reorder_top_level_sections: false
-      may_reorder_question_sections: false
-      applies_inside:
-        - data_or_preprocessing_section_when_active
-        - shared_foundation_section_when_active
-        - question_model_establishment_solution_section
-        - local_validation_section_when_active
-    formal_heading_depth_policy:
-      applies_to: active_formal_paper_headings
-      maximum_semantic_level: 3
-      allowed_semantic_levels: [1, 2, 3]
-      level_three_status: normal_available_level
-      rules:
-        - 一级、二级、三级都是正常可用的正式章节层级；三级不是例外权限，也不是必须使用的配额，不设三级标题数量上限。
-        - 正式章节禁止四级及以上；不得用无编号子标题、加粗独立行、列表项或自定义样式包装新的第四层章节语义。
-        - 已到三级仍需展开复杂推理时，使用连续自然段、公式组、证明分情况、算法步骤或说明句，不新增第四层标题。
-        - 不得以三级上限为由删除 Part C 要求保留的正文推导、证明、关键条件或证据链。
-      carrier_mapping:
-        latex:
-          level_1: section
-          level_2: subsection
-          level_3: subsubsection
-          forbidden_formal_heading_commands: [paragraph, subparagraph]
-        markdown:
-          maximum_semantic_level: 3
-          rule: map_by_final_paper_semantics_not_repository_markdown_hash_count
-        docx:
-          allowed_outline_levels: [1, 2, 3]
-          explicit_styles: ["Heading 1", "Heading 2", "Heading 3"]
-          custom_style_requires_outline_level_check: true
-      exclusions:
-        - paper_title_or_cover_metadata
-        - proof_case_or_subcase_labels
-        - algorithm_steps
-        - equation_numbering
-        - table_internal_grouping
-        - repository_maintenance_markdown
-        - code_comments_or_examples
-        - inactive_template_text
-      machine_audit_scope:
-        may_block:
-          - explicit_active_formal_heading_level_greater_than_three
-        may_review:
-          - custom_heading_macro_or_style_depth_unresolved
-        must_not_claim:
-          - repository_markdown_heading_depth_is_paper_heading_depth
-          - level_three_is_invalid_from_count_only
-          - proof_case_algorithm_step_or_table_group_is_heading_depth
-    principle: >-
-      保持论文大章节及问题顺序；本问内部按真实数学依赖与求解认知顺序安排小节、公式、solver、结果和验证。
-    ordering_basis:
-      - local_mathematical_dependency
-      - local_solution_reasoning_sequence
-      - model_before_solver
-      - evidence_before_local_conclusion
-    heading_basis: Paper Writing Protocol §2–3.1
-    cumcm_default_second_level:
-      scope: CUMCM_question_sections_with_independent_complex_tasks
-      governance_level: default
-      status: preferred_functional_structure_not_literal_heading_quota
-      template_title_authority: templates/latex/cumcm/hsk/template_manifest.yaml#cumcm_question_section
-      functional_order: [model, solve, result, validate]
-      heading_by_role:
-        model: "XX模型的建立"
-        solve: 模型求解
-        result: 模型求解结果与分析
-        validate_without_comparison: 模型检验
-        validate_with_comparison: 模型检验与对照
-      normal_title_preservation: 见 Paper Writing Protocol §3.1。
-      role_duties:
-        model: 说明当前数学缺口、为何选择该模型结构、关键关系的来源及最终模型的闭合。
-        solve: 说明当前模型为何适用所选求解方式、本题特定算法处理、关键精度与输出映射。
-        result: 先给出直接答案与决定性图表数值，再就地解释其题意。
-        validate: 针对真实风险或备选方法使用已验收证据检验结论、明确稳定范围及失效边界。
-      heading_choice_rule: 见 Paper Writing Protocol §3.1。
-      optional_validation_rule: >-
-        独立且有真实证据的检验或对照任务设置 VALIDATE；无此任务时省略，不补造实验、图或 03B。
-      comparison_naming_rule: >-
-        已执行并验收的可比 model comparator 或 algorithm comparator 使用“模型检验与对照”，并说明比较类型；
-        仅参数、场景或敏感性检验且无独立 comparator 时使用“模型检验”。标题对应实际 accepted evidence。
-      local_result_rule: >-
-        “模型求解结果与分析”就地呈现关键答案、决定性趋势和数值含义。
-    third_level_judge_readability:
-      governance_level: default
-      authority: Paper Writing Protocol §2.1
-    adaptive_separation:
-      authority: Paper Writing Protocol §2.2
-    local_dependency_rule: >-
-      本问任务 B 依赖 A 的定义、判据、可行域、目标或计算时，先完成 A；solver 不早于模型结构，结果不早于计算依据，验证不早于主结果。
-    top_level_skeleton_rule: >-
-      沿用 Template Manifest 的“符号说明 → 数据/预处理 → 共享基础 → 问题一 → 问题二 → ……”骨架和可选章条件。
-    python_log_rule: >-
-      正文按数学认知顺序展开；读取、缓存、并行、保存等实现细节仅在影响方法或结论复现时入文。
-    cross_question_rule: >-
-      后问在本章说明真实继承和新增任务，保持问题章节顺序及专属内容归属。
-    data_section_internal_order:
-      - model_required_data_object_or_field
-      - necessary_quality_treatment
-      - necessary_transform_or_constructed_quantity
-      - direct_input_to_downstream_model
-    shared_foundation_internal_order:
-      - shared_object_coordinate_or_index
-      - shared_definition
-      - shared_core_relation
-      - common_output_actually_consumed_by_later_questions
-    rules:
-      - 小节组织见 Paper Writing Protocol §2、§3.1。
-      - 不为小节对称或版式整齐新增不存在的数学任务。
-    machine_audit_scope:
-      may_review:
-        - subsection_order_breaks_local_dependency
-        - subsection_overmerged_despite_independent_tasks
-        - subsection_fragmented_without_independent_task
-        - top_level_framework_reordered_by_writing_rule
-      must_not_claim:
-        - correct_subsection_order_from_heading_words_only
-        - local_dependency_from_paragraph_position_only
-        - top_level_reordering_is_allowed_for_better_flow
-        - subsection_quality_from_heading_length_or_count_only
-  detail_allocation_governance:
-    governance_level: default
-    principle: >-
-      按内容对模型成立、求解、结果可信和答案的作用分配篇幅；详写意味着关键信息链完整，不等于字数更长。
-    role_allocation_review: >-
-      按真实任务分配 MODEL/SOLVE/RESULT/VALIDATE，再确定小节。
-      优先保留建模理由与核心推导、solver 适配及前提、直接答案与解释、实际检验与对照；具体组织见 Paper Writing Protocol §3、§7–§11。
-      普通定义和算法背景不挤占核心链，各功能槽不设字数、图数或标题配额。
-    expand_when_any:
-      - determines_model_structure
-      - determines_predicate_or_boundary
-      - determines_feasible_region_or_decisive_constraint
-      - nontrivial_reduction_or_transformation
-      - determines_solver_fit
-      - determines_answer
-      - determines_validation_claim
-      - likely_reviewer_challenge
-    expand_information_chain:
-      - why_needed
-      - basis_or_source
-      - derivation_or_treatment
-      - structural_result_or_downstream_effect
-    support_with_compact_complete_information:
-      - first_definition_of_major_variable
-      - necessary_parameter_source
-      - ordinary_constraint_explanation
-      - problem_specific_solver_encoding
-      - termination_or_accuracy_condition
-      - basic_interpretation_of_core_figure_or_table
-    compress_when_any:
-      - routine_algebra
-      - repeated_symbol_translation
-      - unchanged_inherited_relation
-      - generic_algorithm_background
-      - generic_algorithm_advantage
-      - nondecisive_intermediate_value
-      - simple_unit_conversion
-      - table_or_curve_repetition
-    move_to_appendix_when_any:
-      - implementation_detail
-      - exhaustive_candidate_log
-      - full_code
-      - nonessential_parameter_sweep
-      - repeated_nondecisive_figure
-      - supplementary_noncore_derivation_or_repeated_expansion
-    appendix_boundary_rule: >-
-      只有在移走后正文仍能完整恢复模型成立、关键变换/化简、初边值或约束来源、主要 solver 前提与结论来源时才允许外置；
-      “篇幅长”“不是最终公式”“supporting_derivation”“已有代码可复现”均不能单独构成外置依据。
-    formula_rules:
-      final_model_relation: 必须保留，并让评委恢复 solver/validator/决策规则实际消费的目标、关系、约束、状态方程或判据。
-      key_bridge_relation: 若删除会造成机理—判据—证明—降维—边界—最终模型之间的关键依赖断裂，则保留其必要来源、推导与下游作用，不得仅因其不是最终 solver 输入而删除。
-      supporting_derivation: 按数学作用压缩或保留；若是恢复本题非显然核心推导、关键变换/化简、初边值/约束来源、solver 前提或核心证明不可缺少的步骤，必须在正文可恢复，不得仅因角色名、篇幅或排版移出正文；不机械进入最终模型汇总。
-      routine_algebra: 优先压缩或省略，默认不进入 Core Formula Trace。
-      standard_relation: 只说明本题适用条件与进入当前模型的方式，不展开教科书式长介绍。
-    solver_rules:
-      expand: [solver_fit, problem_specific_encoding, objective_evaluation, constraint_handling, key_parameters_initialization_accuracy_termination, output_mapping]
-      compress: [algorithm_history, generic_advantages, unrelated_standard_update_equations, unchanged_standard_operator_detail]
-    result_rules:
-      expand: [answer_decisive_value, strategy_decisive_trend_threshold_or_turning_point, decisive_active_constraint, result_mechanism, direct_question_implication, validation_effect_on_claim]
-      compress: [table_cell_repetition, curve_point_repetition, nondecisive_auxiliary_metric, already_visible_number_without_new_interpretation]
-    no_word_count_rule: true
-    simple_problem_anti_bloat: true
-    simple_problem_rule: >-
-      直接解析或简单计算题只保留必要信息；小节、算法、模型汇总、图和验证按实际需要设置。
-    machine_audit_scope:
-      may_review:
-        - decisive_derivation_overcompressed
-        - routine_content_overexpanded
-      must_not_claim:
-        - detail_quality_from_word_count_only
-        - derivation_completeness_from_formula_count_only
-        - importance_from_section_length_only
-  model_to_solver_bridge:
-    consumes: [structure_before_algorithm, model_construction_rationale, solver_justification, model_solver_validator_roles]
-    first_use_progression:
-      - current_model_structure_or_computational_difficulty
-      - exploitable_property_or_completed_simplification
-      - solver_required_property_and_current_scope
-      - direct_or_conventional_method_limitation_when_real
-      - solver_family_fit
-      - problem_specific_encoding_search_object_or_constraint_handling
-      - parameter_accuracy_termination_or_convergence_condition
-      - map_solver_output_back_to_model_variables
-    bridge_rule: >-
-      solver 入口说明当前可计算结构、困难、可利用性质、必要前提、搜索对象或目标评价方式；表达见 Paper Writing Protocol §8。
-    method_introduction_rule: >-
-      标准算法只介绍本题的变量、目标、约束、参数、初值和停止规则；有实际改进时说明新增算子、更新规则及所解决的困难。
-    generic_algorithm_praise_is_insufficient: true
-  result_adjacent_interpretation:
-    principle: 核心结果附近解释数学或现实含义，按 Paper Writing Protocol §8、§13 提炼决定性信息。
-    profiles:
-      point_optimum_or_parameter:
-        preferred_progression:
-          - key_value_or_parameter_combination
-          - actual_decision_meaning
-          - decisive_constraint_or_feasibility_status_when_relevant
-          - mechanism_or_model_reason
-          - direct_answer
-      curve_or_figure:
-        preferred_progression:
-          - identify_relation_and_local_role
-          - characterize_decisive_feature
-          - quantify_decisive_value_when_needed
-          - connect_feature_to_current_question
-          - explain_supported_reason_when_available
-          - close_to_answer_or_next_step_when_needed
-      algorithm_accuracy_or_validation:
-        preferred_progression:
-          - comparison_metric
-          - difference_or_error
-          - whether_core_conclusion_changes
-          - support_modify_or_reject_target_claim
-    rule: >-
-      按当前证据组合上述信息功能，不设固定句数或统一图表叙述模式。
-  figure_result_narrative:
-    governance_level: default
-    functional_sequence:
-      - identify_relation_and_local_role
-      - characterize_decisive_feature
-      - quantify_decisive_value_when_needed
-      - connect_feature_to_current_question
-      - explain_supported_reason_when_available
-      - close_to_answer_or_next_step_when_needed
-    identity_rule: >-
-      首次引用图时说明对象关系和当前作用；具体表达见 Paper Writing Protocol §13。
-    caption_body_role_rule: >-
-      图题负责识别对象、关系、范围和统计口径；坐标轴、图例、colorbar、panel label 和直接标注负责读数；正文负责决定性特征、解释和题意。各层分工见 Paper Writing Protocol §13。
-    feature_rule: >-
-      按当前结论提炼决定性趋势、极值、拐点、阈值、区间、分组差异、空间结构或异常。
-    quantify_rule: >-
-      正文量化决定判断的阈值、极值、区间、误差、变化量和时间/坐标，精度按 Numeric Profile。
-    question_link_rule: >-
-      说明关键特征怎样支持参数范围、策略、题目要求、当前答案或下一步求解。
-    cause_rule: >-
-      原因须有当前模型或证据支持；依据不足时只描述已确认现象与问题含义，具体来源见 Paper Writing Protocol §13。
-    closure_rule: >-
-      关键图证据尚未接到答案时，补明当前结论、参数区间或下一步输入；已有收束时省略重复总结。
-    cumcm_evidence_slot_placement:
-      principle: >-
-        图表放在首次支撑关键判断或答案处，主要落点呈现一次，其余章节按编号回指；实际落位执行 Paper Writing Protocol §13.0。
-      default_by_primary_role:
-        model: 机理、几何、网络结构及关键约束来源示意，支撑模型关系和判据。
-        solve: 算法实际计算逻辑、必要的离散精度、残差、收敛和可行性证据。
-        result: 本问直接答案、最优方案、时空轨迹、预测、分布及决定性比较。
-        validate: 独立敏感性、鲁棒性、外样本、替代模型及同模型多算法对照证据。
-      exception_rule: >-
-        若当前图实际承担另一功能槽的核心推断，则按真实 Figure role 与正文消费位置就地放置；
-        同形态参数曲线可分别用于 SOLVE 的数值精度选择与 VALIDATE 的结论稳健性。
-        主计算内在数值合法性不自动等于 03B 结果深化；收敛图不能单独证明全局最优。
-      reuse_existing_evidence: >-
-        复用 current 模型论文框架的二/三级规划、论文与图表映射和既有 Figure ID、Figure Contract 的
-        Core conclusion、Paper location、Caption duty；不新增强制记录表、数据来源或语义位置校验器。
-        只有已验收的 current 数值/图证据可入文，03B 缺失时不得补造敏感性与对照图。
-        预登记到正文的盘点、落位和实际引用回填统一消费 modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型，在 CUMCM HSK 骨架中按实际小问落位。
-      figure_table_prose_rule: >-
-        图表紧邻首次有效引用和决定性解释，各层职责见 Paper Writing Protocol §13；精确单点结果优先文字或表格。
-      revision_boundary: >-
-        只修改图表论文落点、caption 或邻近正文时，不使已批准数学模型或 accepted 数值自动失效，
-        也不触发主计算或 03B 重算；但相应 Figure/Framework、LaTeX source bundle、
-        结果审计与编译证明须按已有 stale 和 hash 规则同步。
-    placement_preferences:
-      - introduce_local_role -> figure -> nearby_feature_value_question_link_reason -> next_local_task
-      - short_introduction -> decisive_value_when_needed -> figure -> interpretation_and_closure
-    multi_panel_rule: >-
-      先说明共同问题，再解释各 panel 的独立贡献；重复趋势合并说明。
-    adaptive_profiles:
-      parameter_response_or_sensitivity: [trend, threshold, stable_interval, conclusion_change]
-      optimization_convergence: [objective_change, stable_region, termination_or_accuracy_support, no_global_optimum_inference]
-      prediction_or_fit: [main_trend, decisive_deviation, abnormal_interval, error_metric_link]
-      spatial_or_network: [location_or_structure, cluster_connectivity_or_path_feature, decision_implication]
-      mechanism_or_geometry: [critical_state, relative_position, boundary_relation, predicate_link]
-    rules:
-      - not_caption_repetition
-      - not_point_by_point_reading
-      - not_fixed_sentence_count
-      - not_same_pattern_for_every_figure
-      - reason_must_be_supported_by_model_or_evidence
-      - interpretation_must_remain_local_to_current_question_or_next_local_step
-    machine_audit_scope:
-      may_review:
-        - figure_without_identity_or_local_role
-        - figure_feature_without_question_link
-        - unsupported_figure_cause
-        - detached_figure_summary
-      must_not_claim:
-        - figure_quality_from_presence_of_figure_reference_only
-        - supported_reason_from_causal_words_only
-        - result_correctness_from_visual_pattern_only
-        - narrative_quality_from_sentence_count_only
-  table_result_readability:
-    governance_level: default
-    purpose: >-
-      按 Paper Writing Protocol §13 呈现可独立读懂的表格，保持 accepted workbook 的数值、单位、指标定义和精度。
-    title_rule: >-
-      表题说明研究对象、比较内容或关系，并按需补充时间、地区、场景、样本和统计口径。
-    header_rule: >-
-      列名说明现实含义，必要时保留符号或邻近解释；表头或表注给出符合实际量纲的单位。
-    row_label_rule: >-
-      行名用可读的模型、方案、样本、地区或场景名称；确需追踪的 run id、代码名、文件名或实验号同时给出显示名称。
-    comparison_context_rule: >-
-      交代比较基准、时间/场景、样本和 baseline；区分计算口径不同的同名指标。
-    metric_direction_rule: >-
-      按指标实际定义说明优劣方向；上下文已明确时复用，否则在表头、表注或邻近正文补明。
-    dimensionless_rule: >-
-      无量纲量标明“无量纲”或给出清楚定义，单位以实际量纲为准。
-    primary_question_rule: >-
-      一张表服务一个主要比较问题；无关任务拆表或分组，保留可读字号、完整列名和单位。
-    source_precision_invariant: >-
-      可读性修改只改变显示名称、说明和布局，不改变 accepted 数值、单位、百分比/百分点口径、绝对/相对误差定义、排序规则或 Numeric Profile 精度。
-      题目指定表格格式和官方输出结构优先，不得为了论文美观改写工作簿字段或提交格式。
-    caption_body_role_rule: >-
-      表题识别比较任务，表头/行名/表注提供读数条件，正文提炼决定性差异、排序、约束状态、不确定区间及题意，不逐格复述。
-    machine_audit_scope:
-      may_review:
-        - table_internal_identifier_exposed_without_display_context
-        - table_metric_direction_or_comparison_scope_unclear
-        - table_unit_or_dimension_context_missing_when_registered
-        - table_body_repeats_cells_without_question_link
-      must_not_claim:
-        - table_quality_from_column_count_only
-        - metric_direction_from_metric_name_only
-        - unit_correctness_from_header_string_only
-        - semantic_equivalence_from_display_label_similarity_only
-  cross_question_language:
-    consumes: cross_question_progression
-    rule: >-
-      后问承接已继承结构，说明新增条件及失效部分，只展开新增数学关系与求解变化。
-      沿用 solver 时说明保留的结构；如果 solver 更换，说明结构变化带来的求解需求。保持问题章节顺序，表达见 Paper Writing Protocol §12。
-  question_section_narrative_closure:
-    governance_level: default
-    principle: >-
-      本章内闭合“数学任务 → 模型 → solver → 结果解释 → 本问答案”；该检查没有权限重排全文大章节，表达见 Paper Writing Protocol §11、§15。
-    closure_checks:
-      - local_prerequisite_before_use
-      - model_rationale_recoverable_when_nontrivial
-      - model_semantics_closed_before_solver
-      - solver_preconditions_closed_when_material
-      - solver_output_mapped_to_model_variable_or_answer
-      - decisive_result_has_nearby_interpretation
-      - current_question_directly_answered
-      - local_validation_targets_declared_claim_when_present
-      - no_question_specific_content_moved_across_top_level_question_sections
-    optional_final_sentence_rule: >-
-      末段已直接回答本问即为闭合，无须另设“小问结论”或固定总结句。
-    top_level_guard: >-
-      闭环审查限定在当前问题大章节内，保持 Template Manifest 的一级骨架。
-    machine_audit_scope:
-      may_review:
-        - local_question_section_not_closed_to_answer
-        - top_level_framework_reordered_by_writing_rule
-      must_not_claim:
-        - answer_correctness_from_presence_of_summary_sentence
-        - closure_from_section_order_only
-  prose_target:
-    analysis_sentence_should_add_one_of:
-      - why_model_structure_is_needed
-      - why_formula_is_needed
-      - model_applicability_or_boundary
-      - parameter_or_constraint_source
-      - structural_simplification_or_transformation
-      - solver_fit
-      - result_mechanism_or_reason
-      - direct_question_implication
-      - boundary_or_exception_effect
-    rule: >-
-      分析须增加具体数学、求解或证据信息；正文表达按 Paper Writing Protocol §7.3 执行。
-  anti_template_boundary:
-    - 见 scope.anti_template_boundary。
-  machine_audit_scope:
-    may_review:
-      - report_like_model_listing
-      - model_choice_without_recoverable_gap_or_rationale
-      - applicability_claim_without_local_basis
-      - reduction_provenance_wording_conflict
-      - formula_without_need_or_consequence
-      - solver_first_narrative
-      - solver_precondition_missing_for_declared_dependency
-      - subsection_overmerged_despite_independent_tasks
-      - subsection_fragmented_without_independent_task
-      - management_transition
-      - detached_result_interpretation
-      - repeated_problem_analysis_in_model_section
-      - subsection_order_breaks_local_dependency
-      - top_level_framework_reordered_by_writing_rule
-      - decisive_derivation_overcompressed
-      - routine_content_overexpanded
-      - figure_without_identity_or_local_role
-      - figure_feature_without_question_link
-      - unsupported_figure_cause
-      - detached_figure_summary
-      - local_question_section_not_closed_to_answer
-      - formula_condition_or_applicability_detached_from_use
-      - paragraph_mixes_unrelated_reasoning_units
-    must_not_claim:
-      - narrative_quality_from_connector_words_only
-      - heading_quality_from_grammar_pattern_only
-      - heading_quality_from_character_count_only
-      - solver_fit_from_algorithm_name_only
-      - solver_precondition_satisfaction_from_algorithm_name_only
-      - paragraph_quality_from_character_sentence_or_formula_count_only
-      - formula_context_completeness_from_connector_presence_only
-      - model_applicability_from_model_name_only
-      - result_interpretation_quality_from_distance_or_paragraph_count_only
-      - mathematical_correctness_from_prose_flow
-      - detail_quality_from_word_count_only
-      - figure_quality_from_figure_reference_only
-      - local_dependency_from_surface_order_only
-
 subsection_granularity:
   governance_level: default
   scope: within_question_sections_only
   principle: >-
-    按 Paper Writing Protocol §2–§3.1 组织本问二级/三级小节，保持复杂模型的导航与简单模型的连续性；一级骨架不变。
+    按写作规范“按当前模板安排章节”组织本问二级/三级小节，保持复杂模型的导航与简单模型的连续性；一级骨架不变。
   preferred_question_section_shape:
     - model_construction
     - model_solution
     - result_analysis
     - optional_validation_sensitivity_or_robustness
-  cumcm_default_second_level_authority: model_establishment_solution_narrative.within_question_subsection_architecture.cumcm_default_second_level
-  cumcm_third_level_readability_authority: model_establishment_solution_narrative.within_question_subsection_architecture.third_level_judge_readability
-  result_third_level_rule: 模型求解结果与分析按 Paper Writing Protocol §2.2 使用三级标题，不把主要结果解释推迟到模型检验。
+  heading_authority: modules/05_writing/paper_writing_protocol.md#按当前模板安排章节
+  result_third_level_rule: 模型求解结果与分析按写作规范“按当前模板安排章节”使用三级标题，不把主要结果解释推迟到模型检验。
   hard_count_limit: false
   hard_title_length_limit: false
   machine_audit_scope:
@@ -1435,7 +917,7 @@ paragraph_necessity:
     - result_evidence
     - necessary_boundary
   rule: >-
-    段落须有上述信息作用；保留建模选择、取舍理由和成立边界，按 Paper Writing Protocol §5、§7–§9 处理重复。
+    段落须有上述信息作用；保留建模选择、取舍理由和成立边界，按 写作规范“连接段落与各问” 处理重复。
     没有新增公式或数值也可承担必要解释；沿用现有项目记录。
   common_removal_targets:
     - generic_algorithm_history
@@ -1478,7 +960,7 @@ paper_fragment_stale_governance:
 prose_style:
   name: evidence_driven_undergraduate_academic
   target: >-
-    规范、朴素、具体，保持技术含义；表达方式见 Paper Writing Protocol §7.3、§16。
+    规范、朴素、具体，保持技术含义；表达方式见 写作规范“统一术语并规范引用和行文”。
   preferred_sentence_flow:
     - concrete_object_or_condition
     - current_mathematical_difficulty
@@ -1494,7 +976,7 @@ prose_style:
     - mechanical_synonym_replacement
     - unsupported_boastful_claim_strength
   human_reasoning_trace:
-    prose_authority: modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释
+    prose_authority: modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
     principle: >-
       作者表达呈现可核查的建模思考及证据，按 prose_authority 执行；身份与代词频率不作为评价目标。
     speech_acts:
@@ -1527,7 +1009,7 @@ prose_style:
         发问后给出相邻推导、真实检验、明确后续任务，或标明尚未验证。
     subject_roles:
       quota: none
-      rule: 见 Paper Writing Protocol §7.3.2。
+      rule: 见 写作规范“解释模型如何建立”。
     claim_strength_alignment:
       levels:
         - mathematical_fact
@@ -1550,10 +1032,10 @@ prose_style:
       - fixed_phrase_rotation_for_human_impression
 
 problem_background:
-  authority: modules/05_writing/paper_writing_protocol.md#6.1-问题重述
+  authority: modules/05_writing/paper_writing_protocol.md#问题重述
 
 model_evaluation:
-  authority: modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录
+  authority: modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录
 
 machine_audit_boundary:
   report_only_for_semantic_style_risks: true
@@ -1654,24 +1136,6 @@ v8_compatibility:
       ordinary_prose: modules/05_writing/paper_writing_protocol.md
       latex_rendering: modules/05_writing/latex.md
     removal_not_before_skill_version: 9.0.0
-  adaptive_core_model_summary:
-    status: readable_compatibility_mapping
-    semantic_summary_mode_field: adaptive_core_model_summary.semantic_summary_mode.values
-    legacy_semantic_alias_field: adaptive_core_model_summary.modes
-    rendering_mode_field: templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering.rendering_mode.values
-    semantic_to_rendering_mode:
-      required: displayed
-      inline: inline
-      not_applicable: omitted
-    old_to_new_modes:
-      required: displayed
-      inline: inline
-      not_applicable: omitted
-    legacy_mapping_field:
-      status: deprecated_read_only_alias
-      canonical_field: semantic_to_rendering_mode
-      removal_not_before_skill_version: 9.0.0
-    authority: templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering
   project_migration:
     automatic_rewrite: false
     overwrite_filled_body: false

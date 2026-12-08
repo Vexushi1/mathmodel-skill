@@ -255,6 +255,48 @@ class StageReadingLifecycleTests(unittest.TestCase):
         # An unscoped source read restores rules, not current project facts.
         self.assertFalse(recovered["assurance"]["context"]["project_state_loaded"])
 
+    def test_question_reading_uses_current_model_and_measures_all_selected_bytes(self):
+        stage = "question_model_solution_result_validation"
+        protocol = "modules/05_writing/paper_writing_protocol.md"
+        manifest = "templates/latex/cumcm/hsk/template_manifest.yaml"
+        plan = resolve_runtime("latex", competition="CUMCM", question="Q1")
+        common = {"确认本轮写作输入", "按当前模板安排章节", "连接段落与各问", "从条件推出关键公式", "说明化简和核心模型",
+                  "说明算法和求解前提", "给出结果并检验结论", "让图表参与论证", "统一术语并规范引用和行文"}
+        selected = {
+            None: None,
+            "optimization_model": "用变量表达优化目标与约束",
+            "nonoptimization_model": "非优化模型的作用关系",
+            "adaptive_core_model_summary": None,
+        }
+        # B04's actual ordinary question read was 51,884 bytes, including the figure preflight.
+        # Measure the exact returned range union for every Skill source, not whole-file sizes.
+        for condition, model_section in selected.items():
+            with self.subTest(condition=condition):
+                rows, _ = read_stage.select_sources(plan, ROOT, "writing_stage", stage_id=stage, condition=condition)
+                expected_files = {protocol, manifest} if condition == "adaptive_core_model_summary" else {protocol}
+                self.assertEqual({row["path"] for row in rows}, expected_files)
+                returned = {}
+                for row in rows:
+                    self.assertEqual(row["resolution"], "exact")
+                    body, _ = self.consume(plan, row["path"], surface="writing_stage", stage_id=stage,
+                                           condition=condition)
+                    self.assertEqual(len(body.encode("utf-8")), row["planned_bytes"])
+                    returned[row["path"]] = body
+                source = next(row for row in rows if row["path"] == protocol)
+                headings = {title.split(" ", 1)[1] for title in source["selectors"]["headings"]}
+                self.assertEqual(headings, common | ({model_section} if model_section else set()))
+                for excluded in ("### 问题重述", "### 核对装配后的章节交接", "## 撰写固定格式摘要"):
+                    self.assertNotIn(excluded + "\n", returned[protocol])
+                for candidate in ("用变量表达优化目标与约束", "非优化模型的作用关系"):
+                    self.assertEqual("### " + candidate + "\n" in returned[protocol], candidate == model_section)
+                if manifest in returned:
+                    rendering = yaml.safe_load(returned[manifest])["core_model_summary_rendering"]
+                    complete = yaml.safe_load((ROOT / manifest).read_bytes())["core_model_summary_rendering"]
+                    self.assertEqual(rendering, {"semantic_to_rendering_mode": complete["semantic_to_rendering_mode"]})
+                total = sum(len(text.encode("utf-8")) for text in returned.values())
+                self.assertLess(total, 51884 // 2)
+                print(f"Question prose, {condition or 'common'}: {total:,} verified Skill bytes")
+
     def test_unknown_capabilities_require_explicit_body_selection_and_stay_unadjudicated(self):
         plan = resolve_runtime("latex", competition="CUMCM", question="Q1")
         stage = "question_model_solution_result_validation"

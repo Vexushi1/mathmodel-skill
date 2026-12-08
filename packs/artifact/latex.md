@@ -1,6 +1,6 @@
 # Artifact Pack：LaTeX 终稿
 
-本 Pack 负责 LaTeX 工程与交付。正文按 `modules/05_writing/paper_writing_protocol.md`，数学与证据按 `core/writing_reasoning_contract.yaml`；`modules/05_writing/latex.md` 只负责 LaTeX 载体、环境、引用、审计与编译接口。
+本 Pack 用于 LaTeX 工程和交付。章节内容按[按当前模板安排章节](../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)，环境、引用和编译见 `modules/05_writing/latex.md`。出现数学或证据争议时，再取 `core/writing_reasoning_contract.yaml` 的相应规则。
 
 ## 一、进入条件
 

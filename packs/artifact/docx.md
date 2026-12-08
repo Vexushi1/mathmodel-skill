@@ -1,6 +1,6 @@
 # Artifact Pack：DOCX 草稿
 
-本 Pack 负责 Word/DOCX 的可编辑性交付与迁移。正文按 `modules/05_writing/paper_writing_protocol.md`，数学与证据按 `core/writing_reasoning_contract.yaml`，Word 排版按 `modules/05_writing/docx.md`；迁移 LaTeX 时使用 `modules/05_writing/latex.md` 载体 Adapter。
+本 Pack 用于 Word/DOCX 可编辑稿的交付与迁移。章节内容见[按当前模板安排章节](../../modules/05_writing/paper_writing_protocol.md#按当前模板安排章节)，排版按 `modules/05_writing/docx.md`。数学或证据争议按 `core/writing_reasoning_contract.yaml` 复核，迁移 LaTeX 时再用 `modules/05_writing/latex.md`。
 
 ## 一、进入条件
 
