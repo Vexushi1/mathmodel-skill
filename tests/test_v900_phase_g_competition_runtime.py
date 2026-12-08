@@ -11,6 +11,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import resolve_runtime as runtime
+from read_stage import checkout_commit, extract
 from rule_corpus import build_corpus
 
 MANIFEST = "templates/latex/cumcm/hsk/template_manifest.yaml"
@@ -63,18 +64,35 @@ class PhaseGCompetitionRuntimeTests(unittest.TestCase):
                 self.assertEqual(writing["authoring_sequence"], stages["stages"])
                 self.assertEqual(writing["initial_read_order"], stages["initial_read_order"])
 
-    def test_formal_volumes_supply_the_entire_reasoning_source(self):
+    def test_opening_supplies_writing_rules_and_a_dispute_reads_the_full_reasoning_source(self):
         manifest, volumes = build_corpus(ROOT)
-        raw = (ROOT / REASONING).read_bytes()
-        rows = [row for row in manifest["sources"] if row["path"] == REASONING]
-        self.assertEqual(len(rows), 1)
+        writing_path = "modules/05_writing/paper_writing_protocol.md"
+        rows = {row["path"]: row for row in manifest["sources"]}
+        self.assertNotIn(REASONING, rows)
+        raw = (ROOT / writing_path).read_bytes()
         cursor = 0
-        for part in rows[0]["parts"]:
+        for part in rows[writing_path]["parts"]:
             self.assertEqual(part["start"], cursor)
             content = volumes[part["volume"]][part["volume_start"]:part["volume_end"]]
             self.assertEqual(content, raw[cursor:part["end"]])
             cursor = part["end"]
         self.assertEqual(cursor, len(raw))
+
+        commit = checkout_commit(ROOT)
+        reasoning = (ROOT / REASONING).read_bytes()
+        for contest in ("CUMCM", "MCM"):
+            with self.subTest(contest=contest):
+                plan = runtime.resolve_runtime("latex", competition=contest)
+                args = (plan, ROOT, commit, "writing_stage", REASONING)
+                selection = dict(stage_id="question_model_solution_result_validation",
+                                 condition="complex_semantic_dispute", chunk_lines=256)
+                first = extract(*args, **selection)
+                self.assertEqual(first["resolution"], "exact")
+                pieces = [first["returned_chunk"]["text"]]
+                for index in range(1, first["chunk_count"]):
+                    chunk = extract(*args, chunk_index=index, **selection)
+                    pieces.append(chunk["returned_chunk"]["text"])
+                self.assertEqual("".join(pieces).encode("utf-8"), reasoning)
 
     def test_review_and_submission_consume_full_mathematical_authority(self):
         for contest in ("CUMCM", "MCM"):
