@@ -9,8 +9,8 @@
   "volumes": [
     {
       "path": "core/full_reading/volumes/001.md",
-      "bytes": 12053,
-      "sha256": "0d57a8e821f5d060c4a315a1aa016d58b5f76b5c11c240188368a94bc5ad2b46"
+      "bytes": 12028,
+      "sha256": "d2c8112b6207fcf4e7fee0a9a3dabb512f778f3d83bcf00190df6a04e107312f"
     },
     {
       "path": "core/full_reading/volumes/002.md",
@@ -100,19 +100,19 @@
       "path": "core/hsk_core_policy.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 3686,
-      "sha256": "2c2a1dbddb08ffeef4bc5bb88d8a3d5b5e2a10c5e4503646a9b9c5363bf6f30d",
-      "git_blob_sha1": "1f56c88afff548b5e5497079bc2f99d637b8794d",
+      "bytes": 3661,
+      "sha256": "e907918704ffc2e3fa97ef7385bae995cdb124802f0023ed2a6e2d7a4b7f8091",
+      "git_blob_sha1": "15eb611852119a1ef27d779d59c286dc62562e57",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
           "start": 0,
-          "end": 3686,
+          "end": 3661,
           "line_start": 1,
           "line_end": 31,
           "volume_start": 3222,
-          "volume_end": 6908,
-          "sha256": "2c2a1dbddb08ffeef4bc5bb88d8a3d5b5e2a10c5e4503646a9b9c5363bf6f30d"
+          "volume_end": 6883,
+          "sha256": "e907918704ffc2e3fa97ef7385bae995cdb124802f0023ed2a6e2d7a4b7f8091"
         }
       ]
     },
@@ -130,8 +130,8 @@
           "end": 3811,
           "line_start": 1,
           "line_end": 35,
-          "volume_start": 7012,
-          "volume_end": 10823,
+          "volume_start": 6987,
+          "volume_end": 10798,
           "sha256": "ddb286f399b61d6b023caec39591f486540278c3cf3446cef4de36a494398ee1"
         }
       ]
@@ -150,8 +150,8 @@
           "end": 1128,
           "line_start": 1,
           "line_end": 10,
-          "volume_start": 10925,
-          "volume_end": 12053,
+          "volume_start": 10900,
+          "volume_end": 12028,
           "sha256": "0a6c6d35d48095eaea87c46eb08d219361e43a86a062698d87d9736425e589b2"
         },
         {
