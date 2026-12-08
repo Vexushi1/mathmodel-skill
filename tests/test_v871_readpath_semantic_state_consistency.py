@@ -231,9 +231,10 @@ pending
         self.assertEqual(result["review_status"], "passed")
 
     def test_module02_formula_trace_producer_matches_current_framework_columns(self):
-        self.assertIn(FORMULA_TRACE_HEADER, self.model_design)
         self.assertIn(FORMULA_TRACE_HEADER, self.framework)
-        self.assertIn("不得把缺失角色拖到写作阶段再凭上下文猜测", self.model_design)
+        section = self.model_design.split("### 核心公式和命题", 1)[1].split("\n### ", 1)[0]
+        for requirement in ("按模板填写", "公式角色", "前提和来源", "依赖", "推导", "后续模型、代码或验证"):
+            self.assertIn(requirement, section)
 
     def test_module02_formula_trace_covers_reasoning_required_fields(self):
         required = set(self.reasoning["formula_reasoning_chain"]["internal_trace"]["required_fields"])
@@ -261,9 +262,9 @@ pending
             ],
             taxonomy["values"],
         )
-        section = self.model_design.split("### 4.1 核心 Formula Trace", 1)[1].split("### 4.2", 1)[0]
-        self.assertIn("唯一定义", section)
-        self.assertIn("routine_algebra", section)
+        section = self.model_design.split("### 核心公式和命题", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("core/writing_reasoning_contract.yaml#formula_reasoning_chain", section)
+        self.assertIn("常规代数", section)
         self.assertNotIn("final_model_relation =", section)
         self.assertNotIn("key_bridge_relation =", section)
 

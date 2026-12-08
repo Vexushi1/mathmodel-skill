@@ -17,83 +17,59 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
         cls.numerical = (ROOT / "core/numerical_verification_contract.yaml").read_text(encoding="utf-8")
         cls.approval = (ROOT / "core/model_approval_contract.yaml").read_text(encoding="utf-8")
 
-    def test_module02_owns_conditional_structural_validity_without_new_gate(self):
-        for token in (
-            "### 4.8 机理/几何结构有效性（按需）",
-            "Predicate Closure",
-            "Event Topology / Boundary",
-            "Reduction Provenance",
-            "exact",
-            "proven_sufficient",
-            "heuristic",
-            "solver applicability probe",
-            "Multi-resource Composition",
-            "exists-forall",
-            "Surrogate / Decomposition",
-            "original-model reevaluation",
-            "数值一致不能替代等价性证明",
+    def test_design_sends_each_structure_to_its_applicable_section(self):
+        for path, source, anchors in (
+            ("packs/task/mechanism.md", self.mechanism, ("几何与物理判据", "连续事件的边界定位")),
+            ("packs/task/optimization.md", self.optimization, (
+                "缩小搜索范围", "稀疏目标与算法选择", "多资源的共同作用", "代理与分解的原模型回算",
+            )),
         ):
-            self.assertIn(token, self.module)
-        self.assertIn("才把相应要求纳入现有 `semantic_closure`、Complexity Sanity、Model Challenge 和 Human Approval", self.module)
+            for anchor in anchors:
+                with self.subTest(anchor=anchor):
+                    self.assertTrue(any(path in line and anchor in line for line in self.module.splitlines()))
+                    self.assertEqual(source.splitlines().count(f"### {anchor}"), 1)
+        for name in ("prediction", "simulation"):
+            source = (ROOT / f"packs/task/{name}.md").read_text(encoding="utf-8")
+            self.assertIn("mechanism.md#连续事件的边界定位", source)
+        scheduling = (ROOT / "packs/task/scheduling.md").read_text(encoding="utf-8")
+        for anchor in ("多资源的共同作用", "代理与分解的原模型回算"):
+            self.assertIn(f"optimization.md#{anchor}", scheduling)
         self.assertNotIn("G1.5", self.module)
         self.assertNotIn("Mechanism Gate", self.module)
 
-    def test_existing_shared_foundation_remains_the_cross_question_authority(self):
-        self.assertIn("### 4.2 共享基础与跨问增量", self.module)
-        self.assertIn("writing_reasoning_contract.shared_foundation", self.module)
-        self.assertIn("cross_question_progression", self.module)
-        self.assertNotIn("mechanism shared kernel gate", self.module.lower())
+    def test_cross_question_design_reuses_only_real_dependencies(self):
+        section = self.module.split("## 选定主模型和对照", 1)[1].split("\n## ", 1)[0]
+        for concept in ("前问", "参数、模型或结果", "来源", "边界", "独立"):
+            self.assertIn(concept, section)
         self.assertFalse((ROOT / "packs/task/mechanism_shared_kernel.md").exists())
         self.assertFalse((ROOT / "modules/mechanism_shared_kernel.md").exists())
 
-    def test_mechanism_pack_closes_predicates_events_reduction_and_stage_boundary(self):
-        for token in (
-            "精确物理/几何判据闭合",
-            "line / ray / segment",
-            "量词顺序",
-            "active or visible",
-            "### 活动边界、临界集合与缩域依据",
-            "exact",
-            "proven_sufficient",
-            "heuristic",
-            "弃置域",
-            "0→1→0",
-            "bracket",
-            "forall-exists",
-            "exists-forall",
-            "### 03A：当前主计算的内在有效性",
-            "### 03B：accepted 后的结论深化",
-        ):
-            self.assertIn(token, self.mechanism)
-        self.assertIn("参数敏感性", self.mechanism)
-        self.assertIn("只在主工作簿 accepted 后进入 Module 03B", self.mechanism)
-        self.assertIn("不能把 heuristic 提升为证明", self.mechanism)
-        self.assertIn("与当前 locked model 同语义下", self.mechanism)
-        self.assertIn("替代模型/结构的比较按 03B 处理", self.mechanism)
+    def test_mechanism_pack_closes_predicate_event_and_stage_boundaries(self):
+        geometry, event = self.mechanism.split("### 几何与物理判据", 1)[1].split("### 连续事件的边界定位")
+        for concept in ("活动或可见子集", "量词顺序", "无限直线", "射线", "有限线段",
+                        "optimization.md#缩小搜索范围", "optimization.md#多资源的共同作用"):
+            self.assertIn(concept, geometry)
+        for concept in ("首次", "末次", "并集的长度", "局部夹逼", "左右端点更新",
+                        "相切可不变号", "两个采样点之间", "停止条件"):
+            self.assertIn(concept, event)
+        primary, analysis = self.mechanism.split("深化分析（03B）", 1)
+        for check in ("守恒残差", "事件端点", "解析解"):
+            self.assertIn(check, primary)
+        self.assertIn("主工作簿通过验收后", analysis)
+        self.assertIn("替代结构", analysis)
 
-    def test_optimization_pack_tracks_reduction_solver_and_original_model(self):
-        for token in (
-            "### 结构缩域的证据等级",
-            "exact",
-            "proven_sufficient",
-            "heuristic",
-            "弃置域",
-            "Solver Applicability / Objective Landscape",
-            "solver applicability probe",
-            "### Surrogate / decomposition 与原模型回算",
-            "final original-model reevaluation",
-            "### 03A：当前主计算的内在有效性",
-            "### 03B：accepted 后的结论深化",
-        ):
-            self.assertIn(token, self.optimization)
-        self.assertIn("取得同一固定提交的完整原文及前言、父段", self.optimization)
-        self.assertIn("取得 Module 02 §4.8.4 原文", self.optimization)
-        self.assertIn("取得 Module 02 §4.8.6 原文", self.optimization)
-        self.assertIn("审批前只能定义 protocol、阈值来源、solver 分支与 fallback，不能由助手执行题目专属数值试跑", self.module)
-        self.assertIn("不能把 surrogate objective 直接冒充原问题最终目标值", self.module)
-        self.assertIn("不得设置跨赛题通用的固定比例、维数或目标阈值", self.module)
-        self.assertIn("post-hoc 调整判据", self.module)
-        self.assertIn("不因本 Pack 自动新增主质量门", self.optimization)
+    def test_optimization_preserves_claim_limits_and_rechecks_reconstructed_decisions(self):
+        reduction, rest = self.optimization.split("### 缩小搜索范围", 1)[1].split("### 稀疏目标与算法选择", 1)
+        for concept in ("exact", "proven_sufficient", "heuristic", "全部临界解", "弃置域", "反例"):
+            self.assertIn(concept, reduction)
+        shared, surrogate = rest.split("### 多资源的共同作用", 1)[1].split("### 代理与分解的原模型回算", 1)
+        for concept in ("并集", "交集", "求和", r"\forall x", r"\exists r", "共享容量"):
+            self.assertIn(concept, shared)
+        recovery, primary = surrogate.split("## 4.", 1)
+        for concept in ("恢复完整决策", "原目标", "全部原始硬约束", "部分回算", "遗漏耦合", "代理值"):
+            self.assertIn(concept, recovery)
+        self.assertIn("约束违反量", primary)
+        self.assertIn("主工作簿通过验收后", primary)
 
     def test_authority_boundaries_are_consumed_not_redefined(self):
         self.assertIn("explicit Human Model Approval gate", self.approval)
@@ -118,7 +94,8 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
             self.assertNotIn(token, self.approval)
 
     def test_algorithm_flow_consumes_but_does_not_redefine_model_authority(self):
-        self.assertIn("modules/02_model_design.md", self.algorithm)
+        self.assertIn("../task/mechanism.md#连续事件的边界定位", self.algorithm)
+        self.assertIn("../task/optimization.md", self.algorithm)
         for token in (
             "exact / proven_sufficient / heuristic",
             "局部 bracket",
@@ -127,7 +104,7 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
             "original-model reevaluation",
         ):
             self.assertIn(token, self.algorithm)
-        self.assertIn("本 Pack 只消费 current 语义", self.algorithm)
+        self.assertIn("按当前模型写出算法真正执行的判定和分支", self.algorithm)
 
     def test_framework_persists_only_current_project_structural_facts(self):
         for token in (
@@ -165,9 +142,10 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
             "0.10 → GA",
         ):
             self.assertNotIn(forbidden, combined)
-        self.assertIn("不能只因为决策变量连续就默认局部梯度 NLP 适用", self.module)
-        self.assertIn("审批前只能定义 protocol、阈值来源、solver 分支与 fallback，不能由助手执行题目专属数值试跑", self.module)
-        self.assertIn("按执行合同交付用户运行", self.optimization)
+        suitability = self.optimization.split("### 稀疏目标与算法选择", 1)[1].split("\n## ", 1)[0]
+        for condition in ("可行点稀少", "局部梯度", "阈值依据", "回退条件", "本题的精度和代价",
+                          "用户运行已批准", "模型审查和批准"):
+            self.assertIn(condition, suitability)
 
     def test_no_new_standalone_mechanism_architecture_is_introduced(self):
         for relative in (

@@ -85,10 +85,12 @@ class ModelApprovalContractTests(unittest.TestCase):
 
     def test_model_design_distinguishes_proposed_and_locked_specs(self):
         text = (ROOT / "modules" / "02_model_design.md").read_text(encoding="utf-8")
-        self.assertIn("Independent Model Challenge", text)
-        self.assertIn("Devil's Advocate", text)
+        review = text.split("## 独立审查和用户批准", 1)[1].split("\n## ", 1)[0]
+        sequence = ["正向审查", "反方复核", "阻断项清零", "awaiting_model_approval",
+                    "明确批准", "locked_model_spec"]
+        positions = [review.index(step) for step in sequence]
+        self.assertEqual(positions, sorted(positions))
         self.assertIn("proposed_model_spec", text)
-        self.assertIn("Human Model Approval", text)
         self.assertIn("core/model_approval_contract.yaml#human_approval", text)
         for relative in (
             "templates/model/model_approval_section.md",

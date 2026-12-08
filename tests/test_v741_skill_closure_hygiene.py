@@ -61,10 +61,12 @@ class TestV741SkillClosureHygiene(unittest.TestCase):
 
     def test_model_design_has_no_assumption_quota_and_enforces_approved_proposition_limit(self):
         text = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
-        self.assertIn("假设按必要性而非数量保留", text)
-        self.assertIn("全文正文正式命题最多 4 个，不设超额豁免", text)
+        self.assertIn("实质改变模型的假设", text)
+        self.assertIn("局部假设", text)
+        self.assertIn("全文正文正式命题最多 4 个", text)
+        self.assertIn("共享章节与各问", text)
         self.assertNotIn("3--5 个关键假设", text)
-        self.assertIn("核心命题及其必要证明不能因预算外移或被删掉", text)
+        self.assertIn("支撑正文主结论的关键证明接在使用位置", text)
 
     def test_resolver_respects_prerequisites_and_resolves_when_artifacts_exist(self):
         resolver = load_resolver()

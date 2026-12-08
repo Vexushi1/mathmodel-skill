@@ -16,13 +16,24 @@ HEADINGS = [
 ]
 
 
+SPECIALIST_DELIVERABLES = {
+    "mechanism": ("几何与物理判据", "连续事件的边界定位", "残差", "主工作簿通过验收后", "不收敛"),
+    "optimization": ("多资源的共同作用", "原模型回算", "约束违反量", "主工作簿通过验收后", "已验证的范围"),
+}
+
+
 class TestContentPacks(unittest.TestCase):
     def test_task_packs_are_executable(self):
         for name in TASK_PACKS:
             path = ROOT / "packs" / "task" / f"{name}.md"
             text = path.read_text(encoding="utf-8")
-            for heading in HEADINGS:
-                self.assertIn(heading, text, f"{path}: {heading}")
+            criteria = SPECIALIST_DELIVERABLES.get(name, HEADINGS)
+            for criterion in criteria:
+                self.assertIn(criterion, text, f"{path}: {criterion}")
+            if name in SPECIALIST_DELIVERABLES:
+                self.assertIn("## 1. 进入条件", text)
+                self.assertIn("## 2. 先化简，再选模型", text)
+                self.assertIn("主模型", text)
             self.assertGreaterEqual(len(text.splitlines()), 20, str(path))
 
     def test_route_comparison_template_uses_minimal_main_model_and_optional_comparators(self):
@@ -188,7 +199,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertNotIn("完整技术证明移附录", pack)
 
         model_design = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
-        self.assertIn("核心命题及其必要证明不能因预算外移", model_design)
+        self.assertIn("支撑正文主结论的关键证明接在使用位置", model_design)
         self.assertNotIn("把技术引理移附录", model_design)
 
         protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")

@@ -28,7 +28,12 @@ class DomainReductionCuesV930Tests(unittest.TestCase):
         for name, (path, _) in PACKS.items():
             with self.subTest(pack=name):
                 text = read(path)
-                self.assertIn("## 2. 初始化结构化简优先项与 comparator 选择", text)
+                if name in {"mechanism", "optimization"}:
+                    section = text.split("## 2. 先化简，再选模型", 1)[1].split("\n## ", 1)[0]
+                    for marker in ("主模型", "比较模型", "高保真"):
+                        self.assertIn(marker, section)
+                else:
+                    self.assertIn("## 2. 初始化结构化简优先项与 comparator 选择", text)
                 self.assertNotIn("## 2. 路线比较", text)
                 self.assertIn("主模型", text)
                 self.assertIn("comparator", text)

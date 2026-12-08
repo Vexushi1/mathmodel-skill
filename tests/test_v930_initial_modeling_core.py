@@ -14,36 +14,39 @@ class InitialModelingCoreV930Tests(unittest.TestCase):
     def test_model_design_is_condition_driven_before_solver(self):
         text = read("modules/02_model_design.md")
         ordered = [
-            "Condition → Consequence",
-            "最小充分主模型",
-            "Comparison Envelope",
-            "Solver 必须后置且服从结构",
+            "## 从条件推导和化简模型", "## 选定主模型和对照", "## 选择求解方法和数值后端",
         ]
-        positions = [text.index(token) for token in ordered]
-        self.assertEqual(positions, sorted(positions))
+        offsets = [text.index(heading) for heading in ordered]
+        self.assertEqual(offsets, sorted(offsets))
+        reduction = text[offsets[0]:offsets[1]]
+        for consequence in ("消去", "可行", "并列解", "弃置域", "反例"):
+            self.assertIn(consequence, reduction)
 
-    def test_classic_plus_advanced_routes_are_no_longer_mandatory(self):
+    def test_comparators_answer_a_specific_question(self):
         text = read("modules/02_model_design.md")
-        self.assertNotIn("每问至少构造两条实质路线", text)
-        self.assertIn("不再要求“每问至少经典稳健 + 高级创新两条路线”", text)
-        self.assertIn("对照模型数量为 `0..N`", text)
+        selection = text.split("## 选定主模型和对照", 1)[1].split("## 选择求解方法和数值后端", 1)[0]
+        for criterion in ("零个或多个", "可检验的比较问题", "评价口径", "增加的信息", "证据"):
+            self.assertIn(criterion, selection)
 
-    def test_main_model_is_defined_as_minimal_sufficient_not_merely_simple(self):
+    def test_main_model_preserves_required_precision_and_outputs(self):
         text = read("modules/02_model_design.md")
-        self.assertIn("当前最小充分模型", text)
-        self.assertIn("更简单模型会失去题面必要机制、精度、可行域或输出能力，则它不是最小充分模型", text)
+        for criterion in ("硬条件", "精度", "交付粒度", "继续简化", "丢失的信息"):
+            self.assertIn(criterion, text)
 
     def test_advanced_models_remain_available_as_main_or_comparator(self):
         text = read("modules/02_model_design.md")
-        self.assertIn("高级模型完全可以作为高保真参照", text)
-        self.assertIn("作为主模型时", text)
-        self.assertIn("作为正式定量 comparator 时", text)
+        for marker in ("高保真模型", "packs/task/advanced_method_gate.md", "模型比较", "算法比较", "正式定量比较"):
+            self.assertIn(marker, text)
+        pack = read("packs/task/advanced_method_gate.md")
+        for use in ("main_model", "quantitative_comparator", "exploratory_only"):
+            self.assertIn(use, pack)
 
     def test_existing_reduction_provenance_is_reused(self):
         text = read("modules/02_model_design.md")
         for token in ("exact", "proven_sufficient", "heuristic"):
             self.assertIn(token, text)
-        self.assertIn("writing_reasoning_contract.model_construction_rationale.reduction_language", text)
+        for requirement in ("可逆变换", "至少保留一个最优解", "弃置域寻找反例"):
+            self.assertIn(requirement, text)
 
     def test_no_new_lifecycle_gate_is_declared(self):
         core = read("core/hsk_core_policy.md")

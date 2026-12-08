@@ -50,7 +50,7 @@
 
 - 当前小问 `problem_contract_status=frozen` 后，将题面、附件、定义和严格推导仍不能回答的领域事实、本构机制、外部参数或方法适用问题，记入已有 requirement map / risks。
 - 每项疑问保留小问编号、研究对象、题设条件与约束、未知机制、可用数据、禁止假设和外部证据用途。
-- 交给 Module 02 新设计或实质修订时，读取 `core/literature_research_contract.yaml` 和 `packs/artifact/literature_research.md`，再形成 Research Brief、检索并核对适配性。单纯审题在本阶段交付。
+- 首次设计或实质修订时，交给建模模块先做独立结构判断。仍需外部证据的问题，按[文献研究步骤](../packs/artifact/literature_research.md)检索并核对原文。
 - 正式框架在形成 `proposed_model_spec` 后创建；跨聊天从实际题目和来源文件恢复研究记录。
 
 ## 小问依赖 DAG

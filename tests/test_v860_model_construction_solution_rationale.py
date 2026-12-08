@@ -50,7 +50,9 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
             ],
         )
         self.assertIn("Model Construction Rationale", self.protocol)
-        self.assertIn("Model Construction Rationale", self.model_design)
+        selection = self.model_design.split("## 选定主模型和对照", 1)[1].split("\n## ", 1)[0]
+        for criterion in ("新结构", "成立", "失效", "继续简化会丢失的信息", "继承的参数、模型或结果及其来源"):
+            self.assertIn(criterion, selection)
         self.assertIn("Model Construction & Solution Rationale Review", self.review)
 
     def test_applicability_is_local_and_not_a_forced_standalone_section(self):

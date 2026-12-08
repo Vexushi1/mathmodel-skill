@@ -1,658 +1,129 @@
-# Module 02：模型设计、语义闭环、复杂度复审、独立挑战、人工锁模与论文框架
+# 02 模型设计与批准
 
-本模块负责把审题结果转成可求解、可验证、可写作的当前模型语义。跨竞赛的公式推理、Model/Solver/Validator 角色、优化模型表达、**Model Construction Rationale**、Algorithm Trace、规则等级、命题预算和 Citation Evidence 由 `core/writing_reasoning_contract.yaml` 唯一定义；Model Challenge 与 Human Model Approval 的唯一行为合同为 `core/model_approval_contract.yaml`；主求解内在数值有效性的字段级规则由 `core/numerical_verification_contract.yaml` 唯一定义。本模块只记录本题实际选择。
+从冻结的题意出发，确定模型、求解方法和验收依据。把当前设计写入《模型论文框架.md》，双审通过、用户明确批准后再交付计算代码。
 
-## 0. 前置条件
+## 从题意确定对象和数据
 
-本模块引用的 Authority 均须取得当前来源的适用完整原文，保留前言、父级条件和必要上下文；当前阶段已完整取得时复用，缺段先补读。写作推理合同（WRC）选段同时取得其 `role`、`scope` 与 `rule_governance`。
+从 01 的题意记录（Problem Contract）取本问原题、附件、必答项和对其他小问的依赖。逐项看清对象、索引、时间和空间尺度、起止及边界条件。题面有两种合理解释且会算出不同答案时，回到 01 补清口径。相邻小问使用同名量时，先核对定义、参考系、计量单位和统计口径。
 
-题意和结构明确后，需要案例参考时读取 `packs/artifact/case_memory_retrieval.md`，按 `case_memory_retrieve` 比较既有模式、条件差异和不可迁移项，记录采用/拒绝理由与本题证据。
+区分外生输入、观测量、决策变量、状态变量、中间量和目标量。关键量注明符号、类型、单位、范围、索引、现实含义和代码变量。分别写清定义、题面硬条件、守恒关系、经验关系、数据事实和自行引入的假设。经验系数要有标定数据或出处，近似要说明忽略的因素及可能偏差。只保留实质改变模型的假设，写出依据、适用范围和检验方法。共享假设写一次，局部假设归对应小问。
 
-只接受 `problem_contract_status=frozen` 的小问。若题意对象、数据角色、约束来源或小问依赖仍存在会改变答案的歧义，退回 Module 01；不得通过代码试错替代审题。
+复用 01 的数据字典，查字段、单位、时间或空间粒度、范围、关联键和质量。检查重复连接、边界缺测、决策时不可知的信息等会改变计算的问题，说明受影响的量以及如何检验处理效果。模拟数据注明生成机制、参数来源和随机种子，与实测数据分列。
 
-Problem Contract 冻结只回答“题目是什么意思”，不等于模型已获准进入代码阶段。正式任务代码前还必须依次完成当前模型语义闭环、Complexity Sanity、独立 Model Challenge 和用户 Human Model Approval。
+据数据审计与候选模型，在双审前确定预处理口径（`preprocessing_decision`）。原数据可直接使用，记 `not_needed`；变换只服务本问，记 `question_local` 并在本问实现；多问需要同一公共变换或用户要求统一数据总表，记 `project_level`。仅做确定性对齐时记为结构整理（`structural`）。共用数据先审计，确需公共变换才处理。涉及缺失填补、异常处置、预测边界或公共处理时，按 `core/global_preprocessing_contract.yaml` 的适用条款定方法、依据、公式或映射、参数及成效证据。
 
-## 1. 初始化结构发现、条件驱动化简与主模型生成
+本问选一个直接交付目标，最多选三个会改变变量、约束、核验或输出的结构特征。按 `core/task_taxonomy.yaml` 在本问的 `capabilities` 记录需要的可行性、残差、泄漏、校准或可识别性等核验。
 
-本阶段**禁止以“先选模型名、再把题目塞进去”作为默认建模方式**。在提出标准模型类型、正式模型名称或 solver 之前，先回答“题目条件已经替我们解决了多少问题”，把冻结后的 Problem Contract 转成当前小问的数学本体。
+## 从条件推导和化简模型
 
-### 1.1 问题本体初始化
+逐条推导题面条件的数学后果。总量守恒可能消去一个变量；交换次序保持可行且不改变目标，可能只需考察一种排列；先后决策要按当时可知的信息取值。从定义恒等式、支配与对称、凸性、稀疏拓扑、少量耦合、时空尺度和条件独立等性质中寻找化简，只记录有题面、数据或推导支持且改变本题的结论。
 
-先区分并登记真正会改变模型的对象：
+对每次消元、降维、缩域或近似，说明从原问题到简化问题的映射，以及怎样恢复题目要的答案。按证据区分三种情况。
 
-```text
-研究对象 / 索引集合
-→ 状态变量 / 决策变量 / 外生输入 / 观测量 / 输出量
-→ 定义关系 / 硬条件 / 守恒或不变量
-→ 本构或经验关系 / 时空或图结构 / 信息结构 / 随机结构
-→ 变量基准、单位、参考系
-→ 初始 / 边界 / 终止 / 可行条件
-```
+| 化简依据 | 需要说明 | 可以作出的结论 |
+|---|---|---|
+| 严格等价（`exact`） | 给出可逆变换，或证明与所求量有关的可行方案、目标或判定对应 | 在对应关系涵盖的对象、精度和定义域内使用原问题结论 |
+| 有证明的充分缩域（`proven_sufficient`） | 证明所需对象仍在保留域内。只求最优值可证明至少保留一个最优解；要求全部并列解则需覆盖全部 | 结论限于证明实际保留的答案 |
+| 启发式（`heuristic`） | 说明舍弃的范围、依据、可能漏掉的对象，安排在弃置域寻找反例或核对覆盖 | 报告已检范围内的表现，交代遗漏风险 |
 
-特别区分以下语义，不得把它们全部包装成“模型假设”：
+例如，利用对称性只算半域，要说明反射保留目标和约束，并能补回所求坐标。若只凭粗网格舍弃另一半，应在弃置域检查边界或采样找反例。
 
-- `definition`：定义恒等式、比率或记号关系；
-- `hard_condition`：题面明确给出的硬条件；
-- `invariant`：守恒量、总量、不变量或恒等约束；
-- `constitutive`：本构、经验、响应或拟合关系；
-- `observation`：附件/数据直接支持的事实；
-- `assumption`：题面未给出、为闭合模型而新增的真实假设；
-- `approximation`：数学、物理或统计近似；
-- `decision`：可控变量、动作或策略。
+题意冻结、独立推导出结构之后，再判断外部依据。首次设计、重选或实质修订时，判断经验参数、方法或定理是否需核原文。有需要时读 `packs/artifact/literature_research.md`，按它的方法查证并判断能否迁用。可由题面和推导闭合时，简记理由，继续建模。若需参考既有案例，读 `packs/artifact/case_memory_retrieval.md`，比较两题的对象、材料与边界。采纳、调整、用作对照或放弃，均以本题的条件解释。
 
-若两个同名量采用不同基准、参考系、时间口径或统计口径，应先拆分定义再建模，禁止依赖后文文字补救。
+按本题实际结构取得适用专项。复合问题可同时取机理与优化条款。
 
-### 1.2 Condition → Consequence：题目条件先转成数学后果
+| 当前要解决的数学问题 | 读取位置 |
+|---|---|
+| 定义参考系、对象域、射线或线段、接触或覆盖的真假条件 | `packs/task/mechanism.md` 的“几何与物理判据” |
+| 确定连续进入、退出、接触或多次跨阈值的区间和时刻，包括预测、仿真中的事件 | `packs/task/mechanism.md` 的“连续事件的边界定位” |
+| 要舍弃部分候选或限制搜索域 | `packs/task/optimization.md` 的“缩小搜索范围” |
+| 目标大面积平坦、可行域稀疏或事件导致跳变 | `packs/task/optimization.md` 的“稀疏目标与算法选择” |
+| 多个资源有叠加、重叠、共同满足或共享约束 | `packs/task/optimization.md` 的“多资源的共同作用” |
+| 要把代理解、松弛解或分解解映回联合问题 | `packs/task/optimization.md` 的“代理与分解的原模型回算” |
 
-逐条处理会影响模型的题设条件，不停留在“记录条件”，而应尽量形成：
+## 选定主模型和对照
 
-```text
-题面条件 / 定义 / 数据事实
-→ 数学性质或关系
-→ 对变量、状态空间、可行域、计算域或信息集的影响
-→ 是否能消元、降维、分解、排序、聚合、缩域或等价变换
-```
+先写出化简后仍须解决的数学问题，再选一个最小充分主模型。用变量和关系表达它如何满足各项硬条件、精度与交付粒度。给出标准类型和能识别本题对象、结构的正式模型名称。对优化、调度、路径、分配或控制问题，明确由谁决定什么、目标取极值的现实含义、约束分别来自哪里，以及怎样从最终的决策读回题目答案。
 
-题目条件优先被视为**潜在的降复杂度信息**，而不只是需要追加给 solver 的约束。典型可利用结构包括但不限于：
+选结构时说明原关系算不出什么、新结构补上哪一步、在哪些条件下成立、失效会影响哪个结论。写清消去的量、保留的耦合和继续简化会丢失的信息。更简单的模型若已达到要求就选它。可由定义直接算出的量写清推导即可。
 
-- 定义与恒等关系、守恒与不变量；
-- 几何/周期/交换对称与等价类；
-- 单调性、支配关系、阈值或边界最优；
-- 凸性、凹性、拟凸性；
-- 可分离性、少量耦合约束、分层/递推结构；
-- 排序与 exchange argument；
-- 稀疏性、局部性、带状/块带状结构；
-- tree / DAG / bipartite / flow / matching 等拓扑；
-- 时间/空间尺度、小参数、无量纲关系；
-- 最小充分状态、充分统计量；
-- 独立性、条件独立、期望线性、确定性等价等概率结构；
-- 对数、比值、累计量、势函数、坐标映射、特征分解等等价变量变换；
-- “首次、各处、低于、不超过、持续满足”等 predicate / event 结构；
-- 决策时点可知信息、先后决策与时间因果。
+后问沿用前问时，注明继承的参数、模型或结果及其来源，再写新增对象、边界、目标或耦合及其对求解的影响。没有数学依赖的小问标明独立。
 
-是否成立必须由题面、数据、定义或数学推导支持，不能仅凭题型标签机械宣告。
+对照可有零个或多个。有可检验的比较问题时才登记候选，如“共享容量约束使最优排程改变多少”。写出共同数据和评价口径、待比较的差别、增加的信息、计划如何取得证据。可选简单基线、高保真模型、解析界、消融或独立求解器。高级方法可作主模型或对照。采用时按 `packs/task/advanced_method_gate.md` 核实必要性、变量、数据、计算代价和证据范围。对照若暴露主模型漏掉了必要结构，补回对应关系再选择主模型。
 
-### 1.2A 文献证据增强型模型研究（新设计/实质修订时）
+把改变数学结构的比较记为模型比较（`model_comparison`），把同一数学模型上更换求解方法的比较记为算法比较（`algorithm_comparison`）。在本阶段登记比较问题、候选、检验编号和范围引用；正式定量比较按 `modules/03_result_analysis.md` 绑定已审查、已批准的范围。收到合格主工作簿后，才针对真实结果选定具体检验、固定评价口径。只有已执行且有证据的比较能支持论文主张。
 
-本节在 **Problem Contract 冻结与独立结构判断**之后、主模型确定之前执行。先读取 `core/literature_research_contract.yaml` 与 `packs/artifact/literature_research.md` 完整原文，按其步骤研究，再完成本题选择。
+## 选择求解方法和数值后端
 
-1. 首次设计、明确重选模型或数学结构实质修订时，评估本问的外部证据需求；已批准模型的常规代码、结果、绘图和论文编辑沿用已有研究。题意尚未冻结时返回 Module 01。
-2. 以独立结构判断形成 Research Brief；有外部证据需求且工具可用、获授权时实际检索，记录来源、访问等级、适配判断和未解决问题。无需外部证据时说明 `not_required` 理由。
-3. 将文献候选与 Condition → Consequence 推导比较，记录采用、调整、对照或否决理由。创新主张写清已有结构、本题缺口与待验证机制；关键外部前提尚未核实时，先在 Model Challenge 中修复。
-4. 形成 `proposed_model_spec` 后，将本题实际使用的方法、参数来源和 Citation Evidence 写入既有框架；需要显式核验研究报告时，按 Pack 的只读入口检查。
+主模型闭合后，检查解析关系、排序、递推、网络拓扑、凸性、稀疏性或低维枚举能否直接求解。需要通用优化器、搜索算法或学习模型时，说明缘由。模型定义所求对象，求解器给出方案或估计，验证方法独立检查可行性、精度或结果。实际完成的基线、替代方案和验证方法分别带上证据位置。
 
-随后继续 §1.3 化简等级、§1.4 最小充分主模型、§1.5 Comparator 和 §1.6 Solver，完成语义闭环、Complexity Sanity、独立双审与用户批准。
+写出所选算法在本题真正用到的前提、适用域、停止条件和可作出的数学保证。例如，枚举应覆盖要找的候选，连续求根要找到满足该方法条件的区间，局部搜索要说明初值和邻域。后问沿用同一算法，查新增的离散性、不确定性、非光滑、规模或耦合是否破坏前提；换算法时，指出前一种方法具体在哪一步失效。只证得局部成立时，对结果使用相应范围的结论。
 
-### 1.3 化简证据等级
+若算法由探查结果决定，在批准前写定指标、阈值来源、可选分支、后备方案及各自适用范围。批准后由用户按这套条件实际运行。触发已批准的分支就沿该分支求解；需要超出批准范围的算法、搜索域或数学修改时，回到模型修订。最终方案来自代理或分解时，按原目标和全部原硬约束回算；若做不到，指出尚未复核的耦合和可报告的范围。
 
-读取 `core/writing_reasoning_contract.yaml` 的 `model_construction_rationale` 完整原文。改变变量集、候选域、状态空间、计算域或维度的化简，按其中 `writing_reasoning_contract.model_construction_rationale.reduction_language` 分级：
+首问的主模型和数值需求明确后、双审前，审视**全题**规模、求解器、所需库或工具箱、数据接口和用户环境，选定一个项目级 Python 或 MATLAB 数值后端。在框架记选择理由、具体求解器、依赖和仍待核验的环境条件，各问分别写该后端怎样支撑完整规模计算。已选后端的项目复用当前选择；需要更改时先检查已交付代码及后续阶段的影响。项目级预处理按 03P 用 Python；其余求解和深化遵循统一后端。把选择放入同一次模型批准。执行职责见 `core/user_execution_contract.yaml#solver_backends`。
 
-```text
-exact             = 与原问题严格等价或可逆
-proven_sufficient = 已证明保留全部所需最优/临界/可行对象，或至少一个所需最优解
-heuristic         = 启发式缩域、近似、surrogate 或经验压缩
-```
+算法在论文中的表达取决于读者需要恢复什么。相邻公式配简短说明就能复现，记 `not_needed`。多阶段求解需要列明次序，记 `stepwise`。候选生成、循环分支、修复、更新或停止条件本身承载方法，记 `pseudocode`。后两种读取 `packs/artifact/algorithm_flow.md`，在框架的 Algorithm Trace 记录输入、核心操作、终止条件、输出与实际步骤对应的公式、约束或命题。取得代码与工作簿后补上实现及证据位置。每问论文小节怎样编排归 `modules/05_writing/paper_writing_protocol.md`。
 
-优先级不是“越简单越好”，而是：在能够保留题目所需信息时，`exact / proven_sufficient` 的结构化简优先于算法升级。`heuristic` 必须保留被舍弃信息、适用边界与后续验证范围，不得因计算成功升级成严格等价。
+## 把必答项落实到计算和证据
 
-### 1.4 最小充分主模型
+### 逐项核对输出
 
-完成条件—后果推导后，先写出**化简后的真实问题**，再构造当前主模型。主模型的默认定义是：
+沿用 01 的 `Qn-REQ-xx`，每项写清题面要求、数学定义或关系、实现函数和返回值、预期工作簿位置及论文交付位置。核对输出对象、索引、粒度、单位、时刻、精度，以及并列值、临界事件或停止规则。代码中每个关键对象也应能反查数学来源。比如要求“每个站点的峰值及所有达到峰值的时刻”，一个全网最大值不够；定义逐站最大值和达到该值的时刻集合，并为两者都准备返回字段和记录键。
 
-> 在完整回答题意、保留关键机制、满足硬约束、精度与输出要求的前提下，变量、状态、自由度、机制或计算复杂度不能再进一步合理减少而不损失必要信息的当前最小充分模型。
+设计时写预计的工作表、字段、行键，求解后凭实表核对。某量数学上已定义、只差返回或落表时，补输出；新增派生量、改变时间口径或赋予原变量另一含义时，先补当前模型的定义、依据和依赖。存在缺项、同名异义、无来源的约束、错单位或错粒度时，逐项修复后再通过语义核对。
 
-“最小”不等于低级；如果更简单模型会失去题面必要机制、精度、可行域或输出能力，则它不是最小充分模型。更复杂的模型若是满足充分性的最小必要结构，也可以成为主模型。
+### 核心公式和命题
 
-形成主模型前至少内部回答：
+核心公式在框架的 Formula Trace 中注明对应小问、公式角色、前提和来源、依赖哪些式子、推导的关键一步、结果在哪里用于后续模型、代码或验证。按模板填写。常规代数写在相邻推导中。若从题面条件到求解式之间还缺关系，就先补关系，再交给实现。公式推导条款见 `core/writing_reasoning_contract.yaml#formula_reasoning_chain`。
 
-- 哪些变量/状态已被定义、守恒或结构关系消去，为什么；
-- 哪些题面条件真正改变了模型；
-- 哪些机制必须保留，否则会改变目标量或可行性；
-- 哪些看似高级的结构不需要进入主模型，为什么；
-- 是否还存在更简单模型可以完整回答；
-- 若继续简化，首先会损失哪一项必要信息。
+实际采用外部数据、经验参数、领域事实、非显然定理、方法或既有研究比较时，把每项主张、原文依据、引证位置及状态记入框架的 Citation Evidence。关键前提待核时，双审前补证或修改模型。赛题数值由本题工作簿支持。
 
-主模型先闭合，之后再登记**标准模型类型**和**正式模型名称**；不得用 solver 名称代替模型本体。
+从全文判断哪些性质值得单列正式命题。**全文正文正式命题最多 4 个**，包括共享章节与各问。合并重复性质，普通推导就地写，支撑正文主结论的关键证明接在使用位置。保留稳定的命题编号、前提与定义域、结论、证明程度、下游计算作用、数值复核与失效边界。命题若限制了枚举域、分支、阈值或停止规则，标出受影响的公式或算法步骤。显式要求证明或已规划正式命题时，读 `packs/artifact/proposition_proof.md`。数值样例可发现反例，普遍性结论需相应证明。
 
-### 1.5 Comparison Envelope：对照模型按信息价值选择
+### 主计算的合格条件
 
-不再要求“每问至少经典稳健 + 高级创新两条路线”。每问必须有一个当前最小充分主模型；对照模型数量为 `0..N`，只在能够回答明确比较问题时保留。
+按 `core/numerical_verification_contract.yaml` 为当前模型定主计算质量标准（PQS）。针对本问实际需要的核验，在框架列出检验编号、核验对象、方法、指标和计算口径、判据或阈值及其来源、存证工作表、是否阻断验收。阈值按题面精度、数学定义、批准模型或求解器容差、数值误差目标或有依据的项目标准，在交付主求解代码前写定。区分有量纲的原始误差与相对误差，写清比较单位及分母，保证验收人员可以从返回值复算。
 
-可选 comparator 角色包括：
+精度依赖网格、步长、分辨率或容差时，说明各自影响的结果、候选范围，并以收敛、误差、可行性或代价证据选定。题面指定值直接列出处。主计算 03A 负责当前方案的可行性、残差、离散精度、界与间隙、终止证据，以及当前推荐方案的原模型回算。预测问题按本问需交付的主预测指标核对，检验应符合实际预测时能获得的信息。
 
-```text
-simple_baseline / high_fidelity / advanced_method / ablation
-alternative_structure / upper_bound / lower_bound
-deterministic / stochastic / low_dim / high_dim
-analytic / numerical / exact / heuristic / independent_solver / stress_model
-```
+现实参数扰动、场景压力、替代模型或算法、多初值或多随机种子、消融等，先记它们可能影响哪项结论。主工作簿验收后由 03B 决定哪些需深化。比较步长以确定离散精度归 03A，改动现实参数以判断结论是否反转归 03B。
 
-一个 comparator 至少说明：比较目的、它相对主模型增加/删除什么、能提供什么额外信息、为什么不是当前主模型、在哪个阶段产生真实证据。高级模型完全可以作为高保真参照、机制增强、鲁棒/随机对照或先进算法 benchmark，但“更高级”本身不是比较目的。
+### 机理图的建模依据
 
-准备在 accepted 后使用的比较候选，按 `modules/03_result_analysis.md` 的两类定义关联检验 ID、比较问题和范围引用：更换数学模型为 `model_comparison`，保持原数学模型更换求解方法为 `algorithm_comparison`。角色名称不决定检验类型。Module 02 只登记候选规范及范围审查，不伪造尚未存在的具体结果分析计划；accepted 后按真实主结果冻结 required 项与证据。Comparator 的 planned 状态不能替代实际执行和处置；未执行探索候选不得进入正式比较主张。
+当图能解释难以从文字恢复的关系时，在框架的 `mechanism_contracts` 记下题目对象、变量或状态之间的作用方向、边界或事件，以及读者看图要确认的判断。列出对应的公式、约束、命题或已批准结构的位置，并划定画入的范围。S/A 级机理图必须有上述核心依据。此处形成绘图要求与占位，模型批准后由 `modules/04_figure_evidence.md` 接手制图及视觉审查。
 
-若 comparator 证明当前主模型遗漏题面必要结构、精度不足或化简不成立，应回到本模块重新定位**缺失的最小必要结构**并形成新的最小充分主模型；不能简单把最复杂模型自动升级为主模型。
+## 复核模型复杂度
 
-准备使用 W-DRO、CVaR、MPEC、Stackelberg、ALNS、GNN、空间杜宾、DML、强化学习、深度学习等作为主模型时，按需加载 `packs/task/advanced_method_gate.md` 的完整准入；作为正式定量 comparator 时也必须说明比较目的、数据/计算可行性和证据边界。
+在双审前，按本题的对象数量、时间跨度、状态维数、单次评价开销和实际算力估计规模，查主模型能否完整运行。逐一解释未使用的关键条件、附件字段或约束。尤其检查动态变静态、多主体变独立、维度骤减、跨问只复制前问答案或正常规模下约束全不生效的情况。对可解释的降维给依据，对可疑的简化用小规模推导、边界情形或反例查遗漏。
 
-### 1.6 Solver 必须后置且服从结构
+试删一个变量或关系，看哪个输出、约束或精度先受损；若保留它，数据能否辨认、完整规模能否算出？必要耦合消失、分解解无法映回原问题或计算量异常低而无法解释时，先修模。复审通过后形成候选模型（`proposed_model_spec`），连同预处理判定和证据计划提交双审。
 
-只有主模型数学结构已经确定后才选择 solver。先检查解析/半解析关系、专用结构算法、递推/排序/网络流/DP、凸优化、稀疏/带状数值结构、低维确定性数值法；这些不足以满足当前问题时，再升级通用 solver、元启发式或大型学习模型。
+## 独立审查和用户批准
 
-最终建模链应优先形成：
+按 `core/model_approval_contract.yaml` 对同一份候选模型做两次独立审查。能使用独立审查者时分别交付原题、实际附件口径与当前框架；在同一环境完成时，分两次形成结论，第二次从原题重建判断。
 
-```text
-题目条件
-→ 数学后果
-→ 结构化简/分解
-→ 化简后的真实问题
-→ 最小充分主模型
-→ Comparison Envelope（按需）
-→ 结构匹配 Solver
-```
+1. **正向审查。** 沿每项必答要求核对变量、关系、硬约束、返回位置及合格条件。检查化简证据、主模型选择、预处理、外部前提、算法适用范围；确认在所选后端和真实规模下可以求解、检验，并能解释关键推导。
+2. **反方复核。** 独立从原题重新枚举输出，找遗漏对象、遗漏并列时刻、用汇总量代答等反例。检查方便假设、数据泄漏、被漏掉的耦合和闲置条件，尝试更简单的充分模型；挑战把局部当全局、把代理值当原目标或看结果才定阈值的结论。若模型采用文献方法，查原文前提、数据适用范围及相反证据。
 
-而不是“问题复杂 → 直接上高级算法”。
+框架记录两份结论、处置和残余风险。阻断项（`blocking`）须修复并复核；待复核项（`review_required`）须修复或给出可验证的具体依据；仍存在的警示（`warning`）带入批准简报。两轮均已完成、阻断项清零、待复核项均有处置，方可请求批准。
 
-按 `core/user_execution_contract.yaml#solver_backends` 在全题数值需求与各问能力审视完成后一次选定项目根求解后端，并在框架全局口径记录后端及理由；各问仍记录自己的数学 solver、适配理由和所需依赖，环境未核验部分如实列出。项目选择与各问求解方案并入现有 Model Approval Brief，不新增审批。纯实现语言改变不进入 SIB；算法、离散方式或数学保证改变仍按当前语义治理处理。
+按 `core/model_approval_contract.yaml#human_approval` 向用户交付框架和批准简报。注明小问及修订、对象和变量、目标及关键约束、必答量和计算条件。写明结构与化简的依据、预处理、算法前提及适用范围、完整的已绑定主质量判据、后端和依赖、下一步实现范围及残余风险。有备选时说明取舍。
 
-主模型选定后，按 §4.7.1 登记局部建模理由、适用边界和下游作用。
+候选模型停在 `awaiting_model_approval`。取得用户对相应小问和当前模型的明确批准后，在框架保存用户原话、消息来源及批准的修订，形成 `locked_model_spec`。用户提出问题或继续讨论时，回答后仍等待决定。若已批准 `project_level` 预处理，进入 03P；其余进入 03A。助手生成并静态检查代码，用户按批准范围运行题目专属计算，返回产物后再验收。
 
-## 2. 数据协议与预处理必要性判定
+## 把模型和结果写入框架
 
-先取得 `core/global_preprocessing_contract.yaml` 的适用原文，按 `judgment_framework` 审计数据，按 `decision_gate`、`activation` 和 `operation_gate` 判断处理必要性。沿用 Module 01 的字段—含义—单位—粒度—范围—关联键，记录影响当前模型的问题及证据。
+首份真实的 `proposed_model_spec` 形成后，按 `templates/model/model_paper_framework.md` 在项目根目录建立《模型论文框架.md》和项目状态；已有项目只更新本问和受影响的依赖。框架保存当前模型、双审和批准、结果及论文交付位置；状态记录修订、依赖、失效状态和实际机器验证结果。框架的 `compact` 适用于日常单问迭代，`full` 在同一份事实上展开全篇组织、跨问综合和交付核对。模式以 `core/output_contract.yaml#model_paper_framework` 为准。
 
-需要处理时，按 `method_selection`、`missing_data_policy` 与 `prediction_boundary` 选择方法，再按 `paper_evidence_contract` 登记公式或映射、参数依据、验证与图表证据计划。无真实数据时可模拟，记录生成机制、参数来源和随机种子。
+将本问数学定义写在框架的结构化模型区（SIB）。只记本题实际改变模型的条件与化简、主模型为何充分、外部证据、实际对照的目的和关键推导位置。两份审查只留当前结论和处置，批准对应用户决定的实际模型。设计阶段的结果记“待求解”。不能直接写项目文件时，交付更新后的完整框架。
 
-完成审计和当前主模型/对照模型设计后、形成 `proposed_model_spec` 与双审前，按合同字段锁定 `preprocessing_decision`：
+收到工作簿，按 `core/user_execution_contract.yaml#result_handoff` 验收当前产物，合格后从实际工作表、字段和记录键取数，补结果摘要和各项证据位置；向图表和论文传递同一口径。继续同一问时先看对应模型、双审、批准、结果和必要上游依赖。跨会话恢复正式任务、跨问综合、整篇写作或终审时，读完整的当前框架。
 
-- 数据可直接支撑模型：`not_needed`。
-- 只有本问需要变换：`question_local`，在本问实现。
-- 需要公共变换，或用户明确要求统一数据总表：`project_level`。无需改变观测值时用 `structural`；多问共享数据本身只触发审计。
+## 修订模型并更新依赖
 
-数据角色、判定与处理口径进入当前模型语义；变更按该合同的 `semantic_governance` 和本模块 §8 更新修订与实际依赖。批准后，`project_level` 进入 Module 03P，其余进入主求解。
+题意解释、数据口径、变量、参数、假设、目标、约束、预处理、算法含义或上游依赖有实质变化时，更新本问数学定义，递增语义修订（`semantic_revision`）。例如改“持续跨阈”成“首次跨阈”、扩大候选域、修改停止规则或改用另一套数学保证，都要检查其模型含义。原模型的双审和批准失效，重新审查并由用户批准当前模型。
 
-## 3. 变量、假设与三轴分类
+沿实际依赖传播影响。框架写明选取的上游参数、模型或结果；项目状态按上游小问与数据、参数、模型、结果四类登记。同一问同一类型的两项选择可共用一条状态边，框架保留各自指向。两处矛盾时先对照上游修正。把受影响的计算、图表和论文片段标为待更新，独立小问沿用已有成果。重算后从当前工作簿回填证据。
 
-区分决策变量、状态变量、中间变量、参数、目标、约束和评价指标。变量记录符号、名称、类型、单位、范围、现实含义和代码变量。
-
-假设按必要性而非数量保留。只有实质改变变量、约束、目标、分布、状态转移、近似误差或适用边界的条件才作为假设；题面事实、数据事实、确定性定义和单位约定不伪装成假设。共享假设与局部假设按实际作用分层。
-
-逐问锁定：
-
-1. `classification.objective`：最终直接交付目标，只保留一个；
-2. `classification.structures`：真正改变变量、约束、验证或交付结构的特征，最多三个；
-3. 顶层 `capabilities`：必须执行的可行性、残差、外样本、不确定性、泄漏、校准或可识别性检查。
-
-`capabilities` 的唯一权威位置是小问顶层。兼容别名存在时必须与顶层一致；旧 `problem_types/legacy_task_packs` 只能由三轴分类派生。
-
-## 4. 题面—数学—代码—输出语义闭环
-
-每个核心对象、条件、变量、约束和输出至少建立以下链条；同一问按 `Qn-REQ-xx` 逐项展开必答量：
-
-```text
-题面对象/要求
-→ 数学变量、关系、目标或约束
-→ 实现变量/函数
-→ 工作簿输出或验证证据
-```
-
-| 题面来源/需求编号 | 数学层 | 计算层/返回值 | 预期输出位置 | 状态 |
-|---|---|---|---|---|
-|  |  |  |  | closed / gap |
-
-逐项说明输出的对象、粒度、单位及并列值处理。新增派生量写入现有 SIB `variables` 与相关数学关系/算法语义，用稳定 ID 关联此表；实际文件、工作表、字段、记录键和数值在求解后写入“结果摘要→证据位置”。已定义的量只缺导出时补返回与落表；新增数学量或改变求解含义时按模型变更复审。
-
-Hard gap 包括：
-
-- 题目要求有、代码没有；
-- 只返回总量而遗漏逐对象答案，或已计算的必答量未进入返回值与输出；
-- 核心代码对象有、数学来源没有；
-- 论文隐含约束/变换无法由题意、数据或机制支持；
-- 同名不同义；
-- 单位、时间/空间粒度或索引断裂。
-
-关键项全部 closed 后，`semantic_closure_status=passed`。
-
-### 4.1 核心 Formula Trace
-
-先读取 `core/writing_reasoning_contract.yaml#formula_reasoning_chain` 完整原文，其中唯一定义 `Source–Derivation–Destination` 与 Formula Role。只登记当前模型的 Core Formula Trace；普通 `routine_algebra` 默认不登记，不因补齐字段扩大公式数量。
-
-| Formula ID | 对应小问 | Role | Source | Depends on | Derivation | Destination | 代码/证据锚点 | 状态 |
-|---|---|---|---|---|---|---|---|---|
-| F1 | Q1 |  |  |  |  |  |  | closed / gap / stale |
-
-`对应小问` 与 `Role` 必须在模型设计阶段显式登记，使后续 `模型论文框架.md#逐问写作能力预检` 可以直接消费当前 Formula Trace；不得把缺失角色拖到写作阶段再凭上下文猜测。机器只核验字段、来源、依赖、去向和锚点是否存在，不从正则判断数学角色或公式正确性。存在 gap 时不得用代码实现或论文润色补洞。
-
-### 4.2 共享基础与跨问增量
-
-读取 WRC 的 `writing_reasoning_contract.shared_foundation` 与 `cross_question_progression` 完整原文，按实际依赖决定共享基础、允许内容和关系图准入；独立小问明确 `independent`。
-
-| 小问 | 继承结构 | 新增对象/条件 | 新增数学结构 | 困难变化 | 求解变化 |
-|---|---|---|---|---|---|
-|  |  |  |  |  |  |
-
-本表记录跨问数学增量；solver 的适配与变更理由按 §4.7.2 登记。
-
-### 4.3 数值参数证据计划
-
-读取 WRC 的 `numerical_parameter_evidence` 完整原文，登记影响当前主计算精度、离散近似、搜索分辨率或 solver 停止的参数；题面固定参数只注明来源，不机械比较。
-
-| 参数 | 数学作用 | 候选范围/来源 | 证据指标 | 选择规则 | 最终值状态 |
-|---|---|---|---|---|---|
-|  |  |  |  |  | pending |
-
-证据指标按本题采用精度、收敛、误差、可行性或计算代价；必要时补记最终值是否改变主结论。
-
-当前主计算正确性所需的网格/步长/容差证据属于 03A/PQS；accepted 后现实参数扰动、场景压力和结论稳健性仍属于 03B。不能因为比较了多个离散值，就把参数选取包装成鲁棒性分析。
-
-### 4.4 Primary Quality Specification（PQS）
-
-读取 `core/numerical_verification_contract.yaml` 完整原文，按当前小问顶层 `capabilities`，在现有 `validation_plan` / 模型论文框架中登记 **Primary Quality Specification**。PQS 只规定当前 locked model 与声明数值方法的最低内在有效性；可行性、残差、离散/收敛、bound/gap/termination 及主预测等协议按该 Authority 适用。
-
-每项至少记录：
-
-```text
-PQS ID
-→ capability
-→ protocol
-→ target
-→ metric
-→ criterion / threshold
-→ threshold source
-→ evidence worksheet
-→ blocking
-```
-
-阈值必须在主求解代码生成前有来源，可来自题目/官方精度、数学定义、locked model tolerance、solver tolerance、数值方法精度目标或明确论证的项目标准。禁止先看结果再挑一个刚好能“通过”的阈值。
-
-PQS **不得包含**参数敏感性、现实参数扰动、场景压力、替代算法/结构、多 seed / 多初值结论稳定性、异质性、误差分解、广义外样本稳定性或消融。这些只作为候选风险记录，必须等 `accepted_solution_workbook` 后由 Module 03B 根据真实主结果决定是否进入正式 `result_analysis_plan`。
-
-PQS 决定本次主计算能否 accepted；downstream risk hints 只提示后续深化，不提前执行或写入主求解入口。
-
-### 4.5 Citation Evidence 计划
-
-读取 WRC 的 `citation_evidence` 完整原文，为实际采用的外部经验参数、数据、领域事实、非显然标准定理、方法来源和既有研究比较登记核心 claim。
-
-| Claim ID | 主张/来源对象 | 类型 | Citation Key | 预期正文位置 | 状态 |
-|---|---|---|---|---|---|
-| C1 |  | method / theorem / parameter / data / domain_fact / prior_comparison |  |  | pending / current / stale |
-
-设计阶段可标 pending，写作前闭合所需外部 claim。方法卡、检索尝试与 Citation Key 不互相替代，保留可定位的原文依据；自身推导与赛题真实数值结果不得以引用替代。
-
-### 4.6 Algorithm Trace 与呈现模式
-
-算法选择后读取 WRC 的 `algorithm_presentation` 完整原文，确定论文呈现模式：
-
-```text
-not_needed → 相邻公式 + 简短求解说明即可
-stepwise   → 多阶段数学求解流程，控制流不是主要信息
-pseudocode → 循环/分支/候选筛选/修复/停止规则本身是方法信息
-```
-
-只有 `stepwise` 或 `pseudocode` 才建立 current Algorithm Trace；`not_needed` 不创建装饰性算法框。Trace 至少记录算法作用、输入、核心操作、终止条件、输出、呈现模式与状态，并按需要连接状态/决策变量、循环/分支、Formula、Proposition、Constraint、实际代码和工作簿证据。
-
-内部闭环：
-
-```text
-模型结构/已证明性质
-→ Algorithm Trace
-→ 论文算法步骤
-→ 代码真实实现
-→ 工作簿结果或验证证据
-```
-
-命题若改变候选域、可行保持、阈值或停止条件，把其锚点连到受影响的算法步骤。采用 `stepwise` 或 `pseudocode` 时，取得 `packs/artifact/algorithm_flow.md` 完整原文。
-
-### 4.7 Model / Solver / Validator、建模理由与论文身份字段
-
-读取 WRC 的 `model_solver_validator_roles`、`model_naming`、`optimization_model_expression`、`model_construction_rationale` 和 `solver_justification` 完整原文，登记当前小问的论文身份事实。
-
-每问至少能恢复：
-
-```text
-标准模型类型
-正式模型名称
-Model：数学上求什么
-Modeling gap：现有关系还不能判断/表达/优化什么
-Model choice rationale：为什么当前数学结构能闭合该 gap
-Applicability conditions：当前结构在哪些条件/范围内成立
-Key exploitable structure：真正可利用的单调、凸性、对称、边界、分解、低维、可枚举等性质
-Reduction provenance：exact / proven_sufficient / heuristic（若发生缩域/降维）
-Solver：主求解器/分解求解结构及本题适配理由
-Solver preconditions：当前求解真正依赖的结构条件及其作用范围
-Validator / baseline / alternative：独立验证角色及 evidence anchor
-```
-
-对优化/调度/路径/分配/控制类小问额外登记：
-
-```text
-主要决策变量或决策对象
-→ objective 的现实含义
-→ 核心约束来源
-→ 核心模型收束状态
-```
-
-正文写“另用某算法”时，须有 `baseline / alternative / validator` 角色和实际 evidence anchor；计划候选按 §1.5 登记，不能冒充已完成对照。
-
-#### 4.7.1 Construction Rationale 记录
-
-对非平凡模型选择、判据、近似、surrogate、结构缩减或后问模型增量，建议在当前 `模型论文框架.md` 中保存以下事实：
-
-```text
-current_structure:
-modeling_gap:
-chosen_structure:
-why_this_structure:
-applicability_conditions:
-limitations_or_failure_boundary:
-downstream_role:
-```
-
-这些字段是写作事实源，不要求逐字段原样进入论文。简单解析题或直接计算若不存在实质 model choice，可标记 `not_applicable`，不得为填字段制造理由。
-
-#### 4.7.2 Solver Preconditions 与求解递进
-
-solver 第一次使用时只登记当前真正依赖的前提，例如根定位的局部 bracket/事件结构、枚举的候选完整性、梯度法的可用局部变化、分解的原模型映射、局部搜索的初值/邻域范围或启发式的搜索域与 claim scope。不要复制算法全部理论条件。
-
-后问沿用时记录仍支持适配的继承结构与新增变化；更换时说明新增维度、离散性、耦合、非光滑、不确定性或规模怎样使原 solver 不再足够。
-
-若这些前提只能在局部区域成立，则 solver 与最终 claim 的适用范围也只能保持局部；不得把局部搜索或 heuristic 结果升级为全局性质。
-
-#### 4.7.3 问题章节小节规划
-
-读取 WRC 的 `subsection_granularity` 完整原文，记录每问论文小节规划与该状态，防止机械切碎或过度合并。局部标题至少能恢复：
-
-```text
-heading
-role
-independent_task
-depends_on
-reason_to_separate
-main_formula_or_evidence
-downstream_use
-```
-
-简单优化中“决策变量—目标—约束—汇总”内容很薄时可连续组织；若各自存在独立公式组、关键约束证明、结构化简、参数证据或后文需要明确回指，则允许使用短而清楚的三级标题。标题数量和字数都不是质量指标。
-
-### 4.8 机理/几何结构有效性（按需）
-
-只有当当前小问确实包含几何判定、连续事件、机理约束嵌套优化、多资源协同、候选域缩减或 surrogate / decomposition 时，才把相应要求纳入现有 `semantic_closure`、Complexity Sanity、Model Challenge 和 Human Approval。
-
-#### 4.8.1 Predicate Closure：先闭合“成功/失败到底是什么”
-
-碰撞、遮挡、覆盖、可见、进入/退出、接触、包含、到达等布尔事件必须从自然语言闭合到可计算判据。当前模型至少能恢复：
-
-```text
-physical event
-→ object domain / active or visible subset
-→ reference frame
-→ exact mathematical predicate
-→ quantifier order
-→ line / ray / segment / surface / volume semantics
-→ exact or approximate status
-→ implementation predicate / evidence anchor
-```
-
-不得把无限直线、射线和有限线段默认等价；不得把点、边界、表面和实体默认等价；不得把“对所有对象存在一个资源”与“存在一个资源满足所有对象”默认等价。若模型通过对称性、凸性、可见性、极值原理或临界点把连续对象缩减到活动边界/有限临界集，必须同时登记该缩减的依据。
-
-若存在两个数学上独立、代价合理的等价判据，可规划一个作主判据、另一个作实现交叉复核。**数值一致不能替代等价性证明**；机器只检查声明与 evidence anchor，不从代码或正则自动推断数学等价。
-
-#### 4.8.2 Event Topology / Boundary：先确定事件区间结构，再定位临界时刻
-
-连续时间事件先定义 `I(t)`、`g(t)` 或等价状态关系，再说明事件集合可能是单区间还是多区间。若不能证明只存在一个区间，不得先验把事件写成单个 `[T_s,T_e]`；应允许表示为若干进入/退出区间的并集。
-
-二分、牛顿、单调搜索或其他根定位方法使用前必须给出适用的局部结构：搜索域与 bracket、符号变化/单调性/单峰或相位依据、左右端点更新规则、容差、停止条件以及多次切换时的粗定位/分段策略。全局状态呈 `0→1→0` 或更复杂切换时，“函数连续”本身不足以证明可以在全区间直接二分。
-
-若 event boundary 的 bracket、相位和更新规则是算法的实质信息，应连接 Algorithm Trace；若只是单次直接求根且相邻公式已足够恢复，则保持 `algorithm_presentation=not_needed`，不为形式额外生成伪代码。
-
-#### 4.8.3 Reduction Provenance：缩域必须区分证明与启发式
-
-对改变候选域、搜索空间、活动边界或分解范围的缩减，登记采用的等级及实际证据：
-
-- `exact` 给出与原问题等价/可逆的关系；
-- `proven_sufficient` 给出保留至少一个原问题最优解或全部所需临界/可行解的命题、证明或充分性依据；
-- 无充分性证明的物理直觉、经验、粗数据或预算缩减标为 `heuristic`，保留被排除区域，设计弃置域反例检查或有限覆盖证据，并在 claim scope 中承认验证范围。可选 coarse grid、Latin Hypercube、Sobol、随机可行采样、边界扫描，具体方法按题型和维度确定；
-- heuristic 缩域不得仅因主 solver 在缩域内停止就升级为“全局最优”。其最终 claim strength 继续服从现有 Claim Strength Calibration。
-
-上述弃置域检查若需要题目专属计算，仍受 Human Approval 和 `core/user_execution_contract.yaml` 约束；助手不得为了在审批前“证明 solver 适用”而私自运行赛题代码。
-
-#### 4.8.4 Solver Applicability：由目标/可行域结构决定算法族
-
-solver 选择先使用可证明结构：连续/可微、凸性、单调性、可行域连通性、离散性、事件跳变、单次评价代价和问题规模。对几何判据嵌套、可行域极稀疏、目标大面积零/平台、强非光滑或分段切换的问题，不能只因为决策变量连续就默认局部梯度 NLP 适用。
-
-若解析结构不足以判断，可在 proposed model 中设计一个**条件式 solver applicability probe**，例如记录：
-
-```text
-finite evaluation rate
-feasible ratio
-non-degenerate objective ratio
-plateau / zero-mass ratio
-local finite-difference activity
-jump / nonsmooth evidence
-dimension
-single-evaluation cost
-```
-
-该 probe 是 solver 适配诊断，不是主结果，也不是 03B 的参数敏感性。审批前只能定义 protocol、阈值来源、solver 分支与 fallback，不能由助手执行题目专属数值试跑。若用户批准的是“probe 判据 → solver A/B 分支”的完整条件式策略，则用户本地 full-fidelity 执行可按该已批准策略选择分支；若实际 probe 触发了未在批准语义内的新算法、搜索域或模型修改，则现有 semantic governance 使旧 approval stale，并回到本模块重新审查。
-
-probe 的采样设计、指标解释和分支判据须匹配当前模型尺度、目标定义与数值预算，执行前锁定来源；不得设置跨赛题通用的固定比例、维数或目标阈值来机械决定 DE/GA/PSO/NLP，也不得看完结果后 post-hoc 调整判据以迎合预选 solver。
-
-当有效目标区域和局部变化区域极稀疏、有限差分长期近零或事件判据造成明显跳变时，局部梯度法不得作为唯一主 solver；应优先考虑进一步结构缩域、候选生成、全局/无导数搜索、分解或“全局粗搜 + 局部精修”。
-
-#### 4.8.5 Multi-resource Composition：先声明组合算子和量词
-
-多个资源共同作用时，必须明确真实组合语义，例如：
-
-```text
-sum / union / intersection / max / min / forall-exists / exists-forall / custom
-```
-
-并写出相应数学关系、重叠/互补/同步/共享约束和量词顺序。时长相加不自动等于区间并集；单资源独立最优不自动等于联合最优；存在合作覆盖时不得把多资源问题静默解耦为多个独立单体。
-
-#### 4.8.6 Surrogate / Decomposition：最终回到原始耦合模型
-
-使用 pairwise capability、松弛、代理目标、分层分解、先分配后连续优化或其他 surrogate / decomposition 时，至少区分：
-
-```text
-original model/objective
-surrogate or subproblem objective
-mapping to full decision
-final original-model reevaluation
-```
-
-surrogate 可以承担筛选、分配、产生初值或缩域角色，但最终推荐方案原则上必须回到原始目标和全部原始硬约束复算。若规模使完整回算不可行，必须显式保留剩余近似、遗漏耦合和实际 claim scope，不能把 surrogate objective 直接冒充原问题最终目标值。
-
-#### 4.8.7 与 03A / 03B 的边界
-
-当前模型语义和主算法适配性按以下分工衔接 `core/numerical_verification_contract.yaml`：
-
-- 当前精确判据、事件定位精度、当前缩域/solver 策略内部成立所必需的证据，以及当前推荐方案的 original-model 回算，可进入 03A；
-- 参数敏感性、现实扰动、压力场景、替代算法/结构、多 seed / 多初值结论稳定性、广义失效边界仍只属于 accepted 后的 03B；
-- 不新增工作簿 Schema、Project State 字段或独立结构审查报告。适用信息只写入当前 `模型论文框架.md`、Formula/Algorithm Trace、现有 challenge/approval 和后续真实 evidence anchor。
-
-## 5. 复杂度合理性复审
-
-当前最小充分主模型形成后、进入 Model Challenge 前检查题目复杂度是否被异常压扁。触发复审的典型 flag：
-
-- `unused_problem_conditions`；
-- `unused_attachment_fields`；
-- `unexpected_dimension_collapse`；
-- `unexpected_decoupling`；
-- `dynamic_to_static_collapse`；
-- `multi_agent_to_independent`；
-- `inactive_key_constraints`；
-- `downstream_copy`；
-- `implausibly_easy_computation`。
-
-出现 flag 不等于模型必错，但必须说明：简化是否来自严格等价/可证明降维/主导机制；删除的耦合、状态、边界和约束依据；未使用字段为何冗余；极端/边界/小规模复核是否支持；是否先利用可解释结构再选择算法。
-
-对 §4.8 适用问题，逐项复查判据、事件、缩域、组合、solver 适配、原模型回算安排及已有证据；finding 复用现有 `review_required/blocking/warning` 治理，不建立新的 machine-state gate。
-
-无法解释则 `complexity_sanity_status=review_required`，不得进入 Model Challenge，更不得进入求解。
-
-## 6. Independent Model Challenge
-
-Problem Contract、语义闭环、Formula Trace、`preprocessing_decision` 与 Complexity Sanity 达到设计要求后，形成 `proposed_model_spec`。取得 `core/model_approval_contract.yaml` 完整原文，按 `model_challenge` 执行两轮独立审查；字段齐全不能代替数学判断。
-
-当前 verdict、required actions 与 residual warnings 写入 `模型论文框架.md`，机器状态写入 `state/project_state.yaml`；不创建 `MODEL_REVIEW_AI.md`、`HUMAN_MODEL_REVIEW.md` 或 `AGENT_RUNS.md`。
-
-### 6.1 Model Reviewer
-
-按 `model_challenge.reviewer_pass` 与 `check_semantics` 做正向适配审查，连接本题证据：
-
-- 按 `required_answer_closure` 逐项核对冻结题意与必答量，检查 §3–§4 的变量、目标、约束、Formula Trace 和预处理口径。
-- 按 §1 判断结构化简是否充分利用条件、主模型是否最小充分、comparator 是否回答真实比较问题；按 §4.7 核对建模缺口、理由、适用/失效边界、模型名称与 Model / Solver / Validator 角色。
-- 核对最终可计算模型、solver 前提与跨问沿用/变更依据、关键数值参数证据；适用时逐项检查 §4.8 的数学闭环。
-- 检查项目后端、求解器与依赖能否支持 full-fidelity 计算，PQS 能否判定当前主计算；候选深化风险应关联核心结论，不以机械堆图代替验证。
-- 判断模型能否准确进入论文，必要证明、结构化简、参数证据和 solver stage 是否可恢复，§4.7.3 的小节规划是否避免机械切碎与过度合并。
-- 使用外部研究时，按批准合同核对原文方法、本题适配与来源等级；研究记录的格式验证不能代替这些判断。
-
-### 6.2 Devil's Advocate
-
-按 `model_challenge.devils_advocate_pass` 独立反查：
-
-- 从原始题干重新枚举必答量，执行 `output_omission_or_substitution`；寻找会改变答案的合理解释、便利假设、闲置题设/字段和预处理语义损伤或泄漏。
-- 同时挑战冗余复杂度与过度简化：是否遗漏精确化简，是否有更简单且充分的 baseline；是否错误解耦、静态化、拆成独立单体，或使关键约束长期无效。
-- 对 §4.8 的对象域、量词、事件局部结构、缩域充分性、资源耦合、原模型回算和 solver 搜索信息逐项寻找反例；不得以局部验证、heuristic 或 surrogate 结果冒充全局性质。
-- 检查 post-hoc 主质量阈值、把参数敏感性/替代算法等 03B 工作塞入 03A、以 solver 包装模型，以及“显著、全局最优、强鲁棒”等超出证据等级的预设主张。
-- 存在文献候选时，质疑近期研究偏好、原文假设与本题边界不一致、数据不可获得和夸大创新。
-
-两次审查必须独立形成结论。若运行环境支持独立子 Agent，可并行；不支持时执行两个分离 review pass，第二次不得以第一次 verdict 为起点。
-
-### 6.3 Challenge Gate
-
-严重度复用现有治理：
-
-- `blocking`：必须回到当前 Module 02 修复，用户不能用“直接批准”绕过；
-- `review_required`：必须修复或给出具体、可验证的 justification 后才能继续；
-- `warning`：允许保留，但必须进入 Model Approval Brief 的 residual warnings。
-
-只有无 blocking 且所有 `review_required` 已处理后，`model_challenge_status=passed`。否则为 `revision_required`；当当前模型语义变化时旧 challenge 变 `stale`。
-
-## 7. Human Model Approval 与正式锁模
-
-`model_challenge_status=passed` 后，读取 `core/model_approval_contract.yaml#human_approval` 完整原文，按 `approval_brief_fields` 与 `approval_brief_field_semantics` 形成 Model Approval Brief。从当前框架说明：
-
-- 标准模型类型、**modeling gap 与 why-this-structure**、适用/失效边界、最小充分性、结构化简 provenance，以及启用 comparator 的比较目的；
-- Solver/Validator 角色、适配理由与 solver preconditions、Algorithm presentation、数值参数证据计划和 PQS 门槛；
-- 下一阶段实现范围：项目根唯一后端、各问求解器、依赖核验情况和 residual warnings。
-
-若 §4.8 适用，暴露会改变求解语义的精确判据、事件边界策略、缩域 evidence level、组合算子、条件式 probe/分支和 surrogate→original 回算要求；不适用项不列空字段。
-
-用户必须明确批准当前模型；疑问、继续讨论或沉默不构成批准，按合同示例判断。
-
-批准后，在框架当前审批节保存批准小问、semantic revision、用户原话及消息来源，连同当前模型和两次审查结论一起保存。已有项目状态同步记录：
-
-```text
-human_model_approval_status = approved
-approved_semantic_revision = current semantic_revision
-```
-
-宿主不能直接写项目文件时，交付更新后的完整框架。机器身份字段按实际验证结果填写；普通比赛按 `core/model_approval_contract.yaml#human_approval` 继续，无需先运行仓库检查。
-
-语义关系严格区分：
-
-```text
-selected_models
-→ proposed_model_spec
-→ Model Challenge passed
-→ awaiting_model_approval
-→ explicit Human Model Approval
-→ locked_model_spec
-```
-
-`locked_model_spec` 对应用户已批准的当前模型与 semantic revision。尚未取得明确批准时停在 `awaiting_model_approval`。
-
-## 8. 模型语义修订、审批失效与跨问传播
-
-`模型论文框架.md` 只保存当前有效模型。Git 保存历史；`state/project_state.yaml` 记录当前语义修订号、变更类别、依赖、structured identity/text provenance、challenge/approval 状态和 stale。
-
-题意解释、数据范围、变量、参数、假设、目标、约束、预处理、算法语义或小问依赖变化时递增 `semantic_revision`。对 4.8 适用的问题，精确判据、事件拓扑、候选域/缩域依据、组合算子、solver 条件分支或 original-model 回算语义发生实质变化时，应归入现有最贴近的 `constraint / assumption / algorithm / dependency / objective` 等变更类别，而不是为 v7.17 新造 Project State 枚举。
-
-实际模型变化后，旧 `model_challenge_status`、`human_model_approval_status` 与 `locked_model_spec` 变 stale，重新完成受影响的设计、双审与批准。Markdown 排版、纯措辞、图注、公式编号、小节标题压缩、结果位置回填和不改变模型的 LaTeX 文件拆分沿用原批准。
-
-跨会话恢复先读当前模型和保存的批准，核对小问、revision 与实际模型内容，再读取本问所需输入并继续；机器字段缺失不触发重复批准。
-
-在 SIB 的 `dependencies` 中保留每项依赖的选择器，在项目状态的 `depends_on` 中按上游题号和类型登记传播关系。例如 Q2 用到 Q1 同一类型的两个选择器，在状态中只需登记一条对应的边。语义治理和运行时按 `core/state_transition_contract.yaml#dependency_alignment` 核对两处登记；遇到矛盾时，按诊断修正对应依赖后再使用受影响小问的批准。
-
-显式启用机器验收时，`scripts/validate_semantic_governance.py` 先建立当前验证基线，再按批准合同核对已保存的双审和用户批准、恢复对应状态并绑定身份，由 `scripts/validate_model_approval.py` 校验。治理引起的机器 stale 不会删除框架中的批准记录；实际模型变化仍按上段处理。
-
-## 9. 命题与证明规划
-
-命题是全文级决策，不按小问机械分配。读取 WRC 的 `proposition_governance` 与 `proposition_downstream_consequence` 完整原文，确定本题命题及证明作用。
-
-**全文正文正式命题最多 4 个，不设超额豁免。** 先筛选真正需要单列命题的性质；如果规划超限，合并同质命题或将普通性质改为连续推导，只有不影响正文主论证闭环的技术细节才考虑进入附录。核心命题及其必要证明不能因预算外移或被删掉；旧 `proposition_budget_status` / `proposition_budget_reason` 仅为历史记录，不能替代调整正文规划。
-
-命题 ID 使用 `P1, P2, ...` 作内部稳定追踪编号，历史编号无需因删改重排为 P1--P4，但正文正式命题总数仍不得超过 4 个。正式论文按章节显示“命题 4.1、命题 6.2”等。
-
-每个保留命题记录前提/定义域、结论、证明等级、建模作用、下游计算作用、数值复核、失效边界和状态。数值复核不能替代证明。显式证明请求或命题计划非零时，取得 `packs/artifact/proposition_proof.md` 完整原文。
-
-模型、参数、约束或定义域变化时逐个复核相关命题，不再成立则 stale。
-
-## 10. `模型论文框架.md`
-
-`proposed_model_spec` 形成后按 `templates/model/model_paper_framework.md` 建立或更新项目根目录 `模型论文框架.md`，保存当前模型、双审结论及批准记录；用户批准后更新为 `locked_model_spec`。SIB 内嵌于框架，机器身份解析复用 `scripts/semantic_identity.py`。
-
-研究检索发生在正式框架创建之前时，不能凭聊天历史冒充已经落盘的当前证据。框架一旦按既有规则创建，只保存本题采纳的可核查外部方法、对应原始条件、被拒的关键路线理由和必要 Citation Evidence；没有采纳价值的候选文献不机械入框架，更不得把 DOI/检索日期并入 SIB 数学身份。
-
-它只承担**项目级长期工作记忆**：当前题意口径、当前 SIB、数据、变量、标准模型类型与正式模型名称、Model Construction Rationale 与 applicability boundary、Model/Solver/Validator 角色、Formula Trace、Algorithm Trace、参数证据、Primary Quality Specification、accepted 后候选深化风险、跨问依赖、Model Challenge、Human Approval 当前状态、写作选择、小节颗粒度与标题规划、命题、Citation Evidence、逐问结果摘要与 claim evidence level/scope、图表映射。v9.3 以后还应保存本题**实际改变模型结构**的高价值 Condition → Consequence / Reduction 事实、当前模型为什么达到最小充分，以及已启用 comparator 的 comparison purpose；不得把通用结构原语清单复制进项目框架。
-
-框架模式与事实维护按 `core/output_contract.yaml#model_paper_framework`：
-
-- `compact`：日常单问迭代，保留共享事实、各问模型/结果、图表证据链和待办；
-- `full`：跨聊天交接、整篇 DOCX/LaTeX、终审和提交，在同一份事实上增加论文整体组织、命题规划、跨问综合和同步检查。
-
-读取规则：
-
-1. 继续某一问前读取当前模型、双审结论、用户批准记录、结果摘要和必要依赖；
-2. 普通单问迭代不强制加载整份大框架；resolver / reading plan 已给出 targeted read 时只消费当前任务所需片段；
-3. 新聊天恢复、跨问综合、整篇写作和终审读取完整 current 框架；
-4. 框架过期时按实际模型和结果更新受影响内容，再继续下游工作；
-5. 具体数值从真实工作簿读取，交接见 `core/user_execution_contract.yaml#result_handoff`。
-
-写入规则：
-
-- 只保留当前有效口径和项目选择，历史由 Git 保存；
-- SIB 保存本问实际数学定义；显式机器验收时通过共享 parser/canonicalizer 建立身份；
-- 口径变化时替换受影响内容，不堆“旧方案—新方案”历史；
-- Model Reviewer / Devil's Advocate 只保存当前 verdict、required actions 与 residual warnings，不保存长篇历史对话；
-- 设计阶段结果摘要为 pending，不填未求解数字；
-- Condition → Consequence / Reduction 只保存**本题实际采用且会改变模型、可行域、状态空间或 solver 结构**的高价值项目事实，不保存通用结构检索清单；
-- 最小充分性只保存当前主模型、为什么仍然充分以及“继续简化首先损失什么”；若 comparator 未启用，可记录 not_applicable，不机械制造对照路线；
-- comparator 只有存在真实 comparison question 时才登记 comparison purpose；baseline / alternative / validator 只有存在真实 artifact 时才进入框架；
-- Model Construction Rationale 只保存当前 structure、gap、选择理由、适用条件/边界和下游作用；
-- Algorithm Trace 只记录真实求解结构、角色与锚点，不复制求解源码或通用算法定义；
-- 优化题保存 objective 现实含义与主决策对象，使摘要和正文无需从聊天记忆重建“优化什么”；
-- 小节规划保存真实独立任务、依赖和拆分理由，不保存“每问固定四个小节”之类模板；
-- 对 4.8 适用的问题，只保存本题实际采用的判据、事件/缩域/组合/solver 适配/原模型回算语义及证据锚点；
-- PQS 只保存本题选择的主数值有效性规格和阈值来源，不复制 `core/numerical_verification_contract.yaml` 的通用规则；
-- accepted 后候选深化风险只作导航，不在主求解前生成具体分析结果；
-- 通用命题、证明、语言、排版规则不写入框架；
-- 交付前核对当前模型、审查与批准记录，并保存完整框架。
-
-模型、双审、批准与论文组织从当前框架恢复；项目状态登记修订、依赖及实际机器验证结果；数值从真实工作簿读取。
-
-## 11. 机理图合同
-
-本节形成逻辑 artifact `mechanism_contracts`。早期只建立合同和占位，不直接生成正式机理图。合同至少说明：
-
-- 需要解释的题目对象、过程、几何/物理关系或决策结构；
-- 支撑该图的核心 Formula / Constraint / Proposition anchor；
-- 图中必须出现的变量、状态、方向、边界或事件；
-- 明确不应进入图中的次要变量、装饰信息或未批准机制；
-- 评委需要从图中确认什么，以及无图时哪一段机制最难恢复。
-
-S/A 级机理图必须绑定核心公式、约束、命题或已批准的结构关系。若 4.8 的 line/ray/segment、活动边界、临界状态、量词作用域、多资源协同、移动边界或参考系仅靠文字难以恢复，应优先把该关系纳入 `mechanism_contracts`，而不是另画与题目无关的通用流程图。
-
-Figure Evidence 选择、draw.io 生成/验证及正式图形审查见 `modules/04_figure_evidence.md`。
-
-## 阶段门槛
-
-进入项目级预处理或主求解前分两层闭合：
-
-1. **设计完整性**：Problem Contract 已冻结；Condition → Consequence 已形成，可利用的 exact / proven_sufficient reduction 已优先处理，heuristic 保留证据边界；当前主模型已说明为什么达到最小充分以及继续简化首先会损失什么；Comparator Envelope 若启用，已有真实 comparison question。§2–§5 的数据口径、三轴分类、变量/目标/约束、论文身份与建模理由、`preprocessing_decision`、语义闭环、Formula/Algorithm Trace、数值参数计划、Primary Quality Specification 和 Complexity Sanity 均闭合；当前 semantic revision、命题与 Citation Evidence 计划已登记；solver 选择发生在结构化简和主模型闭合之后。§4.8 的适用项进入现有闭环，不适用项明确 `not_applicable`；
-2. **审批完整性**：按 `core/model_approval_contract.yaml#human_approval` 核对当前模型的双审结论与用户批准，保存对应记录。
-
-设计完成后向用户提交 Model Approval Brief 和当前框架，等待明确批准；批准后形成 current `locked_model_spec`。若 `preprocessing_decision=project_level`，进入 Module 03P；否则进入主求解。
-
-最终 current 设计链至少形成 `route_comparison`、`selected_models`、`proposed_model_spec`、`model_challenge`、`human_model_approval`、`locked_model_spec`、`preprocessing_decision`、`semantic_closure`、`formula_reasoning_chain`、`complexity_sanity_check`、`proposition_plan`、`citation_evidence_plan`、含 PQS 与 downstream risk hints 的 `validation_plan`、适用时的 `mechanism_contracts`，并按 §10 保存 current framework；未闭环不得以代码试错代替建模。
+排版、图注措辞、公式编号、文件拆分和已定义结果的位置回填沿用有效批准。恢复时核对小问、模型、修订和已保存的批准。同一模型只缺机器绑定时，在显式机器验收中用已保存的双审与实际用户决定绑定当前身份；普通建模按有效批准继续。调整实现语言而数学方法不变时，另查环境及代码影响。复核随模型、参数或定义域变动而受影响的命题与证明。
