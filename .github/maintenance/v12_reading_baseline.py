@@ -92,19 +92,19 @@ def measure_scenarios(root, project, candidate_commit=None):
             rows = [row for row in rows if row["path"] == target]
             if len(rows) != 1:
                 raise ValueError(f"Expected one selected source for {target}")
-        if candidate_commit is None:
-            return rows
-
+        source_commit = candidate_commit or BASELINE
         actual = []
         for row in rows:
             origin, path = row["origin"], row["path"]
-            options = dict(selection, origin=origin, project_root=project, heading=heading, chunk_lines=4096)
-            first = extract(plan, root, candidate_commit, surface, path, **options)
+            options = dict(selection, origin=origin, project_root=project, chunk_lines=4096)
+            if heading:
+                options["heading"] = heading
+            first = extract(plan, root, source_commit, surface, path, **options)
             if first["resolution"] != "exact":
                 raise ValueError(f"{path}: {first['resolution']}")
             pieces = [first["returned_chunk"]["text"]]
             for index in range(1, first["chunk_count"]):
-                part = extract(plan, root, candidate_commit, surface, path, chunk_index=index, **options)
+                part = extract(plan, root, source_commit, surface, path, chunk_index=index, **options)
                 pieces.append(part["returned_chunk"]["text"])
             source = ((project if origin == "project" else root) / path).read_bytes()
             lines = source.splitlines(keepends=True)
@@ -155,12 +155,15 @@ def measure_scenarios(root, project, candidate_commit=None):
         arguments = common if fixture == "current" else {"competition": "CUMCM"}
         plan = resolve_runtime(intent, request=request, **arguments)
         groups = [("read_now", read(plan, "read_now"))]
-        if candidate_commit:
-            for condition, path, heading in FIGURE_READS[label]:
-                groups.append((path, read(plan, "conditional", target=path, condition=condition)))
-                if heading:
-                    groups.append((heading, read(plan, "conditional", target=path, heading=heading, condition=condition)))
-        results[label] = count(plan, groups)
+        initial = count(plan, groups)
+        for condition, path, heading in FIGURE_READS[label]:
+            if not candidate_commit and label == "style_current" and path == "templates/figure/chart_selection.md":
+                continue  # The original style action gets its palette guidance from the MATLAB handbook.
+            groups.append((path, read(plan, "conditional", target=path, condition=condition)))
+            if candidate_commit and heading:
+                groups.append((heading, read(plan, "conditional", target=path, heading=heading, condition=condition)))
+        complete = count(plan, groups)
+        results[label] = complete if candidate_commit else dict(initial, complete_action=complete)
     return results
 
 
@@ -209,6 +212,9 @@ def main():
     if startup != {"sources": 145, "body_bytes": 1196366, "volumes": 110,
                    "volume_bytes": 1222102, "manifest_bytes": 133694}:
         raise SystemExit("Startup measurement differs from the v11.6.4 baseline")
+    full_figures = {key: measurements[key]["complete_action"]["stage_bytes"] for key in FIGURE_READS}
+    if full_figures != {"new_field": 75_850, "style_current": 64_827, "mechanism": 48_116}:
+        raise SystemExit("Complete Figure actions differ from the v11.6.4 baseline")
     if {k: v["stage_bytes"] for k, v in measurements.items()} != expected:
         raise SystemExit("Stage measurement differs from the v11.6.4 baseline")
 

@@ -417,6 +417,16 @@ class StageReadingLifecycleTests(unittest.TestCase):
                 self.assertNotIn(path, sources)
             self.assertIn("模型论文框架.md", sources)
             self.assertIn("state/project_state.yaml", sources)
+            for path in ("packs/task/optimization.md", "packs/task/scheduling.md", "core/numerical_verification_contract.yaml"):
+                body, _ = self.consume(plan, path)
+                self.assertEqual(body.encode("utf-8"), (ROOT / path).read_bytes())
+            workbook, _ = self.consume(plan, "core/workbook_schema.yaml")
+            schema = yaml.safe_load(workbook)["solution_workbook"]
+            self.assertEqual(set(schema["objective_profiles"]), {"optimization"})
+            self.assertEqual(set(schema["structure_profiles"]), {"scheduling"})
+            complete = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_bytes())["solution_workbook"]
+            for kind in ("common_required_sheets", "common_recommended_sheets"):
+                self.assertEqual(schema[kind], complete[kind])
             returned, _ = self.consume(plan, "core/user_execution_contract.yaml")
             contract = yaml.safe_load(returned)
             self.assertEqual(contract["default_mode"]["execution_owner"], "user")

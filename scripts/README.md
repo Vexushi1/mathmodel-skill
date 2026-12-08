@@ -54,13 +54,13 @@ GitHub 分次返回卷内行时，以请求的起止行及原始响应组成 JSO
 
 ## 阶段正文读取
 
-先按固定提交的 `core/bootstrap.yaml` 区分开场范围。以下工具只处理当前阶段的 `reading_plan`，其条目与输出不证明正式开场已取得全部规范。当前动作的读取服从 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol`。仅在助手具备执行工具、同版本完整 Skill 根和真实 resolver YAML 时使用下列接口；这不是用户本地 checker。`--source-commit` 使用该 Skill checkout 的完整 40 位 commit，`--path` 来自当前选定的来源：
+助手按 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 取得当前阶段的正文。在同版本 Skill 根使用当前 resolver 计划，`--source-commit` 取固定的 40 位提交，`--path` 取当前选定的来源。
 
 ```text
 python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.yaml> --source-commit <40位commit> --surface read_now --path core/hsk_core_policy.md --chunk-index 0
 ```
 
-按返回的 `chunk_count` 逐块取得，并核对 `required_ranges` 与全部已返回块的累计覆盖、源身份及 `coverage_issues`；单个块的 `remaining_ranges` 只描述该次返回的缺口。`writing_stage` 还需传入现有写作阶段的 `--stage-id`，`conditional` 需传入已按当前事实裁决的 `--condition`；未知条件仍为未解决。接口只返回正文，不执行门禁，也不以退出码 0 证明整个阶段通过。
+按 `chunk_count` 取齐响应，合并后核对 `required_ranges`、源身份与 `coverage_issues`。`remaining_ranges` 仅显示单个响应的缺口。`writing_stage` 传当前 `--stage-id`，`conditional` 传已按项目事实确定的 `--condition`。条件未知时保留待查。验收使用 resolver 返回的门禁。
 
 条件手册先返回前言和真实小节目录。按当前图的需要，用同一条件和路径加上实际标题，例如 `--heading "## 配色与线型"`；读取器返回该节和上级适用说明。普通必读来源仍按原计划取得。
 

@@ -536,12 +536,11 @@ reading_policy:
             - returned_workbook.stage_required_items
         - {path: core/code_quality_contract.yaml}
         - {path: core/numerical_verification_contract.yaml}
-        - {path: core/workbook_schema.yaml, yaml_paths: [global_rules, capability_contract, solution_workbook]}
+        - path: core/workbook_schema.yaml
+          yaml_paths: [global_rules, capability_contract.required_sheets, solution_workbook.filename, solution_workbook.role, solution_workbook.common_required_sheets, solution_workbook.common_recommended_sheets]
+          question_profiles: {objective: solution_workbook.objective_profiles, structures: solution_workbook.structure_profiles}
         - {path: core/output_contract.yaml, yaml_paths: [per_question.solver_scripts, per_question.mandatory_workbooks, per_question.stage_policy, per_question.auxiliary_source_contract]}
         - {path: templates/code/starter/README.md, headings: ['## 生成本问主入口', '## 选择运行回执']}
-      task_pack_selectors:
-        packs/task/optimization.md: {headings: ['## 3. 决策、约束与原模型回算', '## 4. 主结果、深化与写作交接']}
-        packs/task/scheduling.md: {headings: ['## 检验并交付完整排程']}
     case_memory_retrieve:
       read_now:
         - {path: packs/artifact/case_memory_retrieval.md}

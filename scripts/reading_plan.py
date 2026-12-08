@@ -1192,9 +1192,20 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
         question_reads = {spec["path"]: spec for spec in config.get("read_now", [])}
         specs = [question_reads.get(path, {"path": path}) for path in plan["writing_runtime"]["initial_read_order"]]
     elif profile == "approved_python_primary":
-        specs = list(config["read_now"])
-        selectors = config.get("task_pack_selectors", {})
-        specs.extend({"path": path, **selectors.get(path, {})} for path in plan["load_order"]
+        specs = []
+        classification = state["subproblems"][context["question"]].get("classification") or {}
+        for spec in config["read_now"]:
+            tables = spec.get("question_profiles")
+            if tables:
+                objective = classification.get("objective")
+                if objective:
+                    selected = [f"{tables['objective']}.{objective}"]
+                    selected.extend(f"{tables['structures']}.{kind}" for kind in classification.get("structures") or [])
+                    spec = {"path": spec["path"], "yaml_paths": spec["yaml_paths"] + selected}
+                else:
+                    spec = {"path": spec["path"]}
+            specs.append(spec)
+        specs.extend({"path": path} for path in plan["load_order"]
                      if path.startswith("packs/task/") and path != "packs/task/classifier.md")
     elif profile == "review":
         # Preserve the route-selected competition pack while reading only the
