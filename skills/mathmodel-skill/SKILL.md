@@ -14,7 +14,7 @@ metadata:
 
 资源根包含 `core/bootstrap.yaml` 和 `.codex-plugin/plugin.json`，安装镜像 `skills/mathmodel-skill/SKILL.md` 从上两级取资源。
 
-按项目固定提交读 `core/bootstrap.yaml#startup_contract`，再按 `core/workflow_router.yaml` 的 `default_load` 读 `core/hsk_core_policy.md`。新项目按 `PROJECT_INSTRUCTIONS.md#web-app-start` 选 `v11_full_read`，已有项目沿用原约定。读齐适用原文即开始当前任务；跨会话恢复正式任务须重读整套规范和完整《模型论文框架.md》。
+按项目固定提交读 `core/bootstrap.yaml#startup_contract` 和 `core/hsk_core_policy.md`。正式建模按 `core/full_reading/README.md` 读齐各卷，直接审题。咨询和局部修改只读所需原文。跨会话恢复正式任务时，重读公共分卷和完整《模型论文框架.md》。阶段与专项见 `core/workflow_router.yaml`。网页项目指令见 `PROJECT_INSTRUCTIONS.md#web-app-start`。
 
-显式机器验收用 `scripts/resolve_runtime.py`，依次执行全部 `pre_delivery_gates`。诊断启动选择时同时传 `--candidate-startup-event` 和 `--source-commit`。
+显式机器验收用 `scripts/resolve_runtime.py`，依次执行全部 `pre_delivery_gates`。
 <!-- HSK_RUNTIME_ENTRY_CONTRACT_END -->

@@ -117,7 +117,7 @@ class TestV800WritingRuntime(unittest.TestCase):
         self.assertEqual(selected, "".join(lines[:preamble] + lines[start:end]))
         self.assertLess(row["planned_bytes"], row["source_bytes"])
 
-    def test_candidate_opening_reuses_chapter_gates_and_reads_the_actual_handoff(self):
+    def test_formal_opening_reuses_chapter_gates_and_reads_the_actual_handoff(self):
         import read_stage
 
         commit = subprocess.check_output(
@@ -125,20 +125,17 @@ class TestV800WritingRuntime(unittest.TestCase):
         ).strip()
         default = self.runtime.resolve_runtime("latex", competition="CUMCM")
         default_semantics = default["writing_runtime"]["resource_order_semantics"]
-        candidate_semantics = self.contract["candidate_formal_reading"]["stage_reading"]
-        for event, expected in (("formal_single_question", candidate_semantics),
-                                ("cross_chat_formal_resume", candidate_semantics),
-                                ("field_explanation", default_semantics)):
+        self.assertEqual(default_semantics, self.contract["template_first_progressive_authoring"]["resource_order_semantics"])
+        for event in ("formal_single_question", "cross_chat_formal_resume", "field_explanation"):
             with self.subTest(event=event):
                 plan = self.runtime.resolve_runtime("latex", competition="CUMCM",
-                                                    candidate_startup_event=event, source_commit=commit)
+                                                    startup_event=event, source_commit=commit)
                 writing = plan["writing_runtime"]
-                self.assertEqual(writing["resource_order_semantics"], expected)
+                self.assertEqual(writing["resource_order_semantics"], default_semantics)
                 self.assertEqual(plan["reading_plan"]["delegated_writing_sequence"], writing)
                 self.assertEqual(writing["authoring_sequence"], default["writing_runtime"]["authoring_sequence"])
                 self.assertEqual(plan["pre_delivery_gates"], default["pre_delivery_gates"])
                 self.assertEqual(plan["startup_reading"]["status"], "selection_only")
-        self.assertNotEqual(default_semantics, candidate_semantics)
 
         # The same handoff must reach the chapter author on the active carrier, including
         # an explicit DOCX request and a contest using the shared template with full reasoning.
@@ -148,7 +145,7 @@ class TestV800WritingRuntime(unittest.TestCase):
                                                   ("docx", "certification cup", False)):
             with self.subTest(intent=intent, competition=competition):
                 plan = self.runtime.resolve_runtime(intent, competition=competition,
-                                                    candidate_startup_event="formal_single_question",
+                                                    startup_event="formal_single_question",
                                                     source_commit=commit)
                 surface = "writing_stage" if progressive else "read_now"
                 stage = "question_model_solution_result_validation" if progressive else None

@@ -2,10 +2,10 @@
 
 ## Runtime tasks
 
-1. Read `core/bootstrap.yaml#startup_contract` and `core/hsk_core_policy.md` at the project pin. A new project selects `v11_full_read` when supported. Existing projects keep their pin and selection. See `PROJECT_INSTRUCTIONS.md#web-app-start`.
-2. Read the selected originals. A formal cross-chat recovery also needs the complete current `模型论文框架.md`. Restore the model and approval from the framework, numerical facts from the checked workbooks, and dependencies from State.
+1. At the project pin, read `core/bootstrap.yaml#startup_contract` and `core/hsk_core_policy.md`. Read all formal volumes in `core/full_reading/README.md` and start the problem audit. For local edits, read the affected sections. See `PROJECT_INSTRUCTIONS.md#web-app-start`.
+2. On formal cross-chat recovery, reread the volumes and the complete current `模型论文框架.md`. Restore the model and approval from the framework, numerical facts from the checked workbooks, and dependencies from State.
 3. Under `core/model_approval_contract.yaml`, both reviews and explicit user approval precede project preprocessing and primary solve code. The user runs the approved numerical workload. Inspect the returned files under `core/user_execution_contract.yaml#result_handoff`.
-4. For explicitly requested machine validation, use `scripts/resolve_runtime.py` with the project and question. Pass `--candidate-startup-event` and `--source-commit` together to diagnose startup selection. Execute all returned `pre_delivery_gates` in resolver order.
+4. For explicit machine validation, use `scripts/resolve_runtime.py` with the project and question. Inspect startup with `--startup-event` and `--source-commit`. Execute all returned `pre_delivery_gates` in resolver order.
 
 ## Repository modification tasks
 

@@ -21,11 +21,11 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         plugin = load(".codex-plugin/plugin.json")
         self.assertEqual(plugin["version"], "11.6.4")
         self.assertIn("one project-wide Python/MATLAB numerical backend", plugin["description"])
-        self.assertEqual(bootstrap["startup_contract"]["activation"]["candidate_selector"], "v11_full_read")
+        self.assertEqual(bootstrap["startup_contract"]["events"]["new_contest"], "formal")
         instructions = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
-        self.assertIn("未指定时使用 v11.6.4", instructions)
-        self.assertIn("未指定时用 v11.6.4", instructions)
-        self.assertIn("v11_full_read", instructions)
+        self.assertIn("未选版本时用 v11.6.4", instructions)
+        self.assertIn("旧版本按其原启动合同工作", instructions)
+        self.assertIn(bootstrap["startup_contract"]["volume_index"], instructions)
         for relative in (
             "core/workflow_router.yaml", "core/module_manifest.yaml",
             "core/output_contract.yaml", "core/writing_runtime_contract.yaml",
@@ -53,7 +53,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
     def test_independent_protocol_versions_are_not_skill_versions(self):
         bootstrap = load("core/bootstrap.yaml")
         execution = load("core/user_execution_contract.yaml")
-        self.assertEqual(bootstrap["bootstrap_schema_version"], "1.1.0")
+        self.assertEqual(bootstrap["bootstrap_schema_version"], "2.0.0")
         self.assertEqual(load("core/project_state.schema.yaml")["version"], "8.16.0")
         self.assertEqual(load("core/review_receipt_contract.yaml")["version"], "1.0.0")
         self.assertEqual(load("core/review_receipt_consumption_contract.yaml")["version"], "1.0.0")

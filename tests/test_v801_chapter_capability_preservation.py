@@ -171,7 +171,7 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         plan = self.resolver.resolve_runtime("latex", competition="CUMCM")
         writing = plan["writing_runtime"]
         self.assertEqual("template_first_progressive_authoring", writing["execution_mode"])
-        self.assertIn("不表示可以在开篇一次性预读", writing["resource_order_semantics"])
+        self.assertIn("核对本阶段交付后再进入下一阶段", writing["resource_order_semantics"])
         self.assertEqual(
             [
                 "core/hsk_core_policy.md",

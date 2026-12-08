@@ -639,7 +639,7 @@ def _framework_hash_matches(record: dict[str, Any], text: str) -> bool:
 
 
 def _current_project(
-    plan: dict[str, Any], state_snapshot: ProjectStateSnapshot | None,
+    plan: dict[str, Any], state_snapshot: ProjectStateSnapshot | None, *, primary: bool = False,
 ) -> tuple[Path | None, dict[str, Any], list[str]]:
     assurance = plan["assurance"]
     context = assurance["context"]
@@ -653,8 +653,8 @@ def _current_project(
         state = state_snapshot.payload()
         framework = _inside(root, "模型论文框架.md")
         record = state.get("paper_framework") or {}
-        if (record.get("sync_status") != "current"
-                or not _framework_hash_matches(record, framework.read_text(encoding="utf-8"))):
+        framework_text = framework.read_text(encoding="utf-8")
+        if record.get("sync_status") != "current" or not _framework_hash_matches(record, framework_text):
             return root, state, ["framework current status/hash is missing or changed"]
         question = state["subproblems"][context["question"]]
         if question.get("artifacts_stale") or question.get("stale_layers"):
@@ -683,10 +683,14 @@ def _current_project(
                 if target not in visited:
                     visited.add(target)
                     pending.append(target)
+        if primary:
+            issues = _primary_project_issues(root, state, context["question"], framework_text,
+                                            assurance["artifact_assurance"]["evidence"])
+            return root, state, issues
         return root, state, []
     except ProjectStateReadError:
         raise  # State drift is a resolver failure, not a wider-reading success.
-    except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
         return root, {}, [f"project evidence cannot be used for a narrow read: {exc}"]
 
 
@@ -734,6 +738,87 @@ def _figure_binding(root: Path, state: dict[str, Any], question: str) -> list[st
     return []
 
 
+def _question_request(plan: dict[str, Any], request: str, pattern: str) -> bool:
+    from stage_code import question_name, question_number
+
+    question = plan["assurance"]["context"].get("question")
+    number = question_number(question)
+    if number is None or not pattern:
+        return False
+    numeral = question_name(question).removeprefix("问题")
+    aliases = f"(?:Q{number}|问题(?:{numeral}|{number})|第(?:{numeral}|{number})问)"
+    return re.fullmatch(pattern.replace("{question}", aliases), re.sub(r"\s+", "", request), re.IGNORECASE) is not None
+
+
+def _declared_primary_inputs(root: Path, data_scope: list[dict], sources: list[dict], *, require_all: bool) -> list[str]:
+    """A first delivery may have attachment fingerprints before it has a combined question hash."""
+    if require_all and not data_scope:
+        return ["the approved question has no bound raw input set"]
+    for item in data_scope:
+        name = item.get("source")
+        matches = [row for row in sources if name and name in (row.get("name"), row.get("path"))]
+        if len(matches) > 1:
+            return ["multiple declared attachments match the approved question input"]
+        digest = matches[0].get("sha256") if matches else None
+        if digest and sha256_file(_inside(root, matches[0]["path"])) != digest.lower():
+            return ["an approved attachment differs from its declared fingerprint"]
+        if require_all and not digest:
+            return ["an approved attachment lacks a current fingerprint"]
+    return []
+
+
+def _primary_project_issues(root: Path, state: dict[str, Any], question: str, framework_text: str,
+                            evidence: list[dict]) -> list[str]:
+    from analysis_prerequisites import stage_input_issues
+    from project_snapshot import data_source_files
+    from semantic_identity import framework_semantic_evidence
+    from stage_code import validate_stage_binding
+
+    records, error = framework_semantic_evidence(framework_text)
+    identity = (records.get(question) or {}).get("identity") or {}
+    preprocessing = state.get("preprocessing") or {}
+    data = state.get("data") or {}
+    if (error or identity.get("preprocessing_decision") != "not_needed"
+            or preprocessing.get("decision") != "not_needed"):
+        return ["preprocessing decision is missing or differs from the approved question"]
+    if (data.get("active_source_mode") not in (None, "raw")
+            or preprocessing.get("downstream_data_source") not in (None, "raw")
+            or preprocessing.get("status") not in (None, "pending", "locked", "not_applicable")):
+        return ["the recorded preprocessing state conflicts with raw question inputs"]
+    entry = state["subproblems"][question]
+    recorded_hash = entry.get("data_hash")
+    issues = _declared_primary_inputs(root, identity["data_scope"], data.get("sources") or [],
+                                      require_all=not recorded_hash)
+    if issues:
+        return issues
+    if entry.get("primary_execution_status") == "accepted" and not any(
+        row.get("scope") == question and row.get("artifact") == "accepted_solution_workbook"
+        and row.get("status") == "verified" for row in evidence
+    ):
+        return ["previously accepted primary result is no longer current"]
+    execution = entry.get("primary_execution_status")
+    if execution == "rejected":
+        return ["the previous primary run requires adjudication"]
+    if (entry.get("code") or entry.get("primary_code_sha256") or (entry.get("solver_execution") or {}).get("primary")
+            or execution not in (None, "pending")):
+        issues = validate_stage_binding(root, entry, "primary", project_backend="python")
+        return issues or stage_input_issues(root, state, entry, "primary")
+    if not recorded_hash:
+        return []  # Each approved attachment was checked against its recorded bytes.
+    files, _, issues, _ = data_source_files(root, state)
+    if (issues or not files or any(not path.resolve().is_relative_to(root) for path in files)
+            or combined_hash(files, root) != recorded_hash.lower()):
+        return ["current raw inputs do not match the recorded question data"]
+    return []
+
+
+def changing_scope(request: str, signals: dict[str, Any]) -> str:
+    """Return the parts of a request that may change the figure or model."""
+    for pattern in signals["immutable_clauses"]:
+        request = re.sub(pattern, "", request)
+    return request
+
+
 def _scope(plan: dict[str, Any], request: str, policy: dict[str, Any],
            figure_policy: dict[str, Any] | None = None) -> tuple[str, str, list[str]]:
     intents = plan.get("intents", [])
@@ -750,12 +835,18 @@ def _scope(plan: dict[str, Any], request: str, policy: dict[str, Any],
         return intent, "planned", []
     if intent == "review":
         return "review", "planned", []
-    if intent == "latex" and (plan.get("writing_runtime") or {}).get("mode") == "compact":
-        return "progressive_writing", "delegated", []
     signals = policy["scope_signals"]
-    clean = request
-    for pattern in signals["immutable_clauses"]:
-        clean = re.sub(pattern, "", clean)
+    if intent == "latex" and (plan.get("writing_runtime") or {}).get("mode") == "compact":
+        if _question_request(plan, request, signals.get("question_writing_only", "")):
+            return "ordinary_question_writing", "candidate", []
+        return "progressive_writing", "delegated", []
+    backend = (plan.get("runtime_plan") or {}).get("solver_backend") or {}
+    if (intent == "code_and_solution" and plan.get("preprocessing_decision") == "not_needed"
+            and backend.get("source") == "project_state" and backend.get("selection_complete")
+            and backend.get("resolved") == "python" and backend.get("stage") == "primary" and not backend.get("conflicts")
+            and _question_request(plan, request, signals.get("primary_code_only", ""))):
+        return "approved_python_primary", "candidate", []
+    clean = changing_scope(request, signals)
     semantic_risk = bool(re.search(signals["semantic_risk"], clean))
     if intent == "framework_sync":
         if semantic_risk:
@@ -820,7 +911,7 @@ def _project_backend_navigation(
     return authority, interface
 
 
-def _framework_event(plan: dict[str, Any], request: str, memory: dict[str, Any]) -> str | None:
+def framework_event(plan: dict[str, Any], request: str, memory: dict[str, Any]) -> str | None:
     """Classify a whole-framework request using the router's registered events."""
     selected = plan.get("startup_reading") or {}
     signals = memory.get("full_read_signals", {})
@@ -974,7 +1065,7 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
     project_root, state, project_rows = None, {}, []
     verified_project = False
     if config.get("needs_current_project"):
-        project_root, state, issues = _current_project(plan, state_snapshot)
+        project_root, state, issues = _current_project(plan, state_snapshot, primary=profile == "approved_python_primary")
         evidence = plan["assurance"]["artifact_assurance"]["evidence"]
         for artifact in config.get("required_verified_artifacts", []):
             if artifact == "validated_results":
@@ -1013,6 +1104,8 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
                 # Missing old-figure approval blocks the style shortcut, but
                 # must not discard the independent new-figure design reads.
                 profile, status, config = "figure_design", "evidence_required", profiles["figure_design"]
+            elif profile == "ordinary_question_writing":
+                profile, status, config = "progressive_writing", "evidence_required", {}
             else:
                 profile, status, config = "full", "evidence_required", {}
             reasons.extend(issues)
@@ -1021,7 +1114,7 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
             verified_project = True
 
     memory = router.get("project_memory_contract") or {}
-    event = _framework_event(plan, request, memory)
+    event = framework_event(plan, request, memory)
     memory_modules = {manifest["modules"][key]["path"] for key in memory.get("read_before_modules", [])
                       if key in manifest.get("modules", {})}
     downstream = bool(memory.get("full_read_signals") and memory_modules.intersection(plan.get("modules", [])))
@@ -1031,6 +1124,8 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
             "scope": "full", "event": event, "status": "evidence_required",
             "reason": "recovery needs the current project root, framework and state",
         }
+        status = "evidence_required"
+        reasons.append(framework_read["reason"])
     if state_snapshot is not None and (verified_project or event or downstream):
         writing = bool(set(plan.get("intents", [])) & {"latex", "docx", "review", "full_workflow"})
         scope_questions = [context["question"]] if context.get("question") else []
@@ -1075,6 +1170,14 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
             reasons.append(f"current project framework unavailable: {exc}")
             status = "evidence_required"
 
+    if profile == "ordinary_question_writing":
+        profile = "progressive_writing"
+        if status == "evidence_required" or event:
+            config = {}
+        else:
+            status = "delegated"
+    if profile == "approved_python_primary" and (status == "evidence_required" or event):
+        profile, config = "full", {}
     backend_authority, backend_interface = _project_backend_navigation(plan, policy, reader)
     if profile == "full":
         specs = [{"path": path} for path in plan["load_order"]]
@@ -1086,7 +1189,13 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
                      else spec for spec in specs]
     elif profile == "progressive_writing":
         # Existing writing Authority owns stages/preflight; no parallel chapter planner.
-        specs = [{"path": path} for path in plan["writing_runtime"]["initial_read_order"]]
+        question_reads = {spec["path"]: spec for spec in config.get("read_now", [])}
+        specs = [question_reads.get(path, {"path": path}) for path in plan["writing_runtime"]["initial_read_order"]]
+    elif profile == "approved_python_primary":
+        specs = list(config["read_now"])
+        selectors = config.get("task_pack_selectors", {})
+        specs.extend({"path": path, **selectors.get(path, {})} for path in plan["load_order"]
+                     if path.startswith("packs/task/") and path != "packs/task/classifier.md")
     elif profile == "review":
         # Preserve the route-selected competition pack while reading only the
         # declared Review authorities and selectors at the initial pass.

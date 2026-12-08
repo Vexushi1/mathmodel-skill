@@ -13,8 +13,9 @@ from typing import Any
 
 import yaml
 
-from rule_corpus import (DECLARATION, DIRECTORY, REGISTRY_PATH, VOLUME_BYTES,
-                         part_header, registered_sources, source_ranges)
+from rule_corpus import (CONTENTS, DECLARATION, DIRECTORY, MAX_SOURCE_BYTES, MAX_VOLUMES,
+                         REGISTRY_PATH, VOLUME_BYTES, contents_text, part_header, public_sources,
+                         registered_sources, source_ranges)
 
 
 MANIFEST_PATH = f"{DIRECTORY}/manifest.json"
@@ -79,10 +80,18 @@ class PinnedCorpus:
                                                "sha256": sha256(registry).hexdigest()}):
             raise ValueError("registry identity differs from the pinned declaration")
         try:
-            members, aliases, excerpts = registered_sources(tracked, yaml.safe_load(registry))
+            declaration = yaml.safe_load(registry)
+            inventory = registered_sources(tracked, declaration)
+            members, excerpts = public_sources(declaration, inventory)
+            aliases = declaration["aliases"]
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError("malformed pinned rule corpus source registry") from error
+        if inventory.keys() - self.git_blobs.keys():
+            raise ValueError("registered source is not a regular file in the pinned tree")
         self.volumes = self._volumes(content.get("volumes"), tracked)
+        for alias, original in aliases.items():
+            if original not in self.git_blobs or self.git_blobs.get(alias) != self.git_blobs[original]:
+                raise ValueError(f"alias differs from pinned manifest: {alias}")
         self._parts = {path: [] for path in self.volumes}
         self.sources = {}
         sources = content.get("sources")
@@ -105,9 +114,15 @@ class PinnedCorpus:
             ranges = (source_ranges(self._source(path), excerpts[path], path)
                       if path in excerpts else [(0, self.git_sizes[path])])
             self._register_parts(row, ranges)
+        if sum(part["end"] - part["start"] for row in sources for part in row["parts"]) > MAX_SOURCE_BYTES:
+            raise ValueError("public reading exceeds the source byte budget")
         for path, parts in self._parts.items():
             if not parts or parts[-1][1]["volume_end"] != self.volumes[path]["bytes"]:
                 raise ValueError(f"missing volume body in pinned manifest: {path}")
+
+        directory = contents_text(self.volumes, sources, self._source)
+        if self.git_blobs.get(CONTENTS) != _blob_id(directory.encode("utf-8")):
+            raise ValueError("public volume directory differs from the pinned manifest")
 
     @staticmethod
     def _digest(value) -> bool:
@@ -119,7 +134,7 @@ class PinnedCorpus:
         return self._source_cache[path]
 
     def _volumes(self, rows, tracked):
-        if not isinstance(rows, list) or not rows or len(rows) > 999:
+        if not isinstance(rows, list) or not rows or len(rows) > MAX_VOLUMES:
             raise ValueError("empty or invalid formal-reading volume inventory")
         result = {}
         for number, row in enumerate(rows, 1):

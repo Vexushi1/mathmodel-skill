@@ -78,7 +78,7 @@ class ProjectMigrationTests(unittest.TestCase):
                 self.assertTrue(legacy.APPROVAL.validate_question("Q1", question))
             self.assertEqual(bytes_in(root), before)
 
-    def test_old_cli_and_opt_in_new_project_use_the_selected_source(self):
+    def test_old_cli_and_default_new_project_use_the_selected_source(self):
         head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
         with tempfile.TemporaryDirectory() as tmp:
             command = [sys.executable, str(ROOT / "scripts/resolve_workflow.py"), "problem_analysis",
@@ -86,14 +86,16 @@ class ProjectMigrationTests(unittest.TestCase):
             old = yaml.safe_load(subprocess.check_output(command, cwd=tmp))
             self.assertEqual(old["classification"]["objective"], "optimization")
             self.assertNotIn("startup_reading", old)
-            args = dict(project_root=Path(tmp), candidate_startup_event="new_contest", source_commit=head)
+            args = dict(project_root=Path(tmp), source_commit=head)
             result = legacy.RESOLVER.resolve_runtime("problem_analysis", **args)
             self.assertEqual(result["startup_reading"]["profile"], "formal")
             self.assertEqual(result["startup_reading"]["source_commit"], head)
             self.assertEqual(result["startup_reading"]["status"], "selection_only")
-            self.assertNotIn("startup_reading", legacy.RESOLVER.resolve_runtime("problem_analysis", project_root=Path(tmp)))
-            with self.assertRaisesRegex(ValueError, "requires both"):
-                legacy.RESOLVER.resolve_runtime("problem_analysis", candidate_startup_event="new_contest")
+            ordinary = legacy.RESOLVER.resolve_runtime("problem_analysis", project_root=Path(tmp))
+            self.assertEqual(ordinary["startup_reading"], result["startup_reading"])
+            for obsolete in ({"candidate_startup_event": "new_contest"}, {"startup_event": "v11_full_read"}):
+                with self.assertRaisesRegex(ValueError, "原固定提交"):
+                    legacy.RESOLVER.resolve_runtime("problem_analysis", **obsolete)
             args["source_commit"] = "0" * 40
             with self.assertRaisesRegex(ValueError, "source checkout changed"):
                 legacy.RESOLVER.resolve_runtime("problem_analysis", **args)

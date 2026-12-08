@@ -1,4 +1,4 @@
-"""Build bounded UTF-8 reading volumes from the reviewed source roles in the module manifest."""
+"""Build the formal reading volumes from the registered public business rules."""
 from __future__ import annotations
 
 import bisect
@@ -15,8 +15,11 @@ import yaml
 DECLARATION = "core/module_manifest.yaml"
 REGISTRY_PATH = "core/rule_corpus_sources.yaml"
 DIRECTORY = "core/full_reading"
+CONTENTS = f"{DIRECTORY}/README.md"
 VOLUME_BYTES = 12 * 1024
-GENERATED = re.compile(r"core/full_reading/(?:manifest\.json|volumes/[0-9]{3}\.md)\Z")
+MAX_VOLUMES = 10
+MAX_SOURCE_BYTES = 120_000
+GENERATED = re.compile(r"core/full_reading/(?:README\.md|manifest\.json|volumes/[0-9]{3}\.md)\Z")
 
 
 def _inventory(root: Path) -> set[str]:
@@ -26,7 +29,11 @@ def _inventory(root: Path) -> set[str]:
             ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
             check=True, stdout=subprocess.PIPE,
         )
-        return {name.decode("utf-8") for name in result.stdout.split(b"\0") if name}
+        files = {name.decode("utf-8") for name in result.stdout.split(b"\0") if name}
+        deleted = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "--deleted", "-z"], check=True, stdout=subprocess.PIPE,
+        )
+        return files - {name.decode("utf-8") for name in deleted.stdout.split(b"\0") if name}
     files = set()
     for base, dirs, names in os.walk(root):
         dirs[:] = [name for name in dirs if name not in {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".venv", "venv"}]
@@ -50,48 +57,71 @@ def _body(root: Path, name: str) -> bytes:
     return data
 
 
-def registered_sources(available: set[str], declaration: dict):
-    """Classify an independently enumerated tree and return its canonical members."""
-    if not isinstance(declaration, dict) or type(declaration.get("schema_version")) is not int or declaration["schema_version"] != 1:
+def registered_sources(available: set[str], declaration: dict) -> dict[str, str]:
+    """Check the whole repository and return the primary role of each rule source."""
+    if not isinstance(declaration, dict) or type(declaration.get("schema_version")) is not int or declaration["schema_version"] != 2:
         raise ValueError("unsupported rule corpus source registry")
     roles = {}
-    aliases = declaration["aliases"]
-    excerpts = declaration["excerpts"]
-    trees = declaration["excluded_trees"]
-    members = {}
+    sources = {}
+    groups = declaration["sources"]
+    if not isinstance(groups, dict) or groups.keys() - {"business_core", "conditional", "machine", "history"}:
+        raise ValueError("invalid rule source categories")
 
     def register(name, role):
         if name not in available or name in roles or GENERATED.fullmatch(name):
             raise ValueError(f"missing, duplicate or generated source registration: {name}")
         roles[name] = role
 
-    for role, names in declaration["members"].items():
+    for role, names in groups.items():
         for name in names:
             register(name, role)
-            members[name] = role
-    for name, spec in excerpts.items():
-        register(name, spec["role"])
-        members[name] = spec["role"]
-    for alias, original in aliases.items():
+            sources[name] = role
+    if REGISTRY_PATH in sources or REGISTRY_PATH in declaration["aliases"]:
+        raise ValueError("the source registry itself is selection metadata")
+    for alias, original in declaration["aliases"].items():
         register(alias, "alias")
-        if original not in members or alias == original:
+        if original not in sources:
             raise ValueError(f"alias {alias} must name a canonical source")
     for role, names in declaration["excluded"].items():
         for name in names:
             register(name, role)
-    # These namespaces have an unconditional lifecycle role (e.g. tests and archives).
-    # Mixed-use directories, including docs/, scripts/ and templates/, have no fallback.
     for name in available:
         if GENERATED.fullmatch(name):
             continue
-        if name.split("/", 1)[0] in trees:
+        if name.split("/", 1)[0] in declaration["excluded_trees"]:
             if name in roles:
                 raise ValueError(f"ambiguous namespace and source registration: {name}")
         elif name not in roles:
             raise ValueError(f"unclassified repository path: {name}")
-    if not members:
-        raise ValueError("rule corpus has no normative members")
-    return members, aliases, excerpts
+    return sources
+
+
+def public_sources(declaration: dict, inventory: dict[str, str]):
+    """Resolve the ordered opening selection against the independent inventory."""
+    selection = declaration["public_reading"]
+    if not isinstance(selection, list) or not selection:
+        raise ValueError("empty or invalid public reading selection")
+    selected = {}
+    excerpts = {}
+    for item in selection:
+        if isinstance(item, str):
+            path = item
+            if inventory.get(path) != "business_core":
+                raise ValueError(f"whole public source must be a business core rule: {path}")
+        elif isinstance(item, dict) and item.keys() == {"path", "ranges"}:
+            path = item["path"]
+            if not isinstance(path, str) or inventory.get(path) not in {"business_core", "conditional"} or not item["ranges"]:
+                raise ValueError(f"public excerpt must select a business source: {path}")
+            excerpts[path] = item
+        else:
+            raise ValueError("invalid public reading entry")
+        if path in selected:
+            raise ValueError(f"duplicate public reading source: {path}")
+        selected[path] = inventory[path]
+    missing = [path for path, role in inventory.items() if role == "business_core" and path not in selected]
+    if missing:
+        raise ValueError(f"missing public business core: {', '.join(missing)}")
+    return selected, excerpts
 
 
 def source_ranges(data: bytes, spec: dict | None, name: str):
@@ -139,8 +169,8 @@ class _Volumes:
 
     def _path(self):
         number = len(self.files) + 1
-        if number > 999:
-            raise ValueError("volume count exceeds the three-digit filename format")
+        if number > MAX_VOLUMES:
+            raise ValueError(f"public reading exceeds {MAX_VOLUMES} volumes")
         return f"{DIRECTORY}/volumes/{number:03d}.md"
 
     def finish(self):
@@ -186,17 +216,19 @@ def _build(root: Path, registry_path: str):
     if registry_path != REGISTRY_PATH:
         raise ValueError(f"rule_corpus must point to {REGISTRY_PATH}")
     raw_registry = _body(root, REGISTRY_PATH)
-    members, aliases, excerpts = registered_sources(_inventory(root), yaml.safe_load(raw_registry))
-    if REGISTRY_PATH in members or REGISTRY_PATH in aliases:
-        raise ValueError("the source registry itself is selection metadata")
+    declaration = yaml.safe_load(raw_registry)
+    inventory = registered_sources(_inventory(root), declaration)
+    members, excerpts = public_sources(declaration, inventory)
+    originals = {name: _body(root, name) for name in inventory}
+    aliases = declaration["aliases"]
+    for alias, original in aliases.items():
+        if _body(root, alias) != originals[original]:
+            raise ValueError(f"physical alias {alias} differs from {original}")
     sources = []
     volumes = _Volumes()
     for name, role in members.items():
-        data = _body(root, name)
+        data = originals[name]
         mirrors = sorted(alias for alias, original in aliases.items() if original == name)
-        for alias in mirrors:
-            if _body(root, alias) != data:
-                raise ValueError(f"physical alias {alias} differs from {name}")
         lines = [0, *(match.end() for match in re.finditer(b"\n", data))]
         parts = []
         for start, end in source_ranges(data, excerpts.get(name), name):
@@ -208,6 +240,8 @@ def _build(root: Path, registry_path: str):
             "parts": parts,
         })
     volumes.finish()
+    if sum(p["end"] - p["start"] for row in sources for p in row["parts"]) > MAX_SOURCE_BYTES:
+        raise ValueError(f"public reading exceeds {MAX_SOURCE_BYTES} source bytes")
     index = {
         "schema_version": 1,
         "registry": {"path": REGISTRY_PATH, "git_blob_sha1": _blob_id(raw_registry), "sha256": _sha(raw_registry)},
@@ -217,6 +251,32 @@ def _build(root: Path, registry_path: str):
         "sources": sources,
     }
     return index, volumes.files
+
+
+def contents_text(volumes, sources, read_source) -> str:
+    """List each volume and the source titles in actual reading order."""
+    topics = {path: [] for path in volumes}
+    for row in sources:
+        path = row["path"]
+        raw = read_source(path)
+        title = re.search(rb"^# ([^\r\n]+)", raw, re.MULTILINE) if path.endswith(".md") else None
+        label = title[1].decode("utf-8") if title else Path(path).name
+        parts = row["parts"]
+        excerpt = sum(p["end"] - p["start"] for p in parts) != len(raw)
+        by_volume = {}
+        for part in parts:
+            headings = by_volume.setdefault(part["volume"], [])
+            if excerpt and path.endswith(".md"):
+                selected = raw[part["start"]:part["end"]]
+                headings.extend(h.decode("utf-8") for h in re.findall(rb"^## ([^\r\n]+)", selected, re.MULTILINE))
+        for number, (volume, headings) in enumerate(by_volume.items()):
+            detail = "、".join(headings) if headings else ("续" if number else "")
+            topics[volume].append(f"{label}（{detail}）" if detail else label)
+
+    lines = ["# 正式建模公共读本", "", "按顺序阅读各卷。", ""]
+    for number, (path, labels) in enumerate(topics.items(), 1):
+        lines.append(f"- [第 {number} 卷](volumes/{Path(path).name})　{'、'.join(labels)}")
+    return "\n".join(lines) + "\n"
 
 
 def _manifest(root):
@@ -250,5 +310,6 @@ def generated_payloads(root: Path) -> dict[Path, str]:
         return {}
     index, volumes = _build(root, manifest["rule_corpus"])
     payloads = {root / path: data.decode("utf-8") for path, data in volumes.items()}
+    payloads[root / CONTENTS] = contents_text(volumes, index["sources"], lambda path: (root / path).read_bytes())
     payloads[root / DIRECTORY / "manifest.json"] = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
     return payloads

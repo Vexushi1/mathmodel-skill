@@ -155,7 +155,7 @@ def skill_index_section(relative: Path) -> str:
     return "historical_provenance"
 
 
-def skill_index_text(files: list[Path], version: str, normative_docs: dict[str, str] | None = None) -> str:
+def skill_index_text(files: list[Path], version: str) -> str:
     """Render the Skill index as semantic navigation sections.
 
     Classification changes only index presentation. iter_files()/MANIFEST continue
@@ -171,19 +171,16 @@ def skill_index_text(files: list[Path], version: str, normative_docs: dict[str, 
         "",
         f"当前 Skill 版本：{version}",
         "",
-        "本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。",
-        "兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。",
-        "",
     ]
+    if FULL_READING / "README.md" in files:
+        lines.extend(["正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。", ""])
     for key, title in SKILL_INDEX_SECTION_ORDER:
         members = grouped[key]
         if not members:
             continue
         lines.extend([f"## {title}", ""])
         for path in members:
-            scope = (normative_docs or {}).get(path.as_posix())
-            suffix = f"（正式读取：{scope}）" if scope else ""
-            lines.append(f"- `{path.as_posix()}`{suffix}")
+            lines.append(f"- `{path.as_posix()}`")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -418,9 +415,8 @@ def stage_reading_guide_text(*, include_full_reading: bool | None = None) -> str
         include_full_reading = declaration.is_file() and "rule_corpus" in yaml.safe_load(declaration.read_bytes())
     if include_full_reading:
         lines += [
-            "For a candidate formal start or recovery, follow `core/bootstrap.yaml#startup_contract`",
-            "and open `core/full_reading/manifest.json` at the same pinned commit. The formal",
-            "reader is `scripts/read_stage.py formal`. Use the stage sources below for scoped work.",
+            "正式开场和恢复时，按 `core/bootstrap.yaml#startup_contract` 阅读同一提交的[公共读本](full_reading/README.md)。",
+            "分卷读取命令为 `scripts/read_stage.py formal`。当前阶段另按下表选段。",
             "",
         ]
     lines += ["## Common source selectors", ""]
@@ -478,7 +474,7 @@ def existing_full_reading_outputs() -> set[Path]:
             if relative == Path("volumes") and path.is_dir():
                 continue
             numbered = relative.parent == Path("volumes") and re.fullmatch(r"[0-9]{3}\.md", relative.name)
-            if path.is_file() and (relative == Path("manifest.json") or numbered):
+            if path.is_file() and (relative in (Path("manifest.json"), Path("README.md")) or numbered):
                 outputs.add(path)
                 continue
         raise ValueError(f"unexpected file in generated directory: {path}")
@@ -496,13 +492,6 @@ def generated_payloads() -> dict[Path, str]:
         sys.path.pop(0)
     existing = existing_full_reading_outputs()
     full_reading = full_reading_payloads(ROOT)
-    corpus_manifest = json.loads(full_reading.get(ROOT / FULL_READING / "manifest.json", "{}"))
-    normative_docs = {
-        source["path"]: ("全文" if sum(part["end"] - part["start"] for part in source["parts"])
-                         == source["bytes"] else "选段")
-        for source in corpus_manifest.get("sources", [])
-        if source["path"].startswith("docs/")
-    }
     guide_sources = (
         ROOT / "core" / "workflow_router.yaml",
         ROOT / "core" / "writing_runtime_contract.yaml",
@@ -549,7 +538,7 @@ def generated_payloads() -> dict[Path, str]:
         ) + "\n"
         files = sorted(set(files) | {case_relative}, key=lambda item: item.as_posix())
     template_files = template_index_files(files)
-    skill_payload = skill_index_text(files, version, normative_docs)
+    skill_payload = skill_index_text(files, version)
     template_payload = index_text("HSK Active Template Index", template_files, version)
     legacy_skill_payload = compatibility_pointer(SKILL_INDEX.name)
     legacy_template_payload = compatibility_pointer(TEMPLATE_INDEX.name)

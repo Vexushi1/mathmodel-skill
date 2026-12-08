@@ -309,9 +309,9 @@ reading_plan:
     reader: scripts/read_stage.py
     selector: core/bootstrap.yaml#startup_contract
     version_binding: 将选定 ref 解析为完整 Git commit，从该提交读取清单和正文。
-    github_only: 读完 manifest 列出的全部分卷，再审题。
+    github_only: 按启动合同的 volume_index 依次读取公共分卷，再审题。
     github_line_ranges: 按源顺序读取完整章节及父级上下文，补齐缺失或截断的区间。
-    continuity: 补齐已知缺卷和缺段；跨会话恢复或读取范围丢失时，重新读全套规则和当前项目框架。
+    continuity: 缺卷或缺段时补齐原文。跨会话恢复正式任务或范围丢失时，重读公共分卷和完整项目框架。
   modular_review_sources: core/module_manifest.yaml#modules.review_delivery.reading_sources
   modular_review_consumption: >-
     将旧审查入口和标题映射到已登记原文。草稿读入口与共用审查，终稿再读最终交付。

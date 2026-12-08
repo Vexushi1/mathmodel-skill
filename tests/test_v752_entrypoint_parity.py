@@ -63,18 +63,18 @@ class EntrypointParityTests(unittest.TestCase):
 
     def test_new_project_entries_activate_the_pinned_startup_profile(self):
         contract = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())["startup_contract"]
-        selector = contract["activation"]["candidate_selector"]
+        volume_index = contract["volume_index"]
         web = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn('<a id="web-app-start"></a>', web)
         host = yaml.safe_load((ROOT / "agents/openai.yaml").read_bytes())["interface"]["default_prompt"]
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         for entry in (extract_contract(ROOT_SKILL), extract_contract(PACKAGED_SKILL), host, agents):
-            self.assertIn(selector, entry)
+            self.assertIn(volume_index, entry)
             self.assertIn("PROJECT_INSTRUCTIONS.md#web-app-start", entry)
-        for flag in ("--candidate-startup-event", "--source-commit"):
+        for flag in ("--startup-event", "--source-commit"):
             self.assertIn(flag, web)
-        self.assertEqual(contract["candidate_events"]["new_contest"], "formal")
-        self.assertEqual(contract["activation"]["default_profile"], "stage_scoped")
+        self.assertEqual(contract["events"]["new_contest"], "formal")
+        self.assertEqual(contract["events"]["visual_only_edit"], "scoped")
 
     def test_competition_entries_use_saved_approval_and_actual_result_handoff(self):
         sources = {
@@ -97,8 +97,8 @@ class EntrypointParityTests(unittest.TestCase):
         self.assertEqual(set(handoff), {"approval_authority", "read", "check", "record",
                                         "continue", "replacement", "machine_validation"})
         profiles = bootstrap["startup_contract"]["profiles"]
-        self.assertEqual(profiles["formal"]["reading"], "full_normative_text")
-        self.assertEqual(profiles["recovery"]["reading"], "full_normative_text_and_current_framework")
+        self.assertEqual(profiles["formal"]["reading"], "public_business_volumes")
+        self.assertEqual(profiles["recovery"]["reading"], "public_business_volumes_and_current_framework")
 
     def test_all_release_carriers_follow_bootstrap(self):
         current = str(yaml.safe_load((ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8"))["skill_version"])

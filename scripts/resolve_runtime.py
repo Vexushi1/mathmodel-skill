@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -12,7 +13,7 @@ import stage_code as STAGE_CODE
 import question_scheduler as QUESTION_SCHEDULER
 
 from resolve_workflow import TAXONOMY_PATH, add_solver_resources, code_artifact_projection, competition_profile, paper_template, legacy_to_axes, resolve_workflow, review_only_request, route_boundary_roles
-from reading_plan import build_reading_plan
+from reading_plan import build_reading_plan, changing_scope, framework_event
 from state_transitions import dependency_cycles, dependency_edges
 from runtime_assurance import (
     ProjectStateSnapshot,
@@ -418,6 +419,74 @@ def _dependency_diagnostics(
     }
 
 
+def _project_underway(snapshot: ProjectStateSnapshot | None, artifacts: Iterable[str]) -> bool:
+    if set(artifacts).intersection({"problem_contract", "proposed_model_spec", "locked_model_spec",
+                                    "model_paper_framework", "accepted_solution_workbook"}):
+        return True
+    state = snapshot.payload() if snapshot else {}
+    questions = state.get("subproblems") or {}
+    if not isinstance(questions, dict):
+        return False
+    return any(isinstance(row, dict) and
+               (row.get("semantic_identity_hash") or row.get("problem_contract_status") == "frozen" or row.get("status") in
+                ("audited", "designed", "solved", "analyzed", "validated", "written", "completed"))
+               for row in questions.values())
+
+
+def _startup_event(startup: dict, router: dict, intents: list[str], request: str,
+                   question: str | None, existing_project: bool) -> str | None:
+    text = re.sub(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|`[^`]*`', " ", request).strip()
+    memory = router["project_memory_contract"]
+    event = framework_event({"intents": intents}, text, memory)
+    recovery = memory["full_read_signals"].get(event, {}).get("startup_events")
+    if recovery:
+        return recovery[0]
+
+    # Only action clauses select formal intake. An explanation may quote a task
+    # or ask what its name means before the user starts formal work.
+    boundary = r"(?:^|[，,。；;！!\n]|后再|然后(?:再)?|接着(?:再)?|并(?:且)?)\s*"
+    lead = r"(?:请|帮我|现在(?:开始)?|接下来|先|开始)*"
+    if re.search(boundary + lead + r"(?:转为|转入|转成|进入)正式建模|(?:后再|然后|接着)正式建模", text):
+        return "promote_to_formal"
+    intake_action = re.search(boundary + lead + r"(?:审题|正式建模|建立模型|构建模型)", text)
+    formal_intent = bool(set(intents).intersection(startup["formal_intake_intents"]))
+    single = bool(question or re.search(r"(?:只|仅)(?:问|做|处理|分析|完成)?(?:第[一二三四五六七八九十0-9]+问|\s*Q[1-9]\d*)", text, re.I))
+    formal_event = "formal_single_question" if single else "new_contest"
+    if intake_action and (not existing_project or "新赛题" in text):
+        return formal_event
+
+    term = (r"(?:只|仅|单独|只需|只想)(?:查|问|解读|解释|咨询).{0,18}(?:字段|术语|含义|意思)|"
+            r"^(?:请|帮我)?解释(?:一下)?.{0,15}(?:字段|术语)|^什么是|"
+            r"(?:是什么意思|是什么含义)[？?。\s]*$|^(?:what (?:does|is)|explain)\b")
+    if re.search(term, text, re.I):
+        return "field_explanation"
+    if re.search(r"^(?:请|帮我)?(?:维护|更新|修订)(?:本|这个|这份)?\s*(?:Skill|技能仓库)", text, re.I):
+        return "maintenance"
+    signals = router["reading_policy"]["scope_signals"]
+    if (re.search(signals["style_only"], text) and not re.search(signals["new_figure"], text)
+            and not re.search(signals["semantic_risk"], changing_scope(text, signals))):
+        return "visual_only_edit"
+    if formal_intent and not existing_project:
+        return formal_event
+    return None
+
+
+def _startup_reading(event: str, source_commit: str | None, startup: dict, delivery: dict) -> dict:
+    from read_stage import checkout_commit, verify_checkout
+
+    profile = startup["events"].get(event)
+    if profile is None:
+        raise ValueError(f"unknown startup event: {event}")
+    commit = verify_checkout(ROOT, source_commit) if source_commit is not None else checkout_commit(ROOT)
+    selection = {"event": event, "profile": profile,
+                 "reading": startup["profiles"][profile]["reading"],
+                 "source_commit": commit, "status": "selection_only"}
+    if profile in {"formal", "recovery"}:
+        selection.update(volume_index=startup["volume_index"],
+                         manifest=delivery["manifest"], reader=delivery["reader"])
+    return selection
+
+
 def resolve_runtime(
     intents: str | Iterable[str] | None = None,
     *,
@@ -433,6 +502,7 @@ def resolve_runtime(
     solver_backend: str | None = None,
     project_root: str | Path | None = None,
     question: str | None = None,
+    startup_event: str | None = None,
     candidate_startup_event: str | None = None,
     source_commit: str | None = None,
 ) -> dict[str, Any]:
@@ -441,42 +511,41 @@ def resolve_runtime(
     manifest = load_yaml(MANIFEST_PATH)
     assurance_contract = load_yaml(ASSURANCE_PATH)
 
-    if (candidate_startup_event is None) != (source_commit is None):
-        raise ValueError("candidate startup requires both an explicit event and its pinned source commit")
-    startup_reading = None
-    if candidate_startup_event is not None and source_commit is not None:
-        from read_stage import verify_checkout
-
-        commit = verify_checkout(ROOT, source_commit)
-
-        startup = bootstrap["startup_contract"]
-        profile = startup["candidate_events"].get(candidate_startup_event)
-        if profile is None:
-            raise ValueError(f"unknown candidate startup event: {candidate_startup_event}")
-        reading = startup["profiles"][profile]["reading"]
-        startup_reading = {
-            "selector": startup["activation"]["candidate_selector"],
-            "event": candidate_startup_event,
-            "profile": profile,
-            "reading": reading,
-            "source_commit": commit,
-            "status": "selection_only",
-        }
-        if reading != "current_action_text":
-            delivery = assurance_contract["reading_plan"]["formal_rule_delivery"]
-            startup_reading.update(manifest=delivery["manifest"], reader=delivery["reader"])
+    if candidate_startup_event is not None or startup_event == "v11_full_read":
+        raise ValueError("v11_full_read 和 --candidate-startup-event 属于旧版启动约定。请回到项目原固定提交。")
+    if startup_event is not None and startup_event not in bootstrap["startup_contract"]["events"]:
+        raise ValueError(f"unknown startup event: {startup_event}")
 
     explicit_intents = [intents] if isinstance(intents, str) else list(intents or [])
     selected_intents, intent_diagnostics = resolve_intent_assurance(
         explicit_intents, request or "", router
     )
+    state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
+    startup = bootstrap["startup_contract"]
+    if available_artifacts is not None:
+        available_artifacts = tuple(available_artifacts)
+    ongoing = _project_underway(state_snapshot, available_artifacts or ())
+    event = startup_event or _startup_event(startup, router, selected_intents, request or "", question, ongoing)
+    delivery_contract = assurance_contract["reading_plan"]["formal_rule_delivery"]
+    profile = startup["events"].get(event)
+    if profile == "scoped" and not explicit_intents and event != "visual_only_edit":
+        return {"startup_reading": _startup_reading(event, source_commit, startup, delivery_contract),
+                "intents": [], "task_code_execution_allowed": False, "pre_delivery_gates": []}
+    if (profile == "formal" and not explicit_intents and not ongoing and not question
+            and state_snapshot is not None and state_snapshot.raw is not None):
+        selected_intents, intent_diagnostics = resolve_intent_assurance(["problem_analysis"], request or "", router)
+    if not selected_intents and event:
+        action = {"formal": "problem_analysis", "recovery": "framework_sync"}.get(profile)
+        if event == "visual_only_edit":
+            action = "figures"
+        if action:
+            selected_intents, intent_diagnostics = resolve_intent_assurance([action], request or "", router)
     if not selected_intents:
         raise ValueError("no workflow intent resolved; pass an intent or --request")
     if review_only_request(request or "", router) and set(explicit_intents) - {"review"}:
         raise ValueError("explicit intent conflicts with review-only request; resolve review without write actions")
 
     requested_question = question
-    state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
     # Explicit-Qn-only flow. Do not inspect siblings, infer "next" Qn, or
     # turn a resume keyword into authorization for another question.
     if (state_snapshot is not None and state_snapshot.raw is not None and question is None
@@ -795,10 +864,11 @@ def resolve_runtime(
             delivery["missing_verified_artifacts"] = missing
             if current.get("loaded"):
                 delivery["evidence_status"] = "missing_current_inputs" if missing else "base_inputs_verified"
-    if startup_reading is not None:
-        plan["startup_reading"] = startup_reading
-        if plan.get("writing_runtime") and startup_reading["profile"] in {"formal", "recovery"}:
-            plan["writing_runtime"]["resource_order_semantics"] = load_yaml(WRITING_RUNTIME_PATH)["candidate_formal_reading"]["stage_reading"]
+    if event:
+        plan["startup_reading"] = _startup_reading(event, source_commit, startup, delivery_contract)
+    elif source_commit is not None:
+        from read_stage import verify_checkout
+        verify_checkout(ROOT, source_commit)
     plan["reading_plan"] = build_reading_plan(
         ROOT, plan, router, manifest, request or "", state_snapshot=state_snapshot
     )
@@ -825,8 +895,9 @@ def main() -> int:
     parser.add_argument("--project-root")
     parser.add_argument("--question")
     parser.add_argument("--solver-backend", choices=["auto", "python", "matlab"])
-    parser.add_argument("--candidate-startup-event", help="explicitly selected event from bootstrap.startup_contract.candidate_events")
-    parser.add_argument("--source-commit", help="full selected commit for the candidate startup event")
+    parser.add_argument("--startup-event", help="event from bootstrap.startup_contract.events")
+    parser.add_argument("--candidate-startup-event", help=argparse.SUPPRESS)
+    parser.add_argument("--source-commit", help="full pinned Skill commit")
     args = parser.parse_args()
     try:
         plan = resolve_runtime(
@@ -843,7 +914,7 @@ def main() -> int:
             project_root=args.project_root,
             question=args.question,
             solver_backend=args.solver_backend,
-            candidate_startup_event=args.candidate_startup_event,
+            startup_event=args.startup_event, candidate_startup_event=args.candidate_startup_event,
             source_commit=args.source_commit,
         )
     except (ValueError, FileNotFoundError) as exc:

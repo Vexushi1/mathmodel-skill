@@ -32,6 +32,7 @@ class VerifiedCheckout:
 
         if git("rev-parse", "HEAD").decode().strip() != commit:
             raise ValueError("authority checkout differs from measured commit")
+        self.commit = commit
         self.blobs = {}
         for item in git("ls-tree", "-rz", commit).decode("utf-8").split("\0"):
             if item:

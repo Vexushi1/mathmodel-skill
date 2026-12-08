@@ -258,21 +258,17 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         errors.append("plugin skill discovery path must remain ./skills/")
 
     profiles = startup.get("profiles") or {}
-    activation = startup.get("activation") or {}
-    events = startup.get("candidate_events") or {}
-    if not isinstance(profiles, dict) or not isinstance(activation, dict) or not isinstance(events, dict):
-        errors.append("bootstrap startup profiles, activation and candidate_events must be mappings")
+    events = startup.get("events")
+    if not isinstance(profiles, dict) or not isinstance(events, dict) or not events:
+        errors.append("bootstrap startup profiles and events must be mappings")
         return
-    default_profile = activation.get("default_profile")
-    if not isinstance(default_profile, str) or default_profile not in profiles:
-        errors.append("bootstrap default startup profile must resolve in the same contract")
-    if not events or any(not isinstance(name, str) or name not in profiles for name in events.values()):
-        errors.append("bootstrap candidate startup event must resolve to a declared profile")
+    if any(not isinstance(name, str) or name not in profiles for name in events.values()):
+        errors.append("bootstrap startup event must resolve to a declared profile")
 
     web_entry = read_text(ROOT / "PROJECT_INSTRUCTIONS.md")
-    selector = activation.get("candidate_selector")
-    if not isinstance(selector, str) or not selector.strip() or selector not in web_entry:
-        errors.append("web/App instructions must reference the bootstrap candidate selector")
+    index = startup.get("volume_index")
+    if not isinstance(index, str) or not index or index not in web_entry:
+        errors.append("web/App instructions must reference the formal volume index")
     if "PROJECT_INSTRUCTIONS.md#web-app-start" not in MARKDOWN_LINK_RE.findall(read_text(ROOT / "README.md")):
         errors.append("README must link directly to PROJECT_INSTRUCTIONS.md#web-app-start")
 
