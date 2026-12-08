@@ -1,71 +1,37 @@
 ## 修改简报
 
-- 修改主题：
-- 当前版本：
-- 目标版本：
-- 变更等级：`docs / patch / minor / major`
-- 直接目标：
-- 明确不做：
-- 权威事实源：
-- 预计影响范围：
-- 兼容性要求：
-- 迁移要求：
-- 回滚方式：
+| 项目 | 填写内容 |
+| --- | --- |
+| 主题与直接目标 | |
+| 当前版本 → 目标版本 | |
+| 变更等级 | docs / patch / minor / major |
+| 源分支 → 目标分支、目标基准 SHA | |
+| 生效治理的 `main` SHA、重叠 PR | |
+| 权威文件、计划修改范围及边界 | |
+| 受影响的调用方、风险与验收办法 | |
+| 回滚方式 | |
 
-## 关键改动
+普通 PR 指向 `main`，大版本的子 PR 指向集成分支，发布 PR 从集成分支指向 `main`。先读 [main 上生效的治理规范](https://github.com/Vexushi1/mathmodel-skill/blob/main/SKILL_CHANGE_GOVERNANCE.md)，再从目标分支核对源码与权威文件。改动超过 20 个活动文件时说明分组与合在一批的理由。
 
--
+## 实际改动
 
-## 关联检查
-
-说明本次检查了哪些关联文件，以及哪些无需修改及原因。
-
--
+写明修改了什么、关联入口如何衔接。涉及公开行为变化时，补充受影响版本、旧项目重放方式、显式升级步骤和恢复方法。
 
 ## GitHub Actions 验收
 
-- [ ] 源文件已推送，远端 `refresh-generated` 已生成并提交受管文件；已检查生成差异
-- [ ] 最终 PR head 已由 GitHub Actions 验证
-- [ ] Windows Python 3.10 full regression 成功
-- [ ] Windows Python 3.14 full regression 成功
-- [ ] Static contract lint 成功
-- [ ] Generated file contract 成功
-- [ ] 受影响原生/载体 job 成功
-- [ ] Optimization baseline（若适用）成功
-- [ ] 已记录最终 head SHA 与 workflow run
-- [ ] 若删改 CI job / check 名称，已核对 `main` 的 required checks 并处理失效依赖
-- [ ] 未以本地测试结果替代远端验收
+| 阶段 | 实际记录 |
+| --- | --- |
+| 开发期专项 | 运行链接、覆盖范围与结果 |
+| 远端生成 | `refresh-generated` 运行链接、生成差异或无差异、刷新后的源提交 SHA |
+| 冻结后的正式验收 | 最终 PR 源 SHA、Actions 实际检出 SHA、事件 SHA、正式运行链接与结果 |
+| 合并后复核 | 实际目标分支、合并后 SHA、目标分支最新 SHA、该提交的运行链接、模式与结果 |
 
-最终 head SHA、workflow run 与受影响专项检查：
+冻结后逐项核对以下正式检查。在记录中标明待完成项，以及条件检查的适用性。
 
-```text
-填写 GitHub Actions 的实际运行链接或 ID、结果；未完成时如实注明。
-```
+- [ ] Windows Python 3.10 和 3.14 完整回归
+- [ ] 静态检查和生成物检查
+- [ ] Windows MATLAB、Linux LaTeX 及正式流程中的其他原生或载体检查
+- [ ] 适用的 Optimization baseline
+- [ ] 若有必需检查改名或退役，已核对受影响目标分支的保护设置
 
-合并后 `main` SHA 与 GitHub Actions 状态（未合并时注明待复核）：
-
-```text
-填写实际 SHA、运行链接或 ID、结果。
-```
-
-## 兼容与迁移
-
-- 旧项目是否可继续运行：
-- 兼容层及退出条件：
-- 迁移步骤：
-
-## 风险
-
--
-
-## 治理确认
-
-- [ ] 已从 `main` 读取 `core/bootstrap.yaml`
-- [ ] 已从 `main` 读取 `SKILL_CHANGE_GOVERNANCE.md`
-- [ ] 已确认当前版本、最新 `main` 提交和重叠 PR
-- [ ] 本 PR 只有一个核心主题
-- [ ] 未直接修改 `main`
-- [ ] 未依据旧聊天记忆代替仓库事实
-- [ ] 未重复定义已有权威规则
-- [ ] 未手工伪造索引、MANIFEST 或测试结果
-- [ ] 若修改超过 20 个活动文件，已解释无法拆分的原因
+合并前，复核栏填“待合并”。集成分支追加生成提交时，下一批从刷新完成后的远端 SHA 起步。

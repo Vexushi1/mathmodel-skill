@@ -48,9 +48,10 @@ class PhaseII4bReleaseCarrierTests(unittest.TestCase):
                 self.assertIn("8.9.0", (ROOT / relative).read_text(encoding="utf-8"))
 
     def test_i4a_applicability_and_i4b_scope_remain_explicit(self):
-        governance = (ROOT / "SKILL_CHANGE_GOVERNANCE.md").read_text(encoding="utf-8")
         record = (ROOT / "docs/phase_i_v9_release_carrier_transition.md").read_text(encoding="utf-8")
-        self.assertIn('applies_to_skill: ">=6.3.0,<12.0.0"', governance)
+        metadata = yaml.safe_load(record.split("---", 2)[1])
+        self.assertEqual(metadata["i4a_record"], "docs/phase_i_v9_applicability_renewal.md")
+        self.assertTrue((ROOT / metadata["i4a_record"]).is_file())
         self.assertIn("runtime_authority: false", record)
         self.assertIn(f"target_skill_version: {HISTORICAL_RELEASE}", record)
         self.assertIn("github_release_or_tag_created: false", record)

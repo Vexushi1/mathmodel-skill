@@ -39,6 +39,6 @@
 
 ## 仓库维护
 
-先读当前 main 的 `core/bootstrap.yaml` 与 `SKILL_CHANGE_GOVERNANCE.md`，检查重叠 PR，形成修改简报后使用独立分支和单主题 PR；由 GitHub 生成并验收，核对最终 head 和合并后的 main。
+修改 Skill 仓库时，先从 `main` 读取 `core/bootstrap.yaml` 和[仓库修改治理规范](SKILL_CHANGE_GOVERNANCE.md)，再从本次 PR 的目标分支读取相关源码。
 
 活动入口使用稳定文件名：PROJECT_INSTRUCTIONS.md、RUNTIME_ROUTER.md、SKILL_FILE_INDEX.md 和 TEMPLATE_INDEX.md。旧版本化入口只作兼容指针，不进入默认运行链。

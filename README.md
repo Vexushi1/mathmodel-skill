@@ -77,16 +77,7 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 ## 仓库维护验收
 
-Skill 仓库维护的正式验收仅由 GitHub Actions 完成：提交并推送源文件，由 `refresh-generated` 在远端更新受管索引和 MANIFEST；即使无生成差异，也验证对应最终 head。开发分支与 draft PR 先运行专项，ready PR / 显式 full dispatch / main 执行完整回归。Windows Python 3.10/3.14 各采用 4 个文件分片，完整 coverage 与标准 unittest discovery 等价；保留 `Python 3.10`、`Windows Python 3.14` check 验证分片全集、版本、commit 和结果。冻结前还须核对 lint、生成物、Windows MATLAB、Linux LaTeX 与适用的 Optimization baseline；合并后复核 main。本地不要求运行仓库测试或生成器，用户要求 GitHub-only 时不运行本地诊断。完整安全与证据规则见 `SKILL_CHANGE_GOVERNANCE.md`，逐项远端计时用于核对实际收益。
-
-以下为 GitHub runner 内的命令参考，无需在本机执行：
-
-```bash
-python scripts/lint_skill.py
-python -m unittest discover -s tests -p "test_*.py"
-python scripts/generate_indexes.py --check
-python scripts/project_solver_backend.py --help
-```
+从 `main` 读取生效的治理规范，按本次 PR 的目标分支核对源码。正式验收由 GitHub Actions 完成。分支选择、远端生成及合并后的复核见[仓库修改治理规范](SKILL_CHANGE_GOVERNANCE.md)。工具和运行命令见[脚本说明](scripts/README.md#仓库维护)。
 
 上述仓库维护流程不改变用户赛题代码在实际 Windows 环境的 Python / MATLAB `full_fidelity` 数值执行。针对项目的模型批准、数值验收、论文编译与提交包门以 resolver 当前返回的 `pre_delivery_gates` 为准；仓库 CI 与项目真实执行、工作簿和回执验收分别记录，不能互相替代。
 

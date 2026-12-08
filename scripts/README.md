@@ -149,7 +149,7 @@ python scripts/project_solver_backend.py migrate --project-root <项目根目录
 - `.github/workflows/ci.yml`：保留 PR、main push 与显式 dispatch；draft / targeted 运行专项，ready PR（含 `ready_for_review`）/ full dispatch / main 完成全部正式门。每版本 4 个 Python 文件分片，以现有正式 check 名称汇总全集、版本、实际 checkout commit 和结果；任何缺失、失败或未完成证据不能通过。
 - `.github/workflows/refresh-generated.yml`：feature branch 生成受管 metadata，有差异时由 bot 提交；无差异也确定 final head 并进入对应验证路径。draft / 无 PR 调度专项，ready PR 的新 bot head 调度正式完整验证与适用的 Optimization baseline；main 路径保持只读 `--check`。
 
-仓库维护正式门禁仅由 GitHub Actions 执行，规则统一引用根目录 `SKILL_CHANGE_GOVERNANCE.md`。冻结前对最终 head 核对两套 Windows Python 3.10 / 3.14 全覆盖分片及 specialist gates；所有正式 job 显式 checkout 同一 source head，分别记录 PR source head、实际 checkout commit 和 GitHub event SHA，合并后复核 main。Windows MATLAB 与 Linux LaTeX 保留原有原生证据链；Linux 工具作业不构成 Linux Python 兼容声明。所有 shard 无论成功或失败均保存 log/JSON 和逐项/文件/收集耗时。
+维护流程见[仓库修改治理规范](../SKILL_CHANGE_GOVERNANCE.md)。从 `main` 读取生效规范，从 PR 目标分支核对脚本。每个分片保存日志、JSON 和耗时，便于核对实际覆盖与执行结果。
 
 以下为 GitHub runner 内的命令参考，无需在本机执行；标准 discovery 是完整 coverage 参考：
 
@@ -170,9 +170,6 @@ python scripts/ci_unittest.py verify --reports shard-reports --shard-count 4 --p
 `--modules` 使用逗号分隔的测试模块名；仅显式专项使用该参数，正式 full 分片不能筛掉慢项或失败项。汇总只使用当前 workflow run 对应 checkout 的所有 shard 报告，不复用旧 head artifact。
 
 解析微基准：`python scripts/measure_contract_parsing.py --repeats 3 --output contract-parsing.json`。远端诊断可设置 `HSK_YAML_PURE_PYTHON=1` 或 `HSK_YAML_DISABLE_CACHE=1`；报告应注明实际 Loader。微基准不包括文件 I/O、gate 执行或真实数值求解。
-
-正式修改流程还必须遵守根目录 `SKILL_CHANGE_GOVERNANCE.md`：从 `main` 读取 bootstrap 与治理文件、使用独立分支和单主题 PR，并在最终 head 的 GitHub Actions 全绿后才合并。本段仓库维护验证不改变用户赛题数值代码在实际环境的本地 `full_fidelity` 执行职责。
-
 
 ## A2：显式启用的一致性交付与验收绑定
 

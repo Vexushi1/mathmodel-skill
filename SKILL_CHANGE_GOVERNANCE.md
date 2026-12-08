@@ -1,14 +1,12 @@
 ---
-governance_version: 1.0.9
-applies_to_skill: ">=6.3.0,<12.0.0"
+governance_version: 1.1.0
+applies_to_skill: ">=6.3.0,<13.0.0"
 status: active
 ---
 
 # HSK Skill 修改治理规范
 
-本文件是所有仓库级 Skill 修改的强制前置阅读文档。任何聊天、Agent、脚本或人工维护者，只要准备修改本仓库的活动文件，都必须先读取当前 `main` 分支中的 `core/bootstrap.yaml` 与本文件，再制定修改方案。
-
-本规范解决的核心问题是：不同聊天基于不同历史上下文修改同一仓库，造成规则重复、版本漂移、文件职责冲突、未合并分支相互覆盖和生成文件失效。
+仓库维护以 `main` 上生效的治理规范为准。准备修改活动文件时，按第 2 节确认目标分支和修改范围。
 
 ---
 
@@ -27,69 +25,25 @@ status: active
 
 ---
 
-## 2. 每个新聊天的强制启动顺序
+## 2. 开工前核对
 
-任何新聊天不得依据记忆、旧聊天摘要或本地猜测直接修改仓库。必须按以下顺序执行：
-
-1. 从 `main` 读取 `core/bootstrap.yaml`；
-2. 从 `main` 读取 `SKILL_CHANGE_GOVERNANCE.md`；
-3. 确认仓库当前 Skill 版本、`main` 最新提交和默认分支；
-4. 检查是否存在尚未合并且与本次范围重叠的 PR 或分支；
-5. 读取本次修改涉及的权威事实源，而不是全仓库无差别加载；
-6. 在写文件前形成“修改简报”；
-7. 创建独立分支，禁止直接写入 `main`；
-8. 修改源码、提交并推送，由 GitHub 生成受管文件；在最终 PR head 的 GitHub Actions 正式验收通过后合并，再复核 `main` 的 GitHub Actions。
-
-若无法确认当前 `main`、未合并 PR 或权威事实源，必须停止写入，不得以旧聊天内容代替仓库事实。
+1. 从远端 `main` 读取 `core/bootstrap.yaml` 和 `SKILL_CHANGE_GOVERNANCE.md`，确认当前 Skill 版本、默认分支和最新提交。
+2. 按第 6 节确定 PR 目标分支（base），核对其最新提交、涉及的权威文件和范围重叠的开放 PR 或分支。
+3. 写出修改简报，再从核对过的目标提交建立主题分支。若版本、重叠 PR 或权威来源无法确认，先补齐再写入。
 
 ---
 
-## 3. 修改简报：写入前必须先形成
+## 3. 修改简报
 
-任何非错别字级修改，在首次写文件前必须明确以下内容：
-
-```text
-修改主题：
-当前版本：
-目标版本：
-变更等级：docs / patch / minor / major
-直接目标：
-明确不做：
-权威事实源：
-预计修改文件：
-禁止触碰文件：
-兼容性要求：
-迁移要求：
-验收测试：
-回滚方式：
-```
-
-修改简报应写入 PR 描述。不得边改边扩大范围，也不得把临时想到的无关优化塞入同一 PR。
+修改活动文件前，按 [PR 模板](.github/pull_request_template.md) 写明目标、变更等级与版本、目标分支和基准提交、权威文件、修改范围、验收及回滚方式。涉及公开行为时说明兼容和迁移安排。仅修正错别字可简写。将简报写入同一主题的 PR 描述。
 
 ---
 
-## 4. 单一事实源
+## 4. 单一事实源与正文写法
 
-修改或新建 Skill 应简洁明了、简明扼要，不堆砌免责声明、限定词或防御性措辞。直接写明触发条件、执行动作与交付要求。
+从 [启动清单](core/bootstrap.yaml) 查全局规范、机器合同和工具入口，从 [模块清单](core/module_manifest.yaml) 查业务模块、模板和产物。赛事差异由 `config/competition_profiles.yaml` 和对应赛事 Pack 维护。例如，逐问论文的组织与表达由模块清单的 `writing_protocol` 定位。
 
-同一规则只能有一个权威定义位置。其他文件只能引用或给出简短摘要，不得复制完整规则。
-
-| 规则类型 | 权威事实源 |
-|---|---|
-| 最小启动入口与权威源指针 | `core/bootstrap.yaml` |
-| 全局硬规则 | `core/hsk_core_policy.md` |
-| 多意图路由与加载顺序 | `core/workflow_router.yaml` |
-| 任务目标、问题结构、验证能力 | `core/task_taxonomy.yaml` |
-| 模块输入输出与产物闭环 | `core/module_manifest.yaml` |
-| 目录、正式交付与框架模式 | `core/output_contract.yaml` |
-| 工作簿结构、字段与 MATLAB 交接 | `core/workbook_schema.yaml` |
-| 项目状态、哈希与 stale | `core/project_state.schema.yaml` |
-| 项目状态转换、stale 传播与依赖失效 | `core/state_transition_contract.yaml` |
-| 竞赛差异 | `config/competition_profiles.yaml` 与 `packs/competition/` |
-| 命题证明细则 | `packs/artifact/proposition_proof.md` |
-| 活动版本变更说明 | 当前版本 Changelog |
-
-若发现同一规则在多个活动文件中重复定义，不应继续同步复制，而应保留一个权威定义并将其他位置改为引用。
+每条业务规则在负责文件中写一次，其他位置直接引用。用短句交代何时做、做什么、怎样判断完成。把仍有效的历史补丁并回对应主题，合并同义复述，删去版本沿革、无用免责声明和防御性表述。专项细节放到使用它的阶段或 Pack。脚本要读的字段和校验格式写在机器合同。发布变更记录写入 Changelog。
 
 ---
 
@@ -121,56 +75,23 @@ status: active
 
 ### 5.4 major
 
-破坏兼容性的目录、Schema、CLI、命名或职责调整。
-
-必须提供迁移说明、兼容窗口和旧项目处理方案。
-
-版本：`x.y.z -> (x+1).0.0`。
-
-禁止为了显示“升级很大”随意提高版本等级，也禁止把破坏性修改伪装成 patch。
+改变公开目录、Schema、CLI、命名或职责并打破兼容时，升级到下一个主版本。按第 10 节说明受影响的调用者、旧项目重放方式、兼容窗口及升级和回滚路径。
 
 ---
 
-## 6. 分支与 PR 纪律
+## 6. 分支与 PR
 
-### 6.1 一次聊天一个分支
+| 修改方式 | PR 源分支（head） | PR 目标分支（base） |
+|---|---|---|
+| 普通修改，包括紧急修复 | 独立主题分支 | `main` |
+| 大版本分批集成 | 各批次的独立主题分支 | 本次指定的集成分支，例如 `upgrade/v12-integration` |
+| 大版本发布 | 已冻结的集成分支 | `main` |
 
-同一聊天只维护一个明确分支。不同聊天不得共同向同一未合并分支连续写入，除非用户明确指定接管该分支并先读取完整 PR 状态。
+一个 PR 一个主题。人工和 Agent 通过 PR 合入目标分支，禁止直接写入 `main` 或集成分支。同一会话可依次负责多批，每次只编辑当前主题分支。接管他人未合并的工作分支时，先确认用户授权并读完现有 PR 状态。
 
-推荐命名：
+集成分支基于经确认的 `main` 提交建立。若前置治理已合入 `main`，已有集成分支先纳入该提交。每批合并后按第 8 节取得远端集成分支最终提交，再从该提交开下一支。冻结后由集成分支发起发布 PR。
 
-```text
-docs/<topic>
-fix/v<version>-<topic>
-upgrade/v<version>-<topic>
-refactor/<topic>
-```
-
-### 6.2 一个 PR 一个主题
-
-一个 PR 只能解决一个核心问题。以下内容不得混入同一 PR：
-
-- 与目标无关的目录清理；
-- 顺手重写其他模块；
-- 无验收标准的“整体优化”；
-- 大量格式化导致的噪声 diff；
-- 未经说明的版本升级。
-
-### 6.3 禁止直接写 main
-
-除仓库自动生成工作流外，人工和 Agent 修改均应经分支与 PR。紧急热修也应建立最小 PR，不得绕过审查链。
-
-### 6.4 重叠 PR 处理
-
-发现其他未合并 PR 修改相同权威文件时：
-
-1. 停止当前写入；
-2. 判断两个 PR 是否可串行；
-3. 优先合并基础 PR；
-4. 当前分支基于最新 `main` 重建或变基；
-5. 推送新的远端 head，等待远端生成工作流形成最终 head，并重新完成该最终 head 的 GitHub Actions 正式验收。
-
-不得让两个聊天分别修改同一契约后依次强行合并。
+重叠 PR 改到同一权威文件时，先排定先后。在基础 PR 合入后，按实际目标分支最新提交更新后续主题分支，重新验收新的 head。
 
 ---
 
@@ -181,11 +102,11 @@ refactor/<topic>
 | 变更对象 | 必查关联 |
 |---|---|
 | Skill 版本 | `core/bootstrap.yaml`、`.codex-plugin/plugin.json`、`core/output_contract.yaml`、lint、Changelog、入口文档 |
-| 路由 | `core/workflow_router.yaml`、`scripts/resolve_workflow.py`、`core/module_manifest.yaml`、路由测试 |
+| 路由 | `core/workflow_router.yaml`、`scripts/resolve_runtime.py`、`core/module_manifest.yaml`、现行兼容入口 `scripts/resolve_workflow.py` 及路由测试 |
 | 题型分类 | `core/task_taxonomy.yaml`、`packs/task/classifier.md`、状态 Schema、解析器、测试 |
 | 产物或目录 | `core/output_contract.yaml`、Manifest、状态 Schema、同步器、模板、检查器、测试 |
-| 工作簿 | `core/workbook_schema.yaml`、`result_io.py`、artifact checker、MATLAB handoff、测试 |
-| MATLAB 读取规则 | workbook Schema、MATLAB 模板、handoff、绘图模块、测试 |
+| 工作簿 | `core/workbook_schema.yaml`、`result_io.py`、产物检查器及 Python、MATLAB 对工作簿的交接测试 |
+| 后端读取规则 | 工作簿 Schema、相应后端模板、交接代码、绘图模块及测试 |
 | 项目同步 | `scripts/sync_project.py`、状态 Schema、Manifest、输出契约、同步测试 |
 | 命题证明 | 命题 Pack、模型设计模块、DOCX/LaTeX 模板、终审规则、测试 |
 | LaTeX | 写作模块、编译配置、模板、CI 编译任务、引用检查 |
@@ -195,30 +116,13 @@ refactor/<topic>
 
 ---
 
-## 8. 生成文件规则
+## 8. 生成文件与远端刷新
 
-以下文件属于生成产物，原则上不得手工编辑：
+[生成器](scripts/generate_indexes.py) 定义受管产物，包括索引、MANIFEST、阶段阅读指南、全读分卷和案例索引。[刷新工作流](.github/workflows/refresh-generated.yml) 负责收集与提交。退役或增加产物时，同批核对生成器输出、工作流收集范围与 CI 的生成物检查。现行 V622 兼容索引在实际退役前照常生成。
 
-- `HSK_SKILL_FILE_INDEX_V622.md`；
-- `HSK_TEMPLATE_INDEX_V622.md`；
-- `SKILL_FILE_INDEX.md`；
-- `TEMPLATE_INDEX.md`；
-- `MANIFEST.sha256`；
-- 其他由 `scripts/generate_indexes.py` 明确生成的文件。
+维护者提交源文件。工作流在受支持的开发或集成分支上重建产物，有差异才追加提交。在 `main` 上只运行 `--check`。检查生成差异和远端最终 head，按第 9 节验收。合入集成分支后，等该分支的刷新完成，再取得远端最新提交。有无生成差异均以实际 SHA 为准。
 
-仓库维护的正式生成流程：
-
-```text
-修改源文件并仅提交源文件
-→ 推送分支
-→ refresh-generated 在 GitHub 运行 generate_indexes.py
-→ bot 有差异时提交生成结果，确定最终 head
-→ draft PR / 无 PR 分支调度专项验证，ready PR 调度正式完整验证
-→ 冻结 PR 后对最终 head 完成 HSK Skill CI 与适用的 Optimization baseline
-→ 核对生成差异、实际 checkout commit 与远端证据
-```
-
-生成无差异也必须进入对应验证路径。生成文件检查通过后才启动完整 Python 分片；源码提交和 bot 生成提交不能同时无条件启动整套回归。若已有同一最终 head 的等价正式运行，须明确核对其范围与状态后才可避免重复调度。仓库维护仅以 GitHub 证据验收，本地不要求运行 generator；用户要求 GitHub-only 时不运行本地诊断。禁止手工修改哈希以“让 CI 通过”。若自动生成工作流提交了生成文件，应确认该提交只包含预期生成结果。
+工作流查找以推送分支为源分支的开放 PR。有 ready PR 时走完整验收，无 PR 或仅有草稿时走专项。生成检查通过后运行正式 Python 分片。同一最终 head 已有等价完整运行时，核对其范围与状态后复用。禁止手改生成文件或哈希来通过检查。
 
 ---
 
@@ -228,7 +132,7 @@ refactor/<topic>
 
 ### 9.1 分层验证与正式平台
 
-开发分支 push 与 draft PR 优先在 GitHub Actions 安排受影响的专项测试及基础静态/生成检查。PR 冻结为 ready 时（包括 `ready_for_review` 事件）、显式 full dispatch 和 main push 执行正式完整验证；专项成功不能代替冻结验收。源码或生成文件提交发生变化后，必须对新的最终 head 重新验收。
+开发分支与 draft PR 在 GitHub Actions 运行专项和基础检查。冻结为 ready 的普通 PR、子 PR、发布 PR 都对最终 head 做完整验收。`main` 的 push 和显式 full dispatch 也运行完整验收。源码或生成文件产生新提交时，验收新的 head。
 
 正式 Python full regression 仅有 Windows + Python 3.10、Windows + Python 3.14 两套。覆盖参考仍为 `python -m unittest discover -s tests -p "test_*.py"`；CI 每版本按测试文件分为 4 个独立进程分片，保留标准 discovery 的全集与 fixture 语义。每版本汇总必须核对所有分片的实际 checkout commit、Python 版本、分组、discovery ID 全集和结果，拒绝重复、遗漏、失败、缺失或未完成证据。保留现有 `Python 3.10` 与 `Windows Python 3.14` 正式 check 名称作为汇总门；不能把缺失分片或上游失败变成通过。所有正式 job 显式 checkout 同一 source head，分别记录 PR source head、实际 checkout commit 和 GitHub event SHA，不能以旧 head 的日志或产物代替当前验收。
 
@@ -238,11 +142,11 @@ refactor/<topic>
 
 Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git 来源快照等工具作业；作业内部调用 Python helper 不构成 Linux Python 正式兼容承诺。不得在没有明确兼容目标与验收依据时无限扩展完整 Python 矩阵，也不得在其他 workflow 隐藏执行 Linux 整仓完整 unittest。
 
-仓库维护不要求 Codex、Agent 或开发者在本地运行 lint、unittest、`generate_indexes.py`、MATLAB 或 LaTeX；正式验收仅在 GitHub。用户要求 GitHub-only 时不运行本地诊断。正式证据为最终 PR head 的 GitHub Actions job、日志与产物、该 head 与实际 checkout / 合并提交的对应关系，以及合并后 `main` 的 GitHub Actions。若 required check 名称受变更影响，合并前须核对 GitHub Settings；无法核对时保留现有正式 check 名称与验证语义，不能擅自删除或改名。
+仓库维护仅以 GitHub Actions 验收，本地运行测试和生成器均非前提。用户要求 GitHub-only 时不运行本地诊断。合并后复核实际目标分支的合并提交、刷新后提交及对应运行。集成分支推送只触发专项时，如实记录该模式。合入 `main` 后复核主线完整 CI。若要改正式 check 名称，先核对所有受影响目标分支的 required checks。无法核实时保留原名称及验证语义。
 
 这项远端验收规则仅适用于 Skill 仓库维护。真实用户赛题的 Python / MATLAB 数值代码仍由用户在实际环境按 `full_fidelity` 执行，并按原有工作簿、回执与验收契约交付。
 
-正式 MATLAB 原生数值 CI 在 Windows Server 2022 + MATLAB R2024b 执行，必须实测主求解、独立结果深化分析、accepted XLSX 交接、版本化 RUN_RECEIPT，以及 A2/B1 对真实合成执行证据的检查。可选 MATLAB 绘图预览是独立的渲染检查，不能代替这条原生数值验收链。
+正式 MATLAB 原生数值 CI 在 Windows Server 2022 + MATLAB R2024b 上实测主求解和独立深化分析，核对已验收 XLSX 的交接和实际生成的 `RUN_RECEIPT`。用真实运行产物检验模型与代码的绑定，以及论文主张从主求解和深化工作簷取数的过程。绘图预览单独检查渲染结果。
 
 ### 9.2 解析复用的安全边界
 
@@ -252,7 +156,7 @@ Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git �
 
 按影响面在 GitHub Actions 中安排并核对：
 
-- 路由或分类：代表性 `resolve_workflow.py` 检查；
+- 路由或分类：从 `scripts/resolve_runtime.py` 验证代表性场景，兼容入口仍对外提供时同步验证；
 - 同步器或状态：`tests.test_sync_project`、`tests.test_schemas`；
 - 工作簿：`tests.test_result_io` 与 artifact checker 测试；
 - MATLAB：模板静态测试与真实表头唯一匹配，涉及原生执行时核对 native job；
@@ -266,72 +170,34 @@ Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git �
 
 ## 10. 兼容与迁移
 
-任何会影响旧项目的修改，PR 必须回答：
+旧项目沿各自固定的提交和启动约定重放。退役公开格式、目录或命令时，在发布说明列出受影响入口、替代方式、兼容窗口、旧提交获取方式、已验证的运行环境，以及显式升级和回滚步骤。采用原提交承担兼容时，新主线可以删除旧实现。仍提供的适配须写明退出条件。活动代码从当前权威读取规则，历史材料归档在 Git 或 `legacy/`。
 
-1. 旧项目是否仍可运行；
-2. 旧字段、旧 CLI、旧目录保留多久；
-3. 是否提供自动迁移或兼容映射；
-4. 何时删除兼容层；
-5. 如何回滚。
+主版本退役旧项目格式时，在首次写入前识别项目版本。对于旧版或版本不明的已有项目，写工具报告原因和原提交重放办法，零写入退出。验收时从初始化、同步等实际写入口执行，核对前后目录及文件内容。需要升级时，经用户明确选择，在副本上迁移并列明需重新验收的证据。
 
-兼容代码必须有明确退出条件，不能永久积累无主的 legacy 分支。
-
-`legacy/` 只保存历史材料，不得成为活动代码的默认依赖。
+退役时同步调整生产者、消费者、公开入口、导航、生成范围和对应测试。用现行协议在真实入口验证仍需保留的能力，包括批准与模型绑定、实际工作簿数值和残差、论文与图表来源、编译及当前 PDF 检查、模型变化后的依赖失效。
 
 ---
 
-## 11. 明确禁止的修改方式
+## 11. 版本与验收证据
 
-- 不读取当前 `main`，直接根据旧聊天记忆修改；
-- 在多个文件重复粘贴同一硬规则；
-- 为一次局部需求新增大批模板、索引或配置层；
-- 未检查现有 PR 就创建重叠修改；
-- 直接修改 `main`；
-- 将无关重构混入功能 PR；
-- 全仓库盲目替换版本号；
-- 手工伪造 MANIFEST 或测试通过结果；
-- 为通过测试而删除有效约束；
-- 未提供迁移说明就改变目录、Schema、CLI 或职责边界；
-- 修改 `legacy/` 后让活动文件依赖它；
-- 在 PR 未合并前宣称修改已经进入 `main`。
+Skill、机器合同和产物格式按实际接口变化分别调整版本。保留仍有效的约束及其反例测试，生成差异由生成器给出，测试结果以对应提交的真实运行为准。
 
 ---
 
-## 12. PR 描述的最低内容
+## 12. PR 描述
 
-每个 PR 至少包含：
-
-```text
-变更背景
-直接目标
-明确不做
-变更等级与目标版本
-权威事实源
-关键改动
-兼容与迁移
-测试结果
-生成文件状态
-风险与回滚
-```
-
-若 PR 修改超过 20 个活动文件，必须额外解释为何不能拆分，以及每组文件的职责。
+在第 3 节简报上补充实际改动、关联入口和远端验收记录。若修改超过 20 个活动文件，说明每组文件的职责以及需要在同一 PR 修改的原因。
 
 ---
 
 ## 13. 完成报告
 
-修改完成后，聊天回复不得只说“已修改”。必须给出：
+写明改动的权威文件、行为或兼容性影响，以及以下结果。
 
-- 分支和 PR；
-- 是否已合并；
-- 合并提交 SHA；
-- 核心修改文件；
-- 权威规则发生了什么变化；
-- 兼容性；
-- 最终 PR head SHA、GitHub Actions workflow run 与各正式门状态，以及合并后 `main` 的 GitHub Actions 状态；
-- 尚未完成或存在不确定性的事项。
-
-若 CI 仍在运行，应明确写“尚未完成验证”，不得提前宣称全部通过。
+- PR 的源分支、目标分支及合并状态。
+- 最终 PR head、实际 checkout SHA、GitHub Actions 运行链接或 ID 和正式门禁结果。
+- 已合并时，附目标分支的合并提交、刷新后的最终提交及核实的运行模式与结果。
+- 检查仍在运行、失败或尚无证据时，注明具体项目和状态。
 
 ---
 
@@ -350,17 +216,15 @@ Linux runner 可以用于 LaTeX / TeX Live、静态工具、生成文件、Git �
 
 ---
 
-## 15. 新聊天可直接使用的开场指令
+## 15. 新会话开场指令
 
-```text
-准备修改 Vexushi1/mathmodel-skill。先从 main 读取 core/bootstrap.yaml 和 SKILL_CHANGE_GOVERNANCE.md，确认当前版本、最新提交、未合并 PR 与权威事实源。先给出修改简报，不要直接写文件。确认范围后创建独立分支和单主题 PR；提交源文件并推送，由 GitHub refresh-generated 提交受管文件。开发阶段优先受影响专项测试，冻结 PR 前由 GitHub Actions 在最终 head 上完成 Windows Python 3.10/3.14 正式完整回归，以及 lint、生成索引和受影响专项检查；合并后复核 main。仓库维护不要求本地测试或生成器。禁止依据旧聊天记忆、直接写 main、重复定义规则或手工伪造生成文件。
-```
+> 维护 Vexushi1/mathmodel-skill。从 `main` 读取 `core/bootstrap.yaml` 和 `SKILL_CHANGE_GOVERNANCE.md`，确认目标分支的最新提交、重叠 PR 和权威文件。先给修改简报，再按规范开主题分支、提交 PR 和核对远端验收。
 
 ---
 
 ## 16. 本规范自身的修改
 
-修改本规范属于治理变更，至少按 patch 或 minor 级别审查。必须说明：
+治理版本独立于 Skill 发布版本。修改本规范至少按 patch 或 minor 级别审查。覆盖新的主版本前复核适用范围，在简报中写明以下事项。
 
 - 为什么现有规则不足；
 - 新规则解决什么可复现问题；
