@@ -349,16 +349,20 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
 
     def test_figure_evidence_order_matches_router_stage_boundary(self):
         text = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        primary = text.index("已选求解实现完成完整主求解")
-        analysis = text.index("已选深化实现基于题目风险完成实际需要的结果深化分析")
-        enter_figures = text.index("只有上述数值阶段完成后才进入 Figure Evidence")
-        data_process = text.index("此时按项目根已选绘图后端生成并人工检查")
-        figure_stage = text[data_process:text.index("为每个候选 Figure 先写", data_process)]
-        self.assertIn("数据预处理/data_process.py", figure_stage)
-        self.assertIn("数据预处理/data_process.m", figure_stage)
-        self.assertLess(primary, analysis)
-        self.assertLess(analysis, enter_figures)
-        self.assertLess(enter_figures, data_process)
+        workflow = self.router["execution_contract"]["workflow_order"]
+        self.assertLess(workflow.index("solve_validate"), workflow.index("result_analysis"))
+        self.assertLess(workflow.index("result_analysis"), workflow.index("figure_evidence"))
+        section = text.split("## 绘制项目级预处理图", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("进入绘图阶段后", section)
+        self.assertIn("若全题共用已验收的预处理结果", section)
+        for path in ("数据预处理/data_process.py", "数据预处理/data_process.m"):
+            self.assertIn(path, section)
+        self.assertIn("已验预处理表", section)
+        self.assertIn("处理效果", section)
+        sources = text.split("## 按图中实际用量查来源", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("只画主结果可直接读已验主表", sources)
+        self.assertIn("需要深化才执行 03B", sources)
+        self.assertIn("缺少相应工作簿或记录就暂缓该图", sources)
 
 
 if __name__ == "__main__":

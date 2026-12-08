@@ -223,11 +223,13 @@ class CurrentPlanReaderTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "rerun resolve_runtime"):
                 read_stage.extract(changed, ROOT, self.commit, "read_now", "core/hsk_core_policy.md")
 
-    def test_figure_backend_preamble_is_actually_read(self):
+    def test_figure_and_review_read_project_backend_selection(self):
         for intent in ("figures", "review"):
             plan = resolve_runtime(intent)
             out = read_stage.extract(plan, ROOT, self.commit, "read_now", "modules/04_figure_evidence.md", chunk_lines=4096)
-            self.assertIn("plotting.backend=python|matlab", out["returned_chunk"]["text"])
+            selected = out["returned_chunk"]["text"]
+            self.assertIn("选定统一的 Python 或 MATLAB 绘图后端", selected)
+            self.assertIn("与数值求解后端分别选择", selected)
 
     def test_project_sources_keep_separate_snapshot_identity(self):
         with tempfile.TemporaryDirectory() as temporary:

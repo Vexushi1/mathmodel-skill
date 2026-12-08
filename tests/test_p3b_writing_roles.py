@@ -206,9 +206,11 @@ class P3BWritingRoleTests(unittest.TestCase):
                 figure_row = next(row for row in rows if row["path"] == FIGURE)
                 self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
                 figure_text = self.consume_stage_source(plan, stage, figure)
-                self.assertIn("Figure Portfolio Scientific Quality Gate", figure_text)
-                self.assertIn("Missing Scientific Evidence Check", figure_text)
-                self.assertIn(figure_preface, figure_text)
+                expected = figure_preface + "".join(section(heading) for heading in figure_titles
+                                                   if heading in REVIEW_FIGURE_HEADINGS)
+                self.assertEqual(figure_text, expected)
+                self.assertIn("每一条核心结论能否在图或表中找到证据", figure_text)
+                self.assertIn("只在确有证据缺口且能取得真实来源时补图", figure_text)
                 self.assertIn(publication, figure_text)
                 self.assertNotIn(mechanism, figure_text)
                 self.assertNotIn(MECHANISM_QA, {row["path"] for row in rows})
@@ -224,7 +226,9 @@ class P3BWritingRoleTests(unittest.TestCase):
                 self.assertEqual(selected_figure["selectors"],
                                  {"headings": REVIEW_FIGURE_HEADINGS + [MECHANISM_HEADING]})
                 mechanism_text = self.consume_stage_source(plan, stage, FIGURE, MECHANISM_REVIEW)
-                self.assertIn(figure_preface, mechanism_text)
+                all_headings = [*REVIEW_FIGURE_HEADINGS, MECHANISM_HEADING]
+                self.assertEqual(mechanism_text, figure_preface + "".join(
+                    section(heading) for heading in figure_titles if heading in all_headings))
                 self.assertIn(publication, mechanism_text)
                 self.assertIn(mechanism, mechanism_text)
                 qa = self.consume_stage_source(plan, stage, MECHANISM_QA, MECHANISM_REVIEW)

@@ -145,15 +145,19 @@ class TestReadPathSemanticClosure(unittest.TestCase):
     def test_figure_pack_cannot_reverse_authoritative_rules(self):
         text = (ROOT / "packs/artifact/figure.md").read_text(encoding="utf-8")
         authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        self.assertIn("唯一权威为 `modules/04_figure_evidence.md`", text)
-        self.assertIn("preprocessing_decision", text)
-        self.assertIn("完整 Publication Rendering Grammar", text)
-        self.assertIn("图题、配色与风格", text)
-        self.assertIn("先取得当前适用完整原文", text)
-        self.assertIn("不设默认配色或默认 palette profile", authority)
-        self.assertIn("显式 profile 保留为兼容候选", authority)
-        self.assertIn("不设置整体 `title` 或 `sgtitle`", authority)
-        self.assertIn("Scientific Figure Synthesis", text)
+        entry = text.split("## 数值图", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("modules/04_figure_evidence.md#按图中实际用量查来源", entry)
+        for book in ("数据预处理结果.xlsx", "问题X求解结果.xlsx", "问题X结果深化分析.xlsx"):
+            self.assertIn(book, entry)
+        self.assertIn("需要深化证据时再取已验收", entry)
+        style = text.split("## 局部外观修改", 1)[1].split("\n## ", 1)[0]
+        for anchor in ("配色与线型", "字体与图例"):
+            self.assertIn(f"chart_selection.md#{anchor}", style)
+        self.assertNotIn("figure_enhancement_patterns.md", style)
+        self.assertNotIn("figure_assets.yaml", style)
+        self.assertNotIn("competition_high_contrast", style)
+        self.assertIn("缺少相应工作簿或记录就暂缓该图", authority)
+        self.assertIn("正式图片不加总标题", authority)
         self.assertNotIn("正式结果图只读取本问", text)
 
     def test_code_pack_inherits_preprocessing_source(self):

@@ -1440,29 +1440,16 @@ def check_editable_mechanism_diagrams(errors: list[str]) -> None:
     generator = read_text(ROOT / "scripts/generate_mechanism_drawio.py")
     validator = read_text(ROOT / "scripts/validate_drawio_figure.py")
 
-    for token in (
-        "Mechanism Diagram Backend Selection Gate",
-        "structure_checked",
-        "approved_for_paper",
-        "不判断箭头方向是否符合真实机制",
-        "纯视觉/交付修改",
-        "Spec 只是渲染输入，不是模型或数值事实源",
-    ):
+    for token in ("## 绘制机理和推导图", "已批准", "精确", "可编辑源", "人工看过的最新预览"):
         if token not in module:
-            errors.append(f"figure authority lacks v8.3 mechanism token: {token}")
-    for token in (
-        "modules/04_figure_evidence.md",
-        "templates/figure/mechanism_drawio_spec.yaml",
-        "templates/figure/mechanism_drawio_patterns.md",
-        "没有查看最新渲染预览",
-    ):
-        if token not in pack:
-            errors.append(f"figure pack lacks v8.3 adapter token: {token}")
-    if not all(token in patterns for token in (
-        "modules/04_figure_evidence.md",
-        "完整前言与 A 类原文",
-    )):
-        errors.append("mechanism patterns must delegate decisions to Module 04")
+            errors.append(f"figure authority lacks mechanism-review guidance: {token}")
+    for path in ("modules/04_figure_evidence.md#绘制机理和推导图",
+                 "templates/figure/mechanism_drawio_spec.yaml",
+                 "templates/figure/mechanism_drawio_patterns.md"):
+        if path not in pack:
+            errors.append(f"figure pack lacks mechanism reference: {path}")
+    if "modules/04_figure_evidence.md#绘制机理和推导图" not in patterns:
+        errors.append("mechanism patterns must refer to the current design and backend guidance")
 
     if str(spec.get("spec_version")) != "1.0.0" or spec.get("backend") != "drawio":
         errors.append("mechanism draw.io template must use v1 drawio spec")
@@ -1497,8 +1484,12 @@ def check_editable_mechanism_diagrams(errors: list[str]) -> None:
 
     output = load_structured(ROOT / "core/output_contract.yaml") or {}
     mechanism = output.get("mechanism_drawio_contract") or {}
-    if mechanism.get("authority") != "modules/04_figure_evidence.md#Mechanism-Diagram-Backend-Selection-Gate":
+    if mechanism.get("authority") != "modules/04_figure_evidence.md#绘制机理和推导图":
         errors.append("output contract must delegate mechanism decisions to Module 04")
+    expected_order = ["spec_draft", "drawio_generated", "structure_checked", "preview_rendered",
+                      "visual_reviewed", "approved_for_paper"]
+    if mechanism.get("approval_sequence") != expected_order:
+        errors.append("mechanism approval must follow structure validation, preview and visual review")
     if mechanism.get("preview_required_for_approved_figures") is not True:
         errors.append("output contract must require preview before figure approval")
     if mechanism.get("per_question_five_file_layout_unchanged") is not False:

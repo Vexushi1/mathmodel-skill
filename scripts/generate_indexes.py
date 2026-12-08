@@ -432,6 +432,8 @@ def stage_reading_guide_text(*, include_full_reading: bool | None = None) -> str
             raise ValueError("reading source entry has no path")
         selector = entry.get("headings") or entry.get("yaml_paths") or []
         suffix = f"; selector={selector!r}" if selector else ""
+        if entry.get("section_index"):
+            suffix = "; section index (use --heading for the chosen section)"
         condition = f"; when={entry['when']}" if entry.get("when") else ""
         return f"- {kind}: `{entry['path']}`{suffix}{condition}"
 

@@ -11,9 +11,9 @@ import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
 from shared_template_expectations import (
-    CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, PRIOR_FALLBACK_TRIGGERS,
+    CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS,
     expected_cumcm_draft, expected_ranges, expected_review_sequence,
-    figure_expected, matlab_plot_expected, preprocessing_figure_expected, question_conditions, writing_declarations,
+    remap_figure_rows, question_conditions, writing_declarations,
 )
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
@@ -152,33 +152,12 @@ def project_sync_expected_reading(reference, candidate):
             for path, selectors in sources]
 
 
-def expect_figure_rows(identifier, before, after, observed, reference, candidate):
+def expect_figure_rows(identifier, before, after, old_observation, new_observation, reference, candidate):
     profiles = {"new_field": "figure_design", "style_current": "figure_style", "mechanism": "mechanism"}
-    profile = profiles[identifier]
-    updates = [("read_now", figure_expected(reference, candidate, profile))]
-    if profile == "figure_design":
-        updates.append(("conditional", preprocessing_figure_expected(reference, candidate)))
-    for group, expected in updates:
-        matches = [i for i, row in enumerate(before[group])
-                   if row["path"] == FIGURE and row["when"] == expected["when"]]
-        if len(matches) != 1:
-            raise ValueError("Figure reading source is missing or duplicated")
-        index = matches[0]
-        before[group][index] = {**expected, "fallback_reason": None}
-        if index < len(after[group]):
-            after[group][index]["ranges"] = observed[group][index]["ranges"]
-    if profile in {"figure_design", "figure_style"}:
-        positions = [i for i, row in enumerate(before["conditional"]) if row["path"] == MATLAB_README]
-        if positions and positions != [len(before["conditional"]) - 1]:
-            raise ValueError("MATLAB API condition is duplicated or reordered")
-        expected = {**matlab_plot_expected(reference, candidate), "fallback_reason": None}
-        if positions:
-            before["conditional"][-1] = expected
-        else:
-            before["conditional"].append(expected)
-        index = len(before["conditional"]) - 1
-        if index < len(after["conditional"]):
-            after["conditional"][index]["ranges"] = observed["conditional"][index]["ranges"]
+    for group in ("read_now", "conditional"):
+        remap_figure_rows(reference, candidate, profiles[identifier], group, before[group], after[group],
+                          old_observation[group], new_observation[group],
+                          plotting_backend="matlab" if identifier == "style_current" else None, fallback_field=True)
 
 
 def expect_review_stages(before, after, reference, candidate):
@@ -219,9 +198,10 @@ def compare_case(first, second, baseline, candidate):
                 "all three writing projections retain Figure review and select the registered proof and algorithm branches",
             ]
         if first["id"] in {"new_field", "style_current", "mechanism"}:
-            expect_figure_rows(first["id"], ar, br, second["plan"]["reading_plan"], baseline, candidate)
+            expect_figure_rows(first["id"], ar, br, first["plan"]["reading_plan"],
+                               second["plan"]["reading_plan"], baseline, candidate)
             result["current_expectations"] = [
-                "unchanged Figure selectors read complete current source and MATLAB APIs remain conditional",
+                "the registered Figure action reads its complete sections and exposes the applicable handbook indices",
             ]
         if first["id"] == "facts_current":
             paths = ("core/writing_reasoning_contract.yaml", "modules/02_model_design.md")

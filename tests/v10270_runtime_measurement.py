@@ -190,8 +190,8 @@ def compare_current(before, after, reference_root, source_root):
     )
 
     from shared_template_expectations import (
-        FIGURE, MATLAB_README, PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft,
-        figure_expected, matlab_plot_expected, preprocessing_figure_expected,
+        FIGURE, PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft,
+        figure_expected, remap_figure_rows,
         word_review_expected, word_review_protocol_expected,
     )
 
@@ -230,44 +230,23 @@ def compare_current(before, after, reference_root, source_root):
                         conditional=word_review_expected(reference, candidate))
             for projected, observed in zip(right["conditional"], new["behavior"]["conditional"]):
                 projected["ranges"] = observed["ranges"]
-        handled = set()
-        if new["id"] in {"pure_python_figures", "explicit_figure_scope"}:
-            updates = [("read_now", figure_expected(reference, candidate, "figure_design")),
-                       ("conditional", preprocessing_figure_expected(reference, candidate))]
-            for group, expected in updates:
-                positions = [i for i, row in enumerate(left[group])
-                             if row["path"] == FIGURE and row["when"] == expected["when"]]
-                if len(positions) != 1:
-                    raise ValueError("Figure reading source is missing or duplicated")
-                index = positions[0]
-                left[group][index] = expected
-                if index < len(right[group]):
-                    right[group][index]["ranges"] = new["behavior"][group][index]["ranges"]
-                handled.add((group, index))
-            positions = [i for i, row in enumerate(left["conditional"]) if row["path"] == MATLAB_README]
-            if positions and positions != [len(left["conditional"]) - 1]:
-                raise ValueError("MATLAB API condition is duplicated or reordered")
-            expected = matlab_plot_expected(reference, candidate)
-            if positions:
-                left["conditional"][-1] = expected
-            else:
-                left["conditional"].append(expected)
-            index = len(left["conditional"]) - 1
-            if index < len(right["conditional"]):
-                right["conditional"][index]["ranges"] = new["behavior"]["conditional"][index]["ranges"]
-            handled.add(("conditional", index))
-        # For identical blobs the observed physical ranges must remain exactly equal.
-        # Changed blobs retain independently checked physical evidence in both captures.
+        figure_design = new["id"] in {"pure_python_figures", "explicit_figure_scope"}
         for group in GROUPS:
             if word_review and group == "conditional":
-                continue  # The expected source content was checked in its own checkout above.
+                continue
+            handled = set()
+            if figure_design:
+                handled = remap_figure_rows(
+                    reference, candidate, "figure_design", group, left[group], right[group],
+                    old["behavior"][group], new["behavior"][group],
+                )
+            old_rows = old["behavior"][group]
+            old_indices = {(row["path"], row["when"], json.dumps(row["selectors"], sort_keys=True)): index
+                           for index, row in enumerate(old_rows)}
             for i, (a, b) in enumerate(zip(left[group], right[group])):
-                if (group, i) in handled:
-                    continue  # New rows have no reference SHA at this position.
-                if a["path"] != b["path"]:
+                if i in handled or a["path"] != b["path"]:
                     continue
                 if word_review and group == "read_now" and a["path"] == PROTOCOL:
-                    # The complete review selection also applies to router-only changes.
                     left[group][i] = word_review_protocol_expected(reference, candidate)
                     b["ranges"] = new["behavior"][group][i]["ranges"]
                     continue
@@ -275,10 +254,11 @@ def compare_current(before, after, reference_root, source_root):
                     left[group][i] = figure_expected(reference, candidate, "review")
                     b["ranges"] = new["behavior"][group][i]["ranges"]
                     continue
-                old_sha = old["read_source_sha256"][group][i]
-                new_sha = new["read_source_sha256"][group][i]
-                if old_sha == new_sha:
-                    a["ranges"] = old["behavior"][group][i]["ranges"]
+                # Explicit chart selections can move an unrelated resource down the list.
+                # Compare physical ranges at that resource's original position in the pin.
+                old_index = old_indices.get((a["path"], a["when"], json.dumps(a["selectors"], sort_keys=True))) if figure_design else i
+                if old_index is not None and old["read_source_sha256"][group][old_index] == new["read_source_sha256"][group][i]:
+                    a["ranges"] = old_rows[old_index]["ranges"]
                     b["ranges"] = new["behavior"][group][i]["ranges"]
         deltas = differences(left, right, strict=True)
         deltas.extend(differences(old_paths, new_paths, "authority_paths"))

@@ -676,7 +676,7 @@ class ReadingPlanTests(unittest.TestCase):
                     raise AssertionError("Resolver wrote to synthetic project")
                 cls.plans[identifier] = plan
 
-    def consume_rule_source(self, plan, path, surface="read_now", condition=None):
+    def consume_rule_source(self, plan, path, surface="read_now", condition=None, heading=None):
         commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
         raw = (ROOT / path).read_bytes()
         self.assertEqual(raw, subprocess.check_output(["git", "-C", str(ROOT), "show", f"{commit}:{path}"]))
@@ -686,9 +686,15 @@ class ReadingPlanTests(unittest.TestCase):
         row = matching[0]
         self.assertEqual(row["resolution"], "exact")
         self.assertIsNone(row["fallback_reason"])
-        first = read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, chunk_lines=2048)
+        first = read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, heading=heading, chunk_lines=2048)
+        required_ranges = row["ranges"]
+        planned_bytes = row["planned_bytes"]
+        if heading is not None:
+            self.assertEqual(first["selected_heading"], heading)
+            required_ranges = first["required_ranges"]
+            planned_bytes = first["planned_bytes"]
         parts = [first] + [
-            read_stage.extract(plan, ROOT, commit, surface, path, condition=condition,
+            read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, heading=heading,
                                chunk_lines=2048, chunk_index=index)
             for index in range(1, first["chunk_count"])
         ]
@@ -699,14 +705,14 @@ class ReadingPlanTests(unittest.TestCase):
             self.assertEqual(part["resolution"], "exact")
             self.assertIsNone(part["fallback_reason"])
             self.assertEqual(part["gate_status"], "not_executed_by_reader")
-            self.assertEqual(part["required_ranges"], row["ranges"])
+            self.assertEqual(part["required_ranges"], required_ranges)
         coverage = READING.validate_chunk_coverage(
-            row["ranges"], [part["returned_chunk"] for part in parts], expected_source=raw,
+            required_ranges, [part["returned_chunk"] for part in parts], expected_source=raw,
         )
         self.assertTrue(coverage["complete"], coverage)
         self.assertEqual(coverage["byte_verification"], "verified")
         selected = "".join(part["returned_chunk"]["text"] for part in parts)
-        self.assertEqual(len(selected.encode("utf-8")), row["planned_bytes"])
+        self.assertEqual(len(selected.encode("utf-8")), planned_bytes)
         return selected
 
     def test_verified_facts_and_style_are_narrow(self):
@@ -723,6 +729,19 @@ class ReadingPlanTests(unittest.TestCase):
                      "style_data_change", "style_figure_drift", "style_no_approval", "mixed"):
             with self.subTest(case=case):
                 self.assertEqual(self.plans[case]["reading_plan"]["profile"], "full")
+
+    def check_matlab_style_section(self, plan):
+        catalogue = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
+        self.assertIn("## MATLAB 配色与排版参数", catalogue)
+        self.assertNotIn("```matlab", catalogue)
+        heading = "## MATLAB 配色与排版参数"
+        selected = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API, heading)
+        raw = (ROOT / MATLAB_README).read_text(encoding="utf-8")
+        intro = raw[:raw.index("\n## ") + 1]
+        start = raw.index(heading + "\n")
+        end = raw.index("\n## ", start) + 1
+        self.assertEqual(selected, intro + raw[start:end])
+        return len(selected.encode("utf-8"))
 
     def test_mixed_style_and_new_figure_reads_both_actual_authorities(self):
         request = "只修改现有图的配色，另外补充一张新图，保持数据和坐标口径不变。"
@@ -745,8 +764,8 @@ class ReadingPlanTests(unittest.TestCase):
             "".join(source_lines[start - 1:end])
             for start, end in figures[0]["ranges"]
         )
-        self.assertIn("视觉修改与语义修改分流", selected)
-        self.assertIn("Scientific Figure Synthesis Gate", selected)
+        self.assertIn("只改样式时保留原模型与数据绑定", selected)
+        self.assertIn("## 选择图型和版式", selected)
         paths = {row["path"] for row in reading["read_now"]}
         self.assertIn("templates/figure/result_figure_contract.md", paths)
         self.assertIn("templates/figure/result_figure_qa.md", paths)
@@ -760,12 +779,11 @@ class ReadingPlanTests(unittest.TestCase):
         matlab = [row for row in reading["conditional"] if row["path"] == MATLAB_README]
         self.assertEqual(len(matlab), 1)
         self.assertEqual(matlab[0]["when"], MATLAB_PLOT_API)
-        self.assertEqual(matlab[0]["selectors"], {})
-        matlab_text = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
-        self.assertEqual(matlab_text.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+        self.assertEqual(matlab[0]["selectors"], {"section_index": True})
+        section_bytes = self.check_matlab_style_section(plan)
         print(json.dumps({"matlab_api_consumption": [{
             "case": "style_and_design", "condition": MATLAB_PLOT_API,
-            "source_sha256": matlab[0]["sha256"], "actual_bytes": len(matlab_text.encode("utf-8")),
+            "source_sha256": matlab[0]["sha256"], "actual_bytes": section_bytes,
             "complete": True, "whole_file_fallback": False,
         }]}, ensure_ascii=False, separators=(",", ":")))
         self.assertEqual(
@@ -912,6 +930,38 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertEqual(returned["chunk_count"], 1)
         self.assertEqual(returned["returned_chunk"]["text"].encode("utf-8"), raw)
 
+    def test_python_time_series_uses_only_its_backend_and_relevant_manual_sections(self):
+        chart = "templates/figure/chart_selection.md"
+        enhancement = "templates/figure/figure_enhancement_patterns.md"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            build_project(ROOT, project, "current")
+            state_path = project / "state/project_state.yaml"
+            state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
+            state["plotting"] = {"backend": "python", "selection_reason": "时间序列图采用 Matplotlib"}
+            for question in state["subproblems"].values():
+                question.pop("matlab_script", None)
+            state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+            plan = resolve_runtime("figures", competition="CUMCM", request="补一张时间序列图并局部放大",
+                                   project_root=project, question="Q1")
+            reading = plan["reading_plan"]
+            paths = {row["path"] for surface in ("read_now", "conditional") for row in reading[surface]}
+            self.assertNotIn(MATLAB_README, paths)
+            self.assertIn("templates/plot/python/README.md", paths)
+            selected = [self.consume_rule_source(plan, chart)]
+            sections = (
+                (chart, "candidate_visual_structure_is_being_selected", "## 时间与状态轨迹"),
+                (enhancement, "selected_enhancement_requires_an_implementation_pattern", "## 局部放大"),
+            )
+            for path, condition, heading in sections:
+                selected.append(self.consume_rule_source(plan, path, "conditional", condition))
+                body = self.consume_rule_source(plan, path, "conditional", condition, heading)
+                self.assertIn(heading, body)
+                self.assertNotIn("## 三维视图", body)
+                self.assertNotIn("## 空间与网络", body)
+                selected.append(body)
+            self.assertLessEqual(sum(len(text.encode("utf-8")) for text in selected), 6000)
+
     def test_new_figure_keeps_selection_and_enhancement_available(self):
         reading = self.plans["new_field"]["reading_plan"]
         paths = {r["path"] for r in reading["read_now"]}
@@ -927,16 +977,15 @@ class ReadingPlanTests(unittest.TestCase):
                 rows = [row for row in selected["conditional"] if row["path"] == MATLAB_README]
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["when"], MATLAB_PLOT_API)
-                self.assertEqual(rows[0]["selectors"], {})
+                self.assertEqual(rows[0]["selectors"], {"section_index": True})
                 unresolved, symbolic = read_stage.select_sources(plan, ROOT, "conditional")
                 self.assertEqual(unresolved, [])
                 self.assertEqual(symbolic[0]["status"], "unresolved_condition")
                 # Explicit condition selection proves source consumption, not automatic eligibility.
-                consumed = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
-                self.assertEqual(consumed.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+                section_bytes = self.check_matlab_style_section(plan)
                 measurements.append({
                     "case": case, "condition": MATLAB_PLOT_API, "source_sha256": rows[0]["sha256"],
-                    "actual_bytes": len(consumed.encode("utf-8")), "complete": True, "whole_file_fallback": False,
+                    "actual_bytes": section_bytes, "complete": True, "whole_file_fallback": False,
                 })
         print(json.dumps({"matlab_api_consumption": measurements}, ensure_ascii=False, separators=(",", ":")))
 
@@ -1114,7 +1163,7 @@ class ReadingPlanTests(unittest.TestCase):
         figure_declared["headings"].remove(PUBLICATION_HEADING)
         legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
         old_figure = self.consume_rule_source(legacy, FIGURE)
-        self.assertIn("## 图题、配色与风格", old_figure)
+        self.assertIn("## 将批准图片写入论文", old_figure)
         self.assertNotIn(publication, old_figure)
         print(json.dumps({"review_protocol_consumption": measurements, "source_commit": commit,
                           "source_sha256": digest, "figure_source_sha256": hashlib.sha256(figure_raw).hexdigest(),

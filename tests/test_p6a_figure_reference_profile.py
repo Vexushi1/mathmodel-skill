@@ -44,7 +44,12 @@ class TestP6aFigureReferenceProfile(unittest.TestCase):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         self.assertIn("不拥有 Figure 决策权", asset_text)
         self.assertIn("assets/figure_assets.yaml", chart_index)
-        self.assertIn("单一通用 Authority", module)
+        self.assertIn("需要外部版式参考时", chart_index)
+        self.assertIn("modules/04_figure_evidence.md", chart_index)
+        self.assertIn("templates/figure/chart_selection.md", module)
+        selection = module.split("## 选择图型和版式", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("可核对的区间、配对、阈值或分组依据", selection)
+        self.assertNotIn("assets/figure_assets.yaml", selection)
 
     def test_profile_registry_is_pure_configuration(self):
         profile = (ROOT / "templates/matlab/hsk_publication_profile.m").read_text(encoding="utf-8")

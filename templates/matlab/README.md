@@ -1,6 +1,6 @@
 # HSK MATLAB 科研绘图模板（当前活动模板）
 
-本目录提供 Figure Evidence 的 MATLAB 读取与渲染接口。使用前先取得 `modules/04_figure_evidence.md` 中当前动作适用的完整原文；主求解与深化模板位于 `templates/code/matlab/`，按 User Execution Authority 使用。
+本目录提供实表读取、绘图与预览接口。先取得 `modules/04_figure_evidence.md` 中当前动作适用的完整原文；主求解与深化模板位于 `templates/code/matlab/`，按 User Execution Authority 使用。
 
 每问唯一绘图入口为 `q{x}_plot.m`，问题一实例为 `q1_plot.m`，与主求解脚本、主工作簿及条件存在的 03B 脚本/工作簿同处 `问题X求解/`。
 
@@ -13,7 +13,7 @@ solutionBook = fullfile(resultDir, "问题一求解结果.xlsx");
 resultAnalysisBook = fullfile(resultDir, "问题一结果深化分析.xlsx");
 ```
 
-先按 Module 04 的正确顺序与分析图准入核对 current 工作簿。`solutionBook` 是主结果图的必需事实源；`resultAnalysisBook` 只在 Figure Contract 实际引用已验收 03B evidence 时读取。脚本选定分析工作簿为 source 后，缺失即报错，不回退主工作簿。
+先按 Module 04 的“按图中实际用量查来源”核对 current 工作簿。`solutionBook` 是主结果图的必需事实源；`resultAnalysisBook` 只在 Figure Contract 实际引用已验收 03B evidence 时读取。脚本选定分析工作簿为 source 后，缺失即报错，不回退主工作簿。
 
 ## 实表读取
 
@@ -64,21 +64,13 @@ requirements.solution = {"逐时结果", struct( ...
 
 两个独立入口默认保留源记录顺序。只有当前证据确有连续自变量/时间排序语义时，才显式设置 `sortByX=true` 并填写 `sortReason`；同一排序同时作用于数值、键和读入行。重复 x 不自动聚合或猜测组别。此数值曲线示例要求有限 x；datetime、类别横轴和多组轨迹应按真实字段另外实例化。
 
-## Scientific Figure Synthesis Gate
+## 选择绘图接口
 
-按 Module 04 的 Scientific Figure Synthesis Gate 与 Basic-form Challenge，从 Figure Contract 和 accepted 工作簿确定证据结构，再选择绘图实现。
+新图从[按证据选图](../figure/chart_selection.md#按证据选图)选择图族；只改色、线宽或图例时直接调整本脚本的对应参数。制作纯机理图时读[绘制机理和推导图](../../modules/04_figure_evidence.md#绘制机理和推导图)，再选所需几何精度和工具。
 
-## Composite Encoding Preference
+## MATLAB 配色与排版参数
 
-按 Module 04 的 Composite Encoding Preference 判断是否组合；具体模式与数据条件见 `templates/figure/figure_enhancement_patterns.md`。
-
-## Scientific Rendering Profile
-
-选定视觉结构后，按 Module 04 的 Scientific Rendering Profile 确定表达元素，再查增强模板中的实现。
-
-## Publication Rendering Grammar 快速参考
-
-配色与排版按 Module 04 的完整 Publication Rendering Grammar 执行。以下说明 MATLAB 接口。
+版式与颜色按[选图与排版](../figure/chart_selection.md)对应小节选择。以下说明 MATLAB 接口。
 
 共享 helper 将“可选配色配置”和“基础排版”拆成两个职责：
 
@@ -134,7 +126,7 @@ set(hLine, "Color", palette.primary);
 
 实例化时填写 accepted 工作簿的来源、精确表头、键、单位和 `seriesColors`，保留既有缺测与排序语义。按 Module 04 完成静态检查、用户运行与外观确认；用户调整的设置写回脚本参数区或基础样式后的局部覆盖。
 
-入文时按同一 Figure ID 同步实际文件、caption、邻近正文引用和框架登记。未导出时 `Export files` 留空；静态检查不自动加入 `artifacts.approved_figures`。Publication patterns 的实现见 `templates/figure/figure_enhancement_patterns.md`。
+入文时按同一 Figure ID 同步实际文件、caption、邻近正文引用和框架登记。未导出时 `Export files` 留空；静态检查不自动加入 `artifacts.approved_figures`。图不清楚时按实际需要取[增强方式](../figure/figure_enhancement_patterns.md)。
 
 ### 论文 Figure 视觉参考索引
 
@@ -148,28 +140,120 @@ set(hLine, "Color", palette.primary);
 
 只把单个 `qX_plot.m` / `data_process.m` 带到独立项目目录、共享 style helper 不可见时，脚本内最小 local fallback 负责字体、字号和基础框架。它使用同一 `style` 接口，不提供或复制配色 registry，不隐式选择高对比颜色；图的数据 RGB 仍来自头部 `seriesColors`，无需新增 helper 必交文件。
 
-## Figure Layout Gate
+## 实际绘制与导出
 
-按 Module 04 的完整 Figure Layout Gate 决定单图、组合或拆图，再设置 `figurePosition` 和 axes 布局。
+使用 `tiledlayout`、`nexttile` 管理面板，`linkaxes` 同步可比范围，`text` 写末端标签。局部放大用显式 axes、`rectangle` 标范围，必要时用 `annotation` 连接总览；事件背景可用 `patch`。真实网格可用 `imagesc` / `pcolor` 及 `contour`，二维密集点可按既定分箱用 `histcounts2`，第三维确有意义时考虑 `surf` 配 `contour`。数据和样式取自当前图；边界、阈值、前沿与区间来自已经核验的来源。
 
-## Figure Enhancement Gate
+默认保留可见图窗。人工确认并需要正式文件时，按[导出与裁切](../figure/chart_selection.md#导出与裁切)导出到项目级 `figures/`，用当前文件核对图号、正文和框架的登记。执行交付检查的入口见 `scripts/README.md`。
 
-基础布局确定后，按 Module 04 的完整 Figure Enhancement Gate 判断增强方式；实现条件与 API 见增强模板。
+## 三个示例的共同输入
 
-Figure Contract 记录 `Enhancement / Enhancement rationale`，不把 inset 坐标、透明度等实现参数写进项目语义合同。
+先按上述实表读取规则取得数据，把选中片段放入现有绘图入口。`seriesColors` 由当前脚本明确提供为 N×3 RGB：配对片段至少两行，趋势片段至少一行，矩阵片段至少两行连续色图；值须为有限实数且在 `[0,1]`。SCI/Nature 风格只能作为候选参考，不能替代顺序、发散或类别语义。`figureSizeCm` 为两个有限正数组成的行向量；`axesFontSize`、`labelFontSize`、`legendFontSize` 均为显式配置的有限正数。`fontName` 为用户本机可用、支持当前中文标签的非空字体名，统一传给坐标轴、轴标签、图例和 colorbar；不依赖 MATLAB 默认字体，也不在片段末尾调用 helper 覆盖用户设置。所有片段保留可见图窗，无整体 title/sgtitle，不自动导出或关闭。
 
-## 图题与风格
+### 按键比较前后测量
 
-图题、caption 与外观检查按 Module 04 执行；机理/推导图先读完整 A 类。入口默认保留可见图窗，不自动关闭、创建图表子目录或批量导出；论文阶段人工确认后，按需导出到项目级 `figures/`。
+前置字段：`beforeKey / afterKey` 为非空字符串列向量，每项已经首尾空白规范化且非空、无 missing；`beforeValue / afterValue` 为同单位有限实数列向量，分别与各自键等长。`displayNames` 是与 `beforeKey` 等长、同顺序的真实对象名；`phaseLabels` 是两个非空真实条件名，`valueAxisLabel` 含指标和单位。`connectorColor` 为一行合法 RGB，`connectorWidth / pointSize` 为显式有限正数，`pointSize` 是 scatter 的面积参数。若要改变显示次序，同一展示索引必须同步作用于名称、before 键值及按键匹配后的 after 值。
 
-## Portfolio Gate
+```matlab
+assert(numel(unique(beforeKey)) == numel(beforeKey) && ...
+    numel(unique(afterKey)) == numel(afterKey), "配对键必须唯一");
+[matched, afterRow] = ismember(beforeKey, afterKey);
+assert(all(matched) && numel(beforeKey) == numel(afterKey), ...
+    "两端必须是同一对象集合，不能静默取交集");
+afterMatched = afterValue(afterRow);
+n = numel(beforeKey);
+fig = figure("Visible", "on", "Color", "w", "Units", "centimeters", ...
+    "Position", [2, 2, figureSizeCm]);
+ax = axes(fig); hold(ax, "on");
+for i = 1:n
+    plot(ax, [beforeValue(i), afterMatched(i)], [i, i], ...
+        "Color", connectorColor, "LineWidth", connectorWidth, ...
+        "HandleVisibility", "off");
+end
+hBefore = scatter(ax, beforeValue, (1:n)', pointSize, seriesColors(1,:), "filled", "Marker", "o");
+hAfter = scatter(ax, afterMatched, (1:n)', pointSize, seriesColors(2,:), "filled", "Marker", "s");
+set(ax, "YTick", 1:n, "YTickLabel", displayNames, "YDir", "reverse", ...
+    "FontName", fontName, "FontSize", axesFontSize);
+ylim(ax, [0.5, n + 0.5]);
+xlabel(ax, valueAxisLabel, "FontName", fontName, "FontSize", labelFontSize);
+legend(ax, [hBefore, hAfter], phaseLabels, "Location", "best", ...
+    "Box", "off", "FontName", fontName, "FontSize", legendFontSize);
+```
 
-单图完成后，按 Module 04 的 Figure Portfolio Scientific Quality Gate、Missing Scientific Evidence Check 与入文闭环复查。Figure Contract 和正文位置同步登记到 `模型论文框架.md`；默认不生成独立 `figure_evidence` 文件。
 
-图表交付前由助手执行 resolver 返回的内部同步检查，接口见 `scripts/README.md`；适用工作簿与来源要求服从 Figure／输出 Authority，默认不要求导出图片已经存在。
+两端用不同 marker 辅助颜色辨识；`pointSize` 调节标记面积，而不是直径。[MATLAB scatter](https://www.mathworks.com/help/matlab/ref/scatter.html)
 
-## 按需参考的绘图技巧
+### 绘制缺测断开的区间带
 
-[绘图技巧第 12 节](../figure/figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧)覆盖排序比较、真实配对、趋势区间、分布、多指标矩阵和空间/多目标/消融。配对、分段区间带和独立色限矩阵提供原创 MATLAB 片段；先绑定真实字段、键、单位和显式样式参数，再合入现有绘图段。片段没有自带数据，不能直接当作已实例化脚本，也不要求新增正式文件。
+前置字段：`x / y / lower / upper` 为非空、等长、同键同顺序的实数列向量，中心值和上下界使用相同单位；`x` 有限且严格递增，缺测行按合同保留，`y / lower / upper` 中允许的缺测为 NaN，Inf 已由 reader 拒绝。片段针对一个已确认的连续采样段；若真实时间中存在断档、不同轨迹或重启段，必须按 accepted 的时间／段标识先分段调用，不能仅凭邻接行推断连续。上下界成对存在，每个有效区间须有当前中心值；中心值存在而区间缺测时，保留主线并断开区间带。`markerEvery` 为有限正整数，`bandAlpha` 为 `[0,1]` 内的有限实数，`lineWidth / markerSize` 为有限正数；`xAxisLabel / yAxisLabel` 含真实指标和单位，`seriesLabel` 为真实对象名。caption 说明区间是 CI、PI、分位区间还是其他已验收范围及其水平。
 
-只采用有证据且有助于当前结论的技巧；静态解析不证明 MATLAB 运行或外观效果。最终图幅、字体、颜色和图例仍由用户在 MATLAB 调整。
+```matlab
+assert(all(isfinite(x)) && all(diff(x) > 0), "x 必须有限且严格递增");
+assert(isequal(isfinite(lower), isfinite(upper)), "区间两端须成对有效");
+bandOK = isfinite(lower) & isfinite(upper);
+assert(all(lower(bandOK) <= upper(bandOK)) && all(isfinite(y(bandOK))), ...
+    "有效区间须有正确上下界和中心值");
+first = find(bandOK & [true; ~bandOK(1:end-1)]);
+last = find(bandOK & [~bandOK(2:end); true]);
+fig = figure("Visible", "on", "Color", "w", "Units", "centimeters", ...
+    "Position", [2, 2, figureSizeCm]);
+ax = axes(fig); hold(ax, "on");
+for k = 1:numel(first)
+    rows = first(k):last(k);
+    if numel(rows) >= 2
+        fill(ax, [x(rows); flipud(x(rows))], ...
+            [lower(rows); flipud(upper(rows))], seriesColors(1,:), ...
+            "FaceAlpha", bandAlpha, "EdgeColor", "none", "HandleVisibility", "off");
+    else
+        plot(ax, [x(rows), x(rows)], [lower(rows), upper(rows)], ...
+            "Color", seriesColors(1,:), "HandleVisibility", "off");
+    end
+end
+finiteMask = isfinite(y);
+finiteRows = find(finiteMask);
+assert(~isempty(finiteRows), "没有可展示的中心值");
+isolatedRows = find(finiteMask & ~[false; finiteMask(1:end-1)] & ...
+    ~[finiteMask(2:end); false]);
+markerRows = unique([finiteRows(1:markerEvery:end); finiteRows(end); isolatedRows]);
+hLine = plot(ax, x, y, "Color", seriesColors(1,:), "LineWidth", lineWidth, ...
+    "Marker", "o", "MarkerSize", markerSize, "MarkerIndices", markerRows);
+set(ax, "FontName", fontName, "FontSize", axesFontSize);
+xlabel(ax, xAxisLabel, "FontName", fontName, "FontSize", labelFontSize);
+ylabel(ax, yAxisLabel, "FontName", fontName, "FontSize", labelFontSize);
+legend(ax, hLine, seriesLabel, "Box", "off", ...
+    "FontName", fontName, "FontSize", legendFontSize);
+```
+
+
+这里 `bandOK` 只寻找原行序列中连续有效的区间段，不生成压缩后的跨缺口序列；孤立区间绘为竖线，不假造带宽。`plot` 保留 `y` 的 NaN 行产生断线，`MarkerIndices` 只改变 marker 位置；缺测之间或端部的孤立有限点强制进入 `markerRows`，避免没有线段且被稀疏标记隐藏。[MATLAB plot](https://www.mathworks.com/help/matlab/ref/plot.html)、[Line properties](https://www.mathworks.com/help/matlab/ref/matlab.graphics.chart.primitive.line-properties.html)、[fill](https://www.mathworks.com/help/matlab/ref/fill.html)
+
+### 绘制逐指标色限矩阵
+
+前置字段：`values` 为非空有限实数二维矩阵，所有列使用同一完整对象键和行序，不能按各表行号拼接或静默取键交集。`methodLabels` 与行数等长；`metricLabels / metricUnits` 与列数等长，均为无 missing 的真实文本标签；不含未说明的数值缺测。`metricLimits` 为指标数×2 的有限实数矩阵，每行严格递增且覆盖对应列全部展示值；同一指标跨图比较时沿用可比范围，不为每张图重新拉伸。本简例各列使用语义相容的同一顺序色图 `seriesColors`；需要不同的顺序／发散语义时应逐列显式选色或分图，不能机械共用色图。caption 写明颜色只在各指标自身尺度内解释；没有共同单位或规范化定义时不做跨列颜色大小判断。
+
+```matlab
+assert(~isempty(values) && isreal(values) && all(isfinite(values), "all"), ...
+    "本简例需要非空有限原始值");
+fig = figure("Visible", "on", "Color", "w", "Units", "centimeters", ...
+    "Position", [2, 2, figureSizeCm]);
+tiles = tiledlayout(fig, 1, size(values,2), "TileSpacing", "compact", "Padding", "compact");
+for j = 1:size(values,2)
+    limits = metricLimits(j,:);
+    assert(all(isfinite(limits)) && limits(1) < limits(2), "需显式有效色限");
+    assert(all(values(:,j) >= limits(1) & values(:,j) <= limits(2)), ...
+        "色限不能静默截掉当前指标值");
+    ax = nexttile(tiles);
+    imagesc(ax, values(:,j));
+    colormap(ax, seriesColors);
+    caxis(ax, limits);
+    set(ax, "XTick", [], "YTick", 1:size(values,1), ...
+        "YTickLabel", methodLabels, "FontName", fontName, "FontSize", axesFontSize);
+    xlabel(ax, metricLabels(j), "FontName", fontName, "FontSize", labelFontSize);
+    cb = colorbar(ax);
+    set(cb, "FontName", fontName, "FontSize", legendFontSize);
+    set(cb.Label, "String", metricUnits(j), "FontName", fontName, "FontSize", labelFontSize);
+end
+```
+
+
+片段使用 `caxis` 兼容所选 R2021a 语法基线；新版 MATLAB 将该接口名改为 `clim`，其含义都是设置颜色映射范围，不修改数值。[MATLAB colormap limits](https://www.mathworks.com/help/matlab/ref/clim.html)
