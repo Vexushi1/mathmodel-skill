@@ -85,7 +85,7 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 旧项目和旧命名仅按各 Authority 的只读兼容条款恢复；重新进入当前阶段时补齐该阶段门禁，不倒填历史批准或把仓库升级当成用户项目迁移。`legacy/` 不进入默认执行链。逐版本变更见 [CHANGELOG](CHANGELOG.md) 与 [Git 提交历史](https://github.com/Vexushi1/mathmodel-skill/commits/main/)；v9 逐问后端的原貌和修复记录见 [v9.7.0 迁移说明](docs/v970_solver_backends_migration.md)、[v9.7.1 审计](docs/v971_backend_contract_audit.md)。
 
-保留的专题资料入口：[绘图技巧与交接计划](docs/figure_technique_and_handoff_refactor_plan.md)、[仓库审计与交接计划](docs/repository_audit_and_handoff_refactor_plan.md)、[v8.4 写作评估](docs/v840_author_reasoning_evaluation.md)、[v8.6 模型叙事评估](docs/v860_model_construction_solution_rationale_evaluation.md)、[v8.7 逐问写作预检评估](docs/v870_question_writing_capability_preflight_evaluation.md)、[按数据结构选择的绘图技巧](templates/figure/figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧)、[MATLAB 绘图说明](templates/matlab/README.md)。这些是历史或专项材料；当前执行仍以表中的 Authority 为准。
+保留的专题资料入口：[绘图技巧与交接计划](docs/figure_technique_and_handoff_refactor_plan.md)、[仓库审计与交接计划](docs/repository_audit_and_handoff_refactor_plan.md)、[v8.4 写作评估](docs/v840_author_reasoning_evaluation.md)、[v8.6 模型叙事评估](docs/v860_model_construction_solution_rationale_evaluation.md)、[v8.7 逐问写作预检评估](docs/v870_question_writing_capability_preflight_evaluation.md)、[按数据结构选择的绘图技巧](templates/figure/chart_selection.md#按证据选图)、[MATLAB 绘图说明](templates/matlab/README.md)。这些是历史或专项材料；当前执行仍以表中的 Authority 为准。
 
 许可证与第三方声明见 `LICENSE`、`THIRD_PARTY_NOTICES.md`。
 

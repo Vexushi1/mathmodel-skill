@@ -421,8 +421,8 @@ def _check_templates(errors: list[str]) -> None:
         errors.append("q1_plot.m formal template must not contain executable overall title/sgtitle")
     for token in (
         "LaTeX/DOCX caption",
-        "Scientific Figure Synthesis Gate",
-        "Publication Rendering Grammar",
+        "templates/figure/chart_selection.md",
+        "templates/figure/figure_enhancement_patterns.md",
         'seriesColors = zeros(0, 3)',
         'apply_publication_style(fig, style)',
         'grid(ax, gridMode)',
@@ -436,8 +436,8 @@ def _check_templates(errors: list[str]) -> None:
         errors.append("data_process.m formal template must not contain executable overall title/sgtitle")
     for token in (
         "LaTeX/DOCX caption",
-        "Scientific Figure Synthesis Gate",
-        "Publication Rendering Grammar",
+        "templates/figure/chart_selection.md",
+        "templates/figure/figure_enhancement_patterns.md",
         'seriesColors = zeros(0, 3)',
         'apply_publication_style(fig, style)',
         'grid(ax, gridMode)',

@@ -12,8 +12,10 @@ import yaml
 from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
 from reading_plan_observer import worker
 from shared_template_expectations import (
-    CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, MECHANISM_REVIEW, PRIOR_FALLBACK_TRIGGERS,
-    PRIOR_QUESTION_BRANCHES, PUBLICATION_HEADING, RUNTIME, question_conditions,
+    CHART, RESULT_QA, CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, MECHANISM_REVIEW, PRIOR_FALLBACK_TRIGGERS,
+    PRIOR_QUESTION_BRANCHES, PRIOR_GENERIC_MANUALS, PRIOR_REVIEW_FIGURE_HEADINGS, PRIOR_PUBLICATION_HEADING,
+    PRIOR_FIGURE_PROFILE_HEADINGS, PRIOR_PREPROCESSING_FIGURE_HEADING, PUBLICATION_HEADING,
+    REVIEW_FIGURE_HEADINGS, MECHANISM_HEADING, RUNTIME, figure_profile_specs, question_conditions,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,33 +120,49 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
             subprocess.check_output([
                 "git", "-c", "core.autocrlf=false", "clone", "--quiet", "--local", str(ROOT), str(reference),
             ])
-            router = reference / "core/workflow_router.yaml"
-            text = router.read_text(encoding="utf-8")
-            matlab_row = "        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}\n"
-            self.assertEqual(text.count(matlab_row), 2)
-            text = text.replace("      conditional:\n" + matlab_row, "", 1).replace(matlab_row, "")
-            router.write_bytes(text.encode("utf-8"))
             runtime = reference / RUNTIME
             text = runtime.read_text(encoding="utf-8")
-            publication = f"        - {FIGURE}#{PUBLICATION_HEADING[3:]}\n"
+            def review_reads(headings):
+                return "".join(f"        - {FIGURE}#{title[3:]}\n" for title in headings)
+            current = review_reads(REVIEW_FIGURE_HEADINGS)
+            prior = review_reads([title for title in PRIOR_REVIEW_FIGURE_HEADINGS if title != PRIOR_PUBLICATION_HEADING])
+            self.assertEqual(text.count(current), 2)
             mechanism = (
                 "      conditional_reads_before_relevant_passage:\n"
                 "        mechanism_review_in_scope:\n"
                 "          when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。\n"
-                f"          read:\n            - {FIGURE}#A 类：机理与推导图\n"
+                f"          read:\n            - {FIGURE}#{MECHANISM_HEADING[3:]}\n"
                 "            - templates/figure/mechanism_qa.md\n"
             )
-            self.assertEqual(text.count(publication), 2)
             self.assertEqual(text.count(mechanism), 2)
-            runtime.write_bytes(text.replace(publication, "").replace(mechanism, "").encode("utf-8"))
+            runtime.write_bytes(text.replace(current, prior).replace(mechanism, "").encode("utf-8"))
             git = ["git", "-C", str(reference), "-c", "core.autocrlf=false",
                    "-c", "user.name=Test", "-c", "user.email=test@example.org"]
             for changed in (False, True):
                 if changed:
-                    source = reference / FIGURE
-                    source.write_bytes(source.read_bytes().replace(
-                        b"\n", "\n测试用的先前绘图说明。\n".encode("utf-8"), 1,
-                    ))
+                    # A shallow CI checkout can reproduce the old registered declarations from source.
+                    # Restore their selectable sections and their router in the isolated reference.
+                    router = reference / "core/workflow_router.yaml"
+                    text = router.read_text(encoding="utf-8")
+                    old = {}
+                    profiles = yaml.safe_load(text)["reading_policy"]["profiles"]
+                    for profile in ("figure_style", "figure_design", "mechanism"):
+                        declaration = old[profile] = profiles[profile]
+                        registered = figure_profile_specs(profile, current=False, matlab_api=False)
+                        for group, specs in registered.items():
+                            rows = [{"path": path, **selectors, **({"when": when} if when else {})}
+                                    for path, selectors, when in specs if (path, selectors, when) not in PRIOR_GENERIC_MANUALS]
+                            if rows:
+                                declaration[group] = rows
+                            else:
+                                declaration.pop(group, None)
+                    start, end = text.index("    figure_style:\n"), text.index("    project_sync:\n", text.index("    figure_style:\n"))
+                    old_yaml = yaml.safe_dump(old, allow_unicode=True, sort_keys=False, width=1000)
+                    router.write_bytes((text[:start] + indent(old_yaml, "    ") + text[end:]).encode("utf-8"))
+                    titles = dict.fromkeys([heading for profile in PRIOR_FIGURE_PROFILE_HEADINGS.values()
+                                            for heading in profile] + [PRIOR_PREPROCESSING_FIGURE_HEADING])
+                    previous_source = "# 绘图规范\n适用范围。\n" + "".join(f"{title}\n完整条款。\n" for title in titles)
+                    (reference / FIGURE).write_bytes(previous_source.encode("utf-8"))
                     readme = reference / MATLAB_README
                     readme.write_bytes(readme.read_bytes() + "先前 MATLAB 接口补充说明。\n".encode("utf-8"))
                     text = runtime.read_text(encoding="utf-8")
@@ -171,9 +189,10 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         self.assertTrue(result["pass"], result)
                     if index == 18:
                         continue
-                    for mutation in ("shortened", "selector", "when", "order", "conditional_missing"):
-                        if mutation == "conditional_missing" and index == 14:
-                            continue
+                    mutations = ["shortened", "selector", "when", "order"]
+                    if index in (8, 9):
+                        mutations += ["conditional_missing", "whole_handbook", "whole_selected_section"]
+                    for mutation in mutations:
                         broken = deepcopy(after)
                         reading = broken["plan"]["reading_plan"]
                         rows = reading["read_now"]
@@ -186,13 +205,22 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                             row["planned_bytes"] -= omitted
                             reading["metrics"]["planned_skill_read_bytes"] -= omitted
                         elif mutation == "selector":
-                            row["selectors"]["headings"].reverse()
+                            row["selectors"]["headings"].pop()
                         elif mutation == "when":
                             row["when"] = "unregistered_condition"
                         elif mutation == "order":
                             rows[position - 1], rows[position] = rows[position], rows[position - 1]
-                        else:
+                        elif mutation == "conditional_missing":
                             reading["conditional"] = [row for row in reading["conditional"] if row["path"] != MATLAB_README]
+                        else:
+                            if mutation == "whole_handbook":
+                                expanded = next(item for item in reading["conditional"] if item["path"] == CHART)
+                            else:
+                                selected_path = CHART if index == 8 else RESULT_QA
+                                expanded = next(item for item in rows if item["path"] == selected_path)
+                                reading["metrics"]["planned_skill_read_bytes"] += expanded["source_bytes"] - expanded["planned_bytes"]
+                            expanded.update(selectors={}, ranges=[[1, len(self.checkout.source(expanded["path"]).splitlines())]],
+                                            planned_bytes=expanded["source_bytes"])
                         with self.subTest(changed_blob=changed, case=after["id"], mutation=mutation):
                             result = compare_case(before, broken, checkout, self.checkout)
                             self.assertFalse(result["pass"], result)

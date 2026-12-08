@@ -42,12 +42,15 @@ class ActiveAuthorityHygieneTests(unittest.TestCase):
         readme = read("templates/matlab/README.md")
         authority = read("modules/04_figure_evidence.md")
         mechanism = read("templates/matlab/draw_mechanism_structure.m")
-        self.assertIn("完整 Publication Rendering Grammar", readme)
-        self.assertIn("机理/推导图先读完整 A 类", readme)
-        self.assertIn("没有蓝红优先或强制中高饱和要求", authority)
-        self.assertIn("monochrome-first（黑白线稿优先）", authority)
-        self.assertIn("黑色或深灰轮廓/箭头/文字", authority)
-        self.assertIn("转灰度或黑白打印后仍能无损辨识", authority)
+        self.assertIn("modules/04_figure_evidence.md#绘制机理和推导图", readme)
+        self.assertIn("figure/chart_selection.md#按证据选图", readme)
+        drawing = authority.split("## 绘制机理和推导图", 1)[1].split("\n## ", 1)[0]
+        for cue in ("形状", "线型", "黑白线稿", "灰阶下也须可辨"):
+            self.assertIn(cue, drawing)
+        colors = read("templates/figure/chart_selection.md").split("## 配色与线型", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("同一对象", colors)
+        self.assertIn("灰度", colors)
+        self.assertNotIn("competition_high_contrast", colors)
         for grayscale_token in ("[0.15,0.15,0.15]", "[0.95,0.95,0.95]", "[0.1,0.1,0.1]"):
             self.assertIn(grayscale_token, mechanism)
         for forbidden in ("#1478FF", "#F04444", "#16B364", "#F79009", "#7A5AF8"):

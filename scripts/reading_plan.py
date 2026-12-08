@@ -369,12 +369,21 @@ class SourceReader:
             self.cache[path] = raw, raw.decode("utf-8").splitlines(keepends=True)
         raw, lines = self.cache[path]
         selectors = {key: list(spec[key]) for key in ("headings", "yaml_paths") if key in spec}
+        if spec.get("section_index"):
+            if selectors or self.origin != "skill" or not path.endswith(".md") or not spec.get("when"):
+                raise ValueError("a section index requires a conditional Markdown handbook")
+            selectors["section_index"] = True
         fallback = None
         try:
             if len(selectors) > 1 or any(not values for values in selectors.values()):
                 raise LookupError("Ambiguous/empty selector declaration")
             if "headings" in selectors:
                 ranges = _markdown_ranges(lines, selectors["headings"])
+            elif "section_index" in selectors:
+                sections = [i for i, level, _ in _headings(lines) if level > 1]
+                if not sections:
+                    raise ValueError(f"conditional handbook has no section headings: {path}")
+                ranges = [(0, sections[0]), *((i, i + 1) for i in sections)]
             elif "yaml_paths" in selectors:
                 ranges = _yaml_ranges("".join(lines), selectors["yaml_paths"])
             else:
@@ -404,7 +413,10 @@ class SourceReader:
             lines = self.cache[path][1]
             item["planned_bytes"] = sum(len("".join(lines[a:b]).encode("utf-8")) for a, b in ranges)
             for key, values in row["selectors"].items():
-                item["selectors"][key] = list(dict.fromkeys(item["selectors"].get(key, []) + values))
+                if key == "section_index":
+                    item["selectors"][key] = True
+                else:
+                    item["selectors"][key] = list(dict.fromkeys(item["selectors"].get(key, []) + values))
             if row["fallback_reason"]:
                 item["resolution"], item["fallback_reason"] = "whole_file_fallback", row["fallback_reason"]
         return list(grouped.values())
@@ -925,6 +937,21 @@ def _project_reads(
     return reader.consolidate(rows), missing_sections
 
 
+def reading_profile(profiles: dict[str, Any], name: str) -> dict[str, Any]:
+    """Resolve the same declared sources for plan construction and handbook extraction."""
+    if name not in {"figure_style_and_design", "figure_composition"}:
+        return profiles.get(name, {})
+    first = profiles.get("figure_style" if name == "figure_style_and_design" else "mechanism", {})
+    design = profiles.get("figure_design", {})
+    if not first.get("read_now") or not design.get("read_now"):
+        return {}
+    return {
+        **deepcopy(first),
+        "read_now": first["read_now"] + design["read_now"],
+        "conditional": first.get("conditional", []) + design.get("conditional", []),
+    }
+
+
 def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
                        manifest: dict[str, Any], request: str = "", *,
                        state_snapshot: ProjectStateSnapshot | None = None) -> dict[str, Any]:
@@ -936,18 +963,7 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
     profile, status, reasons = (_scope(plan, request, policy, router.get("figure_delivery_policy", {})) if policy else
                                 ("full", "conservative_fallback", ["no reading policy declared"]))
     profiles = policy.get("profiles", {})
-    config = profiles.get(profile, {})
-    if profile in {"figure_style_and_design", "figure_composition"}:
-        first = profiles.get("figure_style" if profile == "figure_style_and_design" else "mechanism", {})
-        design = profiles.get("figure_design", {})
-        if first.get("read_now") and design.get("read_now"):
-            config = {
-                **deepcopy(first),
-                "read_now": first["read_now"] + design["read_now"],
-                "conditional": first.get("conditional", []) + design.get("conditional", []),
-            }
-        else:
-            config = {}
+    config = reading_profile(profiles, profile)
     if policy and policy.get("schema_version") != "1.1.0":
         raise ValueError("Unsupported reading_policy schema")
     if profile not in {"full", "progressive_writing"} and not config.get("read_now"):
@@ -1093,7 +1109,15 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
     ])
     deferred = []
     conditions = policy.get("deferred_conditions", {})
+    # A scoped Figure plan exposes only the handbook indices applicable to that
+    # action. Generic deferral of the legacy inventory would add the entire book.
+    scoped_figures = profile in {"figure_style", "figure_design", "mechanism",
+                                 "figure_style_and_design", "figure_composition"}
+    handbooks = {spec["path"] for declaration in profiles.values()
+                 for spec in declaration.get("conditional", []) if spec.get("section_index")}
     for path in plan["load_order"]:
+        if scoped_figures and path in handbooks:
+            continue
         current = next((row for row in read_now if row["path"] == path), None)
         if current and current["planned_bytes"] == current["source_bytes"]:
             continue
@@ -1103,7 +1127,14 @@ def build_reading_plan(root: Path, plan: dict[str, Any], router: dict[str, Any],
         deferred.extend(describe_resources(
             reader, {"path": path, "when": when}, manifest=manifest,
         ))
-    deferred.extend(row for spec in config.get("conditional", [])
+    conditional = config.get("conditional", [])
+    if scoped_figures and state_snapshot is not None:
+        plotting = PLOT_BACKEND.inspect_plotting(state_snapshot.payload())
+        if not plotting["issues"]:
+            other_manual = {"python": "templates/matlab/README.md",
+                            "matlab": "templates/plot/python/README.md"}.get(plotting["backend"])
+            conditional = [spec for spec in conditional if spec["path"] != other_manual]
+    deferred.extend(row for spec in conditional
                     for row in describe_resources(reader, spec, manifest=manifest))
     if backend_interface is not None:
         deferred.append(reader.describe({

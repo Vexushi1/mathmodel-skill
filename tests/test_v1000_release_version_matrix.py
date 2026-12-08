@@ -121,7 +121,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             "docs/v840_author_reasoning_evaluation.md",
             "docs/v860_model_construction_solution_rationale_evaluation.md",
             "docs/v870_question_writing_capability_preflight_evaluation.md",
-            "templates/figure/figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧",
+            "templates/figure/chart_selection.md#按证据选图",
             "templates/matlab/README.md",
         ):
             with self.subTest(target=target):

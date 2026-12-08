@@ -77,65 +77,35 @@ class TestContentPacks(unittest.TestCase):
         })
 
     def test_chart_selection_is_evidence_driven_and_caption_owned(self):
-        text = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
         authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        for token in (
-            "参数敏感性", "多算法比较", "多目标权衡",
-            "雷达图", "3D surface", "q{x}_plot.m",
-            "模型论文框架.md", "Evidence Structure", "Composite Encoding",
-        ):
-            self.assertIn(token, text)
-        self.assertIn("工作簿", text)
-        self.assertIn("modules/04_figure_evidence.md", text)
-        self.assertIn("当前动作适用的完整原文", text)
-        self.assertIn("Figure Portfolio Scientific Quality Gate", text)
-        self.assertIn("Missing Scientific Evidence Check", text)
-        self.assertIn("DOCX/LaTeX caption 承担正式图号", authority)
-        self.assertIn("正式论文图不设置整体", authority)
-        self.assertIn("核心证据覆盖检查", text)
-        self.assertIn("可直接作为正文核心图", authority)
-        self.assertIn("已有图、表和正文充分说明时不补图", authority)
-        self.assertIn("降低视觉搜索成本", authority)
-        self.assertIn("没有实际区间不画带", text)
-        self.assertNotIn("基础图退化检查", text)
-        self.assertNotIn("MATLAB 标题", text)
+        for heading in ("按证据选图", "拟合与预测", "参数响应与可行域", "优化与权衡"):
+            self.assertIn(f"\n## {heading}\n", chart)
+        for evidence in ("真实扫描点", "已验收前沿", "同一实例和相同预算",
+                         "真实基准", "少量对象", "无量纲指标"):
+            self.assertIn(evidence, chart)
+        self.assertIn("实际计算并说明水平的置信区间、预测区间才画带", chart)
+        self.assertIn("单线、点图、条形或表已说清就采用", authority)
+        self.assertIn("图题给出图号、图名及必要统计口径", authority)
+        self.assertIn("正式图片不加总标题", authority)
+        self.assertIn("删除重复表达", authority)
 
     def test_figure_pack_uses_adaptive_analysis_and_standard_script_name(self):
         pack = (ROOT / "packs/artifact/figure.md").read_text(encoding="utf-8")
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        matlab_readme = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
-        for text in (pack, module, matlab_readme):
-            self.assertRegex(text, r"q(?:X|\{x\})_plot\.m")
-            self.assertIn("模型论文框架.md", text)
-            self.assertIn("caption", text)
-        for token in ("title", "sgtitle", "不设置整体"):
-            self.assertIn(token, module)
-        for token in ("先取得当前适用完整原文", "Publication Rendering Grammar", "图题、配色与风格"):
-            self.assertIn(token, pack)
+        matlab = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
         for text in (pack, module):
-            self.assertRegex(text, r"q(?:X|\{x\})_plot\.py")
-            self.assertIn("问题X求解结果.xlsx", text)
-            self.assertIn("问题X结果深化分析.xlsx", text)
-            self.assertIn("结构", text)
-        for token in (
-            "阈值", "高级图表准入检查", "可以直接承担核心论证",
-            "真实互补信息和可读性增益同时存在", "不以 plain 图数量或占比触发返工",
-            "不为填写合同凑第二候选", "不要求 hero panel", "不额外生成证据 YAML",
-            "无通过标准", "从摘要手工录入数据", "无法支持正文判断", "不设自动视觉评分",
-        ):
-            self.assertIn(token, module)
-        self.assertIn("不设默认配色或默认 palette profile", module)
-        self.assertIn("没有蓝红优先或强制中高饱和要求", module)
-        self.assertIn("categorical", module)
-        self.assertIn("sequential", module)
-        self.assertIn("diverging", module)
-        self.assertIn("Scientific Figure Synthesis", module)
-        self.assertIn("Composite Encoding Preference", module)
-        self.assertIn("Figure Portfolio Scientific Quality Gate", module)
-        self.assertIn("不设置整体", module)
-        self.assertIn("Figure Portfolio Scientific Quality Gate", pack)
-        self.assertIn("q1_plot.m", matlab_readme)
-        self.assertNotIn("q1_polt.m", matlab_readme)
+            for expected in ("qX_plot.py", "qX_plot.m", "模型论文框架.md",
+                             "问题X求解结果.xlsx", "问题X结果深化分析.xlsx"):
+                self.assertIn(expected, text)
+        self.assertIn("需要深化证据时再取已验收的", pack)
+        self.assertIn("只画主结果可直接读已验主表", module)
+        self.assertIn("缺少相应工作簿或记录就暂缓该图", module)
+        self.assertIn("坐标和统计口径相容", module)
+        self.assertIn("改完重看成图", module)
+        self.assertIn("04_figure_evidence.md#将批准图片写入论文", pack)
+        self.assertIn("q1_plot.m", matlab)
+        self.assertNotIn("q1_polt.m", matlab)
 
     def test_model_paper_framework_is_project_memory_not_second_manual(self):
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")

@@ -4,11 +4,12 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 import subprocess
+from functools import lru_cache
 import sys
 
 import yaml
 
-from g1a_current_behavior import LOADER, sha256
+from g1a_current_behavior import LOADER, section_index_ranges, sha256
 
 
 TEMPLATE = "templates/latex/cumcm/hsk"
@@ -20,19 +21,19 @@ OUTPUT = "core/output_contract.yaml"
 FIGURE = "modules/04_figure_evidence.md"
 MECHANISM_QA = "templates/figure/mechanism_qa.md"
 MATLAB_README = "templates/matlab/README.md"
-PUBLICATION_HEADING = "## Publication Rendering Grammar：成熟论文图实现层"
-MECHANISM_HEADING = "## A 类：机理与推导图"
-PREPROCESSING_FIGURE_HEADING = "## B 类：项目级预处理证据图"
+PRIOR_PUBLICATION_HEADING = "## Publication Rendering Grammar：成熟论文图实现层"
+PRIOR_MECHANISM_HEADING = "## A 类：机理与推导图"
+PRIOR_PREPROCESSING_FIGURE_HEADING = "## B 类：项目级预处理证据图"
 MECHANISM_REVIEW = "mechanism_review_in_scope"
 MATLAB_PLOT_API = "matlab_plot_api_in_scope"
 PREPROCESSING_FIGURE = "project_level_preprocessing_figure_is_in_scope"
 
-REVIEW_FIGURE_HEADINGS = [
+PRIOR_REVIEW_FIGURE_HEADINGS = [
     "## C 类：各问结果图合同", "## Figure Evidence 层级",
     "## Figure Portfolio Scientific Quality Gate", "## Missing Scientific Evidence Check",
-    PUBLICATION_HEADING, "## 图题、配色与风格", "## 入文闭环",
+    PRIOR_PUBLICATION_HEADING, "## 图题、配色与风格", "## 入文闭环",
 ]
-FIGURE_PROFILE_HEADINGS = {
+PRIOR_FIGURE_PROFILE_HEADINGS = {
     "figure_design": [
         "## 正确顺序", "## C 类：各问结果图合同", "## Figure Evidence 层级",
         "## Scientific Figure Synthesis Gate：从证据结构设计 Figure",
@@ -40,22 +41,86 @@ FIGURE_PROFILE_HEADINGS = {
         "## Composite Encoding Preference：按真实信息增益选择互补编码",
         "## Scientific Rendering Profiles：选定视觉结构后的专属科研表达",
         "## Figure Layout Gate：单图 / 1×2 / 2×2 动态判断",
-        "## Figure Enhancement Gate：焦点—上下文信息增强", PUBLICATION_HEADING,
+        "## Figure Enhancement Gate：焦点—上下文信息增强", PRIOR_PUBLICATION_HEADING,
         "## 视觉注意力预算", "## 实表读取规则", "## 图题、配色与风格",
         "## Figure Portfolio Scientific Quality Gate", "## Missing Scientific Evidence Check",
         "## 分析图准入", "## 入文闭环",
     ],
     "figure_style": [
         "## 正确顺序", "### 视觉修改与语义修改分流", "## C 类：各问结果图合同",
-        PUBLICATION_HEADING, "## 实表读取规则", "## 图题、配色与风格", "## 入文闭环",
+        PRIOR_PUBLICATION_HEADING, "## 实表读取规则", "## 图题、配色与风格", "## 入文闭环",
     ],
-    "mechanism": ["## 正确顺序", MECHANISM_HEADING, "## 入文闭环"],
-    "review": REVIEW_FIGURE_HEADINGS,
+    "mechanism": ["## 正确顺序", PRIOR_MECHANISM_HEADING, "## 入文闭环"],
+    "review": PRIOR_REVIEW_FIGURE_HEADINGS,
 }
-MECHANISM_REVIEW_BRANCH = {
+PRIOR_MECHANISM_REVIEW_BRANCH = {
     "when": "本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。",
     "read": [f"{FIGURE}#A 类：机理与推导图", MECHANISM_QA],
 }
+
+PUBLICATION_HEADING = "## 查看当前成图并处理修改"
+MECHANISM_HEADING = "## 绘制机理和推导图"
+PREPROCESSING_FIGURE_HEADING = "## 绘制项目级预处理图"
+PURPOSE = "## 确定每张图要说明什么"
+EVIDENCE = "## 按图中实际用量查来源"
+NUMERIC = "## 用工作簿生成数值图"
+LAYOUT = "## 选择图型和版式"
+HANDOFF = "## 将批准图片写入论文"
+REVIEW_FIGURE_HEADINGS = [PURPOSE, EVIDENCE, NUMERIC, PUBLICATION_HEADING, HANDOFF]
+FIGURE_PROFILE_HEADINGS = {
+    "figure_design": [PURPOSE, EVIDENCE, NUMERIC, LAYOUT, PUBLICATION_HEADING, HANDOFF],
+    "figure_style": [PUBLICATION_HEADING],
+    "mechanism": [PURPOSE, EVIDENCE, MECHANISM_HEADING, PUBLICATION_HEADING, HANDOFF],
+    "review": REVIEW_FIGURE_HEADINGS,
+}
+MECHANISM_REVIEW_BRANCH = {
+    **PRIOR_MECHANISM_REVIEW_BRANCH,
+    "read": [f"{FIGURE}#{MECHANISM_HEADING[3:]}", MECHANISM_QA],
+}
+CHART = "templates/figure/chart_selection.md"
+PATTERNS = "templates/figure/figure_enhancement_patterns.md"
+RESULT_QA = "templates/figure/result_figure_qa.md"
+PYTHON_PLOT = "templates/plot/python/README.md"
+CHOOSE_CHART = "candidate_visual_structure_is_being_selected"
+CHOOSE_PATTERN = "selected_enhancement_requires_an_implementation_pattern"
+PRIOR_GENERIC_MANUALS = [
+    (CHART, {}, "selecting_or_changing_the_visual_structure"),
+    (PATTERNS, {}, "chosen_enhancement_needs_implementation"),
+]
+
+
+def figure_profile_specs(profile, *, current=True, matlab_api=True, plotting_backend=None):
+    """Registered business sources for the pinned and current Figure actions, in order."""
+    headings = FIGURE_PROFILE_HEADINGS if current else PRIOR_FIGURE_PROFILE_HEADINGS
+    now = [(FIGURE, {"headings": list(headings[profile])}, None)]
+    later = []
+    menu = {"section_index": True} if current else {}
+    if profile == "mechanism":
+        now.extend([("templates/figure/mechanism_contract.md", {}, None), (MECHANISM_QA, {}, None)])
+        later.extend([("templates/figure/mechanism_drawio_spec.yaml", {}, "drawio_backend_selected"),
+                      ("templates/figure/mechanism_drawio_patterns.md", {}, "drawio_source_is_being_generated_or_repaired")])
+    elif profile in ("figure_design", "figure_style"):
+        if not current:
+            later.extend(PRIOR_GENERIC_MANUALS)
+        if current or profile == "figure_design":
+            later.append((CHART, menu, CHOOSE_CHART))
+        if profile == "figure_design":
+            if current:
+                now.append((CHART, {"headings": ["## 按证据选图"]}, None))
+            now.append(("templates/figure/result_figure_contract.md", {}, None))
+            later.extend([(PATTERNS, menu, CHOOSE_PATTERN),
+                          (FIGURE, {"headings": [PREPROCESSING_FIGURE_HEADING if current
+                                               else PRIOR_PREPROCESSING_FIGURE_HEADING]}, PREPROCESSING_FIGURE)])
+        qa = {"headings": ["## 检查布局和外观"]} if current and profile == "figure_style" else {}
+        now.append((RESULT_QA, qa, None))
+        if matlab_api and (not current or plotting_backend != "python"):
+            later.append((MATLAB_README, menu, MATLAB_PLOT_API))
+        if current and plotting_backend != "matlab":
+            later.append((PYTHON_PLOT, menu, "python_plot_api_in_scope"))
+    else:
+        raise ValueError(f"unknown Figure profile: {profile}")
+    return {"read_now": now, "conditional": later}
+
 
 QUESTION_STAGE = "question_model_solution_result_validation"
 REASONING = "core/writing_reasoning_contract.yaml"
@@ -185,10 +250,18 @@ def expected_cumcm_draft(checkout):
 
 
 def expected_ranges(reference, candidate, path, selectors):
-    """Apply the pinned reader to the candidate's verified bytes, independently of its plan."""
+    """Resolve independently from verified source bytes. Cache the pinned reader per checkout."""
+    return [list(pair) for pair in _verified_ranges(reference, candidate, path, json.dumps(selectors))]
+
+
+@lru_cache(maxsize=512)
+def _verified_ranges(reference, candidate, path, encoded):
+    selectors = json.loads(encoded)
     raw = candidate.source(path)
     if not selectors:
         return [[1, len(raw.splitlines())]]
+    if selectors == {"section_index": True}:
+        return section_index_ranges(raw, path)
     reference.source("scripts/reading_plan.py")
     query = """import json, sys
 from pathlib import Path
@@ -232,8 +305,72 @@ def preprocessing_figure_expected(reference, candidate):
 
 
 def matlab_plot_expected(reference, candidate):
-    return {"path": MATLAB_README, "selectors": {}, "origin": "skill", "resolution": "exact",
-            "when": MATLAB_PLOT_API, "ranges": expected_ranges(reference, candidate, MATLAB_README, {})}
+    selectors = {"section_index": True}
+    return {"path": MATLAB_README, "selectors": selectors, "origin": "skill", "resolution": "exact",
+            "when": MATLAB_PLOT_API, "ranges": expected_ranges(reference, candidate, MATLAB_README, selectors)}
+
+
+def _figure_row(reference, source, spec, fallback_field):
+    path, selectors, when = spec
+    row = {"path": path, "origin": "skill", "resolution": "exact", "when": when,
+           "selectors": selectors, "ranges": expected_ranges(reference, source, path, selectors)}
+    if fallback_field:
+        row["fallback_reason"] = None
+    return row
+
+
+@lru_cache(maxsize=32)
+def _reference_profile(checkout, profile):
+    router = yaml.load(checkout.source("core/workflow_router.yaml"), Loader=LOADER)
+    declaration = router["reading_policy"]["profiles"][profile]
+    actual = declaration["read_now"][0]["headings"]
+    for current, registered in ((True, FIGURE_PROFILE_HEADINGS), (False, PRIOR_FIGURE_PROFILE_HEADINGS)):
+        if actual == registered[profile]:
+            has_matlab = any(row.get("when") == MATLAB_PLOT_API for row in declaration.get("conditional", []))
+            return current, has_matlab
+    raise ValueError("unregistered Figure declaration in reference checkout")
+
+
+def remap_figure_rows(reference, candidate, profile, group, before, after, observed_before,
+                      observed_after, *, plotting_backend=None, fallback_field=False):
+    """Map a registered reference declaration to the current one; compare the actual ranges on both sides."""
+    target = figure_profile_specs(profile, plotting_backend=plotting_backend)[group]
+    variants = [_reference_profile(reference, profile)] if "core/workflow_router.yaml" in reference.blobs else [
+        (False, False), (False, True), (True, True),
+    ]
+    owned = {(path, when) for current in (False, True)
+             for path, _, when in figure_profile_specs(profile, current=current)[group]}
+    positions = [i for i, row in enumerate(before) if (row["path"], row["when"]) in owned]
+    for current, matlab in variants:
+        prior = figure_profile_specs(profile, current=current, matlab_api=matlab,
+                                    plotting_backend=plotting_backend)[group]
+        if [(before[i]["path"], before[i]["selectors"], before[i]["when"]) for i in positions] == prior:
+            break
+    else:
+        raise ValueError(f"missing, duplicated or reordered reference {profile}/{group} sources")
+    for i, spec in zip(positions, prior):
+        row = {**before[i], "ranges": observed_before[i]["ranges"]}
+        if row != _figure_row(reference, reference, spec, fallback_field):
+            raise ValueError(f"reference Figure selection differs from its complete Git source: {row['path']}")
+
+    # Generic v11 handbook deferrals came from the inventory and could precede unrelated resources.
+    # The v12 action-specific menu follows the inventory, before any project backend CLI.
+    if group == "conditional":
+        before[:] = [row for i, row in enumerate(before) if i not in positions]
+        insertion = next((i for i, row in enumerate(before)
+                          if row["when"] == "project_backend_cli_failure_or_explicit_implementation_review"), len(before))
+    else:
+        if not positions or positions != list(range(positions[0], positions[0] + len(positions))):
+            raise ValueError("reference Figure sources are separated or missing")
+        insertion = positions[0]
+        del before[insertion:insertion + len(positions)]
+    replacement = [_figure_row(reference, candidate, spec, fallback_field) for spec in target]
+    before[insertion:insertion] = replacement
+    indices = set(range(insertion, insertion + len(replacement)))
+    for i in sorted(indices):
+        if i < len(after):
+            after[i]["ranges"] = observed_after[i]["ranges"]
+    return indices
 
 
 class WritingDeclarationLoader(LOADER):
@@ -273,18 +410,21 @@ def expected_review_sequence(stages):
     if len(found) != len(required) or set(found) != required:
         raise ValueError("review stages are missing or duplicated")
     anchors = [f"{FIGURE}#{heading[3:]}" for heading in REVIEW_FIGURE_HEADINGS]
-    publication = f"{FIGURE}#{PUBLICATION_HEADING[3:]}"
-    prior = [anchor for anchor in anchors if anchor != publication]
+    legacy = [f"{FIGURE}#{heading[3:]}" for heading in PRIOR_REVIEW_FIGURE_HEADINGS]
+    prior = [anchor for anchor in legacy if anchor != f"{FIGURE}#{PRIOR_PUBLICATION_HEADING[3:]}"]
     for stage in expected:
         if stage["id"] not in required:
             continue
-        current = [item for item in stage["read_now"] if item.startswith(FIGURE + "#")]
-        if current == prior:
-            stage["read_now"].insert(stage["read_now"].index(f"{FIGURE}#图题、配色与风格"), publication)
-        elif current != anchors:
+        reads = stage["read_now"]
+        positions = [i for i, item in enumerate(reads) if item.startswith(FIGURE + "#")]
+        actual = [reads[i] for i in positions]
+        if actual not in (anchors, legacy, prior) or positions != list(range(positions[0], positions[-1] + 1)):
             raise ValueError("review Figure source membership or order differs")
-        branches = stage.setdefault("conditional_reads_before_relevant_passage", {})
-        if MECHANISM_REVIEW in branches and branches[MECHANISM_REVIEW] != MECHANISM_REVIEW_BRANCH:
+        reads[positions[0]:positions[-1] + 1] = anchors
+        conditions = stage.setdefault("conditional_reads_before_relevant_passage", {})
+        branch = conditions.get(MECHANISM_REVIEW)
+        if branch not in (PRIOR_MECHANISM_REVIEW_BRANCH, MECHANISM_REVIEW_BRANCH) and (
+                branch is not None or actual == anchors):
             raise ValueError("review mechanism condition differs")
-        branches[MECHANISM_REVIEW] = deepcopy(MECHANISM_REVIEW_BRANCH)
+        conditions[MECHANISM_REVIEW] = deepcopy(MECHANISM_REVIEW_BRANCH)
     return expected

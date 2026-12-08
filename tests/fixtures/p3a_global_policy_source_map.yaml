@@ -64,7 +64,7 @@ source_mappings:
   - id: figure_rules
     old_scope: '§6 figure design/rendering specifics'
     authority: modules/04_figure_evidence.md
-    marker: 'Scientific Figure Synthesis Gate'
+    marker: '## 按图中实际用量查来源'
   - id: writing_complex_semantics
     old_scope: '§6 detailed formula/algorithm/proposition/claim/citation defaults'
     authority: core/writing_reasoning_contract.yaml

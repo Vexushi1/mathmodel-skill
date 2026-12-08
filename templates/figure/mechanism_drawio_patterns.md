@@ -1,11 +1,11 @@
 # Mechanism draw.io 实现参考
 
-使用前先取得 `modules/04_figure_evidence.md` 的完整前言与 A 类原文。本文件说明 `templates/figure/mechanism_drawio_spec.yaml` 的实现方法。
+先按[绘制机理和推导图](../../modules/04_figure_evidence.md#绘制机理和推导图)确认图中对象、数学关系和渲染后端。本文件说明 `templates/figure/mechanism_drawio_spec.yaml` 的实现方法。
 
 ## 1. 使用顺序
 
 1. 从 current `模型论文框架.md` 和 Mechanism Contract 恢复对象、变量、公式、约束、判断条件与结论。
-2. 通过 Module 04 的 Mechanism Diagram Backend Selection Gate。数据驱动图继续由项目选定的 Python/MATLAB 从已验收工作簿绘制。
+2. 按图中实际关系和需要的几何精度选择后端。数据驱动图继续由项目选定的 Python/MATLAB 从已验收工作簿绘制。
 3. 复制 Spec 模板到项目级 `figures/source/qX_<slug>.mechanism.yaml`，替换其中全部题目专属内容。
 4. 运行生成器产生未压缩、可编辑 `.drawio`。
 5. 运行静态校验器，只采信其结构、几何和安全检查。
@@ -30,7 +30,7 @@ python scripts/validate_drawio_figure.py \
 
 ## 2. 后端选择
 
-按 A 类的 Mechanism Diagram Backend Selection Gate 选择后端，再进入本实现。工作簿数据图使用项目选定的 Python/MATLAB；精确比例、切线和连续曲线使用 MATLAB / TikZ / GeoGebra。
+按图中对象和数据来源选择后端，再进入本实现。工作簿数据图使用项目选定的 Python/MATLAB；精确比例、切线和连续曲线使用 MATLAB / TikZ / GeoGebra。
 
 ## 3. Spec 建模边界
 
@@ -89,14 +89,14 @@ python scripts/validate_drawio_figure.py \
 
 ## 7. 视觉语法
 
-按 A 类的黑白线稿与灰度规则，Spec 的 emphasis 映射为：
+采用黑白线稿与灰度时，Spec 的 emphasis 映射为：
 
 - `primary`：白底、黑/深灰主轮廓，适度加粗；
 - `secondary`：白底、中深灰轮廓，常规线宽；
 - `risk`：浅灰或白底、深色加粗轮廓，必要时结合线型/边界符号，而不是红色填充；
 - `context`：极浅灰底与浅灰轮廓，主动降权。
 
-视觉区分依次使用 `shape / geometry → line style / line width → grayscale → optional accent color`；强调色按 A 类的条件选用。
+视觉区分依次使用 `shape / geometry → line style / line width → grayscale → optional accent color`；强调色按强调对象的需要选用。
 
 节点优先使用与题意实体一致的规则几何图形。稳定图元包括矩形/圆角矩形、圆/椭圆、三角形、菱形、四边形、六边形、圆柱投影，以及用圆形/椭圆轮廓表达的球体。不要把所有对象退化成圆角矩形盒子。精确几何比例、切线、曲线和坐标边界仍应转 MATLAB / TikZ / GeoGebra。
 
@@ -146,7 +146,7 @@ figures/q1_<slug>.svg
 
 ## 10. 修改分流
 
-纯视觉、布局和导出调整按 A 类刷新 Figure Evidence，沿用已有模型批准与数值结果。
+纯视觉、布局和导出调整刷新 Figure Evidence，沿用已有模型批准与数值结果。
 
 新增/删除对象，改变 source、target、direction、relation type、变量、公式、约束、阈值、反馈或可行侧时，先对照 current Framework 与模型 Authority：
 

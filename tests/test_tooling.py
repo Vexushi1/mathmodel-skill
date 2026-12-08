@@ -198,7 +198,11 @@ class TestTooling(unittest.TestCase):
         self.assertNotIn("title(", code)
         self.assertNotIn("sgtitle(", code)
         self.assertIn("LaTeX/DOCX caption", plotting)
-        self.assertIn("Scientific Figure Synthesis Gate", plotting)
+        for authority in ("modules/04_figure_evidence.md", "templates/figure/chart_selection.md"):
+            self.assertIn(authority, plotting)
+            self.assertTrue((ROOT / authority).is_file())
+        self.assertIn("connectPoints = false", code)
+        self.assertIn('if connectPoints, lineStyle = "-"; end', code)
         self.assertIn("seriesColors = zeros(0, 3)", plotting)
         self.assertIn('"Color", seriesColors(1, :)', plotting)
         self.assertIn("apply_publication_style(fig, style)", plotting)

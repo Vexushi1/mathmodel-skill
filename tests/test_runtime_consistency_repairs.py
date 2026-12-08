@@ -160,6 +160,11 @@ class ActionAndProjectionTests(unittest.TestCase):
                 self.assertNotIn(other, required)
 
     def test_actual_project_plan_and_read_source_agree(self):
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        manuals = {
+            "python": ("templates/plot/python/README.md", "## 预览与导出"),
+            "matlab": ("templates/matlab/README.md", "## MATLAB 配色与排版参数"),
+        }
         for backend in ("python", "matlab"):
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -180,6 +185,18 @@ class ActionAndProjectionTests(unittest.TestCase):
                 expected = "plot_scripts" if backend == "python" else "matlab_scripts"
                 self.assertIn(expected, plan["terminal_outputs"])
                 self.assertNotIn("preprocessing_matlab_script", plan["terminal_outputs"])
+                reading = plan["reading_plan"]
+                self.assertEqual(reading["profile"], "figure_style")
+                handbook, heading = manuals[backend]
+                available = {row["path"] for row in reading["conditional"]}
+                self.assertEqual(available.intersection(path for path, _ in manuals.values()), {handbook})
+                section = read_stage.extract(plan, ROOT, commit, "conditional", handbook,
+                                             condition=f"{backend}_plot_api_in_scope", heading=heading)
+                self.assertEqual(section["resolution"], "exact")
+                ranges = section["required_ranges"]
+                source = (ROOT / handbook).read_text(encoding="utf-8").splitlines()
+                self.assertEqual(source[ranges[-1][0] - 1], heading)
+                self.assertLessEqual(ranges[-1][0] + 1, ranges[-1][1])
                 self.assertEqual(file_bytes(root), before)
 
     def test_missing_optional_pack_falls_back_without_missing_loads(self):
@@ -223,11 +240,20 @@ class CurrentPlanReaderTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "rerun resolve_runtime"):
                 read_stage.extract(changed, ROOT, self.commit, "read_now", "core/hsk_core_policy.md")
 
-    def test_figure_backend_preamble_is_actually_read(self):
+    def test_figure_and_review_read_project_backend_selection(self):
         for intent in ("figures", "review"):
             plan = resolve_runtime(intent)
-            out = read_stage.extract(plan, ROOT, self.commit, "read_now", "modules/04_figure_evidence.md", chunk_lines=4096)
-            self.assertIn("plotting.backend=python|matlab", out["returned_chunk"]["text"])
+            path = "modules/04_figure_evidence.md"
+            first = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096)
+            chunks = [first["returned_chunk"]]
+            for index in range(1, first["chunk_count"]):
+                out = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096, chunk_index=index)
+                chunks.append(out["returned_chunk"])
+            coverage = validate_chunk_coverage(first["required_ranges"], chunks, expected_source=(ROOT / path).read_bytes())
+            self.assertTrue(coverage["complete"], coverage)
+            selected = "".join(chunk["text"] for chunk in chunks)
+            self.assertIn("选定统一的 Python 或 MATLAB 绘图后端", selected)
+            self.assertIn("与数值求解后端分别选择", selected)
 
     def test_project_sources_keep_separate_snapshot_identity(self):
         with tempfile.TemporaryDirectory() as temporary:

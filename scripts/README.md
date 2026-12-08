@@ -68,6 +68,8 @@ python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.y
 
 按返回的 `chunk_count` 逐块取得，并核对 `required_ranges` 与全部已返回块的累计覆盖、源身份及 `coverage_issues`；单个块的 `remaining_ranges` 只描述该次返回的缺口。`writing_stage` 还需传入现有写作阶段的 `--stage-id`，`conditional` 需传入已按当前事实裁决的 `--condition`；未知条件仍为未解决。接口只返回正文，不执行门禁，也不以退出码 0 证明整个阶段通过。
 
+条件手册先返回前言和真实小节目录。按当前图的需要，用同一条件和路径加上实际标题，例如 `--heading "## 配色与线型"`；读取器返回该节和上级适用说明。普通必读来源仍按原计划取得。
+
 当前资源根的 reader 先核对计划版本、reading schema、现有 Authority fingerprint（含 resolver/reader 实现）及 canonical 写作阶段声明；旧计划或来源失配由助手重新运行 resolver，不能只改 YAML 的版本字段。已登记但缺失的可选竞赛 Pack 回退实际存在的通用来源，并报告 `resource_fallbacks`；必需 Authority、坏配置和越界路径仍阻断。
 
 读取 `origin=project` 的框架、状态或当前绘图源码时，另传 `--project-root <项目根>`；可用 `--origin project` 消除同路径歧义。项目根和当前状态字节/generation 必须与 `reading_plan.project_snapshot` 一致，读取前后重检来源。项目正文用 project snapshot 和文件摘要标识，`selected_commit` 为 null，`skill_source_commit` 仅标识规则来源；不能把 Skill commit 当作项目文件的 commit。没有唯一项目映射的符号别名继续报告 unresolved。接口不写文件或恢复未完成事务。

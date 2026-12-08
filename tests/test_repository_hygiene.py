@@ -195,9 +195,16 @@ class RepositoryHygieneTests(unittest.TestCase):
             self.assertNotIn("写入同级 `图表/`", text, relative)
             self.assertNotIn("figure_evidence.yaml", text, relative)
         matlab = read("templates/matlab/README.md")
-        self.assertIn("不自动关闭、创建图表子目录或批量导出", matlab)
-        authority = read("modules/04_figure_evidence.md")
-        self.assertIn("不自动创建图表子目录或批量导出图片", authority)
+        self.assertIn("默认保留可见图窗", matlab)
+        self.assertIn("项目级 `figures/`", matlab)
+        for name in ("q1_plot.m", "data_process.m"):
+            source = read(f"templates/matlab/{name}")
+            code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("%"))
+            with self.subTest(template=name):
+                self.assertIn('figure("Visible", "on"', code)
+                self.assertNotRegex(code, r"(?im)^\s*(?:close|mkdir|saveas|savefig|exportgraphics|print)\b")
+        export = read("templates/figure/chart_selection.md").split("## 导出与裁切", 1)[1]
+        self.assertIn("需要正式文件时，在确认后按要求导出", export)
 
     def test_current_generation_templates_do_not_emit_legacy_workbook_name(self) -> None:
         active_templates = (

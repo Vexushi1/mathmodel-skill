@@ -1,13 +1,8 @@
 %% q1_plot：问题一结果绘图入口（当前活动模板）
 % 放在“问题一求解/”，与已选主求解代码、主工作簿和q1_plot.m同目录；仅当 Analysis Necessity Gate=required 时才额外存在深化分析代码与工作簿。
 % 字段使用精确表头唯一匹配；期望列号仅用于结构漂移警告。
-% 先执行 modules/04_figure_evidence.md 的 Scientific Figure Synthesis Gate，识别 Evidence Structure；不要从本模板的示例函数反推最终图型。
-% 所有候选核心图执行 Basic-form Challenge 检查必要关系；清楚的 plain bar/line/scatter/box/histogram 可直接承担核心论证。
-% Composite Encoding 仅在真实互补信息和可读性增益同时存在时使用；同一 x/y 的线与点仍是一份证据，没有实际区间就不画带。
-% 选定视觉结构后进入 Scientific Rendering Profile，再通过 Figure Layout Gate 动态判断单图、1×2、2×1、1×3、2×2 或拆图。
-% 基础布局确定后执行 Figure Enhancement Gate；按需使用 Local Zoom、Small Multiples、Focus Highlighting、Semantic Background、Composite Diagnostic 或 Conditional 3D。
-% 视觉结构确定后再进入 Publication Rendering Grammar：palette profile / open-axis / adaptive canvas / legend strategy；不得反向用样式决定图型。
-% Enhancement 的实现模式参考 templates/figure/figure_enhancement_patterns.md。
+% 按 modules/04_figure_evidence.md 核对本问的数据来源、结论和绘图职责。
+% 选图与版式见 templates/figure/chart_selection.md，只有关键关系仍看不清时才取 templates/figure/figure_enhancement_patterns.md 对应段。
 % 正式论文图不设置整体 title/sgtitle；正式图题由 LaTeX/DOCX caption 承担，多面板按需只保留 a/b/c/d 等 panel label。
 
 clearvars;
@@ -91,10 +86,8 @@ if sortByX
     sourceRows = sourceRows(order);
 end
 
-%% 3. 结构读取示例——正式实例化时必须由 Scientific Figure Synthesis 结果替换/扩展
-% 本段只证明“真实字段读取 → 可见图窗 → caption-owned title → 显式配色与可调排版”链路可用，
-% 不是“所有题都画折线”的默认 Figure。若 Evidence Structure 是分布/空间/参数面/Pareto/诊断等，
-% 应按对应 Scientific Rendering Profile 改写本段，而不是机械沿用。
+%% 3. 使用已核实的字段绘图
+% 下文演示真实记录的曲线或散点。若结论涉及样本分布、空间关系、参数面或多目标权衡，按所选图族绘制。
 assert(isnumeric(seriesColors) && ismatrix(seriesColors) && size(seriesColors, 2) == 3 && ...
     size(seriesColors, 1) >= 1 && isreal(seriesColors) && ...
     all(isfinite(seriesColors(:))) && all(seriesColors(:) >= 0 & seriesColors(:) <= 1), ...

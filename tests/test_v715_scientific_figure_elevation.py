@@ -42,80 +42,48 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
         self.assertIn("`not_required`", readme)
         self.assertIn("不生成深化代码或工作簿", readme)
 
-    def test_figure_authority_has_synthesis_basic_form_composite_rendering_and_portfolio_gates(self):
+    def test_core_allows_simple_figures_and_requires_real_complementary_evidence(self):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        for token in (
-            "Scientific Figure Synthesis Gate",
-            "Basic-form Challenge",
-            "Composite Encoding Preference",
-            "Scientific Rendering Profiles",
-            "Figure Portfolio Scientific Quality Gate",
-            "Missing Scientific Evidence Check",
-            "F1 基础表达",
-            "F2 互补编码表达",
-            "F3 多结构综合表达",
-        ):
-            self.assertIn(token, module)
-        self.assertIn("不按图型复杂度分级", module)
-        self.assertIn("可以是正文核心 Figure", module)
-        self.assertIn("不是质量排序", module)
-        self.assertIn("不为填写合同凑第二候选", module)
-        self.assertIn("不以 plain 图数量或占比触发返工", module)
-        self.assertIn("不得设置图型种类、复杂度或 F2/F3 占比配额", module)
+        selection = module.split("## 选择图型和版式", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("单线、点图、条形或表已说清就采用", selection)
+        for condition in ("共同回答一个问题", "坐标和统计口径相容", "各部分能提供不同信息",
+                          "有可核对的区间、配对、阈值或分组依据"):
+            self.assertIn(condition, selection)
+        portfolio = module.split("## 将批准图片写入论文", 1)[1]
+        for condition in ("找到证据", "失败样本", "比较尺度", "删除重复表达", "取得真实来源"):
+            self.assertIn(condition, portfolio)
         self.assertNotIn("明明有更丰富证据，却只用一个普通柱状图", module)
 
-    def test_composite_patterns_cover_requested_high_information_figures(self):
-        module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        patterns = (ROOT / "templates/figure/figure_enhancement_patterns.md").read_text(encoding="utf-8")
+    def test_chart_families_describe_the_evidence_needed_for_optional_layers(self):
         chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
-        for token in (
-            "箱线 + 原始散点",
-            "小提琴 + 原始散点 + 中位数/四分位",
-            "折线 + CI/预测区间",
-            "热力图 + 等高线",
-            "Pareto + 推荐点 + Local Zoom",
-        ):
-            self.assertIn(token, module)
-        for token in (
-            "C1 Box + Raw Scatter",
-            "C2 Violin + Scatter + Median/Quartile",
-            "C5 Heatmap + Contour + Boundary + Point",
-            "C6 Pareto + Recommendation + Global/Detail",
-            "C7 Trajectory + Field + Boundary",
-        ):
-            self.assertIn(token, patterns)
-        self.assertIn("核心证据覆盖检查", chart)
-        self.assertIn("真实互补信息", module)
-        self.assertIn("组合后更易读", module)
-        for text in (module, patterns):
-            self.assertIn("没有实际区间就不画", text)
-            self.assertIn("没有真实配对就不画", text)
-        self.assertIn("加号不表示必须凑齐组件", patterns)
-        self.assertIn("相同 x/y 的线与点仍是一份证据", chart)
+        cases = {
+            "分布与样本": ("原始点", "中位数", "四分位距", "小提琴", "带宽"),
+            "拟合与预测": ("同一对象键", "等值线", "实际计算", "预测区间才画带"),
+            "时间与状态轨迹": ("缺测", "区间带仅连接", "缺带处仍保留有效中心值"),
+            "参数响应与可行域": ("规则网格", "热力图", "等值线", "可行侧"),
+            "优化与权衡": ("全部候选", "Pareto", "推荐点", "局部视图"),
+            "空间与网络": ("按真实数据叠加路径", "边界", "数值源"),
+            "比较与指标矩阵": ("唯一对象键配对", "单列未配对样本", "不可直接相连"),
+        }
+        for heading, requirements in cases.items():
+            section = chart.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+            with self.subTest(heading=heading):
+                for requirement in requirements:
+                    self.assertIn(requirement, section)
+        self.assertIn("同一组点连成线仍是一份数据", chart)
 
-    def test_matlab_guidance_keeps_simple_core_figures_and_conditional_composites(self):
+    def test_matlab_guidance_separates_evidence_choice_from_implementation(self):
         readme = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
-        authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        q1 = (ROOT / "templates/matlab/q1_plot.m").read_text(encoding="utf-8")
-        process = (ROOT / "templates/matlab/data_process.m").read_text(encoding="utf-8")
-        for token in ("modules/04_figure_evidence.md", "当前动作适用的完整原文",
-                      "Basic-form Challenge", "Composite Encoding Preference",
-                      "Figure Portfolio Scientific Quality Gate", "完整 Figure Layout Gate"):
-            self.assertIn(token, readme)
-        for text in (q1, process):
-            self.assertIn("Basic-form Challenge", text)
-            self.assertRegex(text, r"可(?:以)?直接承担核心")
-            self.assertIn("真实互补信息和可读性增益", text)
-            self.assertIn("没有实际区间就不画带", text)
-            self.assertNotIn("优先 Composite Encoding", text)
-        for token in ("可以直接承担核心论证", "真实互补信息和可读性增益",
-                      "没有实际区间就不画置信带", "不为填写合同凑第二候选",
-                      "不以 plain 图数量或占比触发返工", "不要求 hero panel、不对称布局"):
-            self.assertIn(token, authority)
+        self.assertIn("modules/04_figure_evidence.md", readme)
+        self.assertIn("figure/chart_selection.md#按证据选图", readme)
+        self.assertIn("figure/figure_enhancement_patterns.md", readme)
+        self.assertIn("线和点属于同一对象", readme)
         self.assertNotIn("优先 Composite Encoding", readme)
-        self.assertNotIn("只有数据结构本身确实是一维简单比较时", readme)
-        self.assertNotIn("如果大量都是 plain bar", readme)
-        self.assertNotIn("按 Evidence Structure 升级", process)
+        for name in ("q1_plot.m", "data_process.m"):
+            script = (ROOT / "templates/matlab" / name).read_text(encoding="utf-8")
+            with self.subTest(name=name):
+                self.assertIn("modules/04_figure_evidence.md", script)
+                self.assertNotIn("按 Evidence Structure 升级", script)
 
     def test_explicit_legacy_palette_remains_available_without_authority_default(self):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
@@ -123,9 +91,10 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
         style = (ROOT / "templates/matlab/hsk_apply_scientific_style.m").read_text(encoding="utf-8")
         for token in ("#1478FF", "#F04444", "#16B364", "#F79009", "#7A5AF8"):
             self.assertIn(token, profile)
-        self.assertIn("不设默认配色或默认 palette profile", module)
-        self.assertIn("不为单张图换色而破坏全文映射", module)
-        self.assertIn("红绿不承担唯一语义", module)
+        chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        self.assertIn("相同对象在全篇用一致的编码", module)
+        self.assertIn("仅以红绿区分类别", chart)
+        self.assertIn('profile (1,1) string = ""', profile)
         self.assertIn("palette.brightBlue = [20, 120, 255] / 255", profile)
         self.assertIn("palette.vividRed = [240, 68, 68] / 255", profile)
         self.assertIn("palette.lightGray", profile)
@@ -135,8 +104,8 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         q1 = (ROOT / "templates/matlab/q1_plot.m").read_text(encoding="utf-8")
         process = (ROOT / "templates/matlab/data_process.m").read_text(encoding="utf-8")
-        self.assertIn("不设置整体 `title` 或 `sgtitle`", module)
-        self.assertIn("不得仅为了美观使用 spline", module)
+        self.assertIn("正式图片不加总标题", module)
+        self.assertIn("连续平滑限于连续模型或实际输出的连续网格", module)
         for text in (q1, process):
             code = "\n".join(line.split("%", 1)[0] for line in text.splitlines())
             self.assertNotIn("title(", code)

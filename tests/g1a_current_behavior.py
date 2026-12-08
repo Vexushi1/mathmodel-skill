@@ -211,6 +211,31 @@ def state_schema_equivalent(reference_raw: bytes, candidate_raw: bytes) -> bool:
         return False
 
 
+def section_index_ranges(raw, path):
+    """Get the full introduction and the real H2–H6 heading lines from committed Markdown."""
+    titles = []
+    fence = None
+    for line_no, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+        match = re.match(r"^(`{3,}|~{3,})(.*)$", line.strip())
+        if match:
+            token, tail = match.groups()
+            if fence is None:
+                fence = token
+            elif token.startswith(fence) and not tail.strip():
+                fence = None
+        elif fence is None and re.match(r"^#{2,6}\s+\S", line):
+            titles.append(line_no)
+    if not titles:
+        raise ValueError(f"no section index headings: {path}")
+    ranges = [[1, titles[0]]]
+    for line_no in titles[1:]:
+        if line_no == ranges[-1][1] + 1:
+            ranges[-1][1] = line_no
+        else:
+            ranges.append([line_no, line_no])
+    return ranges
+
+
 def read_coverage(row, raw):
     """Describe the declared slice using the actual lines of this commit."""
     lines = raw.splitlines(keepends=True)
@@ -225,6 +250,15 @@ def read_coverage(row, raw):
         last = pair[1]
     if not selected:
         raise ValueError(f"empty reading range: {row['path']}")
+    if "section_index" in row["selectors"]:
+        if (set(row["selectors"]) != {"section_index"} or row["selectors"]["section_index"] is not True
+                or row.get("origin") != "skill" or not row["path"].endswith(".md")
+                or not isinstance(row.get("when"), str) or not row["when"].strip()
+                or row["resolution"] != "exact"):
+            raise ValueError(f"invalid conditional section index: {row['path']}")
+        if ranges != section_index_ranges(raw, row["path"]):
+            raise ValueError(f"incomplete or expanded section index: {row['path']}")
+        return sha256(b"".join(lines[number] for number in selected))
     selected_set = set(selected)
     selectors = row["selectors"].get("yaml_paths", [])
     if row["resolution"] == "exact" and selectors:
@@ -267,6 +301,8 @@ def current_case(case, checkout, coverage_cache):
         if len(hashes) != len(rows):
             raise ValueError(f"reading source identity count differs: {case['id']} {group}")
         for row, observed in zip(rows, hashes):
+            if group != "conditional" and "section_index" in row["selectors"]:
+                raise ValueError(f"section index must be conditional: {row['path']}")
             if row["origin"] != "skill":
                 raise ValueError(f"unexpected project read in stateless G1A case: {row['path']}")
             raw = checkout.source(row["path"])
