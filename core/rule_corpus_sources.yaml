@@ -1,67 +1,37 @@
-# Source roles for optional formal startup. Reading a conditional source never activates its stage.
-# Review each added path in mixed-use directories. Excerpt ranges use unique whole lines:
-# [start, following), with null at the file boundary. Keep the original preamble, parent
-# conditions and exceptions. Unlisted parts of mixed files retain their ordinary implementation,
-# example, historical or maintenance role. Only exact physical aliases share a reading body.
-schema_version: 1
-members:
-  entry:
-  - PROJECT_INSTRUCTIONS.md
+# 全仓文件按用途登记。正式开场按 public_reading 的顺序取原文。
+schema_version: 2
+sources:
+  business_core:
   - SKILL.md
-  - agents/openai.yaml
-  resource_use_conditions:
+  - core/bootstrap.yaml
+  - core/hsk_core_policy.md
+  - modules/01_problem_audit.md
+  - modules/02_model_design.md
+  - modules/03_solve_validate.md
+  - modules/04_figure_evidence.md
+  - modules/05_writing/paper_writing_protocol.md
+  - modules/06_review_delivery.md
+  conditional:
+  - PROJECT_INSTRUCTIONS.md
   - assets/figure_assets.yaml
   - assets/nature_figure/README.md
   - knowledge/case_memory/README.md
-  - knowledge/case_memory/schema.yaml
-  configuration:
   - config/competition_profiles.yaml
-  - config/prose_audit_patterns.yaml
-  - config/review_weights.json
-  contract:
-  - core/bootstrap.yaml
-  - core/case_memory_retrieval_contract.yaml
-  - core/claim_consumption_contract.yaml
-  - core/claim_evidence_contract.yaml
-  - core/code_quality_contract.yaml
-  - core/compile_profiles.yaml
   - core/global_preprocessing_contract.yaml
-  - core/hsk_core_policy.md
   - core/literature_research_contract.yaml
   - core/model_approval_contract.yaml
-  - core/model_code_conformance_contract.yaml
-  - core/module_manifest.yaml
   - core/numerical_verification_contract.yaml
-  - core/output_contract.yaml
-  - core/project_state.schema.yaml
-  - core/review_receipt_consumption_contract.yaml
-  - core/review_receipt_contract.yaml
-  - core/runtime_assurance_contract.yaml
-  - core/state_transition_contract.yaml
-  - core/task_taxonomy.yaml
   - core/user_execution_contract.yaml
-  - core/workbook_schema.yaml
-  - core/workflow_router.yaml
   - core/writing_reasoning_contract.yaml
   - core/writing_runtime_contract.yaml
-  delegated_compatibility:
-  - docs/v8_writing_migration.md
-  module:
-  - modules/01_problem_audit.md
-  - modules/02_model_design.md
   - modules/03_data_preprocessing.md
   - modules/03_result_analysis.md
-  - modules/03_solve_validate.md
-  - modules/04_figure_evidence.md
   - modules/05_latex_compile_quality.md
   - modules/05_writing/ai_cleanup.md
   - modules/05_writing/docx.md
   - modules/05_writing/latex.md
-  - modules/05_writing/paper_writing_protocol.md
   - modules/06_review/content_review.md
   - modules/06_review/final_delivery.md
-  - modules/06_review_delivery.md
-  conditional_pack:
   - packs/artifact/algorithm_flow.md
   - packs/artifact/case_memory_retrieval.md
   - packs/artifact/code.md
@@ -89,7 +59,6 @@ members:
   - packs/task/simulation.md
   - packs/task/spatial.md
   - packs/task/statistics_ml.md
-  conditional_template:
   - templates/code/hsk_pipeline/README.md
   - templates/code/matlab/README.md
   - templates/code/starter/README.md
@@ -135,98 +104,69 @@ members:
   - templates/problem/model_route_compare.md
   - templates/problem/requirement_coverage.md
   - templates/review/code_slimming.md
-  - templates/review/final_review_matrix.yaml
   - templates/review/result_analysis_check.md
-  - templates/review/result_manifest.yaml
   - templates/writing/abstract_result_check.md
   - templates/writing/caption_explanation.md
   - templates/writing/code_appendix_description.md
   - templates/writing/docx_check.md
-excerpts:
-  AGENTS.md:
-    role: entry
-    ranges:
-    - - null
-      - '## Repository modification tasks'
-  docs/semantic_state_runtime_refactor_plan.md:
-    role: delegated_compatibility
-    ranges:
-    - - null
-      - '## 0. 修改简报'
-    - - '# 4. 分阶段实施与 PR 切分'
-      - '## Phase A — Characterization / Regression Baseline'
-    - - '## Phase E — Artifact Naming Migration'
-      - '## Phase G — Competition Writing Runtime De-Hardcode'
-  modules/05_writing/references/model_construction_solution_rationale_examples.md:
-    role: example_use_conditions
-    ranges:
-    - - null
-      - '## 建立能回答问题的关系'
-  modules/05_writing/references/model_solution_reasoning_examples.md:
-    role: example_use_conditions
-    ranges:
-    - - null
-      - '## 从题目条件写出变量和约束'
-  templates/code/starter/analysis_comparison.py:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - from __future__ import annotations
-  templates/code/starter/q1_analysis.py:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - from __future__ import annotations
-  templates/plot/python/figure_patterns.py:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - from __future__ import annotations
-  templates/plot/python/data_process.py:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - from __future__ import annotations
-  templates/plot/python/q1_plot.py:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - 'def _numeric(value: object, *, missing: bool, context: str) -> float:'
-  templates/code/matlab/q1_solver.m:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - entrypoint = string(mfilename('fullpath')) + ".m";
-  templates/code/matlab/q1_analysis.m:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - entrypoint = string(mfilename('fullpath')) + ".m";
-  templates/code/matlab/analysis_comparison_example.m:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - entrypoint = string(mfilename('fullpath')) + ".m";
-  templates/matlab/q1_plot.m:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - clearvars;
-  templates/matlab/data_process.m:
-    role: implementation_use_conditions
-    ranges:
-    - - null
-      - clearvars;
-  scripts/semantic_identity.py:
-    role: implementation_protocol
-    ranges:
-    - - null
-      - 'class SemanticIdentityError(ValueError):'
-  scripts/validate_semantic_governance.py:
-    role: implementation_protocol
-    ranges:
-    - - null
-      - 'def load_yaml(path: Path) -> dict[str, Any]:'
+  - AGENTS.md
+  - modules/05_writing/references/model_construction_solution_rationale_examples.md
+  - modules/05_writing/references/model_solution_reasoning_examples.md
+  - templates/code/starter/analysis_comparison.py
+  - templates/code/starter/q1_analysis.py
+  - templates/plot/python/figure_patterns.py
+  - templates/plot/python/data_process.py
+  - templates/plot/python/q1_plot.py
+  - templates/code/matlab/q1_solver.m
+  - templates/code/matlab/q1_analysis.m
+  - templates/code/matlab/analysis_comparison_example.m
+  - templates/matlab/q1_plot.m
+  - templates/matlab/data_process.m
+  machine:
+  - agents/openai.yaml
+  - knowledge/case_memory/schema.yaml
+  - config/prose_audit_patterns.yaml
+  - config/review_weights.json
+  - core/case_memory_retrieval_contract.yaml
+  - core/claim_consumption_contract.yaml
+  - core/claim_evidence_contract.yaml
+  - core/code_quality_contract.yaml
+  - core/compile_profiles.yaml
+  - core/model_code_conformance_contract.yaml
+  - core/module_manifest.yaml
+  - core/output_contract.yaml
+  - core/project_state.schema.yaml
+  - core/review_receipt_consumption_contract.yaml
+  - core/review_receipt_contract.yaml
+  - core/runtime_assurance_contract.yaml
+  - core/state_transition_contract.yaml
+  - core/task_taxonomy.yaml
+  - core/workbook_schema.yaml
+  - core/workflow_router.yaml
+  - templates/review/final_review_matrix.yaml
+  - templates/review/result_manifest.yaml
+  - scripts/semantic_identity.py
+  - scripts/validate_semantic_governance.py
+  history:
+  - docs/v8_writing_migration.md
+  - docs/semantic_state_runtime_refactor_plan.md
+public_reading:
+- SKILL.md
+- path: core/bootstrap.yaml
+  ranges:
+  - [null, "authoritative_sources:"]
+  - ["startup_contract:", "entrypoints:"]
+- core/hsk_core_policy.md
+- modules/01_problem_audit.md
+- modules/02_model_design.md
+- modules/03_solve_validate.md
+- path: modules/03_result_analysis.md
+  ranges:
+  - [null, "## 设计并交付独立实验"]
+  - ["## 比较模型或算法", "### 实施比较"]
+- modules/04_figure_evidence.md
+- modules/05_writing/paper_writing_protocol.md
+- modules/06_review_delivery.md
 aliases:
   skills/mathmodel-skill/SKILL.md: SKILL.md
 excluded_trees:

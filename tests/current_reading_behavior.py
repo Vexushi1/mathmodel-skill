@@ -11,7 +11,7 @@ import yaml
 
 from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
 from shared_template_expectations import (
-    CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS,
+    CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS, RUNTIME,
     expected_cumcm_draft, expected_ranges, expected_review_sequence,
     remap_figure_rows, question_conditions, writing_declarations,
 )
@@ -109,8 +109,26 @@ def checked_metrics(record, checkout, reading):
     return expected
 
 
+STYLE_ONLY_CASES = {"style_current", "style_unscoped", "style_figure_drift", "style_no_approval"}
+
+
+def check_startup(case_id, plan, checkout):
+    if case_id in STYLE_ONLY_CASES and checkout.commit != REFERENCE:
+        expected = {"event": "visual_only_edit", "profile": "scoped", "reading": "current_action_text",
+                    "source_commit": checkout.commit, "status": "selection_only"}
+        startup = yaml.load(checkout.source("core/bootstrap.yaml"), Loader=LOADER)["startup_contract"]
+        if (startup["events"]["visual_only_edit"] != expected["profile"]
+                or startup["profiles"]["scoped"]["reading"] != expected["reading"]):
+            raise ValueError(f"{case_id}: visual-only startup differs from its Git authority")
+        if plan.pop("startup_reading", None) != expected:
+            raise ValueError(f"{case_id}: expected the scoped startup at the observed commit")
+    elif "startup_reading" in plan:
+        raise ValueError(f"{case_id}: unexpected startup selection")
+
+
 def checked_behavior(record, checkout, other):
     plan = deepcopy(record["plan"])
+    check_startup(record["id"], plan, checkout)
     reading = plan.pop("reading_plan")
     fingerprint = plan["assurance"]["authority_fingerprint"]
     if fingerprint != reading["authority_fingerprint"]:
@@ -183,6 +201,16 @@ def expect_review_stages(before, after, reference, candidate):
             raise ValueError("projected question conditions are reordered")
 
 
+def expect_writing_entry(projections, reference, candidate):
+    contracts = [yaml.load(checkout.source(RUNTIME), Loader=LOADER)["template_first_progressive_authoring"]
+                 for checkout in (reference, candidate)]
+    prior, current = contracts
+    for mirror in projections:
+        if mirror.get("resource_order_semantics") != prior["resource_order_semantics"]:
+            raise ValueError("reference writing entry differs from its Git contract")
+        mirror["resource_order_semantics"] = current["resource_order_semantics"]
+
+
 def compare_case(first, second, baseline, candidate):
     result = {"id": first["id"]}
     try:
@@ -193,6 +221,7 @@ def compare_case(first, second, baseline, candidate):
             projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],
                             reading["delegated_writing_sequence"]) for plan, reading in ((a, ar), (b, br))]
             expect_review_stages(*projections, baseline, candidate)
+            expect_writing_entry(projections[0], baseline, candidate)
             result["current_expectations"] = [
                 "shared CUMCM draft with no supplied edition",
                 "all three writing projections preserve current section selections, model branches, proof and algorithm evidence",

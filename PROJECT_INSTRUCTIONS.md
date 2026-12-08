@@ -4,22 +4,20 @@
 
 ## 网页和 App 项目指令
 
-将下面一段保存为项目指令，或随题目发送。新项目优先使用用户指定版本，未指定时使用 v11.6.4；已有项目沿用固定提交，明确升级后再切换。
+将下面一段保存为项目指令，或随题目发送。
 
 ```text
-使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用其固定提交。新项目将我选的提交链接、版本或 Release（未指定时用 v11.6.4）解析为完整 commit，固定后从该提交读取 SKILL.md、core/bootstrap.yaml 和全局规则。遵守平台和系统指令。
-若固定提交没有声明 v11_full_read，按该提交自己的启动合同工作。若已声明，我选择启用它。正式建模即使只做一问，也先取得全部现行规范原文。只查字段、修改已有图的配色、维护或咨询，按请求范围取读。局部任务转为正式建模时自动补齐全文，再推进对应动作。
-在此模式下，换阶段、换问、换章、新图或改变范围，先读取适用的完整原文。已知缺段就补取。跨会话恢复正式任务、只剩摘要或已说不清规则范围，重新取齐固定规范和完整《模型论文框架.md》，从框架恢复模型与人工批准，从实际工作簿读取数值。
-读齐 Skill 后直接审题。模型双审与明确批准按模型批准合同执行，用户运行数值代码，返回结果按结果交接合同核对并继续。
+使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用固定提交和启动约定。新项目把选定版本解析为完整 commit；未选版本时用 v11.6.4。先读该提交的 SKILL.md、core/bootstrap.yaml 和全局规则。
+固定提交提供 core/full_reading/README.md 时，正式建模即使只做一问，也按目录读齐公共分卷，再直接审题。字段咨询、维护或局部改图只读所需原文，转为正式建模时补齐公共分卷。旧版本按其原启动合同工作。
+换阶段、小问、章节、新图或范围时，先读适用的完整条款和当前证据。跨会话恢复正式任务、只剩摘要或范围不清时，重读公共分卷和完整《模型论文框架.md》。从框架恢复模型与明确批准，从已核对工作簿取数。
+助手交付经静态检查的代码，用户运行数值计算。模型双审、人工批准和返回结果验收按对应合同执行。
 ```
-
-升级时保留原项目状态与产物，按[迁移说明](docs/v11_0_0_migration.md)选择新提交。旧入口见[固定的 v10.35.3 指令](https://github.com/Vexushi1/mathmodel-skill/blob/4f765d3e1326d3ca7555933059e9313f99b86347/docs/stage_reading_execution_refactor_plan.md#132-可复制正文)。
 
 ## 启动与恢复
 
-1. 按固定提交的 `core/bootstrap.yaml` 选择启动范围，直接取得正文；阶段选段、条件补读和复用按 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 执行。方法见[阶段正文读取](scripts/README.md#阶段正文读取)。
+1. 正式开场按 [公共分卷目录](core/full_reading/README.md) 顺序读取各卷。切换动作时按 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 取所需完整原文。[阶段正文读取](scripts/README.md#阶段正文读取)
 2. 从当前 `模型论文框架.md` 恢复模型、双审、批准和证据位置，按 `core/model_approval_contract.yaml` 接续；实际工作簿按 `core/user_execution_contract.yaml#result_handoff` 核对。`state/project_state.yaml` 保存真实登记与机器结果。
-3. 显式机器诊断使用 `scripts/resolve_runtime.py`，传项目根与本次小问；调用启动选择时同时传 `--candidate-startup-event` 和 `--source-commit`。旧 `scripts/resolve_workflow.py` 保留无状态兼容。
+3. 显式机器诊断用 `scripts/resolve_runtime.py`，按需传项目根和当前小问。用 `--startup-event` 指定开场或恢复事件，`--source-commit` 绑定项目固定的完整提交。
 
 登记全部已确认小问及依赖，第一份真实 `proposed_model_spec` 形成后建立 State 与框架，可用 `scripts/initialize_project.py`。续做按当前请求和框架选问；resolver 传 `--question Qn`，单问产物检查用 `sync_project.py --question Qn`，项目级同步与正式 `docx/latex/submission` 检查覆盖全项目。
 

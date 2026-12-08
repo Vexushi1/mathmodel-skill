@@ -180,13 +180,13 @@ class TestA7EntryConsistency(unittest.TestCase):
     def test_entry_lint_rejects_an_unresolvable_startup_event(self):
         bootstrap_path = ROOT / "core/bootstrap.yaml"
         bootstrap = lint.load_structured(bootstrap_path)
-        bootstrap["startup_contract"]["candidate_events"]["formal_single_question"] = "removed_profile"
+        bootstrap["startup_contract"]["events"]["formal_single_question"] = "removed_profile"
         original = lint.load_structured
         with patch.object(lint, "load_structured", side_effect=lambda path:
                           bootstrap if path == bootstrap_path else original(path)):
             errors = []
             lint.check_skill_entrypoint_parity(errors)
-        self.assertIn("bootstrap candidate startup event must resolve to a declared profile", errors)
+        self.assertIn("bootstrap startup event must resolve to a declared profile", errors)
 
     def test_standalone_support_package_matches_canonical_workbook_validation(self):
         with tempfile.TemporaryDirectory() as tmp:

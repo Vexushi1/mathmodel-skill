@@ -4,7 +4,7 @@
 
 v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 LaTeX 写作按当前动作读取证明和算法规则。版本变化见 [Changelog](CHANGELOG.md#1164)。
 
-新项目在固定提交启用 `v11_full_read`。新赛题和正式单问先读齐规范，局部咨询和改图按范围取读。恢复正式项目时读齐固定规范与完整《模型论文框架.md》。工作顺序见[最短启动](#最短启动)。
+新项目按固定提交的启动合同工作。使用[公共分卷](core/full_reading/README.md)的版本，正式建模先读各卷，咨询和局部改图按需读取。工作顺序见[最短启动](#最短启动)。
 
 ## 文献研究：模型设计实际研究与显式只读核验
 
@@ -31,7 +31,7 @@ v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 L
 ## 最短启动
 
 1. 网页、App 和插件共用启动合同。插件从 `SKILL.md` 或 `skills/mathmodel-skill/SKILL.md` 进入，两条路径均以同一固定提交的 `core/bootstrap.yaml` 和全局规则决定开场。
-2. 选用 v11_full_read 全文入口后，正式赛题先取齐规范原文。单独查询字段或修改定型图配色只处理当前请求。阶段间重取与恢复由同一启动合同和 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 衔接。
+2. 正式建模按 [公共分卷目录](core/full_reading/README.md) 读齐各卷。字段咨询和局部改图只读所需条款。恢复正式项目时重读公共分卷和完整《模型论文框架.md》。
 3. 读齐 Skill 后直接审题。已有项目按 `core/model_approval_contract.yaml` 恢复批准，按 `core/user_execution_contract.yaml#result_handoff` 读取真实结果。需要机器诊断时使用 `scripts/resolve_runtime.py`。[助手工具与阶段导航](scripts/README.md#阶段正文读取)
 
 用户按 `full_fidelity` 运行实际 Python/MATLAB 数值入口并返回工作簿；绘图时运行脚本、查看图窗、调整并按需导出。交付检查、返回验收、同步、论文审计／编译和包验证由助手完成，分工统一见 [执行 Authority](core/user_execution_contract.yaml)。日常无需另装 Skill 校验环境或提交 checker 报告；求解入口出现缺包或路径错误时，再针对实际问题排查。

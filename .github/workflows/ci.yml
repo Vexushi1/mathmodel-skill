@@ -102,6 +102,8 @@ jobs:
         run: python scripts/resolve_runtime.py full_solution --primary mechanism --secondary optimization --competition CUMCM
       - name: Legacy resolver compatibility smoke
         run: python scripts/resolve_workflow.py problem_analysis --primary mechanism --competition CUMCM
+      - name: Verify public volumes and same-task reading budgets
+        run: python .github/maintenance/v12_reading_baseline.py . --candidate-commit "$HSK_SOURCE_SHA"
 
   python-targeted:
     name: Windows Python targeted checks

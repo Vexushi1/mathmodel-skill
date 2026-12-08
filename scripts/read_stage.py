@@ -67,16 +67,21 @@ def verify_plan_context(root: Path, plan: dict[str, Any], selected_commit: str) 
     return router["reading_policy"].get("profiles", {})
 
 
-def verify_checkout(root: Path, selected_commit: str) -> str:
-    if not re.fullmatch(r"[0-9a-fA-F]{40}", selected_commit):
-        raise ValueError("a full 40-character selected source commit is required")
+def checkout_commit(root: Path) -> str:
     result = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "HEAD"],
         capture_output=True, text=True, check=False,
     )
-    if result.returncode != 0:
-        raise ValueError("source checkout identity could not be verified")
     current = result.stdout.strip()
+    if result.returncode or not re.fullmatch(r"[0-9a-fA-F]{40}", current):
+        raise ValueError("source checkout identity could not be verified")
+    return current
+
+
+def verify_checkout(root: Path, selected_commit: str) -> str:
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", selected_commit):
+        raise ValueError("a full 40-character selected source commit is required")
+    current = checkout_commit(root)
     if current.lower() != selected_commit.lower():
         raise ValueError(f"source checkout changed: selected {selected_commit}, current {current}")
     return current
@@ -170,7 +175,9 @@ def select_sources(
     stage = _stage(plan, stage_id)
     entries = list(stage.get("read_now", []))
     if stage_id == "question_model_solution_result_validation":
-        entries = list((stage.get("before_write_preflight") or {}).get("read_now", [])) + entries
+        preflight = stage.get("before_write_preflight") or {}
+        contract = [preflight["contract"]] if preflight.get("contract") else []
+        entries = contract + list(preflight.get("read_now", [])) + entries
     branches = stage.get("conditional_reads_before_relevant_passage") or {}
     if condition:
         if condition not in branches:

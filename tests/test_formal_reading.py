@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from formal_reading import MANIFEST_PATH, PinnedCorpus
-from rule_corpus import DECLARATION, REGISTRY_PATH, part_header
+from rule_corpus import CONTENTS, DECLARATION, REGISTRY_PATH, contents_text, part_header
 
 
 class FormalReadingTests(unittest.TestCase):
@@ -40,8 +40,8 @@ class FormalReadingTests(unittest.TestCase):
         self.save(self.source, raw)
         self.save(self.alias, raw)
         self.save(DECLARATION, json.dumps({"rule_corpus": REGISTRY_PATH}).encode())
-        registry = {"schema_version": 1, "members": {"contract": [self.source]},
-                    "aliases": {self.alias: self.source}, "excerpts": {}, "excluded_trees": {},
+        registry = {"schema_version": 2, "sources": {"business_core": [self.source]},
+                    "aliases": {self.alias: self.source}, "public_reading": [self.source], "excluded_trees": {},
                     "excluded": {"metadata": [DECLARATION, REGISTRY_PATH]}}
         registered = json.dumps(registry).encode()
         self.save(REGISTRY_PATH, registered)
@@ -53,7 +53,7 @@ class FormalReadingTests(unittest.TestCase):
             path = f"core/full_reading/volumes/{i:03}.md"
             first_line = raw[:offset].count(b"\n") + 1
             last_line = raw[:offset + len(body) - 1].count(b"\n") + 1
-            header = part_header(self.source, "contract", offset, first_line)
+            header = part_header(self.source, "business_core", offset, first_line)
             framed = header + body
             self.save(path, framed)
             self.volumes.append({"path": path, "bytes": len(framed), "sha256": sha256(framed).hexdigest()})
@@ -64,10 +64,11 @@ class FormalReadingTests(unittest.TestCase):
                          "registry": {"path": REGISTRY_PATH, "sha256": sha256(registered).hexdigest(),
                                       "git_blob_sha1": sha1(f"blob {len(registered)}\0".encode() + registered).hexdigest()},
                          "volumes": self.volumes, "sources": [{
-            "path": self.source, "role": "contract", "aliases": [self.alias], "bytes": len(raw), "sha256": sha256(raw).hexdigest(),
+            "path": self.source, "role": "business_core", "aliases": [self.alias], "bytes": len(raw), "sha256": sha256(raw).hexdigest(),
             "git_blob_sha1": sha1(f"blob {len(raw)}\0".encode("ascii") + raw).hexdigest(), "parts": locations,
         }]}
         self.save(MANIFEST_PATH, json.dumps(self.manifest).encode("utf-8"))
+        self.save(CONTENTS, contents_text([row["path"] for row in self.volumes], self.manifest["sources"], lambda path: raw).encode("utf-8"))
         self.pin = self.commit()
         self.corpus = PinnedCorpus(self.root, self.pin)
 
@@ -238,6 +239,17 @@ class FormalReadingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PinnedCorpus(self.root, pin)
 
+    def test_public_directory_lists_every_volume_in_order(self):
+        lines = (self.root / CONTENTS).read_bytes().splitlines(keepends=True)
+        for changed in (lines[:-1], lines[:-2] + list(reversed(lines[-2:])), lines + lines[-1:]):
+            with self.subTest(changed=changed):
+                self.save(CONTENTS, b"".join(changed))
+                with self.assertRaisesRegex(ValueError, "volume directory"):
+                    PinnedCorpus(self.root, self.commit())
+        (self.root / CONTENTS).unlink()
+        with self.assertRaisesRegex(ValueError, "volume directory"):
+            PinnedCorpus(self.root, self.commit())
+
     def test_replaced_volume_with_matching_manifest_digest_still_needs_original_source_bytes(self):
         body = self.response(1)["text"].replace("零", "无").encode()
         row = self.manifest["volumes"][1]
@@ -260,7 +272,7 @@ class FormalReadingTests(unittest.TestCase):
         self.assertEqual(corpus.verify([claimed], 0, 24)["verified_volume_count"], 0)
         self.save(self.alias, b"changed alias")
         pin = self.commit()
-        with self.assertRaisesRegex(ValueError, "source differs"):
+        with self.assertRaisesRegex(ValueError, "alias differs"):
             PinnedCorpus(self.root, pin)
 
 

@@ -1,10 +1,10 @@
 interface:
   display_name: "HSK 数学建模 Skill"
-  short_description: "按启动合同读取规则、条件驱动结构化简、最小充分主模型、结构匹配求解与科研交付"
+  short_description: "按题目条件简化模型，只保留解题所需的变量和约束，按模型结构选求解方法"
   default_prompt: >-
     Use $mathmodel-skill at the project pin. Read core/bootstrap.yaml#startup_contract and core/hsk_core_policy.md.
-    New projects select v11_full_read when supported. For web and App instructions, see PROJECT_INSTRUCTIONS.md#web-app-start.
-    Read the selected originals. Formal recovery includes the complete 模型论文框架.md.
+    For formal modeling, read every volume in core/full_reading/README.md and audit the problem. See PROJECT_INSTRUCTIONS.md#web-app-start.
+    For local edits, read the affected sections. On formal recovery, reread the volumes and the complete 模型论文框架.md.
     Follow core/model_approval_contract.yaml for two independent reviews and explicit user approval.
     The user runs the numerical code. Verify returned workbooks under core/user_execution_contract.yaml#result_handoff.
     For explicit machine validation, execute every pre_delivery_gates entry from scripts/resolve_runtime.py in resolver order.

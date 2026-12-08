@@ -32,7 +32,7 @@ project_memory_contract:
       request_pattern: '(?:跨(?:聊天|会话)|新(?:聊天|会话)).{0,12}(?:接续|交接|恢复|继续)|(?:handoff|resume).{0,12}(?:another|new) (?:chat|session)'
     long_context_recovery:
       startup_events: [formal_context_lost]
-      request_pattern: '(?:上下文|对话记录).{0,10}(?:丢失|压缩|中断|恢复)|(?:恢复|重建).{0,8}(?:完整上下文|项目上下文)|context (?:loss|recovery)'
+      request_pattern: '(?:上下文|对话记录).{0,10}(?:丢失|压缩|中断|恢复)|(?:恢复|重建).{0,8}(?:完整上下文|项目上下文)|只剩(?:下)?(?:一份|一段)?摘要|(?:正式(?:任务|项目)|原任务).{0,12}范围(?:不清|不明)|context (?:loss|recovery)'
     full_paper_writing:
       intents: [latex, docx, full_workflow]
       request_pattern: '(?:撰写|写|起草|生成|完成|组装|编写).{0,12}(?:全文|全篇|整篇|整稿|完整(?:的)?(?:论文|文稿))|(?:全文|全篇|整篇|整稿|论文全稿).{0,8}(?:写作|撰写|起草|组装)|(?:write|draft|assemble).{0,12}(?:entire|whole|full|complete) (?:paper|manuscript)'
@@ -477,6 +477,8 @@ reading_policy:
     condition: current_project_selection_missing_historical_or_conflicted
     boundary: navigation_only; inspect_is_read_only; select_and_migrate_require_their_own_explicit_project_decision
   scope_signals:
+    question_writing_only: '(?:请)?(?:按(?:照)?(?:国赛|CUMCM)?(?:LaTeX)?模板)?(?:撰写|起草|编写|写作|写){question}(?:的)?(?:(?:正文|章节|模型建立|模型构建|模型|算法|求解|结果|分析|验证|检验)(?:[、与和及或，,])?)*[。.!！]?'
+    primary_code_only: '(?:请|帮我|请帮我)?(?:按(?:已批准|获批)(?:的)?模型)?(?:交付|编写|生成|给出|提供|输出|写出|写)?(?:为)?(?:{question}(?:的)?)?(?:用|使用)?(?:Python)?(?:编写|生成)?(?:主求解|主计算)(?:代码|脚本|程序|入口)[。.!！]?'
     result_only: '(仅|只)(同步|更新|登记)(已验收|当前|本问)?结果摘要'
     style_only: '(仅|只)(修改|改|调整).{0,18}(配色|颜色|线宽|字体|字号|图例|间距)'
     new_figure: '(?:新增|补充|添加|新建|设计|再画|再绘制)(?:一张|一幅|一个|两张|两幅|几张|一组)?(?:新|新的)?(?:结果|分析|诊断|比较|敏感性|稳健性)?(?:图|图表|图形)'
@@ -491,6 +493,54 @@ reading_policy:
     - {path: core/hsk_core_policy.md}
     - {path: core/workflow_router.yaml, yaml_paths: [reading_policy.boundaries]}
   profiles:
+    ordinary_question_writing:
+      needs_current_project: true
+      required_verified_artifacts: [locked_model_spec, validated_results]
+      read_now:
+        - path: core/writing_runtime_contract.yaml
+          yaml_paths: [principles, required_runtime_inputs, carrier_conditional_inputs, current_question_evidence_bundle, template_first_progressive_authoring.hard_rules, semantic_capabilities.load_full_reasoning_authority_when_any, full_authority_fallback]
+    approved_python_primary:
+      needs_current_project: true
+      required_verified_artifacts: [locked_model_spec]
+      read_now:
+        - {path: modules/03_solve_validate.md}
+        - {path: packs/artifact/code.md}
+        - {path: core/model_approval_contract.yaml, yaml_paths: [human_approval.explicit_only, human_approval.prerequisite, human_approval.binding, human_approval.resume_rule, human_approval.machine_binding_rule, lock_semantics, stale_policy]}
+        - {path: core/global_preprocessing_contract.yaml, yaml_paths: [source_policy, downstream_contract.solve_scripts, downstream_contract.source_selection, downstream_contract.rules]}
+        - path: core/user_execution_contract.yaml
+          yaml_paths:
+            - default_mode
+            - assistant_policy
+            - full_fidelity_flags
+            - result_handoff
+            - code_bundle
+            - code_delivery.data_identity_mode
+            - code_delivery.stage_activation.primary
+            - code_delivery.runtime_metadata
+            - code_delivery.standalone_files_forbidden_by_default
+            - code_delivery.canonical_required_config_fields
+            - code_delivery.policy_inherited_config_fields
+            - code_delivery.backend_config
+            - code_delivery.run_receipt_protocol
+            - code_delivery.stage_required_config_fields
+            - code_delivery.primary_quality_protocol_version
+            - code_delivery.approved_primary_quality
+            - code_delivery.execution_scale
+            - code_delivery.primary_quality_protocol_marker_scope
+            - code_delivery.primary_quality_protocol_binding
+            - code_delivery.no_placeholder_markers
+            - three_stage_policy.primary
+            - three_stage_policy.isolation
+            - returned_workbook.required_items
+            - returned_workbook.versioned_receipt
+            - returned_workbook.stage_required_items
+        - {path: core/code_quality_contract.yaml}
+        - {path: core/numerical_verification_contract.yaml}
+        - path: core/workbook_schema.yaml
+          yaml_paths: [global_rules, capability_contract.required_sheets, solution_workbook.filename, solution_workbook.role, solution_workbook.common_required_sheets, solution_workbook.common_recommended_sheets]
+          question_profiles: {objective: solution_workbook.objective_profiles, structures: solution_workbook.structure_profiles}
+        - {path: core/output_contract.yaml, yaml_paths: [per_question.solver_scripts, per_question.mandatory_workbooks, per_question.stage_policy, per_question.auxiliary_source_contract]}
+        - {path: templates/code/starter/README.md, headings: ['## 生成本问主入口', '## 选择运行回执']}
     case_memory_retrieve:
       read_now:
         - {path: packs/artifact/case_memory_retrieval.md}

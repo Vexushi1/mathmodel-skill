@@ -36,6 +36,34 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertTrue(result["pass"], result)
         self.assertTrue(all(item["delta"] == 0 for item in result["metrics"].values()))
 
+    def test_style_startup_selection_and_other_actions(self):
+        expected_ids = {9: "style_current", 10: "style_unscoped", 12: "style_figure_drift", 13: "style_no_approval"}
+        for index, case_id in expected_ids.items():
+            observation = worker(ROOT, index)
+            self.assertEqual(observation["id"], case_id)
+            checked = compare_case(observation, observation, self.checkout, self.checkout)
+            self.assertTrue(checked["pass"], checked)
+            for change in ("missing", "event", "profile", "reading", "source_commit", "status", "volume_index"):
+                with self.subTest(case=case_id, change=change):
+                    altered = deepcopy(observation)
+                    plan = altered["plan"]
+                    if change == "missing":
+                        del plan["startup_reading"]
+                    else:
+                        plan["startup_reading"][change] = "unexpected"
+                    result = compare_case(observation, altered, self.checkout, self.checkout)
+                    self.assertFalse(result["pass"], result)
+                    self.assertIn("expected the scoped startup", result["invalid_observation"])
+        smoothing = worker(ROOT, 11)
+        self.assertEqual(smoothing["id"], "style_data_change")
+        for original in (smoothing, self.original):
+            self.assertNotIn("startup_reading", original["plan"])
+            spurious = deepcopy(original)
+            spurious["plan"]["startup_reading"] = observation["plan"]["startup_reading"]
+            result = compare_case(original, spurious, self.checkout, self.checkout)
+            self.assertFalse(result["pass"], result)
+            self.assertIn("unexpected startup selection", result["invalid_observation"])
+
     def test_current_model_prose_keeps_complete_selection_and_other_checks(self):
         path = "modules/02_model_design.md"
         with tempfile.TemporaryDirectory(prefix="p2-current-model-") as directory:
@@ -471,7 +499,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         for mirror in ("writing_runtime", "runtime_plan.writing_runtime", "delegated_writing_sequence"):
             for mode in ("extra", "duplicate", "missing", "order", "preload", "stage",
                          "publication", "mechanism_condition", "mechanism_source", "run_now",
-                         "condition_order", "condition_missing", "condition_extra", *question_mutations):
+                         "entry_semantics", "condition_order", "condition_missing", "condition_extra", *question_mutations):
                 with self.subTest(mirror=mirror, mode=mode):
                     candidate = deepcopy(reference)
                     plan = candidate["plan"]
@@ -487,6 +515,8 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         triggers.pop()
                     elif mode == "order":
                         triggers.reverse()
+                    elif mode == "entry_semantics":
+                        current["resource_order_semantics"] = "unregistered"
                     elif mode == "preload":
                         current["full_reasoning_authority_preloaded"] = True
                     elif mode == "stage":
@@ -524,7 +554,8 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                     if mode == "condition_order":
                         self.assertIn("reordered", result["invalid_observation"])
                         continue
-                    field = ("full_reasoning_authority_preloaded" if mode == "preload" else
+                    field = ("resource_order_semantics" if mode == "entry_semantics" else
+                             "full_reasoning_authority_preloaded" if mode == "preload" else
                              "fallback_triggers" if mode in {"extra", "duplicate", "missing", "order"}
                              else "authoring_sequence")
                     differences = result["reading_differences"] if mirror == "delegated_writing_sequence" else result["resolver_differences"]

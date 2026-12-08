@@ -32,10 +32,12 @@ class CurrentSourceSpanTests(unittest.TestCase):
 
     def test_formal_corpus_returns_every_registered_whole_source_in_full(self):
         registry = yaml.safe_load((ROOT / REGISTRY_PATH).read_bytes())
-        required = {path for paths in registry["members"].values() for path in paths}
-        self.assertTrue({"templates/code/starter/README.md", "templates/code/matlab/README.md"} <= required)
+        required = {item for item in registry["public_reading"] if isinstance(item, str)}
+        starters = {"templates/code/starter/README.md", "templates/code/matlab/README.md"}
+        self.assertTrue(starters <= set(registry["sources"]["conditional"]))
         catalog, volumes = build_corpus(ROOT)
         sources = {row["path"]: row for row in catalog["sources"]}
+        self.assertTrue(starters.isdisjoint(sources))
         for path in sorted(required):
             with self.subTest(path=path):
                 parts = sources[path]["parts"]

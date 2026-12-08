@@ -2,8 +2,7 @@
 
 当前 Skill 版本：11.6.4
 
-本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。
-兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。
+正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。
 
 ## Active Runtime & Reference
 
@@ -50,6 +49,7 @@
 - `core/claim_evidence_contract.yaml`
 - `core/code_quality_contract.yaml`
 - `core/compile_profiles.yaml`
+- `core/full_reading/README.md`
 - `core/full_reading/manifest.json`
 - `core/full_reading/volumes/001.md`
 - `core/full_reading/volumes/002.md`
@@ -58,82 +58,6 @@
 - `core/full_reading/volumes/005.md`
 - `core/full_reading/volumes/006.md`
 - `core/full_reading/volumes/007.md`
-- `core/full_reading/volumes/008.md`
-- `core/full_reading/volumes/009.md`
-- `core/full_reading/volumes/010.md`
-- `core/full_reading/volumes/011.md`
-- `core/full_reading/volumes/012.md`
-- `core/full_reading/volumes/013.md`
-- `core/full_reading/volumes/014.md`
-- `core/full_reading/volumes/015.md`
-- `core/full_reading/volumes/016.md`
-- `core/full_reading/volumes/017.md`
-- `core/full_reading/volumes/018.md`
-- `core/full_reading/volumes/019.md`
-- `core/full_reading/volumes/020.md`
-- `core/full_reading/volumes/021.md`
-- `core/full_reading/volumes/022.md`
-- `core/full_reading/volumes/023.md`
-- `core/full_reading/volumes/024.md`
-- `core/full_reading/volumes/025.md`
-- `core/full_reading/volumes/026.md`
-- `core/full_reading/volumes/027.md`
-- `core/full_reading/volumes/028.md`
-- `core/full_reading/volumes/029.md`
-- `core/full_reading/volumes/030.md`
-- `core/full_reading/volumes/031.md`
-- `core/full_reading/volumes/032.md`
-- `core/full_reading/volumes/033.md`
-- `core/full_reading/volumes/034.md`
-- `core/full_reading/volumes/035.md`
-- `core/full_reading/volumes/036.md`
-- `core/full_reading/volumes/037.md`
-- `core/full_reading/volumes/038.md`
-- `core/full_reading/volumes/039.md`
-- `core/full_reading/volumes/040.md`
-- `core/full_reading/volumes/041.md`
-- `core/full_reading/volumes/042.md`
-- `core/full_reading/volumes/043.md`
-- `core/full_reading/volumes/044.md`
-- `core/full_reading/volumes/045.md`
-- `core/full_reading/volumes/046.md`
-- `core/full_reading/volumes/047.md`
-- `core/full_reading/volumes/048.md`
-- `core/full_reading/volumes/049.md`
-- `core/full_reading/volumes/050.md`
-- `core/full_reading/volumes/051.md`
-- `core/full_reading/volumes/052.md`
-- `core/full_reading/volumes/053.md`
-- `core/full_reading/volumes/054.md`
-- `core/full_reading/volumes/055.md`
-- `core/full_reading/volumes/056.md`
-- `core/full_reading/volumes/057.md`
-- `core/full_reading/volumes/058.md`
-- `core/full_reading/volumes/059.md`
-- `core/full_reading/volumes/060.md`
-- `core/full_reading/volumes/061.md`
-- `core/full_reading/volumes/062.md`
-- `core/full_reading/volumes/063.md`
-- `core/full_reading/volumes/064.md`
-- `core/full_reading/volumes/065.md`
-- `core/full_reading/volumes/066.md`
-- `core/full_reading/volumes/067.md`
-- `core/full_reading/volumes/068.md`
-- `core/full_reading/volumes/069.md`
-- `core/full_reading/volumes/070.md`
-- `core/full_reading/volumes/071.md`
-- `core/full_reading/volumes/072.md`
-- `core/full_reading/volumes/073.md`
-- `core/full_reading/volumes/074.md`
-- `core/full_reading/volumes/075.md`
-- `core/full_reading/volumes/076.md`
-- `core/full_reading/volumes/077.md`
-- `core/full_reading/volumes/078.md`
-- `core/full_reading/volumes/079.md`
-- `core/full_reading/volumes/080.md`
-- `core/full_reading/volumes/081.md`
-- `core/full_reading/volumes/082.md`
-- `core/full_reading/volumes/083.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`
@@ -384,6 +308,7 @@
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/maintenance/core-skill-dedup-plan.md`
 - `.github/maintenance/v12-batch-a-baseline.md`
+- `.github/maintenance/v12-batch-c-reading.md`
 - `.github/maintenance/v12_reading_baseline.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
@@ -754,9 +679,9 @@
 - `docs/phase_i_v9_applicability_renewal.md`
 - `docs/phase_i_v9_release_carrier_transition.md`
 - `docs/phase_i_v9_release_closure.md`
-- `docs/semantic_state_runtime_refactor_plan.md`（正式读取：选段）
+- `docs/semantic_state_runtime_refactor_plan.md`
 - `docs/v11_0_0_migration.md`
-- `docs/v8_writing_migration.md`（正式读取：全文）
+- `docs/v8_writing_migration.md`
 - `docs/v970_solver_backends_migration.md`
 
 ## Historical Maintenance Provenance

@@ -17,6 +17,7 @@ on:
       - HSK_TEMPLATE_INDEX_V622.md
       - MANIFEST.sha256
       - core/stage_reading_guide.md
+      - core/full_reading/README.md
       - core/full_reading/manifest.json
       - "core/full_reading/volumes/[0-9][0-9][0-9].md"
       - knowledge/case_memory/index.json

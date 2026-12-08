@@ -179,7 +179,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
         self.assertNotIn("Q3独有正文", selected)
         for request, options in (
             ("请对论文全文进行终审。", {}),
-            ("继续。", {"candidate_startup_event": "formal_context_lost", "source_commit": self.commit}),
+            ("继续。", {"startup_event": "formal_context_lost", "source_commit": self.commit}),
         ):
             plan = self.resolve("review", request, question="Q2", **options)
             self.assertEqual(plan["reading_plan"]["framework_read"]["scope"], "full")
@@ -326,7 +326,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
             ("figures", "只改现有图的配色与线宽，保持数据和坐标口径不变。", None, "figure_style"),
         ):
             with self.subTest(intent=intent, startup=startup):
-                options = {"candidate_startup_event": startup, "source_commit": self.commit} if startup else {}
+                options = {"startup_event": startup, "source_commit": self.commit} if startup else {}
                 plan = self.resolve(intent, request, **options)
                 reading = plan["reading_plan"]
                 self.assertEqual(reading["framework_read"]["status"], "planned")
@@ -355,7 +355,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
     def test_recovery_needs_current_framework_and_rejects_changed_source(self):
         for startup, event in (("cross_chat_formal_resume", "cross_chat_handoff"),
                                ("formal_context_lost", "long_context_recovery")):
-            plan = self.resolve("review", "继续。", question=None, candidate_startup_event=startup,
+            plan = self.resolve("review", "继续。", question=None, startup_event=startup,
                                 source_commit=self.commit)
             self.assertEqual(plan["reading_plan"]["framework_read"]["event"], event)
             self.assertEqual(self.consume(plan).encode("utf-8"), self.framework.read_bytes())

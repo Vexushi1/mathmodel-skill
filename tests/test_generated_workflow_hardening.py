@@ -65,6 +65,7 @@ class TestGeneratedWorkflowHardening(unittest.TestCase):
         path = "core/full_reading"
         events = self.workflow.get("on", self.workflow.get(True))
         ignored = events["push"]["paths-ignore"]
+        self.assertIn(f"{path}/README.md", ignored)
         self.assertIn(f"{path}/manifest.json", ignored)
         self.assertIn(f"{path}/volumes/[0-9][0-9][0-9].md", ignored)
         step = next(step for step in self.jobs["refresh-feature-branch"]["steps"]
