@@ -22,7 +22,7 @@
 
 **删除原则。** 对每个拟删项问一句：去掉它以后，哪一种以前会被发现的错误还能从哪里发现？能定位同一真实工件和有效检查的，合并重复实现。只负责识别旧编码的，连同生成与分派一起退出新主线。仍独占某种判断的，先用当前术语实现这项判断，再退役旧入口。只有“曾经出现过”“文件名带 v8”“脚本很多”，均不足以裁定删除。
 
-**交付顺序**　A 冻结基线 → H 修复附件输入 → B 重写全部活动业务正文 → C 接通单一分卷 → D1 迁移验收能力 → D2 删除旧协议 → E 同题验收与发布。v12.1 单列两项检测增强，见第四节末。发布 v12.0.0 的判断依据为第八节的实物检查、功能对照和分阶段读取预算。
+**交付顺序**　A 冻结基线、建立集成分支与治理范围 → B 重写活动正文并迁移读段 → C 接通业务分卷与阶段读取 → D1/H 一次切换现行回执和附件输入 → D2 退役旧协议 → E 同题演练与发布。A 先定原件及已验工件的验收样例，D1/H 接通统一的输入接口。v12.1 的两项增强见 §4.4。
 
 ## 二、读取成本与开场范围
 
@@ -66,6 +66,19 @@
 
 单份预算的下沿用于估算，不设最低字数。其余六份来源按原大小共 **46,056 B**，三份按上表重写后，九份合计约 **87,056–99,056 B**。即使将下表 17,804 B 混合合同选段全部另加，仍为 **104,860–116,860 B**。此试算固定其他六份，实际会重编入口、归并独有条款、按条件下沉具体细则。旧九份字节和可能迁入的文字均只计算一次。B 核整份正文，C 用固定版大小限制重建，E 实测到首个实际产出的累计量。
 
+**分卷压力试验。** 12 KiB 等于 12,288 B。固定版会优先把能独占一卷的短来源放在同一卷。按 manifest 顺序，入口、bootstrap、全局政策共 24,143 B，含卷头占三卷 24,375 B，三卷空余 12,489 B。用固定版 `_Volumes.add` 比较下表各组候选长度。[分卷策略][builder]
+
+| 固定条件或改动 | 净正文 B | 实装卷数 |
+|---|---:|---:|
+| 其余六份用原文，02、04、05A 取各自上沿 | 99,056 | 10 |
+| 再添下一表六份选段；全部并入 05A／分别按六个来源附在末尾 | 116,860 | 11／12 |
+| 六段分别附在末尾，再加一份 3,140 B 测试段 | 120,000 | 12 |
+| 三份入口试按 1,600／2,400／6,000 B，六段仍附末尾。03B 的 2,709 B 置于六段之后／按原位置置于 02 与 03A 之间 | 105,426 | 10／11 |
+
+九份来源保留原相对顺序，新增选段按各行所列位置装入，使用真实路径和角色，待写部分用每行 79 个 ASCII 字符加 LF、尾部补足目标长度的载荷模拟。各行是长度试验，尚未产出 v12 正文。03B 的触发段占 1,684 B，区分多模型与多算法的原文选段占 1,025 B；B 将主流程交接写入核心，实验细则在命中后补读。C 按各条款的最终权威位置和阅读顺序重建；缺卷或多卷须从实际切分与正文查原因。[深化触发与比较类型][new03b]
+
+**B、C 的处理。** B 将三份入口的公共文字合计控制在 11,000 B 以内，实装一卷。bootstrap 的 `entrypoints` 为 1,708 B，`compatibility` 为 605 B；另有权威导航和维护声明。保留定位与批准所需的短指针，命令表给工具，历史说明归原 pin。C 先用实际正文打包。若短来源另起卷仍造成超限，再试将“整篇优先放同一卷”限于 3 KiB 内的短来源，并复测顺序、UTF-8 边界、完整还原、卷头和固定来源摘要。仅改这一阈值的长度试验中，以上 116,860 B 的六来源布局降至 10 卷，120,000 B 的样本仍有 11 卷。发布取实际卷数和实际净字节。
+
 ### 把转移成本也算进去
 
 九份整文是一种便于复算的基准。另做一次保守的增量试算：暂不删这九份里的任何文字，用原读取器在余下六份合同取出以下代表性条款，按同一路径合并实际行区间，保留选择器带出的上下文。全部为 exact，未触发整文件回退。
@@ -88,11 +101,15 @@
 
 | 固定的比较任务 | v11.6.4 阶段规则正文 | v12.0.0 验收预算 |
 |---|---:|---:|
-| 国赛 LaTeX 写 Q1 模型、求解与结果，未触发新证明或争议 | 初始 76,377 B，加逐问阶段 51,884 B，共 **128,261 B / 7 文件**。初始即包含写作流程合同全部 44,874 B | 同场景阶段累计 **≤96,195 B** |
-| 国赛 Q1 已有当前项目状态，选 Python，交付主求解代码，预处理为 `not_needed` | **404,388 B / 21 文件**。包含完整写作推理、State Schema 70,648 B、用户执行和全局预处理合同 | 同场景阶段累计 **≤303,291 B** |
+| 国赛 LaTeX 写 Q1 模型、求解与结果，未触发新证明或争议 | 初始 76,377 B，加逐问阶段 51,884 B，共 **128,261 B / 7 文件**。初始即包含写作流程合同全部 44,874 B | 同场景阶段累计 **≤60,000 B**，争取 50,000 B |
+| 国赛 Q1 已有当前项目状态，选 Python，交付主求解代码，预处理为 `not_needed` | **404,388 B / 21 文件**。包含完整写作推理、State Schema 70,648 B、用户执行和全局预处理合同 | 同场景阶段累计 **≤80,000 B**，争取 65,000 B |
 | 上述写作任务确实出现数学语义争议 | 触发完整推理条款，增加 89,281 B，共 **217,542 B** | 按争议动作验证全部适用推理条款、父条件与例外能读全，独立报告其成本 |
 
-前两项各降至少 25% 是本计划选定的工程预算。B 批先按重写后的正文及必要引用试算，C 批用候选读取器复算，E 批用同题、同端、同状态追到实际完成首个章节或交付首份代码。分别报告阶段累计传输字节（重复补读重复计）、同来源同范围的去重字节、开场到首产出的累计量和全题累计量。把大段搬到后继动作或从 YAML 换成等长 Markdown，仍计入对应任务。项目框架、题面、真实工作簿等另计并保留相同证据覆盖。供工具内部解析的字节另报。E 批还要核对同一客户端从阶段开始到首个实际交付的规则读取总量，普通写作与代码交付须分别下降。在客户端读量不可观测时标为未测，只报告选段试算。两个普通场景分别考核，复杂推理、批准和数值检查同时验收。达不到时定位大段回读或重复引用，修复前保持该项待验。
+锁模后的代码交付在固定版实际进入 `full` 读取模式。仅去掉写作推理 89,281 B 与 State Schema 70,648 B 就会降到 244,459 B，旧预算会允许继续整读 02 和不适用的预处理合同。C 为“已有有效批准、Python 主求解、无需项目级预处理”建立专用选择规则，助手取本问批准与依赖、必答输出、运行规模、求解质量、落表和交付规则。该样例不得整读 01、02、全局预处理合同、State Schema 或写作推理。工具仍解析所需合同。改目标、批准失效、变更预处理决策另按相应流程补读。[现行模块闭包][newclosure] · [现行全量回退][newprof]
+
+普通国赛 Q1 的 51,884 B 是同一份 05A 的选段，44,874 B 是整份写作流程 YAML。将后者的阶段表交给工具，作者只读当前动作。该表实测 19,062 B；推理合同的模型建立与求解叙述段为 29,707 B，保留其中独有的桥接推导与求解前提。写作其余来源合计 31,503 B，距 60,000 B 上限还有 28,497 B；代码侧 03A、代码质量、代码 Pack、数值验证和 Python starter 说明五项旧文合计 36,376 B，距 80,000 B 尚有 43,624 B。这是预算试算，B 试排全文，C 用候选读取器复算，E 在相同客户端追到首次实际交付。[写作编排][newstages] · [推理原段][newreason]
+
+分别报告同阶段累计传输（复读重复计）、去重正文、从开场到首产出及全题总量。题面、已填框架、实际工作簿与工具内部读取另报；复杂推理、恢复和批准变更按真实范围另验。客户端不可观测的量标为未测。普通场景的阶段上限和数值、论文证据要求均需达标。
 
 **绘图的转移成本单测。** 用 `tests/reading_plan_cases.py` 的 `new_field`、`style_current`、`mechanism` 对应请求，`resolve_runtime` 选 CUMCM 和 Q1，按 fixture 提供项目状态，再由 `read_stage.select_sources` 取 `read_now`，只计 `origin=skill`。固定版分别为 **64,090 B**（新制结果图）、**48,179 B**（已有图只改配色和线宽）、**38,390 B**（可编辑机理图）。这三数只算立即读取。B/C/E 同时记立即读取与做完相同动作的累计量，普通新图及局部调色两项均须下降；局部调色能直接取到适用配色与检查条款，纯机理图能取到后端和预览要求，数值图取到其真实来源。对追加的专项选段按实际传输计费。[绘图比较请求][plainfigfixture] · [旧绘图路由][plainrouter]
 
@@ -113,8 +130,8 @@
 |---|---|---|
 | 根 `SKILL.md`、`skills/mathmodel-skill/SKILL.md`、`.codex-plugin/`、`agents/`、根项目指令 | 根入口与安装镜像、插件发现、网页/App 的启动约定 | C 检查同一固定提交是否都能找到唯一读集，镜像内容与原入口一致，安装描述移除旧选择器 |
 | `core/`、`core/full_reading/`、根生成索引与 `MANIFEST.sha256` | bootstrap 指向权威，router 和 module manifest 指向阶段/产物。来源登记、分卷生成与固定来源校验彼此相连 | 全仓登记与正式选集分别验证。C 改生成源和读取器，远端工作流刷新受管文件 |
-| `modules/01–06`、`packs/`、`templates/`、`config/`、`assets/`、`knowledge/` | 跨阶段业务规则、赛事与题型适配、可复制模板、绘图与参考材料 | B 重写全部活动业务说明，依任务归并条件条款。离线 Python/MATLAB 模板是独立调用方，H/D1 也要验证 |
-| `scripts/`、`state/project_state.example.yaml` | 定位阶段、初始化、静态交付、工作簿和论文验收、依赖失效、受保护写入。仓库的 State 样例是项目实例的格式参考 | D1/D2 同步验证真实命令、直接调用、示例、事务日志和已安装环境；生产者与读取者切到当前协议后才退役旧分支 |
+| `modules/01–06`、`packs/`、`templates/`、`config/`、`assets/`、`knowledge/` | 跨阶段业务规则、赛事与题型适配、可复制模板、绘图与参考材料 | B 重写全部活动业务说明，依任务归并条件条款。离线 Python/MATLAB 模板是独立调用方，D1/H 也要验证 |
+| `scripts/`、`state/project_state.example.yaml` | 定位阶段、初始化、静态交付、工作簿和论文验收、依赖失效、受保护写入。仓库的 State 样例是项目实例的格式参考 | D1/H 与 D2 同步验证真实命令、直接调用、示例、事务日志和已安装环境；生产者与读取者切到当前协议后才退役旧分支 |
 | `tests/`、`.github/workflows/`、`.github/maintenance/`、`docs/`、`legacy/` | 回归、CI、维护方案、当前参考与历史记录 | `.github` 在全仓登记中为维护目录，本计划不进正式通读。分发索引和 MANIFEST 可由生成器记录本文件。混合用途的 `docs/` 逐文件定性，旧版本按原提交重放 |
 
 读取关系和分发依据见 [镜像与维护目录登记][finregistry]、[根文件与分发范围][finindexes]、[远端生成工作流][d114]。附录一逐项列出 145 份规范来源，附录二按实际职责覆盖 84 个脚本；两张表的统计对象不同。
@@ -140,6 +157,8 @@
 
 固定版函数实测：同一份合法形态的深化分析配置包含预处理工作簿、独立辅助文件以及对照计划，仅把 1.2 改成 1.4，两项配置检查就从无错误变为分别拒绝。这证明“只留最高号”会漏掉既有能力。现有“批准的主结果质量标准”同样限制输入组合。v12 若要同时开放此前未支持的组合，应分别篡改每项输入、阈值和计划做正反验证。首版可先覆盖既有合法业务组合。[辅助输入与对照检查][v12combo] · [主结果适用范围][v12pqs] · [实跑规模负例][v12scale]
 
+**从获批任务确定必需项。** 统一格式覆盖预处理、主求解、普通深化和模型／算法对照。交代码前由阶段、可信批准、角色清单、冻结的质量标准、规模和实验计划确定本次必需证据。返回时核对交付源码和实际工作簿。从三个嵌套版本 `primary_quality_protocol_version`、`ordinary_experiment_protocol_version`、`analysis_comparison_protocol_version` 移出判定逻辑，避免回执少报一项就跳过对应检查。反例分别移去必需的辅助来源、批准阈值、运行规模或冻结实验；另测无需该专项时可正常验收。[子协议字段及条件][newnested] · [当前分派][v12combo]
+
 **v12.0 迁移现有数值复核能力。** 读取真实工作簿，核对冻结质量标准与实际行。按 Verification ID、对象、单位复核残差和违反量的逐行容差、组内最大值及批准阈值。保留原有收敛等能力及只支持摘要判据的项目，按支持范围记录证据层级。用已登记的 mm→m 检验换算，用不支持的跨单位换算检验拒绝。不把表内残差列的核对写作“已从模型及解向量重算”。原模型和当题业务条款要求的约束审查照常做，缺证据就明确缺项。[逐行残差逻辑][v12row] · [数值合同及注册单位][v12numeric]
 
 ### 4.2 论文、图与工作簿主张
@@ -152,6 +171,8 @@
 | 1.2 LaTeX 文本，1.3 图链 | 查选定正文、单元格、单位、舍入、引用位置、图文件、图注、图表所用工作簿和数据范围。错源同值、换图不换名、正文用旧图都要发现 |
 | 1.4 结构化拒绝 | 同一旧 mode 名称曾对应两个行为。措辞问题退相关片段，核心答案问题退求解，模型有效性问题退建模、处理对应批准。其他独立问题按各自依赖继续 |
 | 1.5 选定论文载体 | 核实际选定 LaTeX 主工程或受支持的 DOCX。即便邻近另一个文件内容正确，也不能充当所选稿件。DOCX 的嵌入图片/文本检查与正式 PDF 编译和视觉检查分别取证 |
+
+**无结果图时可交纯表稿。** 固定版启用 B2 1.5 时，Schema 要求 `figure_bindings` 非空，项目状态检查和论文消费入口也作同一判断。v12 先根据题面要求、预登记图及实际选定稿件，判断是否有应核的结果图。无图允许空或省略图绑定，继续核表、工作簿来源和正文数字。有实图却缺绑定、题面要求图却漏交，分别退回补来源或补交。纯非数值机理图按其既有模型与预览链核。不因回执少报图而跳过实际稿件。LaTeX 与 DOCX 分别复验纯表、有图、漏绑定、必交图缺失，再从 C2、编译和直接打包入口重放。[Schema 非空约束][newfigschema] · [状态核对][newfigstate] · [主张消费][newfigclaim]
 
 **v12.0 保留正文中未登记数字的现有扫描，以及审稿人核对实际稿件的职责。** B1 核对已登记主张。B2 已对选定载体内支持的片段查找数字，排除已匹配片段及限定的结构引用，并报告带位置的待核候选。在适用的正式门内，未解决候选或达到候选上限可阻断交付。固定版 LaTeX 用例在已登记的 100 之外多写 17 会失败。DOCX 用例也能区分图号与同一句中多出的结果数。逐问按现有摘要核对表比对来源、精度与结论强度。对“最优率 98.7%”要找出它来自哪问哪张表，并判断证据能否支持“最优”。正文覆盖范围、未评估位置和审稿结论分别记录。[B1 声明范围][v12claimscope] · [B2 数字候选][fincandidate] · [候选消费][fincandidategate] · [LaTeX 用例][fintexcase] · [DOCX 用例][findocxcase] · [摘要核对表][finabstract]
 
@@ -180,22 +201,28 @@
 
 ## 五、原始附件与已生成工件的身份
 
-**将这件事独立实施、独立验收。** 固定版的通用组合摘要对排序后的相对路径和文件内容摘要一起编码。对同一串测试字节，只把“附件1.xlsx”改成“附件1 (1).xlsx”，组合摘要前缀从 `016baac350be` 变为 `3618a8ac9454`。原始字节的 SHA-256 前缀仍是 `9e9db734061a`。旧代码有单文件纯内容兼容例外，多个工作簿、源码束和编译工件还各有自己的身份含义。因此只改通用哈希函数会误伤其他工件。[指纹实现][d50] · [输入选择与兼容例外][d37] · [项目快照][d36]
+**现行回执与输入改造在 D1/H 共同交付。** A 先定各阶段必需的证据，D1/H 只实现一次读取、验收、失效和打包。保留原有对照样本：同一串文件字节只改名，旧组合摘要前缀从 `016baac350be` 变成 `3618a8ac9454`，文件内容摘要仍为 `9e9db734061a`。[固定版指纹][d50] · [原始输入与单文件例外][d37]
 
-| 时点与对象 | v12 的处理 | 证据及边界 |
-|---|---|---|
-| 审题、字段解释、附件预览 | 先按可见材料审题。记录缺哪些文件、影响哪一问。多个角色先按题意区分 | 截图可支持辨认表头或题意。原始 Excel 身份与数值验收须等待真实文件 |
-| 准备数值运行 | Python/MATLAB 入口接收路径参数或独立配置，按题面角色选文件。原始附件被改名、移动或由 Excel/WPS 重存，只要本次输入可读并满足建模所需字段、类型和关系，便正常完成候选计算、输出结果及本次数据审计 | 运行前不因原件路径或预填字节指纹不同而中断。损坏、缺必要列或公式无可用数值等实际输入错误按原业务要求处理 |
-| 运行和返回 | 用同一份实际读取的字节快照或可证实一致的输入读集计算 SHA-256，保留角色、实际文件名、必要表/列、行列数和读取范围。多文件保留每个成员、角色和数量 | 可有组合身份时，以角色与内容成员确定，文件枚举顺序和展示路径不改变身份。有意义的序号/时间顺序属于角色语义。主输入、辅助输入及已处理簿分别核验 |
-| 与可信原件比对 | 返回时记录本次实读文件角色、字节摘要、工作表、字段/单位与维度。用可信原件对照实际用到的行键、值及口径。仅改样式/元数据而数值一致时，记录字节差异和一致性依据。实质数据变化则按受影响小问重新验收 | 两表等维、同名或同一软件保存不足以证明等价。若有合法新数值，候选可以运行，旧结果和批准不自动转成新输入的验收资格。资料不足写明待核范围 |
-| 已验收的预处理、主求解与深化工作簿 | 各后续消费者继续核对当前已验工件的强内容摘要、模型及运行身份。原始附件重存的处理不适用于已验生成簿 | 新候选写入独立位置，或沿用可恢复归档。新验收成功才切换引用。拒绝或中断时，旧已验文件和原证据链仍能按原输入重放。输入/输出在核验期间发生变化时重新观察再写入 |
-| 源码、论文图及 LaTeX 工程 | 各自保留必要的路径关系、实际输入集合、字节与版本绑定 | 图换名影响正文引用，LaTeX 引入路径影响编译。原始附件的便携性修复不改这些判断 |
+| 对象 | 实施规定 |
+|---|---|
+| 本地输入 | 代码固定逻辑角色、必需字段和读入规则。Python 接受运行参数，MATLAB 可用函数参数或 `varargin`，保留首条语句静态声明 `RUN_CONFIG`；本机路径映射由使用者在运行时提供。正式源码、交付包及可分发日志只出现可移植的角色和文件标识。审题可以先用预览，验收数值要有真实表格。 |
+| 实读身份 | 从用于计算的同一份输入快照按成员记录角色、实际文件名、字节 SHA-256、表、字段、单位、样本范围及行列数。路径是查找线索。改名、移动或 Excel/WPS 重存后，只要文件可读且满足真实输入要求即可运行候选。角色、成员数量及有意义的顺序保留；多文件不能互换角色。 |
+| 原件被原地保存 | 第一次可信验收时，为实际支持的表格保存解析口径及该口径下的表值摘要（可命名 `canonical_value_sha256`）。用相同读入规则、角色、字段类型与单位、键、缺失标记及有意义的行序编码本次实际使用的表值。公式、缓存、外部引用、日期和精度按真实模型读取方式处理；格式或公式本身参与计算时一并纳入。不能可靠解析、无法证明两端口径一致或缺可信旧基准时，保留新候选，补证后判定能否复用旧资格。首次运行可依据本次实物独立验收并建立首个可信基准。对其他文件类型沿用实读字节身份。 |
+| 等价判定及失效 | 验收器从可核输入独立复算。仅重存、实读表值等价、读取范围一致且批准、代码及其他依赖仍有效时，保留两次字节身份并记差异，维持原计算数据依赖和已验主结果，03B 可继续引用。值、键、角色、单位或关联口径改变时，只对实际受影响的小问及下游传播失效，重验新候选；模型含义改变再重走批准。用户运行回执自报相同、维度相同或两列显示值相同均不足以沿用旧资格。 |
+| 已验工件与覆盖的原始源 | 预处理、主求解和深化工作簿继续按已验收文件字节强绑定。源码、图及 LaTeX 工程保留其路径关系与强指纹。项目级预处理已覆盖的原始源由角色、成员字节与可信表值口径识别。静态扫描仍识别误用字面路径；支持的读入入口在运行时留存实际消费角色与文件，再独立核验，使用改名副本冒充新辅助源时拒绝验收。 |
 
-改动要同时覆盖 `stage_inputs.py`、`project_snapshot.py`、`execution_provenance.py`、代码交付/实际运行验收、State 来源投影及可独立运行的 Python/MATLAB 模板。结构按角色验证，原始内容指纹的实现独立于已有的源码/编译组合摘要。所有写入都等当前读集确认。用临时目录分别复演 Windows 路径、中文名、换序、同名异值、跨角色同值、辅助输入变更及运行中换文件。首版在 v12 候选中按独立变更评审，不把临时双格式写回 v11 活动主线。[Python 模板][v12pyinput] · [MATLAB 模板][v12matinput] · [辅助输入反例][d103]
+**候选怎样转正。** 候选计算写入项目内专用的 `_candidates/<run-id>/`，按小问、阶段与实际输入身份验收。对生成工作簿，常规发现、快照、论文取数和组包只读已晋升版本。复现包另外按清单带入源码和允许分发的输入。通过后复用现有项目锁、读集和恢复日志，支持按已校验摘要暂存二进制工作簿。锁内重查候选、旧正式文件、输入快照和 State 代数，在目标盘暂存，备份旧正式文件，替换工作簿并登记当前 State。中途退出可按日志恢复至一致状态，处理同次提交的重复请求；并发第三方修改时保护其改动。涉及多个文件的读取先处理待恢复事务或读取一致快照。拒绝、取消及生成阶段失败时旧已验文件继续可用。网页端以不同文件名接收候选，能核对实际工作簿后再切换当前引用。仅能预览时把待验项留下。[验收路径][hworkbook] · [标准工作簿快照][hsnapshot] · [现有事务接口][d24]
 
-**H 批的两条下游链。** 固定版的 Python 模板用临时文件替换标准输出，MATLAB 模板使用允许覆盖的 `movefile`。在已有同名已验工作簿的项目里验证，候选正常跑完、验收失败、中途终止三种情形均不覆盖旧已验原件。对照深化分析对主数据身份的继承以及复现包对项目相对路径的读取，提交包按赛事规则取文件。需要复现时，把允许分发的实读输入按角色带入包内或提供可核的获取说明。解包到另一目录后仍能对应输入，正式材料不包含本机绝对路径。[Python 输出替换][finpywrite] · [MATLAB 输出替换][finmatwrite] · [主结果与深化输入][fininherit] · [复现资料收集][finpackage]
+**调用点随 D1/H 切换。** `stage_inputs`、`execution_protocol`、`execution_scale`、`execution_provenance`、`validate_code_delivery`、`validate_user_execution` 和 `project_snapshot` 共同消费同一套角色、实读摘要及验收结论。沿下表追回直接依赖，工具以可信输入快照复核，保留读集、可读根目录和来源数量／大小限制。机器本地绝对路径不交给聊天端重建。
 
-**固定版实物对照。** 用 openpyxl 3.1.5 生成并重新保存 3 行×2 列的“需求”工作表，仅将表头改为粗体。读回后的字段、A=27、B=13 等所有单元值相同，文件 SHA-256 改变。旧输入观察器会报告原始输入摘要不匹配。变化若发生在已验预处理工作簿，则另报工件身份不匹配。这是 XLSX 重存样本。H 批复演时加入原生 Excel/WPS 重存文件，分别观察运行、验收、过期传播以及包内复现。[固定版输入观察][d37]
+| 调用方 | 同题验证 |
+|---|---|
+| `claim_sources`（69–78）、`conformance_gate`（190–196）、`analysis_comparison_gate`（369–380） | 取数、代码与模型一致性、对照实验都能从本次主/辅助输入的可核快照取得事实。原件改名后，当前已验工作簿仍有来源；替换工作簿或调包辅助数据仍能查出。 |
+| `question_dependency_gate`（260–294）、`project_solver_backend`（615–655） | 裸原件的跨问数据边核角色和可信内容，已验预处理簿仍核其唯一当前工件。复核后端或恢复工程时保留实际依赖。已更改计算数据的 Q1 不能为 Q2 继续提供原资格。[跨问两类依赖][hdependency] |
+| `submission_requirements`（290–299、473–480）、`hsk_pack_submission`、`validate_submission_package`（374–404） | 根据允许分发的角色生成包内相对路径或可核获取说明。正式包按已核赛事清单；复现包排除本地路径映射、候选和旧备份。验收器继续比较 ZIP 成员与 manifest 的强摘要。解包换目录可定位同一输入。[复现包收集][finpackage] · [打包输入选择][hpackinputs] |
+| Python/MATLAB 的预处理、主求解、深化、对照入口及五个 Python starter | `optimization.py` 改掉要求编辑源码替换文件名的示例；`classification/evaluation/prediction/simulation.py` 将角色化配置传给各自的读入钩子。静态配置与实读绑定分开。固定版 MATLAB 解析器要求函数体第一条有效语句为 `RUN_CONFIG`，选择 `arguments` 写法须同步改解析器及原生测试。项目外本地映射可用，项目内映射明确排除打包。[MATLAB 解析][hmatconfig] · [静态读入规则][hcovered] |
+
+**固定版复核与候选反例。** 固定版 Python 字面扫描能识别直接传文件名，传角色映射时结果为空。临时目录中的候选 XLSX 与普通本地 JSON 都会被复现包收集，输入验收器拒绝这个候选位置。openpyxl 重存同一 3 行×2 列工作表，仅改表头粗体即改变文件摘要，单元值仍相等。实施时用原生 Excel/WPS 重存、原件改名、换盘、行键错位、同名异值、主辅角色互换、同值跨类型、公式缓存缺失、运行中换文件、失败/并发/中断晋升和离线解包复演。分别记录能否运行、能否验收、哪些下游失效和旧输出是否可恢复。[强摘要对照][d37] · [Python 输出替换][finpywrite] · [MATLAB 输出替换][finmatwrite]
 
 ## 六、删除重复定义，重写业务语义
 
@@ -212,6 +239,10 @@
 | 旧标签、旧命令、旧报告解析器、V622 索引、`introduced_in_*` 及版本断言散在工具与文案中 | 逐一查初始化、写入、解析、散列、生成器、安装镜像及 CI。服务当前事实的字段迁到当前结构。纯历史标记进发布记录。部署新版本必须成功拒绝不支持的旧格式，禁止静默回落到较松校验。[兼容盘点][refinventory] · [主张合同版本校验][d91] |
 
 源码层的小文件并非都要合并。选稿、读取工作簿、数值重算、编译和事务写入决定的是不同问题。把 84 个脚本减少到某个整数不列为发布指标。优先量化重复手写规则、活动格式、部署入口以及一次真实改变需要改动的权威位置。
+
+**D2 退役清单扩展到来源登记表之外。** 四个只作兼容转发的文件为 `HSK_RUNTIME_ROUTER_V622.md`、`PROJECT_INSTRUCTIONS_HSK_V622.md`、`mechanism_placeholder.md`、`per_question_mechanism_plan.md`，另有生成器管理的两个 V622 索引。清除活动引用、分发登记和生成目标，重建后复查。追踪 Python/MATLAB 配置别名 `FULL_FIDELITY_CONFIG`、`FULL_RUN_CONFIG`，8 个脚本中出现的 `robustness_workbook`、旧目录 `结果数据表/问题X/`、`legacy_task_packs`、`proposition_limit` 和 `proposition_budget_status/reason`。保留逐问深化与正文命题上限，迁完现行读写者再退役旧表示。[指针与索引][newpointers] · [配置入口][newaliases] · [旧路径发现][oldpaths]
+
+`artifact_identity.py` 被 8 个生产脚本直接导入。仅退役旧别名及旧摘要回退，保留当前身份容器校验与写入。旧路由的调用覆盖 `resolve_runtime`、`runtime_assurance`、`instantiate_latex_project` 及动态装载它的 lint。B2 1.5 的完整版本与模式元组在 13 个 Python 脚本中出现。A 列出全部调用，D1/H 接通当前模式，D2 移除旧分派并复查打包、同步和审稿。文字匹配用于找候选，实际调用和错误样例决定取舍。[身份容器][newid] · [写入端][newidwrite]
 
 ### 6.2 全部活动正文按同一写法重编
 
@@ -230,13 +261,15 @@
 
 B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 份参考示例）。再从安装和网页入口、阶段路由、条件资源与生成指南沿引用核对，覆盖未列在目录中的活动文字。已合格的文件在 PR 对照中写“沿用”及理由。把旧节按“保留、合并、移入专项、删除”定位到现行章节；删除项写明它重复哪条规则或只叙述哪段历史。对照只服务这次审查。今后修订先定位该动作的权威段落，直接替换过时写法。仅在出现新的判断或交付时另设条款；只适用于某类题目的细则进对应 Pack，由核心给出触发条件。
 
+**项目框架单独限空白模板的体量。** `model_paper_framework.md` 完整模板 35,732 B，默认新建的一问 compact 框架 24,586 B。目标为一问的空白 full ≤24,000 B、compact ≤16,000 B。固定版“同步检查”段占 4,481 B，默认 compact 已略去。归并同步说明和后端字段，清除旧批准摘要别名，把几何细节留给确有几何判据的问。实例化、框架校验、模型身份解析、同步和恢复一并测普通问、几何问、compact 扩展为 full。已填写项目的事实与证据完整保留，恢复仍读完整框架。[模板及实例化][newframework] · [框架原文][newframeworksrc]
+
 ### 6.3 重写 05A，固定摘要与关键推导各有一处
 
 `paper_writing_protocol.md` 有 52 个标题、764 行、75,167 B。目标为整份 **20–25 KB**。按作者写一篇论文的顺序重编下面的主题。标题直接写内容，撤去 `5A`、`7.0.1`、`7.3.7`、`13.0` 等插槽，相关规则落在实际使用处。[写作原文][plain05]
 
 | 现行来源 | 重写后的内容和移交 |
 |---|---|
-| §0–3、§6、§19 | 写作输入、论文骨架与前置章节。保留当届赛事要求、CUMCM 各问功能和简单解析题的合并条件。当前模板决定实际章节及附录顺序。 |
+| §0–3、§6、§19 | 写作输入、论文骨架与前置章节。保留当届赛事要求、CUMCM 各问功能和简单解析题的合并条件。当前模板决定实际章节及附录顺序。问题分析用连续文字，不出现公式或数学表达式。论文的模型假设直接分条陈述，合理性与失效条件在设计审查或需要论证的位置说明。[固定写法][newpaperstyle] |
 | §4、§5、§5A、§12 | 合为“连接段落和章节”。本段用到的符号、结论在前文有来处。依最终启用的文件顺序检查相邻章节；独立小问可单独起笔。删除不同英文名称下对同一衔接动作的重复说明。 |
 | §7、§7.0–7.2、§8 | 合为“解释模型与求解”。交代从题意到模型的关键选择、桥接公式、化简依据，以及所用算法成立的前提和数值参数。复杂证明、算法呈现及完整例题按动作补读。 |
 | §7.3、§9–11、§13、§16–17 | 结果段说明数字来自哪里、回答哪一问、检验支持多强的结论。预登记图表在本问明确采用位置或有据说明处置，并回填首次引用。作者语气、术语及引用在写作语言一处交代。 |
@@ -272,6 +305,8 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 
 只使用主结果的折线图可直接使用当前已验主表；需要敏感性结果的图必须能定位到对应实验证据。模型和数据都没变时，只改图形样式并刷新图及引用。若图与已批准模型冲突，核对后修图或返回 02 修模型。图型示例移到手册时，合并原有重复段，同一张图也要核算专项补读量。
 
+**绘图手册按图族和后端选择。** 增强手册 §§11–12 合计 17,259 B，其中三个 MATLAB 代码围栏的正文为 4,151 B。MATLAB API 与专属示例移到 `templates/matlab/`；真实键匹配、缺测断线、区间与 Pareto 来源等各后端共用的规则按图族保留。`chart_selection.md` 的五张表按决策用途归并。普通单图试算两份手册的适用选段合计 ≤6,000 B，选 Python 时 MATLAB 专属段为 0 B；复合图和明确请求完整资料另计。复演选图、仅改配色、切换后端和同一图的来源核验。[手册混合内容][newpatterns] · [读取触发][plainrouter]
+
 ### 6.6 同步切换标题、读段与验收
 
 1. **按旧条款找回所有使用者。** 除 Markdown 链接外，还查 router、module manifest、assurance 的来源组、两份写作合同、模板注释、框架校验、lint 与测试中匹配标题或原句的代码。包括 02 的框架同步、04 的设计／样式／机理图分流、05A 的摘要和逐问读段、06 的旧节转发。把固定版旧标题及去向写入 B 批 PR。新正文与直接消费者在同一可用提交切换，C 负责重建公共卷和生成指南。[旧标题路由][plainrouter] · [按节读取][plainselector] · [旧原句断言][plainliteral] · [旧读集断言][plainclosure]
@@ -279,23 +314,28 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 3. **用同材料交给另一位读者。** 从真实入口找出本问下一步、所需证据和何时交还批准或退回，实际完成一次动作。若两个段落要求做同一件事，保留一个权威；若删去的限定改变了答案，补回决定该答案的条件。审查差异、读量与少量正反例写入 PR。当前业务正文只保留解题要用的内容。
 4. **按行为重写旧测试。** 保留固定摘要格式、数学上限、工件身份及真正的拒绝条件。将对已退役编号、英文标题和整句告诫的断言替换为正确动作、原文覆盖或工件结果。06 更新稿前后分别核实页码。Skill 文案修改与项目模型语义分别判断；模型外改措辞沿用有效批准，目标、约束或依赖改变时重审并标记受影响结果。[原模型身份用例][sibtest] · [局部失效][scopetest]
 
+**检查直接绑定旧标题的入口。** 05B 删除“v7 兼容索引”，现行模板映射另有唯一权威。06 的 module manifest 用三个完整标题定位入口，无法精确取到已声明的入口时会报错；旧选择器还可回退为整组读取。写作运行合同对 04 有两组各七个相同标题及另一处机理图标题。B 同步迁移 manifest、两份写作合同、路由、模板注释、lint 的全段断言和对应测试。用初稿、终稿、新图、只改样式、摘要实际选段验证。B 处理随重编失效的文字断言，C 处理分卷及读取断言，D2 处理已退役协议断言。[05B 旧索引][newlatexold] · [06 入口][new06entry] · [审查选段][new06fallback] · [lint 范围][newlint]
+
 **历史文字的去向。** 入口版本故事和 `v8_writing_migration` 由历史提交保存。旧 Phase E/F 中仍生效的命名、事务和恢复语义并入现行机器合同。03A 将数值质量按当前批准阈值写清，05D 将编译与逐页检查写清，06 删除旧版本标题与空跳转。Schema、回执、模板及 Skill 发布版本各按真实消费者演进。语义是否保留通过同题行为判断，旧标题出现在维护记录或固定版本链接中不影响这一判断。[旧入卷段][excerpts] · [05D][pdfreview] · [评级用例][warn] · [批准读取][oldapproval]
 
 ## 七、切换顺序、兼容窗口与回滚
 
-各批在隔离分支实施、独立验收和回退。兼容窗口内，新旧运行环境分别由各自固定提交提供。定稿只提交维护计划，A–E 的实施状态从待开展起记。
+A 启动时从已核实的固定提交建立 `upgrade/v12-integration`。各批用独立主题分支向它提 PR，阶段完成后保留可复验提交；v11 项目按原 pin 工作。E 冻结集成分支，向 `main` 发起发布 PR，核对正式检查通过的最终 head 与实际合并提交。当前文档分支只存计划，执行进度从 A 待开展起记。
 
 | 批次 | 产物与依赖 | 离开该批次需要看到什么 |
 |---|---|---|
-| A　冻结基线、盘点消费者 | 锁定附录的来源与脚本，盘点 CLI、直接 YAML 读者、安装镜像、模板、开源分支和外部调用。审查 v12 治理适用范围、相关 lint、受影响的现行合同。记录同题试验、阶段预算与例外 | 固定提交可获取，代表样本与环境可重放。每个现行能力有正例、负例和读取方。重叠在途 PR 单独核实真实差异 |
-| H　原始附件独立修复 | A 完成后先改路径配置、角色识别、实读字节留痕、候选输出及返回验收。覆盖独立模板、深化和复现包 | 原件改名、移动、仅重存均可跑完且留新记录。同形异值候选不会继承旧资格。损坏输入正常报错，已验生成簿被换仍拒绝，已有已验文件可恢复 |
-| B　全体业务正文重编 | 先按 §6.2 逐份盘点全部活动说明。重写 05A、02、04，再按同一标准清理其余模块、Pack、模板说明及入口。旧标题与依赖它的选择器、模板、断言同批切换，不留下失效的中间提交 | 交付旧节到现行权威的 PR 对照和三份整文读量。用第六节的语义反例、独立读者试读、两项普通阶段和绘图场景验证可读性、条件覆盖与累计降幅 |
+| A　冻结基线与集成环境 | 建立 v12 集成分支，先评审适用治理、工作流触发、分支基准、版本断言和发布边界。冻结同题对照、读量样本、原件与工作簿正反例，列出现行协议各阶段必需项及消费者 | 固定提交、计划、输入及环境可重放。候选 PR 可触发索引刷新与真实检查，旧项目仍可按原 pin 重放。核对 #348 的测评资产 |
+| B　全体业务正文重编 | 先按 §6.2 逐份盘点全部活动说明。重写 05A、02、04，再按同一标准清理其余模块、Pack、模板说明及入口。旧标题与依赖它的选择器、模板、断言同批切换，不留下失效的中间提交 | 交付旧节到现行权威的 PR 对照和三份整文读量。用语义反例和试读验可读性与条款覆盖，对普通阶段和绘图场景试算累计读量，交 C 由真实入口复验 |
 | C　生成并接通单一业务分卷 | 切换全部来源登记中的正式选集、生成器、运行时入口、安装镜像和恢复。重建索引、分卷与阶段指南，核对 B 已切换的精确标题与条件选择器 | 公共正文 ≤120,000 B、每卷 ≤12 KiB、实际 ≤10 卷。正常路由无旧标题造成的整文回退。两项普通阶段、三个绘图动作与争议推理分别复算，漏登、错序或损坏仍可发现 |
-| D1　收敛机器验收格式 | 现行代码、模板和验收入口使用统一回执及论文主张格式。把历史正反样本改写成等价的当前输入 | 可表达五组运行历史能力、六组论文消费历史能力。保持原有数值重算、来源核验、未登记数字候选、人工审查及三级退回。直接 CLI、离线模板和提交包逐一重放 |
-| D2　退役旧分派与重复实现 | 迁完最后一名活动消费者，再删除历史 writer、reader、版本开关、镜像、测试字面断言和可再生的旧索引。机器合并按 6.1 进行 | 仓库源码/导入、YAML、模板、命令、工作流和生成后二次扫描都无活动旧分派。旧格式进入新写端时明确拒绝且零写入。行为反例在支持的路径仍有效 |
-| E　候选演练与正式发布 | 在发布主版本前，通过单独受审变更更新治理适用范围、实际检查及必要的安装/项目指令。公布旧 SHA 获取、旧入口替代方式、迁移与回滚。以同一题包对照新旧提交 | 第八节 v12.0 验收与候选最终提交的正式 CI 通过后才发布。旧项目仍由原 pin 运行。v12.1 两项增强另行验收 |
+| D1/H　现行机器验收与附件输入 | 以一次协议设计覆盖预处理、主求解、深化，连接角色输入、回执、工作簿验收、失效和复现包。实现可拆相邻主题 PR，每个入口在同一次切换中迁齐读写；同一批另验 B1/B2、C2 的论文及图表消费 | 原件改名、换盘、仅重存可跑候选。同表值须独立核实，同形异值及换已验簿须检出。候选晋升中断可恢复。五组旧运行能力、六组论文消费能力及合法无图稿的实物正反例逐一通过 |
+| D2　退役旧协议和重复实现 | 沿 §6.1 清单迁完活动调用方，再删历史 writer、reader、指针、旧目录发现、生成目标和仅锁旧协议的测试 | 源码、YAML、模板、工作流及重建后产物均查不到活动旧分派。新写端遇旧格式拒绝且不写；真实数值、工件身份及全部反例仍可复验 |
+| E　候选演练与正式发布 | 核对各批采用的治理范围与实际兼容边界，演练发布、原 pin 重放、显式迁移和回滚。用同题包对照新旧版本，从集成分支的最终提交发起发布 PR | 第八节功能、阶段预算和最终 head 的正式 CI 通过后发布；再查 main 合并提交及其 CI。v12.1 两项增强单独验收 |
 
-**维护交接。** 固定版治理头部明确 `>=6.3.0,<12.0.0`，部分合同适用上界还由 lint 写死。A 列实际使用者，E 前按各合同的职责评审继承与退役，验证新发布能通过真实检查。文案、工作簿、State 和协议各自保留适当版本，避免一次全仓替换。定稿时与范围有关的开放提案包括 #355 的主流程计划、#339 的固定版本分卷，以及 #343–#347 的证据及成品检查。进入相应批次前重新对照当前主线和开放差异，以已合并行为为基线，避免重做或依赖尚未合并的实现。[治理适用上界][fingov] · [合同范围检查][finlint] · [主流程提案][fin355] · [分卷提案][fin339]
+**A 先接通治理与 CI。** 固定版治理文件与 8 份 YAML 含 `<12.0.0`，包括绘图资源和运行保障合同。8 个测试文件共有 24 处该字面量，含期望与测试数据。A 先按 main 读取现行治理和 bootstrap，再在集成分支评审治理适用范围、lint、测试及维护入口。A–D2 的子 PR 以集成分支最新 head 为开发基准，合入后复核其新 head；E 的发布 PR 和合并后复核以 main 为准。独立协议版本随实际格式迁移：C2 当前接受 State 8.14–8.16，案例引用接受 8.15–8.16，论文消费核合同 1.8.0。未知格式继续拒绝，避免把所有合同版本号统一替换成 Skill 版本号。[治理上界][fingov] · [现行范围 lint][finlint] · [绘图资源][newassets] · [运行保障][newassurance] · [C2][newC2] · [案例][newcasever] · [论文消费][newclaimver]
+
+`refresh-generated` 已监听 `upgrade/**` 等前缀；CI 的直接 push 监听 `main`，同时支持 PR 事件及显式调度。A 用实际子分支 PR 验明目标为集成分支时的触发、生成后 head、检查模式与 checkout SHA。涉及原生 MATLAB／LaTeX 的变更记录相应检查；缺触发时修工作流或按正式配置显式调度并核实实际运行。A–D2 的合并目的地为集成分支，正式发布按 E 核发布 PR 最终 head 与合并后 main 的结果。[生成工作流][d114] · [CI 触发与模式][newci]
+
+**现有提案按提交与文件内容处理。** 对 `287b4ed` 逐一比较，#339–#347 虽显示 open，但各 head 的 `ahead_by=0`，且均已包含在 #351 的集成历史。#348 的 head 另有 4 个提交；主线已含部分同名评测工具，但缺该提案中的客户端试验驱动、说明及观测工作簿。A 登记这些资产，E 按需选用并核其与当前样例的差异，不将待实测的客户端结果当成现有证据。#355 的 head 另有 15 个提交、差异以计划和生成物为主；#356 已合入逐问主流程的实际实现。以在用代码为基线，历史计划不重做。PR 状态与它的内容是否在固定版分别记录。[#351 集成][new351] · [#348 客户端试验][new348] · [#355 计划][fin355] · [#356 实现][new356]
 
 **旧项目具体怎样处理。** 有原 pin 的项目，继续由该提交读取和写入。旧项目未知版本时，先从既有项目指令、来源和元数据找回 pin。证据不清保持原项目只读。仓库来源应避免仅写 `main` 或可变标签。当前依赖文件使用版本下界，源码固定不能保证未来某个 Python、MATLAB 或 TeX 环境必然能重放。旧版本演练记录真实运行环境、必要包/求解器/字体和已覆盖样本，有条件时附可复用环境说明。[项目启动规则][v12project] · [依赖声明][v12deps]
 
@@ -312,6 +352,7 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 普通主结果折线；找不到敏感性证据；机理图按数值着色；仅改图例 | 主表支持的单线可以入文；敏感性主张等对应证据。按测量值着色时追工作簿，仅分类配色按机理图处理。纯改版式只补所需原文，重新看成图并更新引用 | [图证据边界][plainfigtest] · [读取样本][plainfigfixture] |
 | 合并或关闭 LaTeX 可选章节，改标题后再写摘要，主结果有值但未做独立检验 | 按最终装配顺序审相邻章节，缺中间推导或把局部最优写成全局最优会被指出。抽读完整固定摘要及父条件，摘要只写实际结果、已实施的检验。不触发旧锚整文回退 | [写作原文][plain05] · [选择器][plainselector] · [摘要][abstract] |
 | 原始附件改名、搬家、仅改样式重存，再将 A=27 实改为 2700，同名生成簿被替换 | 合法原件都可产生候选，前三种核实同一数据后记录依据。实改数据不继承旧结果。已验生成簿摘要不符时停止将其作为已验输入。复现包换目录后仍可定位本次成员 | [辅助输入][d103] · [来源读取][d36] · [复现资料][finpackage] |
+| 源工作簿原地重存且原件已覆盖；候选合格、被拒或晋升中断；声称无图的稿件中实际出现结果图 | 有可信表值基准时独立比对。未确认等价仅验候选。中断后工作簿和 State 恢复到同一已知状态，旧签收文件可追。纯表稿继续核数，有图漏报绑定仍失败 | [候选定位][hworkbook] · [事务][d24] · [图链][newfigclaim] |
 | 模型只改编号、漏落表、改目标/约束/并列值定义。Q1、Q10 名称接近。多个问题构成依赖环 | 前两种沿用适用批准并按需补工件。数学改变触发相应重审和下游失效，独立问不被连坐。失效传播有终止条件 | [结构化身份][d101] · [小问与主张传播][d95] |
 | 逐行残差超限而汇总写“通过”，mm→m，未注册的跨单位换算，以及把缩小规模的试跑当成全量 | 原支持的量按 ID、单位和批准阈值复核，超限或未登记且单位不一致的换算被拒绝，缩量失败。摘要判据仅报告实际能核的层级 | [数值验收][d46] · [支持单位][v12numeric] · [运行规模][v12scale] |
 | 预处理、主求解、普通深化和跨模型对照。重用旧簿、阈值后改、第二模型复制基准 | 新格式可表达原有合法组合。每个既有反例在真正交付或消费入口产生正确拒绝。两种算法数值接近不能代替数学证明 | [来源绑定][d104] · [对照分析][d105] |
@@ -320,6 +361,8 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 编译成功但少看一页。同页数换稿。图被裁切。选 DOCX 却带旁边旧 PDF | 当前 PDF 的编译身份和已实看页码分别记录。新稿重新逐页查看。未确认页面或载体记录受限，不宣称终审完成 | [逐页检查][d94] · [编译验收][d111] |
 | State 原字节被并发改变、两个写者竞争，日志处在 prepared。新版错开旧目录 | 写端核读集，恢复中识别第三方改动。错误版本退出且不写。发布切换和项目事务恢复各按自身规则处理 | [事务读集][d96] · [写入与恢复][d100] |
 | 代码从仓库复制到本地独立运行。修改生成器或工作流路径。仅有聊天预览 | Python 与适用的原生 MATLAB 模板可按预期运行。重新生成无漂移，真实 CI job 有触发。网页覆盖按实际材料，CI 结果不能填为客户端实测 | [离线工作簿][d53] · [生成工作流][d114] · [网页评测][v12web] |
+
+**机器维护面的基线。** 固定版 State Schema 共 70,648 B。案例引用、审查回执、代码与模型一致性、论文主张与图链、对照分析对应的定义区间（第 9–531、722–1290、1400–1511 行，含相邻注释）合计 39,350 B，占 55.7%。保留按需验收，工具侧简化以活动分派数、独立维护位置、同一改动涉及的消费者和实际耗时衡量。D2 按删除的有效分支和复验用例出数；仅凭历史字段或脚本占比无法推出维护工时或整题读量降幅。[State 定义][newschemasize]
 
 **完成的量如何报。** 记录公共原文净字节、含卷头与目录的实际交付字节、到首次实质输出及整题累计读取。同时列开场误入机器/历史/无关包的路径和遗漏的业务条款。运行回执、论文消费格式和开场卷集在 v12 各有一个活动标准。以“新增一种合法输入”“增加一条图注核对规则”为两个同类维护任务，分别比较需要手改的权威定义数、同步修改点、影响的历史组合和实际验证时间。正反例按必答项、错数据、模型失效、论文和成品报告发现/漏检/误阻断。没有客户端、候选或耗时数据的项标为待测。字节减少本身不证明幻觉率或维护工时已经下降。
 
@@ -341,7 +384,7 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 8 | `config/competition_profiles.yaml` | 3,461 | 条件资源 | 识别赛事并选择适配时读命中条目。与比赛材料核实。 |
 | 9 | `config/prose_audit_patterns.yaml` | 3,086 | 机器合同 | 措辞诊断器的模式表。人工写作只承接相应表达规则。 |
 | 10 | `config/review_weights.json` | 1,132 | 机器合同 | 终审评分时由评分器消费。审查者按需要查看当次适用评分。 |
-| 11 | `core/bootstrap.yaml` | 7,000 | 业务核心 | 保留 pin、动作和权威指针。命令表归工具，旧字段开关随旧提交封存。 |
+| 11 | `core/bootstrap.yaml` | 7,000 | 业务核心 | 开场保留 pin、动作及必要权威指针。与 SKILL、全局政策合计 ≤11,000 B 并实装一卷。命令表归工具。 |
 | 12 | `core/case_memory_retrieval_contract.yaml` | 7,206 | 机器合同 | 案例检索结构及准入工具。触发检索时提供作者所需说明。 |
 | 13 | `core/claim_consumption_contract.yaml` | 19,219 | 机器合同 | 一套当前论文主张消费标准，按真实载体、对象和拒绝原因决定动作。 |
 | 14 | `core/claim_evidence_contract.yaml` | 7,098 | 机器合同 | 主张与证据绑定的结构定义。保留正文须回溯实际证据的业务条款。 |
@@ -370,13 +413,13 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 37 | `modules/01_problem_audit.md` | 6,246 | 业务核心 | 保留题意、逐问要求、材料角色与依赖。v12 停写旧分类标签。 |
 | 38 | `modules/02_model_design.md` | 48,208 | 业务核心 | 整文重写至 15–20 KB。缩域证据与批准留在共用处。几何事件、优化分解和文献分别按实际动作取用，框架只留关键交接。 |
 | 39 | `modules/03_data_preprocessing.md` | 6,618 | 条件资源 | 项目级预处理获准时读操作与证据。核心只保留进入条件。 |
-| 40 | `modules/03_result_analysis.md` | 12,310 | 条件资源 | 主结果被接受后判定是否需要深化。主链保留判断，触发才读方法细则。 |
+| 40 | `modules/03_result_analysis.md` | 12,310 | 条件资源 | 开场只提取何时进入深化及如何区分两类比较。主结果验收并命中后，按需读完整实验方法、运行与处置规则。 |
 | 41 | `modules/03_solve_validate.md` | 9,251 | 业务核心 | 主计算的质量与必答量闭合。可选工具、旧阈值解释移出正文。 |
 | 42 | `modules/04_figure_evidence.md` | 46,007 | 业务核心 | 整文重写至 6–8 KB。保留来源、数值分流、目视和入文。图型、布局与增强按实际作图动作取用。 |
 | 43 | `modules/05_latex_compile_quality.md` | 5,269 | 条件资源 | 05D 对本次编译与逐页检查负责。编译证据归现行工具，旧报告由原版本解释。 |
 | 44 | `modules/05_writing/ai_cleanup.md` | 6,711 | 条件资源 | 初稿语义审查通过后做表达清理，保护数学与证据。 |
 | 45 | `modules/05_writing/docx.md` | 4,258 | 条件资源 | 显式 Word/DOCX 写作时读载体规则。 |
-| 46 | `modules/05_writing/latex.md` | 6,794 | 条件资源 | 实际 LaTeX 工程装配与交付时读。 |
+| 46 | `modules/05_writing/latex.md` | 6,794 | 条件资源 | 实际 LaTeX 工程装配与交付时读。撤去 v7 兼容索引，模板语义映射交还活动 manifest。 |
 | 47 | `modules/05_writing/paper_writing_protocol.md` | 75,167 | 业务核心 | 整文重写至 20–25 KB。模板骨架、模型与求解叙述、图表与证据、固定摘要各有一处，同步更换真实节选择器。 |
 | 48 | `modules/06_review/content_review.md` | 9,157 | 条件资源 | 初稿与终稿语义审查时读。将历史版本标题合入对应检查项。 |
 | 49 | `modules/06_review/final_delivery.md` | 2,907 | 条件资源 | 成品最终验收时读，须对应当前产物和当届提交要求。 |
@@ -411,8 +454,8 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 78 | `templates/code/hsk_pipeline/README.md` | 4,675 | 条件资源 | 采用 Python 工作簿 IO 或数值骨架时读。 |
 | 79 | `templates/code/matlab/README.md` | 6,741 | 条件资源 | 采用 MATLAB 数值后端时读。 |
 | 80 | `templates/code/starter/README.md` | 7,235 | 条件资源 | 采用 Python 启动代码时读该模板的用法。 |
-| 81 | `templates/figure/chart_selection.md` | 11,760 | 条件资源 | 维护选图、所选图型的排版与出版细则。按本图读，删与 04 和增强手册重复的说明。 |
-| 82 | `templates/figure/figure_enhancement_patterns.md` | 33,922 | 条件资源 | 重编增强手法和后端例子。选定技巧后读适用范围，撤去 6A/6B 插入槽。 |
+| 81 | `templates/figure/chart_selection.md` | 11,760 | 条件资源 | 归并选图表，按所选图族读所需细则。普通单图与增强手册适用选段合计目标 ≤6,000 B。 |
+| 82 | `templates/figure/figure_enhancement_patterns.md` | 33,922 | 条件资源 | 按图族与后端选增强条款。MATLAB 专属实现移到相应后端，Python 路径读取其专属段 0 B。 |
 | 83 | `templates/figure/figure_paper_closure.md` | 2,686 | 条件资源 | 确定图及其论文落点时读。 |
 | 84 | `templates/figure/figure_plan.md` | 2,309 | 条件资源 | 新图预登记与规划时读。 |
 | 85 | `templates/figure/mechanism_contract.md` | 2,559 | 条件资源 | 需要机理图时读其模型对应关系。 |
@@ -446,7 +489,7 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 | 113 | `templates/model/constraint_violation.md` | 293 | 条件资源 | 数值可行性、约束违反核对时用。 |
 | 114 | `templates/model/formula_code_closure.md` | 2,709 | 条件资源 | 建模公式与实现及输出闭合时用。 |
 | 115 | `templates/model/model_approval_section.md` | 1,684 | 条件资源 | 双审与人工批准需记录时使用。 |
-| 116 | `templates/model/model_paper_framework.md` | 35,732 | 条件资源 | 初始化/核对框架结构时用。恢复时读项目已填完整框架。 |
+| 116 | `templates/model/model_paper_framework.md` | 35,732 | 条件资源 | 空白一问 full ≤24,000 B、compact ≤16,000 B。实例化、扩展和恢复按实际框架验，全量保留已填项目事实。 |
 | 117 | `templates/model/variable_table.md` | 420 | 条件资源 | 建模变量、单位、索引和角色登记时用。 |
 | 118 | `templates/plot/python/README.md` | 3,949 | 条件资源 | 选用 Python 绘图后端时读。 |
 | 119 | `templates/problem/data_schema_audit.md` | 684 | 条件资源 | 审查当前数据字段与关联键时用。 |
@@ -551,8 +594,6 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 [d50]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/artifact_fingerprint.py#L20-L46
 [d37]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/stage_inputs.py#L22-L143
 [d36]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/project_snapshot.py#L76-L132
-[v12pyinput]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/code/starter/q1_analysis.py#L52-L85
-[v12matinput]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/code/matlab/q1_solver.m#L49-L68
 [d103]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/tests/test_auxiliary_input_protocol.py
 [router]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/workflow_router.yaml#L155-L419
 [infer]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/resolve_workflow.py#L180-L195
@@ -620,13 +661,11 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 [finabstract]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/writing/abstract_result_check.md#L3-L17
 [finpywrite]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/code/starter/q1_analysis.py#L175-L190
 [finmatwrite]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/code/matlab/q1_solver.m#L275-L282
-[fininherit]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/analysis_prerequisites.py#L135-L165
 [finpackage]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/submission_requirements.py#L284-L315
 [fingov]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/SKILL_CHANGE_GOVERNANCE.md#L1-L10
 [finlint]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/lint_skill_checks.py#L434-L518
 [finnumericcase]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/tests/test_v714_numerical_verification.py#L72-L189
 [fin355]: https://github.com/Vexushi1/mathmodel-skill/pull/355
-[fin339]: https://github.com/Vexushi1/mathmodel-skill/pull/339
 [plainrule]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/SKILL_CHANGE_GOVERNANCE.md#L71-L92
 [plain06]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/modules/06_review_delivery.md#L121-L128
 [plain05]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/modules/05_writing/paper_writing_protocol.md
@@ -649,3 +688,41 @@ B 批对 `modules/` 下 16 份 Markdown 全部审读（14 个模块文件、2 �
 [plainclosure]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/tests/test_v10280_source_span_migration.py#L45-L58
 [plainfigfixture]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/tests/reading_plan_cases.py#L12-L32
 [plainabstage]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/writing_runtime_contract.yaml#L522-L531
+[hworkbook]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/validate_user_execution.py#L160-L190
+[hsnapshot]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/project_snapshot.py#L623-L644
+[hdependency]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/question_dependency_gate.py#L260-L294
+[hpackinputs]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/hsk_pack_submission.py#L95-L150
+[hmatconfig]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/matlab_code_checks.py#L145-L174
+[hcovered]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/validate_code_delivery.py#L335-L364
+[new03b]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/modules/03_result_analysis.md#L13-L57
+[newclosure]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/resolve_workflow.py#L417-L457
+[newprof]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/reading_plan.py#L727-L774
+[newstages]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/writing_runtime_contract.yaml#L369-L648
+[newreason]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/writing_reasoning_contract.yaml#L485-L1001
+[newnested]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/user_execution_contract.yaml#L363-L471
+[newfigschema]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/project_state.schema.yaml#L1248-L1290
+[newfigstate]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/validate_project_state.py#L489-L501
+[newfigclaim]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/claim_consumption.py#L1463-L1494
+[newpointers]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/rule_corpus_sources.yaml#L252-L262
+[newaliases]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/run_config_parser.py#L15-L32
+[oldpaths]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/project_snapshot.py#L141-L160
+[newid]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/artifact_identity.py#L46-L94
+[newidwrite]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/artifact_identity.py#L135-L157
+[newframework]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/instantiate_model_paper_framework.py#L144-L196
+[newframeworksrc]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/model/model_paper_framework.md#L352-L376
+[newpaperstyle]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/modules/05_writing/paper_writing_protocol.md#L194-L222
+[newpatterns]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/templates/figure/figure_enhancement_patterns.md#L345-L535
+[newlatexold]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/modules/05_writing/latex.md#L109-L113
+[new06entry]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/module_manifest.yaml#L215-L225
+[new06fallback]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/reading_plan.py#L583-L619
+[newlint]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/lint_skill_checks.py#L1164-L1515
+[newassets]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/assets/figure_assets.yaml#L1-L10
+[newassurance]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/runtime_assurance_contract.yaml#L1-L12
+[newC2]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/review_receipt_consumption.py#L293-L306
+[newci]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/.github/workflows/ci.yml#L3-L49
+[newschemasize]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/core/project_state.schema.yaml
+[newcasever]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/case_references.py#L256-L268
+[newclaimver]: https://github.com/Vexushi1/mathmodel-skill/blob/287b4ed0f8a2185750872cd181a2b5674070b9ed/scripts/claim_consumption.py#L827-L838
+[new348]: https://github.com/Vexushi1/mathmodel-skill/pull/348
+[new351]: https://github.com/Vexushi1/mathmodel-skill/pull/351
+[new356]: https://github.com/Vexushi1/mathmodel-skill/pull/356
