@@ -114,7 +114,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `core/output_contract.yaml`; selector=['per_question']
 - read_now: `core/workbook_schema.yaml`
 - read_now: `modules/05_writing/paper_writing_protocol.md`; selector=['## 2. 模板与写作职责', '## 3. 每问的四个功能槽', '## 4. Local Narrative Chain', '## 5. Paragraph Handoff Test', '## 6. 前置章节内容', '## 7. 模型建立', '## 8. 模型求解', '## 9. 求解结果、数值与术语', '## 10. 结果与验证的分层', '## 11. Result → Validation Bridge', '## 12. 跨问递进', '## 13. 图结果叙事', '## 14. 摘要', '## 15. 模型评价、逐问结论与附录', '## 16. 引用与正文语言']
-- read_now: `modules/04_figure_evidence.md`; selector=['## C 类：各问结果图合同', '## Figure Evidence 层级', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## Publication Rendering Grammar：成熟论文图实现层', '## 图题、配色与风格', '## 入文闭环']
+- read_now: `modules/04_figure_evidence.md`; selector=['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']
 - read_now: `config/competition_profiles.yaml`
 - read_now: `packs/artifact/review.md`
 - read_now: `templates/review/final_review_matrix.yaml`
@@ -125,28 +125,31 @@ not detect context compression or substitute for checking current project eviden
 - conditional: `modules/05_latex_compile_quality.md`; selector=['## 终稿检查']; when=final_latex_pdf_review
 - conditional: `core/compile_profiles.yaml`; when=final_latex_pdf_review
 - conditional: `modules/05_writing/latex.md`; selector=['## 5. 图、表、命题和算法环境']; when=algorithm_presentation_review_in_scope
-- conditional: `modules/04_figure_evidence.md`; selector=['## A 类：机理与推导图']; when=mechanism_review_in_scope
+- conditional: `modules/04_figure_evidence.md`; selector=['## 绘制机理和推导图']; when=mechanism_review_in_scope
 - conditional: `templates/figure/mechanism_qa.md`; when=mechanism_review_in_scope
 
 ### figure_style
 
-- read_now: `modules/04_figure_evidence.md`; selector=['## 正确顺序', '### 视觉修改与语义修改分流', '## C 类：各问结果图合同', '## Publication Rendering Grammar：成熟论文图实现层', '## 实表读取规则', '## 图题、配色与风格', '## 入文闭环']
-- read_now: `templates/figure/result_figure_qa.md`
-- conditional: `templates/matlab/README.md`; when=matlab_plot_api_in_scope
+- read_now: `modules/04_figure_evidence.md`; selector=['## 查看当前成图并处理修改']
+- read_now: `templates/figure/result_figure_qa.md`; selector=['## 检查布局和外观']
+- conditional: `templates/figure/chart_selection.md`; section index (use --heading for the chosen section); when=candidate_visual_structure_is_being_selected
+- conditional: `templates/matlab/README.md`; section index (use --heading for the chosen section); when=matlab_plot_api_in_scope
 
 ### figure_design
 
-- read_now: `modules/04_figure_evidence.md`; selector=['## 正确顺序', '## C 类：各问结果图合同', '## Figure Evidence 层级', '## Scientific Figure Synthesis Gate：从证据结构设计 Figure', '## Basic-form Challenge：检查当前表达是否遗漏必要证据', '## Composite Encoding Preference：按真实信息增益选择互补编码', '## Scientific Rendering Profiles：选定视觉结构后的专属科研表达', '## Figure Layout Gate：单图 / 1×2 / 2×2 动态判断', '## Figure Enhancement Gate：焦点—上下文信息增强', '## Publication Rendering Grammar：成熟论文图实现层', '## 视觉注意力预算', '## 实表读取规则', '## 图题、配色与风格', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## 分析图准入', '## 入文闭环']
+- read_now: `modules/04_figure_evidence.md`; selector=['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 选择图型和版式', '## 查看当前成图并处理修改', '## 将批准图片写入论文']
+- read_now: `templates/figure/chart_selection.md`; selector=['## 按证据选图']
 - read_now: `templates/figure/result_figure_contract.md`
 - read_now: `templates/figure/result_figure_qa.md`
-- conditional: `templates/figure/chart_selection.md`; when=candidate_visual_structure_is_being_selected
-- conditional: `templates/figure/figure_enhancement_patterns.md`; when=selected_enhancement_requires_an_implementation_pattern
-- conditional: `modules/04_figure_evidence.md`; selector=['## B 类：项目级预处理证据图']; when=project_level_preprocessing_figure_is_in_scope
-- conditional: `templates/matlab/README.md`; when=matlab_plot_api_in_scope
+- conditional: `templates/figure/chart_selection.md`; section index (use --heading for the chosen section); when=candidate_visual_structure_is_being_selected
+- conditional: `templates/figure/figure_enhancement_patterns.md`; section index (use --heading for the chosen section); when=selected_enhancement_requires_an_implementation_pattern
+- conditional: `modules/04_figure_evidence.md`; selector=['## 绘制项目级预处理图']; when=project_level_preprocessing_figure_is_in_scope
+- conditional: `templates/matlab/README.md`; section index (use --heading for the chosen section); when=matlab_plot_api_in_scope
+- conditional: `templates/plot/python/README.md`; section index (use --heading for the chosen section); when=python_plot_api_in_scope
 
 ### mechanism
 
-- read_now: `modules/04_figure_evidence.md`; selector=['## 正确顺序', '## A 类：机理与推导图', '## 入文闭环']
+- read_now: `modules/04_figure_evidence.md`; selector=['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 绘制机理和推导图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']
 - read_now: `templates/figure/mechanism_contract.md`
 - read_now: `templates/figure/mechanism_qa.md`
 - conditional: `templates/figure/mechanism_drawio_spec.yaml`; when=drawio_backend_selected
@@ -293,18 +296,16 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/05_writing/paper_writing_protocol.md#16-引用与正文语言`
 - read_now: `modules/06_review_delivery.md`
 - read_now: `modules/06_review/content_review.md`
-- read_now: `modules/04_figure_evidence.md#C 类：各问结果图合同`
-- read_now: `modules/04_figure_evidence.md#Figure Evidence 层级`
-- read_now: `modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate`
-- read_now: `modules/04_figure_evidence.md#Missing Scientific Evidence Check`
-- read_now: `modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层`
-- read_now: `modules/04_figure_evidence.md#图题、配色与风格`
-- read_now: `modules/04_figure_evidence.md#入文闭环`
+- read_now: `modules/04_figure_evidence.md#确定每张图要说明什么`
+- read_now: `modules/04_figure_evidence.md#按图中实际用量查来源`
+- read_now: `modules/04_figure_evidence.md#用工作簿生成数值图`
+- read_now: `modules/04_figure_evidence.md#查看当前成图并处理修改`
+- read_now: `modules/04_figure_evidence.md#将批准图片写入论文`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
 - read_now: `modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff`
 - read_now: `current_model_paper_framework#Chapter-Handoff-Map`
 - conditional branch: `mechanism_review_in_scope`; when=本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
-- conditional source: `modules/04_figure_evidence.md#A 类：机理与推导图`
+- conditional source: `modules/04_figure_evidence.md#绘制机理和推导图`
 - conditional source: `templates/figure/mechanism_qa.md`
 
 ### ai_cleanup
@@ -345,13 +346,11 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `modules/06_review_delivery.md`
 - read_now: `modules/06_review/content_review.md`
 - read_now: `modules/06_review/final_delivery.md`
-- read_now: `modules/04_figure_evidence.md#C 类：各问结果图合同`
-- read_now: `modules/04_figure_evidence.md#Figure Evidence 层级`
-- read_now: `modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate`
-- read_now: `modules/04_figure_evidence.md#Missing Scientific Evidence Check`
-- read_now: `modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层`
-- read_now: `modules/04_figure_evidence.md#图题、配色与风格`
-- read_now: `modules/04_figure_evidence.md#入文闭环`
+- read_now: `modules/04_figure_evidence.md#确定每张图要说明什么`
+- read_now: `modules/04_figure_evidence.md#按图中实际用量查来源`
+- read_now: `modules/04_figure_evidence.md#用工作簿生成数值图`
+- read_now: `modules/04_figure_evidence.md#查看当前成图并处理修改`
+- read_now: `modules/04_figure_evidence.md#将批准图片写入论文`
 - read_now: `templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton`
 - read_now: `modules/05_latex_compile_quality.md#终稿检查`
 - read_now: `core/compile_profiles.yaml`
@@ -360,5 +359,5 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `templates/review/final_review_matrix.yaml`
 - read_now: `current_latex_audit_and_compile_reports`
 - conditional branch: `mechanism_review_in_scope`; when=本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
-- conditional source: `modules/04_figure_evidence.md#A 类：机理与推导图`
+- conditional source: `modules/04_figure_evidence.md#绘制机理和推导图`
 - conditional source: `templates/figure/mechanism_qa.md`
