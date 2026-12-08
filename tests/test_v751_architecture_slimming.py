@@ -109,15 +109,12 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
 
     def test_model_design_reasoning_sections_are_not_duplicated(self):
         model_design = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
-        self.assertEqual(model_design.count("### 4.1 核心 Formula Trace"), 1)
-        self.assertEqual(model_design.count("### 4.2 共享基础与跨问增量"), 1)
-        self.assertEqual(model_design.count("### 4.3 数值参数证据计划"), 1)
-        citation_headings = re.findall(r"^### 4\.\d+ Citation Evidence 计划$", model_design, flags=re.MULTILINE)
-        self.assertEqual(len(citation_headings), 1)
-        self.assertLess(
-            model_design.index(citation_headings[0]),
-            model_design.index("## 5. 复杂度合理性复审"),
-        )
+        headings = re.findall(r"^#{2,3} (.+)$", model_design, flags=re.MULTILINE)
+        self.assertEqual(len(headings), len(set(headings)))
+        formula = model_design.split("### 核心公式和命题", 1)[1].split("\n### ", 1)[0]
+        for use in ("Formula Trace", "Citation Evidence", "引证位置"):
+            self.assertIn(use, formula)
+        self.assertLess(model_design.index("### 主计算的合格条件"), model_design.index("## 复核模型复杂度"))
 
     def test_one_shot_maintenance_files_do_not_leak_into_active_tree_or_manifest(self):
         one_shot_paths = (

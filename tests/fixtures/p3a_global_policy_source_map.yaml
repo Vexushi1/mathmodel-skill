@@ -32,7 +32,7 @@ source_mappings:
   - id: semantic_closure_complexity
     old_scope: '§2.2--2.4 semantic closure, complexity and model-design implementation details'
     authority: modules/02_model_design.md
-    marker: '## 4. 题面—数学—代码—输出语义闭环'
+    marker: '## 把必答项落实到计算和证据'
   - id: approval_binding
     old_scope: '§2.5 approval field-level behavior'
     authority: core/model_approval_contract.yaml

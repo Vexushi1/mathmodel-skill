@@ -270,8 +270,8 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         )
         for token in forbidden_tokens:
             self.assertNotIn(token, protected)
-        self.assertIn("Human Model Approval", self.module02)
-        self.assertIn("semantic_closure_status=passed", self.module02)
+        self.assertIn("core/model_approval_contract.yaml#human_approval", self.module02)
+        self.assertIn("逐项修复后再通过语义核对", self.module02)
         self.assertNotIn("model_establishment_solution_narrative:", self.module02)
 
 

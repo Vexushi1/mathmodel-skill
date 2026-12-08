@@ -294,7 +294,7 @@ class TestV719IntraQuestionWritingClosure(unittest.TestCase):
         self.assertNotIn("within_question_subsection_architecture:", self.module02)
         self.assertNotIn("detail_allocation_governance:", self.module02)
         self.assertNotIn("figure_result_narrative:", self.module02)
-        self.assertIn("Human Model Approval", self.module02)
+        self.assertIn("core/model_approval_contract.yaml#human_approval", self.module02)
 
 
 if __name__ == "__main__":

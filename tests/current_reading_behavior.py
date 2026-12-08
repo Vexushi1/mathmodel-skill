@@ -19,6 +19,10 @@ from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
 
+MODEL_SYNC_HEADINGS = ["## 把模型和结果写入框架", "## 修订模型并更新依赖"]
+REFERENCE_MODEL_SYNC_HEADINGS = ["## 8. 模型语义修订、审批失效与跨问传播", "## 10. `模型论文框架.md`"]
+
+
 def checkout_identity(root, expected=None):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
@@ -224,10 +228,15 @@ def compare_case(first, second, baseline, candidate):
             for expected, actual, observed in zip(ar["read_now"], br["read_now"], second["plan"]["reading_plan"]["read_now"]):
                 path = expected["path"]
                 if path in paths and actual["path"] == path:
+                    if path == "modules/02_model_design.md":
+                        if expected["selectors"] not in ({"headings": REFERENCE_MODEL_SYNC_HEADINGS},
+                                                         {"headings": MODEL_SYNC_HEADINGS}):
+                            raise ValueError("reference framework/revision selector differs from the registered pair")
+                        expected["selectors"] = {"headings": MODEL_SYNC_HEADINGS}
                     expected["ranges"] = expected_ranges(baseline, candidate, path, expected["selectors"])
                     actual["ranges"] = observed["ranges"]
             result["current_expectations"] = [
-                "framework facts read complete current model and reasoning sections with unchanged selectors",
+                "framework sync reads the current framework and revision sections plus the selected reasoning rules",
             ]
         if first["id"] == "receipt":
             path = "core/user_execution_contract.yaml"

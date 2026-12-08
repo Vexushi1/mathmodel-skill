@@ -501,7 +501,7 @@ reading_policy:
       needs_current_project: true
       read_now:
         - path: modules/02_model_design.md
-          headings: ['## 8. 模型语义修订、审批失效与跨问传播', '## 10. `模型论文框架.md`']
+          headings: ['## 把模型和结果写入框架', '## 修订模型并更新依赖']
         - path: core/writing_reasoning_contract.yaml
           yaml_paths: [schema_version, role, scope, rule_governance, analysis_evidence_disposition, paper_fragment_stale_governance, numeric_style_contract]
     review:

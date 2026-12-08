@@ -2,7 +2,7 @@
 
 本 Pack 将已确定的数学模型和真实计算步骤写成论文算法。准入、三态选择、Algorithm Trace 与证据闭环按 `core/writing_reasoning_contract.yaml#algorithm_presentation`；正文位置与表达按 `modules/05_writing/paper_writing_protocol.md`。
 
-机理/几何题中的精确事件判据、Event Topology、Reduction Provenance、Multi-resource Composition 和 Solver Applicability 由 `modules/02_model_design.md` 与对应 Task Pack 在模型设计阶段确定；本 Pack 只消费 current 语义并把真实控制逻辑呈现出来。
+按当前模型写出算法真正执行的判定和分支。连续进出条件沿用[机理建模时确定的事件边界](../task/mechanism.md#连续事件的边界定位)。缩域、资源组合和代理求解沿用[优化方案](../task/optimization.md)及其原模型回算结果。
 
 ## 一、加载条件
 

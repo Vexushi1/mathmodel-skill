@@ -1189,14 +1189,16 @@ def check_templates(errors: list[str]) -> None:
     for token in ("Problem Contract", "禁止假设", "data", "parameter", "model", "result"):
         if token not in audit:
             errors.append(f"problem audit lacks semantic freeze token: {token}")
-    for token in ("题面—数学—代码—输出语义闭环", "复杂度合理性复审", "semantic_revision", "review_required", "preprocessing_decision", "Citation Evidence", "Algorithm Trace", "Primary Quality Specification"):
+    for token in ("Qn-REQ-xx", "返回值", "工作簿位置", "论文交付位置", "复核模型复杂度",
+                  "semantic_revision", "review_required", "preprocessing_decision", "Citation Evidence",
+                  "Algorithm Trace", "core/numerical_verification_contract.yaml"):
         if token not in design:
-            errors.append(f"model design lacks semantic/writing/numerical governance token: {token}")
-    if "3--5 个关键假设" in design or "3—5 个关键假设" in design:
+            errors.append(f"model design lacks a required decision or handoff: {token}")
+    if re.search(r"3\s*(?:--|[-–—至到])\s*5\s*个关键假设", design):
         errors.append("model design must not restore a fixed assumption quota")
-    for token in ("按必要性而非数量保留", "共享假设", "局部假设"):
+    for token in ("实质改变模型的假设", "共享假设", "局部假设"):
         if token not in design:
-            errors.append(f"model design lacks scoped assumption token: {token}")
+            errors.append(f"model design lacks scoped assumption guidance: {token}")
     for token in ("not_needed", "question_local", "project_level", "共享", "五问", "预测填补"):
         if token not in preprocessing:
             errors.append(f"preprocessing module lacks generic decision/necessity token: {token}")

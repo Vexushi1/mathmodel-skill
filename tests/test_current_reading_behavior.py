@@ -44,7 +44,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
             ])
             source = current / path
             raw = source.read_bytes()
-            heading = "## 10. `模型论文框架.md`\n".encode("utf-8")
+            heading = "## 把模型和结果写入框架\n".encode("utf-8")
             self.assertEqual(raw.count(heading), 1)
             source.write_bytes(raw.replace(heading, heading + "\n测试用说明：共享事实在框架中集中登记。\n".encode("utf-8"), 1))
             git = ["git", "-C", str(current), "-c", "core.autocrlf=false",
@@ -88,7 +88,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         row["planned_bytes"] -= omitted
                         reading["metrics"]["planned_skill_read_bytes"] -= omitted
                     elif mutation == "selector":
-                        row["selectors"] = {"headings": ["## 10. `模型论文框架.md`"]}
+                        row["selectors"] = {"headings": ["## 把模型和结果写入框架"]}
                     elif mutation == "source_hash":
                         row["sha256"] = "0" * 64
                     elif mutation in {"source_bytes", "planned_bytes"}:
