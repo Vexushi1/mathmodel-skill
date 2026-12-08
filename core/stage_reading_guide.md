@@ -134,6 +134,7 @@ not detect context compression or substitute for checking current project eviden
 - read_now: `templates/figure/result_figure_qa.md`; selector=['## 检查布局和外观']
 - conditional: `templates/figure/chart_selection.md`; section index (use --heading for the chosen section); when=candidate_visual_structure_is_being_selected
 - conditional: `templates/matlab/README.md`; section index (use --heading for the chosen section); when=matlab_plot_api_in_scope
+- conditional: `templates/plot/python/README.md`; section index (use --heading for the chosen section); when=python_plot_api_in_scope
 
 ### figure_design
 
