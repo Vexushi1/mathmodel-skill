@@ -164,6 +164,36 @@ class StageReadingLifecycleTests(unittest.TestCase):
         change = resolve_runtime("figures", request="只改配色，同时对数据平滑。")
         self.assertNotIn("startup_reading", change)
 
+    def test_term_consultation_preserves_independent_workflow_actions(self):
+        cases = (
+            ("请解释字段含义，然后给出建模方案。", "给出建模方案。", "new_problem_design"),
+            ("请解释字段含义，然后生成第一问的主求解代码。", "生成第一问的主求解代码。", "code_and_solution"),
+            ("解释一下字段，再绘制结果图。", "绘制结果图。", "figures"),
+            ("解释一下字段，接着撰写 LaTeX 论文草稿。", "撰写 LaTeX 论文草稿。", "latex"),
+            ("建模方案是什么意思？再绘制结果图。", "绘制结果图。", "figures"),
+            ("绘制结果图，然后解释一下字段。", "绘制结果图。", "figures"),
+        )
+        for request, action, intent in cases:
+            with self.subTest(request=request):
+                direct = resolve_runtime(request=action)
+                mixed = resolve_runtime(request=request)
+                self.assertEqual(mixed["intents"], [intent])
+                self.assertEqual(mixed.get("startup_reading"), direct.get("startup_reading"))
+                self.assertEqual(mixed["pre_delivery_gates"], direct["pre_delivery_gates"])
+                self.assertEqual(mixed["pause_state"], direct["pause_state"])
+        actions = "绘制结果图，同时撰写 LaTeX 论文草稿。"
+        direct = resolve_runtime(request=actions)
+        mixed = resolve_runtime(request="先解释字段，然后" + actions)
+        self.assertEqual(set(mixed["intents"]), {"figures", "latex"})
+        self.assertEqual(mixed["pre_delivery_gates"], direct["pre_delivery_gates"])
+        for request in ("建模方案是什么意思？", "请解释结果图中的颜色是什么意思？",
+                        "建模方案是什么意思？暂不生成求解代码。", "RMSE 是什么意思？谢谢"):
+            with self.subTest(request=request):
+                scoped = resolve_runtime(request=request)
+                self.assertEqual(scoped["startup_reading"]["event"], "field_explanation")
+                self.assertEqual(scoped["intents"], [])
+                self.assertEqual(scoped["pre_delivery_gates"], [])
+
     def test_scoped_requests_and_ongoing_question_do_not_restart_intake(self):
         for request, event in (("只解释字段 flow 的含义。", "field_explanation"),
                                ("RMSE 是什么意思？", "field_explanation"),

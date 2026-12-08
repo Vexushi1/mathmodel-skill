@@ -433,9 +433,41 @@ def _project_underway(snapshot: ProjectStateSnapshot | None, artifacts: Iterable
                for row in questions.values())
 
 
+_TERM_QUERY = re.compile(
+    r"(?:只|仅|单独|只需|只想)(?:查|问|解读|解释|咨询).{0,18}(?:字段|术语|含义|意思)|"
+    r"^(?:(?:请|先|帮我)\s*)*解释(?:一下)?.{0,15}(?:字段|术语)|^什么是|"
+    r"(?:是什么意思|是什么含义)\s*$|^(?:what (?:does|is)|explain)\b", re.I,
+)
+_REQUEST_BOUNDARY = re.compile(r"([，,。；;！？!?\n]+|后再|然后|接着|另外|同时|并且|并(?!列|行|集)|\band then\b)", re.I)
+_QUOTED_TEXT = re.compile(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|`[^`]*`')
+
+
+def _actions_beside_consultation(request: str) -> tuple[str, bool]:
+    """Keep the original action clauses for the router, excluding term questions."""
+    # Use equal-length blanks so punctuation inside a quoted example does not
+    # split an instruction, and the remaining actions retain their source text.
+    unquoted = _QUOTED_TEXT.sub(lambda value: " " * len(value[0]), request)
+    parts = []
+    consultation = False
+    start = 0
+    separator = ""
+    for boundary in [*_REQUEST_BOUNDARY.finditer(unquoted), None]:
+        end = boundary.start() if boundary else len(request)
+        clause = unquoted[start:end].strip()
+        if _TERM_QUERY.search(clause):
+            consultation = True
+        elif clause and not re.match(r"(?:请)?(?:不要|不必|不用|无需|暂不|先不|do not|don't)\s*", clause, re.I):
+            if parts:
+                parts.append(separator)
+            parts.append(request[start:end])
+        if boundary:
+            separator, start = boundary[0], boundary.end()
+    return ("".join(parts), True) if consultation else (request, False)
+
+
 def _startup_event(startup: dict, router: dict, intents: list[str], request: str,
-                   question: str | None, existing_project: bool) -> str | None:
-    text = re.sub(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|`[^`]*`', " ", request).strip()
+                   question: str | None, existing_project: bool, consultation: bool) -> str | None:
+    text = _QUOTED_TEXT.sub(" ", request).strip()
     memory = router["project_memory_contract"]
     event = framework_event({"intents": intents}, text, memory)
     recovery = memory["full_read_signals"].get(event, {}).get("startup_events")
@@ -452,14 +484,11 @@ def _startup_event(startup: dict, router: dict, intents: list[str], request: str
     formal_intent = bool(set(intents).intersection(startup["formal_intake_intents"]))
     single = bool(question or re.search(r"(?:只|仅)(?:问|做|处理|分析|完成)?(?:第[一二三四五六七八九十0-9]+问|\s*Q[1-9]\d*)", text, re.I))
     formal_event = "formal_single_question" if single else "new_contest"
+    if consultation and intake_action and "正式建模" in intake_action[0]:
+        return "promote_to_formal"
     if intake_action and (not existing_project or "新赛题" in text):
         return formal_event
 
-    term = (r"(?:只|仅|单独|只需|只想)(?:查|问|解读|解释|咨询).{0,18}(?:字段|术语|含义|意思)|"
-            r"^(?:请|帮我)?解释(?:一下)?.{0,15}(?:字段|术语)|^什么是|"
-            r"(?:是什么意思|是什么含义)[？?。\s]*$|^(?:what (?:does|is)|explain)\b")
-    if re.search(term, text, re.I):
-        return "field_explanation"
     if re.search(r"^(?:请|帮我)?(?:维护|更新|修订)(?:本|这个|这份)?\s*(?:Skill|技能仓库)", text, re.I):
         return "maintenance"
     signals = router["reading_policy"]["scope_signals"]
@@ -468,6 +497,8 @@ def _startup_event(startup: dict, router: dict, intents: list[str], request: str
         return "visual_only_edit"
     if formal_intent and not existing_project:
         return formal_event
+    if consultation and not intents:
+        return "field_explanation"
     return None
 
 
@@ -516,19 +547,20 @@ def resolve_runtime(
     if startup_event is not None and startup_event not in bootstrap["startup_contract"]["events"]:
         raise ValueError(f"unknown startup event: {startup_event}")
 
+    action_request, consultation = _actions_beside_consultation(request or "")
     explicit_intents = [intents] if isinstance(intents, str) else list(intents or [])
     selected_intents, intent_diagnostics = resolve_intent_assurance(
-        explicit_intents, request or "", router
+        explicit_intents, action_request, router
     )
     state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
     startup = bootstrap["startup_contract"]
     if available_artifacts is not None:
         available_artifacts = tuple(available_artifacts)
     ongoing = _project_underway(state_snapshot, available_artifacts or ())
-    event = startup_event or _startup_event(startup, router, selected_intents, request or "", question, ongoing)
+    event = startup_event or _startup_event(startup, router, selected_intents, action_request, question, ongoing, consultation)
     delivery_contract = assurance_contract["reading_plan"]["formal_rule_delivery"]
     profile = startup["events"].get(event)
-    if profile == "scoped" and not explicit_intents and event != "visual_only_edit":
+    if profile == "scoped" and not selected_intents and event != "visual_only_edit":
         return {"startup_reading": _startup_reading(event, source_commit, startup, delivery_contract),
                 "intents": [], "task_code_execution_allowed": False, "pre_delivery_gates": []}
     if (profile == "formal" and not explicit_intents and not ongoing and not question
