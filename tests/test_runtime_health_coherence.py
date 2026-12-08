@@ -64,17 +64,17 @@ class RuntimeHealthCoherenceTests(unittest.TestCase):
         self.assertEqual(position.get("before"), "solve_validate")
 
     def test_skill_main_chain_preserves_preprocessing_lifecycle(self):
-        text = ROOT_SKILL.read_text(encoding="utf-8")
-        block = text.split("## 主链", 1)[1].split("目录、正式交付", 1)[0]
-        assert_order(self, block, [
-            "通用数据审计",
-            "条件数学化与结构化简",
-            "最小充分主模型 + 按需 comparator",
-            "preprocessing_decision",
-            "proposed_model_spec",
-            "Model Reviewer + Devil's Advocate",
-            "locked_model_spec",
-        ])
+        skill = ROOT_SKILL.read_text(encoding="utf-8")
+        bootstrap = yaml.safe_load(read("core/bootstrap.yaml"))
+        policy = bootstrap["startup_contract"]["default_policy_source"]
+        self.assertIn(policy, skill)
+        path = bootstrap["authoritative_sources"]["preprocessing"]
+        self.assertIn(path, read(policy))
+        steps = yaml.safe_load(read(path))["workflow_position"]
+        self.assertEqual(steps["decision_after"], "data_audit_and_model_route_selection")
+        self.assertEqual(steps["decision_before"], "proposed_model_spec_and_model_challenge")
+        self.assertEqual(steps["project_level_stage_after"], "human_model_approval")
+        self.assertEqual(steps["before"], "solve_validate")
 
     def test_runtime_router_preserves_structure_first_preprocessing_lifecycle(self):
         text = read("RUNTIME_ROUTER.md")
@@ -92,22 +92,24 @@ class RuntimeHealthCoherenceTests(unittest.TestCase):
         ])
 
     def test_primary_solve_flow_preserves_gate_order(self):
-        text = read("modules/03_solve_validate.md")
-        block = text.split("## 执行顺序", 1)[1].split("\n入口包含", 1)[0]
-        assert_order(self, block, [
-            "模型路线/输入需求比较",
-            "preprocessing_decision",
-            "Independent Model Challenge",
-            "Human Model Approval",
-            "保存对应模型、revision 与用户批准",
-            "按 `preprocessing_decision` 分流",
-            "生成所选主求解入口",
-            "助手静态检查执行配置与代码工程质量",
-            "用户本地 `full_fidelity` 运行",
-            "用户返回 `问题X求解结果.xlsx`",
-            "按 `result_handoff` 核对答案、运行配置与数值证据",
-            "冻结所选主求解入口",
-            "进入 Analysis Necessity Gate",
+        modules = yaml.safe_load(read("core/module_manifest.yaml"))["modules"]
+        primary = modules["solve_validate"]
+        analysis = modules["result_analysis"]
+        self.assertIn("locked_model_spec", primary["inputs"])
+        self.assertIn("preprocessing_decision", primary["inputs"])
+        self.assertIn("awaiting_user_execution", primary["outputs"])
+        self.assertIn("accepted_solution_workbook", analysis["inputs"])
+        self.assertIn("result_quality_report", analysis["inputs"])
+        self.assertEqual(analysis["activation"], "analysis_necessity_gate == required")
+        assert_order(self, read(primary["path"]), [
+            "core/model_approval_contract.yaml#human_approval",
+            "core/global_preprocessing_contract.yaml",
+            "core/numerical_verification_contract.yaml",
+            "core/code_quality_contract.yaml",
+            "`full_fidelity`",
+            "core/user_execution_contract.yaml#result_handoff",
+            "冻结主求解入口及其源码依赖",
+            analysis["path"],
         ])
 
 

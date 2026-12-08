@@ -1,6 +1,6 @@
 #### 模型挑战与人工锁模
 
-> 保存当前模型的双审结论与用户批准，规则见 `core/model_approval_contract.yaml#human_approval`。
+记录本问两份审查、用户批准的原话和所批准的模型。批准规则见 `core/model_approval_contract.yaml#human_approval`。
 
 - Model Challenge：`pending / passed / revision_required / stale`
 - Human Model Approval：`pending / approved / revision_required / stale`
@@ -12,7 +12,6 @@
 - 批准小问：
 - 用户批准原话与来源：
 - Approved semantic identity hash：
-- Legacy semantic/text hash（只读兼容，不授权新代码）：
 
 机器身份字段由实际验证和绑定结果填写。
 

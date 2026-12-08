@@ -79,7 +79,7 @@ class TestV718ModelSolutionWritingStyle(unittest.TestCase):
         self.assertTrue(narrative_risks.isdisjoint(set(audit["may_block"])))
         self.assertNotIn("generic_heading_density", review_or_warn | set(audit["may_block"]))
         self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
-        self.assertIn("已被当前结果、图表或引用支持的结果说明", self.cleanup)
+        self.assertIn("模型选择、机制和解释只用现有证据", self.cleanup)
         self.assertNotIn("仅编辑**不承担定义、证明、约束、数值、事实或证据功能**的句子", self.cleanup)
         self.assertIn("narrative_quality_from_connector_words_only", audit["must_not_claim"])
         self.assertIn("heading_quality_from_character_count_only", audit["must_not_claim"])

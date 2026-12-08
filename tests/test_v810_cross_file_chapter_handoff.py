@@ -70,7 +70,6 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
             handoff["authority"],
             "modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接",
         )
-        self.assertIn("只消费", self.review)
         self.assertNotIn("cross_file_chapter_handoff", self.reasoning)
         self.assertNotIn("cross_file_handoff_contract", read("SKILL_FILE_INDEX.md"))
 
@@ -231,8 +230,8 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
 
     def test_framework_map_is_optional_writing_memory_outside_semantic_hash(self):
         self.assertIn("### Chapter Handoff Map", self.framework)
-        self.assertIn("writing-only", self.framework)
-        self.assertIn("不属于模型语义哈希区", self.framework)
+        self.assertLess(self.framework.index("### Chapter Handoff Map"),
+                        self.framework.index("## 各问模型与结果"))
         for field in (
             "Seam ID",
             "Profile",
@@ -284,8 +283,8 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         self.assertNotIn("required_handoff_record_exists_or_seam_is_not_applicable", handoff["timing"]["stage_gate"])
         self.assertIn("tracked_dependency_or_unresolved_conflict_has_current_record_when_needed",
                       handoff["timing"]["stage_gate"])
-        self.assertIn("没有需要追踪的 seam 时允许空表", self.framework)
-        self.assertIn("普通边界可无 map 记录", self.review)
+        self.assertIn("无需追踪时留空", self.framework)
+        self.assertIn("独立小问可从自身任务起笔", self.review)
         self.assertNotIn("seam.abstract_problem_statement |", self.framework)
 
     def test_no_forced_transition_or_connector_frequency_gate(self):

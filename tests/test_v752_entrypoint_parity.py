@@ -36,26 +36,17 @@ class EntrypointParityTests(unittest.TestCase):
 
     def test_runtime_contract_delegates_to_single_authority_chain(self):
         block = extract_contract(ROOT_SKILL)
-        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8"))
-        runtime_resolver = bootstrap["startup_contract"]["resolver"]
-        for token in (
-            "core/bootstrap.yaml#startup_contract", "core/workflow_router.yaml", "core/hsk_core_policy.md",
-            runtime_resolver, "core/writing_reasoning_contract.yaml",
-            "模型论文框架.md", "legacy/",
-        ):
-            self.assertIn(token, block)
-        legacy_command = (bootstrap.get("entrypoints") or {}).get("resolve_legacy")
-        if legacy_command:
-            legacy_resolver = legacy_command.split()[1]
-            self.assertIn(legacy_resolver, ROOT_SKILL.read_text(encoding="utf-8"))
-            self.assertIn(legacy_resolver, PACKAGED_SKILL.read_text(encoding="utf-8"))
-        for stale in (
-            "HSK_RUNTIME_ROUTER_V622.md", "HSK_SKILL_FILE_INDEX_V622.md",
-            "HSK_TEMPLATE_INDEX_V622.md", "PROJECT_INSTRUCTIONS_HSK_V622.md",
-        ):
-            self.assertNotIn(stale, block)
-        self.assertIn("core/model_approval_contract.yaml", block)
-        self.assertIn("core/user_execution_contract.yaml#result_handoff", block)
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        sources = bootstrap["authoritative_sources"]
+        for pointer in ("core/bootstrap.yaml#startup_contract", sources["routing"],
+                        sources["global_policy"], bootstrap["startup_contract"]["resolver"]):
+            self.assertIn(pointer, block)
+        router = yaml.safe_load((ROOT / sources["routing"]).read_bytes())
+        self.assertEqual(router["default_load"], [sources["global_policy"]])
+        policy = (ROOT / sources["global_policy"]).read_text(encoding="utf-8")
+        for area in ("writing_reasoning", "user_execution", "model_approval"):
+            self.assertIn(sources[area], policy)
+            self.assertTrue((ROOT / sources[area]).is_file())
 
     def test_host_prompts_delegate_to_the_same_startup_contract(self):
         pointer = "core/bootstrap.yaml#startup_contract"
@@ -72,21 +63,18 @@ class EntrypointParityTests(unittest.TestCase):
 
     def test_new_project_entries_activate_the_pinned_startup_profile(self):
         contract = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())["startup_contract"]
-        selector = re.escape(contract["activation"]["candidate_selector"])
+        selector = contract["activation"]["candidate_selector"]
+        web = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
+        self.assertIn('<a id="web-app-start"></a>', web)
         host = yaml.safe_load((ROOT / "agents/openai.yaml").read_bytes())["interface"]["default_prompt"]
-        sources = (
-            ("root", extract_contract(ROOT_SKILL), rf"新项目[^。]*启用 `{selector}`"),
-            ("plugin", extract_contract(PACKAGED_SKILL), rf"新项目[^。]*启用 `{selector}`"),
-            ("host", host, rf"For a new project, select {selector}\b"),
-            ("agent", (ROOT / "AGENTS.md").read_text(encoding="utf-8"),
-             rf"For a new project, select {selector}\b"),
-        )
-        for entry, instructions, activation in sources:
-            with self.subTest(entry=entry):
-                self.assertRegex(instructions, activation)
-                self.assertIn("PROJECT_INSTRUCTIONS.md#web-app-start", instructions)
-                self.assertIn("--candidate-startup-event", instructions)
-                self.assertIn("--source-commit", instructions)
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for entry in (extract_contract(ROOT_SKILL), extract_contract(PACKAGED_SKILL), host, agents):
+            self.assertIn(selector, entry)
+            self.assertIn("PROJECT_INSTRUCTIONS.md#web-app-start", entry)
+        for flag in ("--candidate-startup-event", "--source-commit"):
+            self.assertIn(flag, web)
+        self.assertEqual(contract["candidate_events"]["new_contest"], "formal")
+        self.assertEqual(contract["activation"]["default_profile"], "stage_scoped")
 
     def test_competition_entries_use_saved_approval_and_actual_result_handoff(self):
         sources = {
@@ -98,12 +86,16 @@ class EntrypointParityTests(unittest.TestCase):
         }
         for name, instructions in sources.items():
             with self.subTest(entry=name):
-                self.assertIn("core/model_approval_contract.yaml", instructions)
-                self.assertIn("core/user_execution_contract.yaml#result_handoff", instructions)
+                self.assertIn("core/bootstrap.yaml", instructions)
                 self.assertNotIn("validated semantic_identity_hash", instructions)
                 self.assertNotIn("current = validated = approved identity", instructions)
 
         bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        sources = bootstrap["authoritative_sources"]
+        handoff = yaml.safe_load((ROOT / sources["user_execution"]).read_bytes())["result_handoff"]
+        self.assertEqual(handoff["approval_authority"], sources["model_approval"] + "#human_approval")
+        self.assertEqual(set(handoff), {"approval_authority", "read", "check", "record",
+                                        "continue", "replacement", "machine_validation"})
         profiles = bootstrap["startup_contract"]["profiles"]
         self.assertEqual(profiles["formal"]["reading"], "full_normative_text")
         self.assertEqual(profiles["recovery"]["reading"], "full_normative_text_and_current_framework")

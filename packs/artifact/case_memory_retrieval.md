@@ -1,21 +1,19 @@
-# 案例记忆：按需检索与决策引用
+# 借鉴已有案例
 
-题意和结构明确、需要比较既有模式时，选择 `case_memory_retrieve`，先读 `core/case_memory_retrieval_contract.yaml`。维护案例库时另读 `knowledge/case_memory/schema.yaml`（含 `x-admission`）。
+题意和结构明确、需要比较既有方法时，读取 `core/case_memory_retrieval_contract.yaml`，选择 `case_memory_retrieve`。维护案例库时另读 `knowledge/case_memory/schema.yaml` 的 `x-admission`。
 
-## 查询与判断
+## 查询
 
-1. 按本题事实填写 objective、structures、capabilities、数据制度、变量类型、信息边界和必要条件；未知项填 `unknown`。
-2. 实际调用 `python scripts/case_memory_retrieve.py query --query query.json`，检查匹配依据、差异、缺少条件和不可迁移项。分数用于排序，不表示适用概率。
-3. `conditional` 逐项补核条件；明确违反条件的案例排除。`no_match` 表示无匹配；关闭或 `unavailable` 时继续原建模流程。
-4. 案例是合成示例。借鉴模式与检验建议，本题参数、数值和结论由本题证据确定。
+1. 用本题目标、结构、能力需求、数据制度、变量类型、信息边界和必要条件填写 query，未知项记 `unknown`。
+2. 运行 `python scripts/case_memory_retrieve.py query --query query.json`。分数只用于排序。逐项核对匹配依据、差异和不可迁移的条件。违反必要条件的案例排除，`conditional` 的条件逐项补核。
+3. `no_match`、检索关闭或 `unavailable` 时，按原流程建模。合成案例可借鉴方法与检验思路；参数、数值和结论须来自本题。
 
-## 采用、拒绝与复核
+## 记录与复核
 
-记录引用前，读取 `core/project_state.schema.yaml` 的 `$defs.case_references` 和 `$defs.case_reference_record`。
+读取 `core/project_state.schema.yaml` 中的 `$defs.case_references` 和 `$defs.case_reference_record`。对已存在的小问选择 `reference / adopt / reject`，记录采用和舍弃的部分、理由及本题来源。`adopt` 至少写明一处采用内容和一项已核位置或哈希的本题依据；另两类的来源可为空。
 
-1. 选择 `reference / adopt / reject`，填写采用部分、拒绝部分、理由和本题来源。`adopt` 至少有一项采用内容及一项位置/哈希已核对的本题依据；`reference/reject` 的依据可为空。
-2. 用 `scripts/case_references.py` 对已有 Qn 先 `preview`。授权写入时，`record --write` 携带预览对应的 `--expected-generation`、`--expected-state-sha256`、`--expected-retrieval-corpus-sha256`，沿用项目事务写入。`preview`、`inspect` 和不带 `--write` 的 `record` 只读。
-3. 来源定位通过后，本题条件仍需结合题面判断，工具报告 `project_condition_semantics=not_assessed`。模型实质变化按原模型修订、双审和用户批准流程处理；引用只记录决策依据。
-4. 后续用 `inspect` 核对案例、来源、项目范围和固定规则的当前性。变化项标为 `needs_review`，回到本题证据复核。只保存 query hash，未保存原 query，因此 `ranking_not_recomputed` 表示未重算排名；原数值资格仍由数值与回执合同判定。
+用 `scripts/case_references.py preview` 核对预览。获准写入后，用 `record --write` 带上同次预览的 `--expected-generation`、`--expected-state-sha256` 和 `--expected-retrieval-corpus-sha256` 写入项目事务。预览、`inspect` 和不带 `--write` 的 `record` 均只读。
 
-普通任务按需检索，不加载完整案例库。检索离线、有界、确定性，只读案例而不执行其内容；用户资料保留在原项目。开发 query 集用于检索契约检查，按同源污染标记解读结果。
+用 `inspect` 核对案例、来源、项目范围和固定规则。发现变化时按 `needs_review` 回查本题；`project_condition_semantics=not_assessed` 的适用条件须由建模者判断。仅存查询哈希的记录显示 `ranking_not_recomputed`。模型实质变化须重新双审和批准，数值资格仍由本题数值与回执判定。
+
+检索在本地按需读取合成案例，在固定范围内可重复运行。用户资料留在原项目，案例内容只作为数据读取。开发查询集的检验结果须结合其同源污染标记解读。

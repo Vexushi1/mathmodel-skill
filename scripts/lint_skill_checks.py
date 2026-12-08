@@ -219,16 +219,11 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
     blocks: dict[str, str | None] = {}
     startup = bootstrap.get("startup_contract", {}) or {}
     runtime_resolver = str(startup.get("resolver", "")).strip()
-    entrypoints = bootstrap.get("entrypoints", {}) or {}
-    legacy_command = str(entrypoints.get("resolve_legacy", "")).strip()
-    legacy_parts = legacy_command.split()
-    legacy_resolver = legacy_parts[1] if len(legacy_parts) >= 2 else ""
     if not runtime_resolver:
         errors.append("bootstrap startup_contract.resolver is required")
     required_tokens = (
         "core/bootstrap.yaml#startup_contract", "core/workflow_router.yaml", "core/hsk_core_policy.md",
-        runtime_resolver, "core/writing_reasoning_contract.yaml", "core/numerical_verification_contract.yaml",
-        "模型论文框架.md", "legacy/",
+        runtime_resolver, "PROJECT_INSTRUCTIONS.md#web-app-start", "模型论文框架.md", "pre_delivery_gates",
     )
     forbidden_tokens = (
         "HSK_RUNTIME_ROUTER_V622.md", "HSK_SKILL_FILE_INDEX_V622.md",
@@ -248,8 +243,6 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         for token in forbidden_tokens:
             if token in block:
                 errors.append(f"skill entrypoint must not depend on compatibility pointer: {origin} -> {token}")
-        if legacy_resolver and legacy_resolver not in text_value:
-            errors.append(f"skill entrypoint legacy resolver pointer missing: {origin} -> {legacy_resolver}")
 
     root_block = blocks.get("SKILL.md")
     packaged_block = blocks.get("skills/mathmodel-skill/SKILL.md")
@@ -298,6 +291,10 @@ def check_repository_references(errors: list[str]) -> None:
 
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     _check_repo_reference(errors, router.get("bootstrap"), "router.bootstrap")
+    global_policy = (bootstrap.get("authoritative_sources") or {}).get("global_policy")
+    default_policy = (bootstrap.get("startup_contract") or {}).get("default_policy_source")
+    if not global_policy or default_policy != global_policy or router.get("default_load") != [global_policy]:
+        errors.append("bootstrap and router must load the same registered global policy")
     for index, value in enumerate(router.get("default_load", [])):
         _check_repo_reference(errors, value, f"router.default_load[{index}]")
     for route_name, route in (router.get("routing") or {}).items():
@@ -1186,7 +1183,8 @@ def check_templates(errors: list[str]) -> None:
     preprocessing = read_text(ROOT / "modules/03_data_preprocessing.md")
     solve = read_text(ROOT / "modules/03_solve_validate.md")
     analysis = read_text(ROOT / "modules/03_result_analysis.md")
-    for token in ("Problem Contract", "禁止假设", "data", "parameter", "model", "result"):
+    for token in ("`problem_contract`", "`problem_contract_status=frozen`", "禁止假设",
+                  "`data`", "`parameter`", "`model`", "`result`"):
         if token not in audit:
             errors.append(f"problem audit lacks semantic freeze token: {token}")
     for token in ("Qn-REQ-xx", "返回值", "工作簿位置", "论文交付位置", "复核模型复杂度",
@@ -1199,19 +1197,19 @@ def check_templates(errors: list[str]) -> None:
     for token in ("实质改变模型的假设", "共享假设", "局部假设"):
         if token not in design:
             errors.append(f"model design lacks scoped assumption guidance: {token}")
-    for token in ("not_needed", "question_local", "project_level", "共享", "五问", "预测填补"):
+    for token in ("not_needed", "question_local", "project_level", "core/global_preprocessing_contract.yaml", "数据预处理结果.xlsx", "covered_raw_sources"):
         if token not in preprocessing:
             errors.append(f"preprocessing module lacks generic decision/necessity token: {token}")
     for authority in ("core/model_approval_contract.yaml#human_approval", "core/user_execution_contract.yaml#result_handoff"):
         if authority not in solve:
             errors.append(f"solve module must consume its workflow authority: {authority}")
-    if "冻结所选主求解入口" not in solve or "独立深化入口" not in analysis:
-        errors.append("solve/result-analysis modules must enforce frozen primary and separate analysis script")
-    if "不得把参数敏感性" not in solve or "不得被主求解质量门提前吸收" not in analysis:
-        errors.append("v7.14 must preserve the primary-quality/result-analysis boundary")
-    for token in ("support", "modify", "reject", "target claim"):
+    for authority in ("core/numerical_verification_contract.yaml", "modules/03_result_analysis.md"):
+        if authority not in solve:
+            errors.append(f"primary solve lacks its quality or analysis handoff: {authority}")
+    for token in ("core/user_execution_contract.yaml#result_handoff", "result_analysis_plan",
+                  "问题X结果深化分析.xlsx", "support", "modify", "reject"):
         if token not in analysis:
-            errors.append(f"result-analysis module lacks evidence-disposition token: {token}")
+            errors.append(f"result analysis lacks a required input, output or disposition: {token}")
     framework = read_text(ROOT / "templates/model/model_paper_framework.md")
     for token in (
         "题意口径（Problem Contract）", "核心公式 Trace", "Algorithm Trace", "Citation Evidence", "Terminology Registry",
@@ -1256,22 +1254,16 @@ def check_templates(errors: list[str]) -> None:
     cleanup = read_text(ROOT / "modules/05_writing/ai_cleanup.md")
     proposition_pack = read_text(ROOT / "packs/artifact/proposition_proof.md")
     algorithm_pack = read_text(ROOT / "packs/artifact/algorithm_flow.md")
-    review_module = review_source_text()
-    review_pack = read_text(ROOT / "packs/artifact/review.md")
     full_submission = read_text(ROOT / "packs/artifact/full_submission.md")
     caption_contract = read_text(ROOT / "templates/writing/caption_explanation.md")
     cumcm = read_text(ROOT / "templates/latex/cumcm/hsk/hsk_main.tex")
     prose_audit = read_text(ROOT / "scripts/audit_paper_prose.py")
-    for token in ("LaTeX Adapter", "template_manifest.yaml", "paper_writing_protocol.md", "目标函数不得为了大括号整齐而塞进约束系统", "audit_latex_project.py"):
+    for token in ("LaTeX Adapter", "template_manifest.yaml", "paper_writing_protocol.md", "目标函数单列，约束按需要合并", "audit_latex_project.py"):
         if token not in latex_adapter:
             errors.append(f"LaTeX adapter lacks current rendering token: {token}")
-    for token in ("not_needed", "stepwise", "pseudocode", "控制流伪代码版", "分阶段数学步骤版", "不把求解源码改写成缩进版论文", "公式回答“关系为何成立以及去哪里”", "算法 Trace 回答“这些关系以什么顺序、状态和判定被计算”"):
+    for token in ("not_needed", "stepwise", "pseudocode", "按真实实现排列判定、更新与返回", "每一步写明输入、数学操作和新对象", "工作簿位置"):
         if token not in algorithm_pack:
             errors.append(f"algorithm-flow pack lacks adaptive presentation token: {token}")
-    for text_name, text in (("review module", review_module), ("review pack", review_pack)):
-        for token in ("Algorithm Trace", "stepwise", "pseudocode"):
-            if token not in text:
-                errors.append(f"{text_name} lacks v7.8.1 Algorithm Trace review token: {token}")
     if (("全文正文正式命题最多 4 个" not in full_submission)
             or ("无超额豁免" not in full_submission)
             or ("P5+ 稳定 ID" not in full_submission)
@@ -1279,8 +1271,8 @@ def check_templates(errors: list[str]) -> None:
         errors.append("final submission must enforce the W3 body proposition cap and preserve core proofs")
     for token in (
         "本阶段数学与事实只读", "公式与中文推导",
-        "不舍入、不重写、不改变显示格式", "只报告给上游",
-        "标题与章节层级保持原状", "LaTeX 源码有真实文字变更时",
+        "不舍入、不重写、不改变显示格式", "交还原阶段",
+        "章标题、小节名称及层级", "LaTeX 源码有真实文字变更时",
     ):
         if token not in cleanup:
             errors.append(f"AI cleanup prose-only invariant missing: {token}")
@@ -1293,7 +1285,7 @@ def check_templates(errors: list[str]) -> None:
     ):
         if token in cleanup:
             errors.append(f"AI cleanup retains unauthorized mathematical/structural edit: {token}")
-    if "分段优先，分点按需" not in proposition_pack:
+    if "证明以自然段连接定义、推理与公式" not in proposition_pack:
         errors.append("proposition pack must be paragraph-first and number steps only when needed")
     if "显式编号引用" not in caption_contract:
         errors.append("caption contract must require explicit numbered body references")
@@ -1314,16 +1306,6 @@ def check_templates(errors: list[str]) -> None:
         text = read_text(ROOT / relative)
         if "└─ 图表/" in text or "输出完整版代码、运行配置和说明" in text:
             errors.append(f"active entry still contains obsolete output wording: {relative}")
-        if "core/output_contract.yaml#per_question.solver_scripts" not in text:
-            errors.append(f"active entry lacks current two-language numerical stage mapping authority: {relative}")
-        if "semantic" not in text.lower() and "语义" not in text:
-            errors.append(f"active entry lacks semantic governance summary: {relative}")
-        if "preprocessing_decision" not in text:
-            errors.append(f"active entry lacks conditional preprocessing summary: {relative}")
-        if "Algorithm Trace" not in text:
-            errors.append(f"active entry lacks v7.8 Algorithm Trace summary: {relative}")
-        if "core/numerical_verification_contract.yaml" not in text:
-            errors.append(f"active entry lacks v7.14 primary numerical-verification authority pointer: {relative}")
     removed_checker = "hsk_check_" + "artifact.py"
     lint_path = ROOT / "scripts/lint_skill.py"
     for path in active_files():
@@ -1352,28 +1334,12 @@ def check_final_review_compliance(errors: list[str]) -> None:
     template = load_structured(template_path) or {}
     scorer = read_text(ROOT / "scripts/score_submission.py")
 
-    for token in (
-        "Final Submission Compliance & Evidence Sweep",
-        "verification_status=verified",
-        "unverified / expired",
-        "verified_official_rule_violation",
-        "machine / manual / hybrid",
-        "不进入 Project State",
-        "不得自动加入 official package",
-    ):
-        if token not in module:
-            errors.append(f"review authority lacks v8.2 final-review token: {token}")
-    for family in families:
-        if family not in module:
-            errors.append(f"review authority lacks final-review family: {family}")
-    for token in (
-        "modules/06_review/final_delivery.md#九final-submission-compliance--evidence-sweep",
-        "templates/review/final_review_matrix.yaml",
-        "不按 finding 数量自动扣分",
-        "不自动进入 official package",
-    ):
-        if token not in pack:
-            errors.append(f"review pack lacks v8.2 adapter token: {token}")
+    review_template_path = "templates/review/final_review_matrix.yaml"
+    for owner, source in (("review guide", module), ("review pack", pack)):
+        if review_template_path not in source:
+            errors.append(f"{owner} must point reviewers to the current final review matrix")
+    if "modules/06_review/final_delivery.md#记录覆盖与交付结论" not in pack:
+        errors.append("review pack must point to the final delivery decision")
 
     if str(template.get("review_schema_version")) != "1.0.0":
         errors.append("final review matrix must use review_schema_version 1.0.0")

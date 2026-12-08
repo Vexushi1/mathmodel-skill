@@ -53,14 +53,13 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         selection = self.model_design.split("## 选定主模型和对照", 1)[1].split("\n## ", 1)[0]
         for criterion in ("新结构", "成立", "失效", "继续简化会丢失的信息", "继承的参数、模型或结果及其来源"):
             self.assertIn(criterion, selection)
-        self.assertIn("Model Construction & Solution Rationale Review", self.review)
+        self.assertIn("核对为什么选这个模型", self.review)
 
     def test_applicability_is_local_and_not_a_forced_standalone_section(self):
         applicability = self.contract["model_construction_rationale"]["applicability"]
         self.assertIn("局部说明", applicability["principle"])
         self.assertIn("默认不机械新增", applicability["principle"])
         self.assertIn("该结构的适用范围", self.protocol)
-        self.assertIn("默认不要求独立“模型适用性分析”小节", self.review)
         for token in (
             "generic_model_is_widely_applicable",
             "generic_model_is_accurate_without_evidence",
@@ -74,7 +73,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         self.assertIn("证明", language["proven_sufficient"])
         self.assertIn("启发式", language["heuristic"])
         self.assertIn("等价化简要给出正反方向", self.protocol)
-        self.assertIn("启发式缩域", self.review)
+        self.assertIn("等价化简、已证明充分的缩减和启发式搜索", self.review)
 
     def test_solver_preconditions_are_explicit_without_algorithm_name_inference(self):
         solver = self.contract["solver_justification"]
@@ -130,7 +129,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         self.assertIn("subsection_should_split_from_length_only", granularity["machine_audit_scope"]["must_not_claim"])
         self.assertIn("同一组方程中连贯完成的运算可以合写", self.protocol)
         self.assertIn("比较对象、输入或证据不同", self.protocol)
-        for action in ("Keep", "Compress", "Merge", "Split"):
+        for action in ("Keep", "Compress", "结构问题交回", "paper_writing_protocol.md#按当前模板安排章节"):
             self.assertIn(action, self.cleanup)
 
     def test_author_reasoning_voice_remains_unmodified_in_semantic_shape(self):
@@ -149,10 +148,10 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
             self.assertIn(phrase, self.examples)
 
     def test_cleanup_and_review_reject_regex_style_scoring(self):
-        self.assertIn("连接词、代词频率和算法名不能证明模型理由完整", self.cleanup)
-        self.assertIn("标题字符数", self.cleanup)
-        self.assertIn("不得由“因为/因此”等连接词判断", self.review)
-        self.assertIn("不能仅因标题较长", self.review)
+        self.assertIn("词频和句长不能用来判作者身份或语义正确性", self.cleanup)
+        self.assertIn("章标题、小节名称及层级", self.cleanup)
+        self.assertIn("不按第一人称比例、连接词或所谓 AI 风格评分", self.review)
+        self.assertIn("标题长度、第一人称、连接词等按具体表达效果判断", self.review)
 
 
 class FixedModelConstructionCaseTests(unittest.TestCase):

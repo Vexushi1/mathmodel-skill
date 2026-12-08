@@ -26,7 +26,10 @@ class FrameworkProjectMemoryContractTests(unittest.TestCase):
 
     def test_framework_is_memory_not_numeric_database(self):
         policy = read("core/hsk_core_policy.md")
-        self.assertIn("当前模型、双审结论、人工批准及证据位置", policy)
+        self.assertIn("core/model_approval_contract.yaml", policy)
+        approval = yaml.safe_load(read("core/model_approval_contract.yaml"))
+        self.assertEqual(approval["authority"]["model_semantics"], "模型论文框架.md")
+        self.assertIn("resume_rule", approval["human_approval"])
         self.assertIn("core/user_execution_contract.yaml#result_handoff", policy)
         self.assertIn("state/project_state.yaml", policy)
 

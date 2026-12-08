@@ -331,8 +331,8 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
                     self.assertEqual(self.inspect(gate)["status"], "passed")
                     manifest = yaml.safe_load(original.decode("utf-8"))
                     headings = manifest["modules"]["review_delivery"]["reading_sources"]["entry_headings"]
-                    self.assertIn("## 十一、Blocking 条件", headings)
-                    headings.remove("## 十一、Blocking 条件")
+                    self.assertIn("## 判断能否交付", headings)
+                    headings.remove("## 判断能否交付")
                     path.write_text(
                         yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False),
                         encoding="utf-8",

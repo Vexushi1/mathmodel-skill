@@ -223,7 +223,7 @@ WORD_CONDITIONAL = [
     (PROTOCOL, {"headings": [ASSEMBLED_HANDOFF]}, MODULAR_REVIEW),
     (MANIFEST, {"yaml_paths": ["paper_skeleton"]}, MODULAR_REVIEW),
     (RUNTIME, {"yaml_paths": ["per_question_writing_capability_preflight"]}, "current_shared_progressive_writing_review"),
-    ("modules/05_latex_compile_quality.md", {"headings": ["## 终稿检查"]}, "final_latex_pdf_review"),
+    ("modules/05_latex_compile_quality.md", {"headings": ["## 查看当前 PDF 的每一页"]}, "final_latex_pdf_review"),
     ("core/compile_profiles.yaml", {}, "final_latex_pdf_review"),
     (ADAPTER, {"headings": ["## 5. 图、表、命题和算法环境"]}, "algorithm_presentation_review_in_scope"),
     (FIGURE, {"headings": [MECHANISM_HEADING]}, MECHANISM_REVIEW),
@@ -453,6 +453,13 @@ def expected_review_sequence(stages):
     branches.update(others)
     for stage in expected:
         stage["read_now"] = remap_writing_reads(stage["read_now"], expected_protocol_groups(stage["id"]))
+        if stage["id"] == "final_review_and_delivery":
+            old = "modules/05_latex_compile_quality.md#终稿检查"
+            new = "modules/05_latex_compile_quality.md#查看当前-pdf-的每一页"
+            matches = [i for i, source in enumerate(stage["read_now"]) if source in (old, new)]
+            if len(matches) != 1:
+                raise ValueError("final review must read the current PDF inspection section exactly once")
+            stage["read_now"][matches[0]] = new
         if stage["id"] == QUESTION_STAGE:
             preflight = stage["before_write_preflight"]
             preflight["read_now"] = remap_writing_reads(preflight["read_now"], [["让图表参与论证"]])

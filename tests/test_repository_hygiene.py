@@ -117,31 +117,31 @@ class RepositoryHygieneTests(unittest.TestCase):
         review = read("packs/artifact/review.md")
         submission = read("packs/artifact/full_submission.md")
 
-        self.assertIn("conditional per-question layout contract", review)
-        self.assertIn("基础三文件", review)
         self.assertIn("core/output_contract.yaml#per_question", review)
-        self.assertIn("仅 Analysis Necessity Gate=`required` 时追加同后端独立 03B 代码与实际分析工作簿", review)
-        self.assertIn("Gate=`not_required`", review)
-        self.assertIn("不构成 layout finding", review)
-        self.assertNotIn("新项目每问数值目录必须符合当前五文件合同", review)
-        self.assertNotIn("四文件合同", review)
+        self.assertIn("同一数值后端的独立代码、实际工作簿", review)
+        self.assertIn("无需深化时核对所记理由", review)
 
-        self.assertIn("current conditional layout", submission)
-        self.assertIn("基础三文件始终收集", submission)
-        self.assertIn("Gate=`required` 时再收集实际存在且 current 的 03B 两文件", submission)
-        self.assertIn("Gate=`not_required` 且理由非空", submission)
-        self.assertIn("不得为了凑固定结构伪造", submission)
-        self.assertIn("问题X结果深化分析.py", submission)
-        self.assertNotIn("不得创建独立结果深化脚本", submission)
-        self.assertIn("internal_metadata/", submission)
-        self.assertIn("不得把这些文件塞入 `问题X求解/`", submission)
-        self.assertNotIn("也不得破坏每问五文件合同", submission)
+        rows = [line for line in submission.splitlines() if line.startswith("|")]
+        primary = next(row for row in rows if row.startswith("| 每问基础 |"))
+        required = next(row for row in rows if "Gate=`required`" in row)
+        optional = next(row for row in rows if "Gate=`not_required`" in row)
+        for token in ("问题X求解/", "主求解入口", "主工作簿", "绘图入口"):
+            self.assertIn(token, primary)
+        for token in ("问题X结果深化分析.py", "qX_analysis.m", "问题X结果深化分析.xlsx", "当前状态"):
+            self.assertIn(token, required)
+        for token in ("理由非空", "只收本问基础三项及声明依赖", "稳定性主张须有实际检验"):
+            self.assertIn(token, optional)
+        metadata = next(line for line in submission.splitlines() if "internal_metadata/" in line)
+        for filename in ("run_info.json", "result_manifest.yaml", "matlab_figure_handoff.json"):
+            self.assertIn(filename, metadata)
 
     def test_active_templates_use_conditional_two_stage_question_directory(self) -> None:
         policy = read("core/hsk_core_policy.md")
-        self.assertIn("具体目录、工作簿字段、每问文件集合", policy)
         self.assertIn("core/output_contract.yaml", policy)
-        self.assertIn("legacy/", policy)
+        self.assertIn("core/workbook_schema.yaml", policy)
+        outputs = yaml.safe_load(read("core/output_contract.yaml"))["per_question"]
+        self.assertTrue(outputs["legacy_compatibility"])
+        self.assertIn("result_analysis", outputs["solver_scripts"]["matlab"])
 
         execution = yaml.safe_load(read("core/user_execution_contract.yaml"))
         delivery = execution["code_delivery"]

@@ -1,63 +1,35 @@
 # Module 05B：LaTeX Adapter
 
-本模块负责把已确定的论文内容放入当前 LaTeX 模板，提供环境、引用、工程和编译接口。
+新稿先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件。按[当前模板的章节安排](paper_writing_protocol.md#按当前模板安排章节)写正文，按 `core/writing_runtime_contract.yaml` 选择本轮所需的环境或编译条款。模型、结果和题注取自当前项目框架与已核对的工作簿。命题治理和算法语义见 `core/writing_reasoning_contract.yaml`。
 
-按 `core/writing_runtime_contract.yaml#template_first_progressive_authoring` 执行 Template-First：新稿先查 manifest/main 并逐章完成正文；本 Adapter 在命题/伪代码需要载体实现或 `latex_assembly_audit_and_compile` 阶段读取。
+## 1. 映射标题层级
 
-职责来源：
+正式章节按一级至三级分别使用 `\section`、`\subsection`、`\subsubsection`。三级以下用普通段落、公式组、证明分情况或算法步骤。`\paragraph`、`\subparagraph` 及其星号形式、独立加粗行和列表不作第四级标题。自定义标题宏由审查核实实际层级，注释、宏定义及代码示例按其用途识别。
 
-- `templates/latex/cumcm/hsk/template_manifest.yaml`：共享模块化骨架、一级顺序、问题一级标题和模板文件组合；
-- `modules/05_writing/paper_writing_protocol.md`：普通正文组织与表达；
-- `core/writing_reasoning_contract.yaml`：数学与证据语义，包括 Model / Solver / Validator、命题治理、Algorithm Trace 和 Claim Strength；
-- `core/writing_runtime_contract.yaml`：逐章取读、条件分支与完整推理读取要求；
-- 当前 `模型论文框架.md`、按 `core/user_execution_contract.yaml#result_handoff` 核对的工作簿和图表映射：项目事实与证据。
+## 2. 创建工程
 
-来源冲突时先核对并修复上游事实或规则，再装配正文。
-
-## 1. Adapter 拥有与不拥有的内容
-
-本模块处理模板复制、`main.tex` / 子文件装配、公式/图表/命题/算法/附录环境、`label / ref / eqref / cite`、工程路径、objective / constraints 渲染及审计编译。
-
-一级骨架、二三级标题与正文组织由上述 Authority 确定；模型、solver、validator、参数、结果、验证、页数、命题预算和主张强度沿用当前项目与审查结论。
-
-本 Adapter 只执行已确定的标题层级映射：正式论文一级、二级、三级分别使用 `\section`、`\subsection`、`\subsubsection`。`\paragraph`、`\subparagraph` 及其星号形式不得作为新的正式第四/第五级章节，也不得用 `\textbf{...}` 独立行、列表项等排版技巧伪装更深章节。三级以下仍需细分时用普通段落、公式组、证明分情况或算法步骤。宏定义、注释、verbatim/listing 示例本身不是已生成论文标题；无法解析的自定义 sectioning 宏交由 Review 复核，不由 Adapter 猜测层级。
-
-## 2. 模板实例化
-
-从 CUMCM HSK 创建论文工程：
+从仓库根目录运行：
 
 ```bash
 python scripts/instantiate_latex_project.py final_latex
 ```
 
-读取生成的 `final_latex/hsk_main.tex` 和各活动子文件，按实际文种撰写正文。核实届次后可传 `--edition`，需要附件时传 `--appendix`。依据当前赛事材料核对语言、页数、封面、匿名、AI 声明、文件命名与附件，在框架的“当前写作选择”记录来源和调整。赛事未知可以起稿，正式交付以已核实的规则为准。
+读取生成的主文件和活动子文件。按实际项目启用共享数据章、模型准备章和附录。届次已核实可传 `--edition`，需要附件可传 `--appendix`。语言、页数、封面、匿名、AI 声明和文件名以当届材料为准；届次待核时可先起稿。
 
-数据章和模型准备章均为条件插槽。是否启用只取决于当前项目事实和 manifest 的 activation 条件，不因示例文件存在而自动启用。
+调整模板时，在框架“当前写作选择”记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。
 
-在 CUMCM HSK 内调整版式时，在 `模型论文框架.md#当前写作选择` 记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。
+## 3. 公式和引用
 
-## 3. 槽位填充接口
+给需要回指的公式设置全工程唯一的 `\label{eq:q1-core}`，正文用 `式~\eqref{eq:q1-core}`。公式含义与中间推导由[写作规则](paper_writing_protocol.md#从条件推出关键公式)确定。
 
-将 Writing Protocol 组织好的正文放入 manifest 指定槽位。公式的依据和中间推导见[从条件推出关键公式](paper_writing_protocol.md#从条件推出关键公式)。排版可使用下列环境和引用。
+## 4. 排版优化模型
 
-```latex
-\begin{equation}
-    F(x,\theta)=0,
-    \label{eq:q1-core}
-\end{equation}
-```
-
-正文使用 `式~\eqref{eq:q1-core}`。不得在子文件中重复声明文档类、全局宏包或 `document` 环境。
-
-## 4. 优化模型的确定性渲染
-
-复杂优化模型需要展示核心模型时，目标函数与约束分开渲染：
+目标函数单列，约束按需要合并。例：
 
 ```latex
 \begin{equation}
-    \min_{\mathbf{x}} f(\mathbf{x}).
+    \min_{\mathbf{x}} f(\mathbf{x})
 \end{equation}
-
 \begin{equation}
 \text{s.t.}\quad
 \left\{
@@ -70,37 +42,27 @@ python scripts/instantiate_latex_project.py final_latex
 \end{equation}
 ```
 
-目标函数不得为了大括号整齐而塞进约束系统。`displayed / inline / omitted` 的选用由 Template Manifest 与 Writing Protocol 决定；Adapter 不强制独立“核心模型汇总”标题。
+按 manifest 和本问写作选择使用 `displayed / inline / omitted`，沿用本问标题。
 
 ## 5. 图、表、命题和算法环境
 
-- 图使用 `figure`，先 `\includegraphics`，后 `\caption` 与唯一 `\label{fig:...}`；
-- 表使用 `table`，先 `\caption`，再以 `booktabs` 三线表承载内容；
-- 正文核心图表必须以 `图~\ref{...}` / `表~\ref{...}` 显式引用；
-- 命题只在上游已批准其数学作用时使用 `hskproposition` / `hskproof`；短证明可在命题框内完成，较长的核心证明可让命题陈述结束于 `hskproposition` 后，在普通正文流中紧接 `hskproof` 完整展开并正常分页。Adapter 不因框高或篇幅把核心证明迁入附录；
-- `not_needed / stepwise / pseudocode` 的选择与算法语义服从 `packs/artifact/algorithm_flow.md`；
-- 伪代码环境只呈现数学对象和控制逻辑，不复制代码工程细节；
-- 参考文献使用模板既有的 biblatex/Biber 接口，`\cite{}` key 必须存在于 `references.bib`。
+- 图用 `figure`。先放 `\includegraphics`，再放 `\caption`、`\label{fig:...}`。图名由题注统一给出。
+- 表用 `table`。在表体上方放 `\caption` 和 `\label{tab:...}`，用 `booktabs` 排三线表。正文以 `图~\ref{...}`、`表~\ref{...}` 回指。
+- 已核实的命题用 `hskproposition`，短证明可置于同框。核心证明较长时结束命题框，在普通正文流中紧接 `hskproof` 完整展开、自然分页。
+- `not_needed / stepwise / pseudocode` 沿用[本问算法的呈现选择](../../packs/artifact/algorithm_flow.md)，依据已核对的 Algorithm Trace，排出真实数学操作及分支。完整代码放入附录或附件。
+- 文献使用模板的 biblatex/Biber 接口。正文的 `\cite{}` 对应 `references.bib` 中的 key。
 
-图表解释和结果与验证的衔接见 Writing Protocol。命题与算法按 `core/writing_runtime_contract.yaml` 的当前写作条件读取推理规则。
+## 6. 工程装配
 
-## 6. 工程规则
-
-- `hsk_main.tex` 只编排，正文按一级章或完整小问拆分；
-- `\input` / `\include` 路径相对工程根目录；
-- 主文件、子文件、图片与导出资源使用稳定 ASCII 文件名；
-- label 在整个工程唯一；
-- 子文件不得包含 `\documentclass`、`\begin{document}`、`\end{document}` 或全局 `\usepackage`；
-- 正式图的整体标题由 LaTeX caption 承担；
-- 参考文献位于问题章节和模型评价之后、附录之前。
+`hsk_main.tex` 编排正文；每个一级章或完整小问对应一个子文件。`\input` 和 `\include` 均相对工程根目录，文件与图片用稳定的 ASCII 名称。文档类、全局宏包和 document 环境放在主文件及全局配置。参考文献排在模型评价之后、附录之前。
 
 ## 7. 审计与编译
 
-助手负责内部模板检查与正式编译。模板 manifest 仍须单独校验：
+从仓库根目录运行：
 
 ```bash
 python scripts/validate_template_manifest.py templates/latex/cumcm/hsk/template_manifest.yaml
 python scripts/render_paper.py final_latex --profile cumcm --clean
 ```
 
-`render_paper.py` 已调用正式 `audit_latex_project.py`，按实际引用顺序展开工程并调用正文审计。独立审计接口供助手按需诊断；编译顺序和正式 attestation 继续由 `core/compile_profiles.yaml`、`modules/05_latex_compile_quality.md` 和 `scripts/render_paper.py` 管理。
+`render_paper.py` 调用 `audit_latex_project.py` 递归展开实际入口、审查正文并编译。编译配置见 `core/compile_profiles.yaml`；报告、当前 PDF 和逐页检查按 [05D](../05_latex_compile_quality.md)验收。

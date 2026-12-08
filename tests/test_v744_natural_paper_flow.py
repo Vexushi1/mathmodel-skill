@@ -10,7 +10,7 @@ class TestNaturalPaperFlow(unittest.TestCase):
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
         for token in (
             "v0.8-project-memory", "### 当前写作选择", "正文总体结构",
-            "共享基础与跨问递进", "核心模型收束状态", "特殊结构例外",
+            "共享基础与跨问递进", "核心模型收束：", "特殊结构例外",
             "### 核心公式 Trace", "### Citation Evidence", "### Terminology Registry",
             "### Numeric Profile", "#### Title Claim Gate", "### Paper Fragment Dependency Map",
             "### 正文章节与交付映射",

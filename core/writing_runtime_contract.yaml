@@ -621,7 +621,7 @@ template_first_progressive_authoring:
         - modules/04_figure_evidence.md#查看当前成图并处理修改
         - modules/04_figure_evidence.md#将批准图片写入论文
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
-        - modules/05_latex_compile_quality.md#终稿检查
+        - modules/05_latex_compile_quality.md#查看当前-pdf-的每一页
         - core/compile_profiles.yaml
         - config/competition_profiles.yaml
         - packs/competition/cumcm.md

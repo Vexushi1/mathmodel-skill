@@ -86,6 +86,10 @@ class StageReadingLifecycleTests(unittest.TestCase):
                 "preprocessing_decision": "not_needed",
                 "available_artifacts": ["locked_model_spec"],
             }, "modules/03_solve_validate.md", "awaiting_user_execution"),
+            ("result_analysis", {
+                "objective": "prediction", "solver_backend": "python",
+                "available_artifacts": ["accepted_solution_workbook", "result_quality_report"],
+            }, "modules/03_result_analysis.md", "awaiting_user_execution"),
             ("returned_workbook_validation", {}, "core/user_execution_contract.yaml", None),
             ("editable_mechanism_diagram", {"request": "绘制可编辑机理图。"},
              "modules/04_figure_evidence.md", None),
@@ -192,7 +196,12 @@ class StageReadingLifecycleTests(unittest.TestCase):
                     self.assertEqual(plan["pause_state"], "awaiting_user_execution")
                     self.assertNotIn("modules/03_data_preprocessing.md", plan["modules"])
                     path = "modules/03_solve_validate.md"
-                self.consume(plan, path)
+                body, _ = self.consume(plan, path)
+                self.assertEqual(body, (ROOT / path).read_text(encoding="utf-8"))
+                row = next(line for line in body.splitlines() if line.startswith(f"| `{decision}` |"))
+                expected = {"project_level": "统一工作簿", "not_needed": "原始附件",
+                            "question_local": "局部变换"}
+                self.assertIn(expected[decision], row)
                 self.assertFalse(plan["task_code_execution_allowed"])
 
     def test_not_required_disposition_needs_reason_and_never_creates_analysis(self):

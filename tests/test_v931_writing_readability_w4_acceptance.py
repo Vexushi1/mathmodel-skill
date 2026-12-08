@@ -63,8 +63,7 @@ class TestWritingReadabilityW4Acceptance(unittest.TestCase):
         review = review_text(ROOT)
         self.assertNotIn("readability_status", runtime)
         self.assertNotIn("readability_status", project_state)
-        self.assertIn("不新增新的可读性检查族", review)
-        self.assertIn("machine / manual / hybrid", review)
+        self.assertIn("每项标明机器核验、人工查看或两者结合", review)
 
     def test_t08_t10_heading_depth_positive_negative_and_exclusions(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -214,8 +213,8 @@ class TestWritingReadabilityW4Acceptance(unittest.TestCase):
             self.assertIn(token, rule)
 
         docx = (ROOT / "modules/05_writing/docx.md").read_text(encoding="utf-8")
-        self.assertIn("Heading 1 / Heading 2 / Heading 3", docx)
-        self.assertIn("禁止 Heading 4 及以上", docx)
+        self.assertIn("Heading 1、Heading 2、Heading 3", docx)
+        self.assertIn("Heading 4 及以上、独立加粗行、列表项不作正式章节", docx)
 
     def test_t18_hard_structural_errors_remain_blocking(self):
         tex = r"""
@@ -232,8 +231,8 @@ class TestWritingReadabilityW4Acceptance(unittest.TestCase):
         self.assertEqual(severities.get("missing_ref_label"), "blocking")
 
         review = review_text(ROOT)
-        self.assertIn("blocking → review_required → warning", review)
-        self.assertIn("必要模型/公式/约束、非显然核心推导或证明逻辑断裂", review)
+        self.assertIn("硬性要求已违反，记 `blocking`", review)
+        self.assertIn("必要模型、约束、核心推导或证明有缺口", review)
 
 
 if __name__ == "__main__":

@@ -538,7 +538,7 @@ reading_policy:
           yaml_paths: [per_question_writing_capability_preflight]
           when: current_shared_progressive_writing_review
         - path: modules/05_latex_compile_quality.md
-          headings: ['## 终稿检查']
+          headings: ['## 查看当前 PDF 的每一页']
           when: final_latex_pdf_review
         - {path: core/compile_profiles.yaml, when: final_latex_pdf_review}
         - path: modules/05_writing/latex.md

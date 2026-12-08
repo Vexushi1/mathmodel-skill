@@ -55,8 +55,8 @@ class AuthorReasoningVoiceTests(unittest.TestCase):
                             "尚待验证", "虚构经历"):
             self.assertIn(requirement, section)
         cleanup = read("modules/05_writing/ai_cleanup.md")
-        self.assertIn("第一人称与连接词不是禁词", cleanup)
-        self.assertIn("不替作者编造理由", cleanup)
+        self.assertIn("第一人称和连接词按句中作用处理", cleanup)
+        self.assertIn("模型选择、机制和解释只用现有证据", cleanup)
         self.assertIn("公式来源、推导、命题证明、伪代码及求解细节", cleanup)
         self.assertEqual(self.reasoning["schema_version"], "1.11.0")
         trace = self.reasoning["prose_style"]["human_reasoning_trace"]

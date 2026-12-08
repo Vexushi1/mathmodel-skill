@@ -14,7 +14,13 @@ class TestV661CodeQualityClosure(unittest.TestCase):
             self.assertIn(str(current), text, relative)
             self.assertNotIn("└─ 图表/", text, relative)
             self.assertNotIn("输出完整版代码、运行配置和说明", text, relative)
-            self.assertIn("core/output_contract.yaml#per_question.solver_scripts", text, relative)
+            self.assertIn("core/bootstrap.yaml", text, relative)
+        sources = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())["authoritative_sources"]
+        output = yaml.safe_load((ROOT / sources["output"]).read_bytes())
+        scripts = output["per_question"]["solver_scripts"]
+        self.assertEqual(set(scripts), {"python", "matlab"})
+        for stages in scripts.values():
+            self.assertEqual(set(stages), {"primary", "result_analysis"})
 
     def test_workbook_runtime_checkers_exist(self):
         data = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_text(encoding="utf-8"))

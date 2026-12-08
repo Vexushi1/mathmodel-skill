@@ -21,22 +21,17 @@ class TestV802EntrypointSurfaceSlimming(unittest.TestCase):
         self.assertEqual(self.root_skill, self.packaged_skill)
 
     def test_entrypoint_keeps_mandatory_delegation_and_hard_boundaries(self):
-        for token in (
-            "core/bootstrap.yaml",
-            "core/workflow_router.yaml",
-            "core/hsk_core_policy.md",
-            "scripts/resolve_runtime.py",
-            "scripts/resolve_workflow.py",
-            "core/model_approval_contract.yaml",
-            "core/numerical_verification_contract.yaml",
-            "core/writing_reasoning_contract.yaml",
-            "模型论文框架.md",
-            "state/project_state.yaml",
-            "legacy/",
-            "pre_delivery_gates",
-            "full_fidelity",
-        ):
-            self.assertIn(token, self.root_skill)
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        sources = bootstrap["authoritative_sources"]
+        self.assertIn("core/bootstrap.yaml#startup_contract", self.root_skill)
+        policy = (ROOT / sources["global_policy"]).read_text(encoding="utf-8")
+        for area in ("numerical_verification", "model_approval", "user_execution", "writing_reasoning"):
+            self.assertIn(sources[area], policy)
+        for name in ("resolve", "resolve_legacy"):
+            script = bootstrap["entrypoints"][name].split()[1]
+            self.assertTrue((ROOT / script).is_file())
+        for required in ("模型论文框架.md", "state/project_state.yaml", "pre_delivery_gates"):
+            self.assertIn(required, policy)
 
     def test_entrypoint_no_longer_copies_versioned_business_rulebooks(self):
         for token in (
@@ -118,8 +113,8 @@ class TestV802EntrypointSurfaceSlimming(unittest.TestCase):
     def test_historical_801_audit_remains_historical(self):
         audit = (ROOT / "docs/v801_chapter_capability_preservation_audit.md").read_text(encoding="utf-8")
         self.assertIn("v8.0.1", audit)
-        review_test = (ROOT / "tests/test_v801_chapter_capability_preservation.py").read_text(encoding="utf-8")
-        self.assertIn("v7.20/v8.0.1", review_test)
+        self.assertIn("v7.19 章节能力迁移矩阵", audit)
+        self.assertIn("v7.20 R1 实施矩阵", audit)
 
 
 if __name__ == "__main__":

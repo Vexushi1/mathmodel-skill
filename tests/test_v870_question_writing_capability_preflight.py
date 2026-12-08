@@ -282,14 +282,12 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("key_bridge_relation", self.cleanup)
         self.assertIn("routine_algebra", self.cleanup)
         self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
-        self.assertIn("用户本轮没有再次提到这些能力", self.cleanup)
+        self.assertIn("承载数学前提、适用条件和推理的中文句子", self.cleanup)
 
     def test_review_checks_state_to_activation_instead_of_keywords(self):
-        self.assertIn("### Question Writing Capability Activation Review", self.review)
-        self.assertIn("项目状态是否在该出现时真的激活了相应能力", self.review)
-        self.assertIn("planned/current", self.review)
-        self.assertIn("stepwise/pseudocode", self.review)
-        self.assertIn("Compact Runtime Boundary", self.review)
+        for cue in ("writing_runtime_contract.yaml#per_question_writing_capability_preflight",
+                    "needs_adjudication", "已计划且当前有效的命题", "`stepwise` 或 `pseudocode`"):
+            self.assertIn(cue, self.review)
 
     def test_output_contract_exposes_current_pointers_without_deleting_v7_alias(self):
         policy = self.output["writing_policy"]
@@ -312,7 +310,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertIn("Formula Roles", self.framework)
         self.assertIn("Writing Capability Preflight", self.framework)
         self.assertIn("final_model_relation / key_bridge_relation / supporting_derivation", self.framework)
-        self.assertIn("`stepwise/pseudocode` 算法按状态加载原文并在正文呈现", self.framework)
+        self.assertIn("| Algorithm Presentation | 需加载的条件资源 |", self.framework)
 
     def test_resolver_projects_question_preflight_without_eager_full_authority(self):
         result = subprocess.run(

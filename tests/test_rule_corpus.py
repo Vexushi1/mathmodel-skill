@@ -24,6 +24,33 @@ class RegisteredCorpusTests(unittest.TestCase):
         cls.catalog, cls.volumes = corpus.build_corpus(ROOT)
         cls.sources = {source["path"]: source for source in cls.catalog["sources"]}
 
+    def test_public_startup_sources_fit_together_with_real_volume_headers(self):
+        files = ("SKILL.md", "core/bootstrap.yaml", "core/hsk_core_policy.md")
+        bodies = {name: (ROOT / name).read_bytes() for name in files}
+        self.assertLessEqual(sum(map(len, bodies.values())), 11_000)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "core").mkdir()
+            members = {}
+            for name, body in bodies.items():
+                (root / name).write_bytes(body)
+                members.setdefault(self.sources[name]["role"], []).append(name)
+            (root / corpus.DECLARATION).write_text(
+                f"rule_corpus: {corpus.REGISTRY_PATH}\n", encoding="utf-8")
+            registry = {
+                "schema_version": 1, "members": members, "aliases": {}, "excerpts": {},
+                "excluded": {"catalog": [corpus.DECLARATION, corpus.REGISTRY_PATH]}, "excluded_trees": {},
+            }
+            (root / corpus.REGISTRY_PATH).write_text(yaml.safe_dump(registry, sort_keys=False), encoding="utf-8")
+            index, volumes = corpus.build_corpus(root)
+        self.assertEqual(len(volumes), 1)
+        self.assertEqual([row["path"] for row in index["sources"]], list(files))
+        for row in index["sources"]:
+            part, = row["parts"]
+            volume = volumes[part["volume"]]
+            self.assertLessEqual(len(volume), corpus.VOLUME_BYTES)
+            self.assertEqual(volume[part["volume_start"]:part["volume_end"]], bodies[row["path"]])
+
     def test_canonical_sources_and_independent_byte_reassembly(self):
         for record in self.catalog["volumes"]:
             data = self.volumes[record["path"]]

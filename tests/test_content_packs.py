@@ -6,42 +6,36 @@ from module06_sources import review_text
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-TASK_PACKS = [
-    "mechanism", "optimization", "prediction", "evaluation", "statistics_ml",
-    "simulation", "spatial", "graph_network", "scheduling", "game_decision",
-]
-HEADINGS = [
-    "## 1. 进入条件", "## 2. 初始化结构化简优先项与 comparator 选择", "## 3. 变量与公式闭环",
-    "## 4. 必做验证与输出", "## 5. 否决或降级条件",
-]
-
-
-SPECIALIST_DELIVERABLES = {
-    "mechanism": ("几何与物理判据", "连续事件的边界定位", "残差", "主工作簿通过验收后", "不收敛"),
-    "optimization": ("多资源的共同作用", "原模型回算", "约束违反量", "主工作簿通过验收后", "已验证的范围"),
+TASK_DELIVERABLES = {
+    "mechanism": ("连续事件的边界定位", "主工作簿通过验收后", "残差"),
+    "optimization": ("原模型回算", "主工作簿通过验收后", "约束违反量"),
+    "evaluation": ("每个对象", "得分或等级", "并列"),
+    "game_decision": ("策略组合", "偏离收益", "残差"),
+    "graph_network": ("逐边流量", "可达性", "容量和守恒"),
+    "prediction": ("起报与目标时刻", "真实值", "逐折指标"),
+    "scheduling": ("开始与完成时刻", "资源占用", "约束违反量"),
+    "simulation": ("逐次结果", "事件日志", "收敛诊断"),
+    "spatial": ("空间单元键", "矩阵定义", "效应分解"),
+    "statistics_ml": ("样本键与划分", "预测和残差", "聚类归属"),
 }
 
 
 class TestContentPacks(unittest.TestCase):
-    def test_task_packs_are_executable(self):
-        for name in TASK_PACKS:
-            path = ROOT / "packs" / "task" / f"{name}.md"
-            text = path.read_text(encoding="utf-8")
-            criteria = SPECIALIST_DELIVERABLES.get(name, HEADINGS)
-            for criterion in criteria:
-                self.assertIn(criterion, text, f"{path}: {criterion}")
-            if name in SPECIALIST_DELIVERABLES:
-                self.assertIn("## 1. 进入条件", text)
-                self.assertIn("## 2. 先化简，再选模型", text)
-                self.assertIn("主模型", text)
-            self.assertGreaterEqual(len(text.splitlines()), 20, str(path))
+    def test_task_packs_describe_the_evidence_to_deliver(self):
+        for name, outputs in TASK_DELIVERABLES.items():
+            with self.subTest(pack=name):
+                text = (ROOT / "packs/task" / f"{name}.md").read_text(encoding="utf-8")
+                for output in outputs:
+                    self.assertIn(output, text)
 
     def test_route_comparison_template_uses_minimal_main_model_and_optional_comparators(self):
         text = (ROOT / "templates/problem/model_route_compare.md").read_text(encoding="utf-8")
-        self.assertIn("current 最小充分主模型", text)
-        self.assertIn("Comparator 为 `0..N`", text)
+        self.assertIn("每问选一个最小充分主模型", text)
+        self.assertIn("实际计算的对照可有 0 至多项", text)
         self.assertIn("main_model", text)
-        self.assertIn("comparison question", text)
+        self.assertIn("回答的具体问题", text)
+        self.assertIn("要求两条路线时", text)
+        self.assertIn("求解代价、误差来源和推荐理由", text)
         self.assertNotIn("高级创新/融合", text)
         self.assertNotIn("推荐等级", text)
 
@@ -54,17 +48,22 @@ class TestContentPacks(unittest.TestCase):
     def test_advanced_method_gate_is_separate_from_classifier_labels(self):
         gate = (ROOT / "packs/task/advanced_method_gate.md").read_text(encoding="utf-8")
         classifier = (ROOT / "packs/task/classifier.md").read_text(encoding="utf-8")
-        self.assertIn("七项硬门槛", gate)
-        self.assertIn("不是题型标签", classifier)
-        self.assertIn("advanced_method_gate.md", classifier)
+        self.assertIn("核对主模型的七项条件", gate)
+        self.assertIn("(advanced_method_gate.md)", classifier)
+        sample = yaml.safe_load(classifier.split("```yaml", 1)[1].split("```", 1)[0])["问题一"]
+        taxonomy = yaml.safe_load((ROOT / "core/task_taxonomy.yaml").read_text(encoding="utf-8"))
+        self.assertIn(sample["classification"]["objective"], taxonomy["objectives"])
+        self.assertTrue(set(sample["classification"]["structures"]) <= taxonomy["structures"].keys())
+        self.assertEqual(set(sample["capabilities"]), set(taxonomy["capabilities"]))
+        self.assertNotIn("capabilities", sample["classification"])
 
     def test_code_pack_delegates_selected_entries_and_preserves_conditional_folder(self):
         text = (ROOT / "packs/artifact/code.md").read_text(encoding="utf-8")
         for token in (
             "问题X求解/", "per_question.solver_scripts", "问题X求解结果.xlsx",
             "同一项目后端的独立深化入口", "问题X结果深化分析.xlsx", "qX_plot.m",
-            "Gate=`required`", "冻结", "不生成独立 YAML",
-            "Gate=`not_required`", "不生成 03B 代码或工作簿", "同目录", "精确匹配表头", "只读兼容",
+            "Gate=`required`", "冻结", "无需另交 YAML、运行说明或校验报告",
+            "Gate=`not_required`", "代码和工作簿只交主阶段所需项", "同目录", "精确匹配表头", "只读兼容",
             "execution.solver_backend", "plotting.backend", "qX_plot.py",
             "读取 `core/output_contract.yaml#per_question`", "读取 `modules/04_figure_evidence.md`",
         ):
@@ -118,7 +117,7 @@ class TestContentPacks(unittest.TestCase):
             "## 同步检查",
         ):
             self.assertIn(token, text)
-        self.assertIn("Git", text)
+        self.assertNotIn("Legacy approved semantic hash", text)
         self.assertIn("stale", text)
         self.assertEqual(text.count("### 全项目数值实现"), 1)
         self.assertEqual(text.count("| 图号 | DOCX/LaTeX 图注 | 图型/作用 | 源工作簿 | 工作表/精确唯一表头 | 绘图程序 | 导出文件 | 正文支撑判断 | 正文引用位置 |"), 1)
@@ -143,7 +142,7 @@ class TestContentPacks(unittest.TestCase):
             ROOT / "modules/05_writing/docx.md",
             ROOT / "modules/05_writing/latex.md",
             ROOT / "modules/05_writing/ai_cleanup.md",
-            ROOT / "modules/06_review_delivery.md",
+            ROOT / "modules/06_review/content_review.md",
             ROOT / "packs/artifact/proposition_proof.md",
         ]
         for path in paths:
@@ -151,7 +150,7 @@ class TestContentPacks(unittest.TestCase):
             self.assertIn("core/writing_reasoning_contract.yaml", text, str(path))
         adapter = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
         self.assertIn("命题治理", adapter)
-        self.assertIn("Adapter 不强制独立“核心模型汇总”标题", adapter)
+        self.assertIn("displayed / inline / omitted`，沿用本问标题", adapter)
         self.assertEqual(reasoning["adaptive_core_model_summary"]["modes"], ["required", "inline", "not_applicable"])
 
     def test_core_proof_placement_is_importance_driven_not_length_driven(self):
@@ -163,7 +162,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("非核心技术引理", placement)
 
         pack = (ROOT / "packs/artifact/proposition_proof.md").read_text(encoding="utf-8")
-        self.assertIn("证明位置由数学作用决定而不是由长度决定", pack)
+        self.assertIn("支撑模型成立、关键变换、可行性、边界或核心结论的证明紧接使用位置，在正文完整展开", pack)
         self.assertIn("核心证明较长时", pack)
         self.assertNotIn("超过半页的技术证明通常移附录", pack)
         self.assertNotIn("完整技术证明移附录", pack)
@@ -182,14 +181,14 @@ class TestContentPacks(unittest.TestCase):
 
         latex = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
         self.assertIn("普通正文流中紧接 `hskproof`", latex)
-        self.assertIn("不因框高或篇幅把核心证明迁入附录", latex)
+        self.assertIn("完整展开、自然分页", latex)
 
         docx = (ROOT / "modules/05_writing/docx.md").read_text(encoding="utf-8")
         self.assertIn("核心证明较长时", docx)
         self.assertNotIn("长技术证明移附录", docx)
 
         checklist = (ROOT / "templates/writing/docx_check.md").read_text(encoding="utf-8")
-        self.assertIn("核心证明是否未因篇幅、难度或分页需要被移附录", checklist)
+        self.assertIn("核心证明是否在正文完整展开并自然分页", checklist)
         self.assertNotIn("长证明移附录时正文仍保留条件", checklist)
 
         manifest = yaml.safe_load((ROOT / "templates/latex/cumcm/hsk/template_manifest.yaml").read_text(encoding="utf-8"))
@@ -198,7 +197,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("不能单独构成", appendix["note"])
 
         review = review_text(ROOT)
-        self.assertIn("篇幅、难度、数量预算和版式不构成外移依据", review)
+        self.assertIn("核心证明保留在正文", review)
 
     def test_docx_checklist_is_framework_aware_without_redefining_hard_rules(self):
         writing = ROOT / "templates/writing"
@@ -210,7 +209,7 @@ class TestContentPacks(unittest.TestCase):
         self.assertIn("templates/writing/docx_check.md", module)
         self.assertIn("模型论文框架.md", module)
         self.assertIn("未设置整体 `title`/`suptitle`/`sgtitle`", checklist)
-        self.assertIn("## 3. Algorithm Trace、命题与证明", checklist)
+        self.assertIn("| 算法与证明 |", checklist)
         self.assertIn("全文正文正式命题总数是否不超过 4 个", checklist)
         self.assertIn("required / inline / not_applicable", checklist)
         self.assertIn("Citation Evidence", checklist)

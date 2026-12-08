@@ -64,8 +64,17 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
         rules = "\n".join(contract["runtime_context"]["rules"])
         self.assertIn("1.4.0 and 1.5.0", rules)
         analysis_module = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
-        self.assertIn("1.5.0/enforce_selected_paper_claim_chain", analysis_module)
-        self.assertIn("B2 1.4.0/1.5.0 current modify/reject", analysis_module)
+        self.assertIn("core/claim_consumption_contract.yaml#activation", analysis_module)
+        policy = yaml.safe_load((ROOT / "core/claim_consumption_contract.yaml").read_bytes())
+        structured = {row["protocol_version"]: row["mode"]
+                      for row in policy["activation"]["supported_policies"]
+                      if row.get("structured_rejection_return") == "required"}
+        self.assertEqual(structured, {
+            "1.4.0": "enforce_latex_text_and_figure_chain",
+            "1.5.0": "enforce_selected_paper_claim_chain",
+        })
+        for field in ("impact_scope", "return_stage=solve_validate", "return_stage=model_design"):
+            self.assertIn(field, analysis_module)
 
     def test_1_5_inherits_structured_rejection_runtime(self):
         state = {
