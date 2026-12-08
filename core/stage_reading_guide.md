@@ -104,7 +104,7 @@ not detect context compression or substitute for checking current project eviden
 
 ### framework_result_sync
 
-- read_now: `modules/02_model_design.md`; selector=['## 8. 模型语义修订、审批失效与跨问传播', '## 10. `模型论文框架.md`']
+- read_now: `modules/02_model_design.md`; selector=['## 把模型和结果写入框架', '## 修订模型并更新依赖']
 - read_now: `core/writing_reasoning_contract.yaml`; selector=['schema_version', 'role', 'scope', 'rule_governance', 'analysis_evidence_disposition', 'paper_fragment_stale_governance', 'numeric_style_contract']
 
 ### review
