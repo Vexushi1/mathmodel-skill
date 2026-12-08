@@ -281,13 +281,8 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         )
 
     def test_review_and_audit_matrix_close_v720_execution_layer(self):
-        for detail in (
-            "v7.20/v8.0.1 章节能力保全检查",
-            "装饰性引号",
-            "solver 入口",
-            "Document Length Profile",
-            "目标函数位于约束大括号外",
-        ):
+        for detail in ("装饰性引号", "求解器的适用前提和实际入口", "按当届要求核对实际页数",
+                       "优化题把目标写在约束组外"):
             self.assertIn(detail, self.review)
         self.assertIn("v7.19 章节能力迁移矩阵", self.audit_doc)
         self.assertIn("v7.20 R1 实施矩阵", self.audit_doc)

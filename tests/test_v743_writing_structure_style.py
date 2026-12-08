@@ -42,7 +42,7 @@ class TestWritingStructureStyle(unittest.TestCase):
             self.assertEqual(rule["over_budget_action"], "revise_body_plan_required")
             self.assertIs(rule["automatic_rejection_over_budget"], True)
         self.assertIn("全文正文正式命题最多 4 个，不设超额例外", text)
-        self.assertIn("不构成正文超过 4 个命题的豁免", text)
+        self.assertIn("全文计数只统计正文实际保留的正式命题", text)
         self.assertIn("核心证明和关键推导必须保持正文数学闭环", text)
         self.assertNotIn("不是绝对上限", text)
         self.assertNotIn("不自动否决", text)

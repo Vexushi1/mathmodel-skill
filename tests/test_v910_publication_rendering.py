@@ -94,7 +94,8 @@ class TestV910PublicationRendering(unittest.TestCase):
             self.assertNotIn("title(", code)
             self.assertNotIn("sgtitle(", code)
             self.assertNotIn("exportgraphics", code)
-        self.assertIn("每问五文件", (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8"))
+        guide = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
+        self.assertIn("单独复制 `qX_plot.m` 或 `data_process.m` 时，脚本内的排版函数即可运行", guide)
 
     def test_static_entry_rgb_validation_precedes_any_figure_creation(self):
         # These inspect source contracts; they do not run MATLAB or a renderer.

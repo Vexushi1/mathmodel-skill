@@ -214,7 +214,7 @@ modules:
       entry: modules/06_review_delivery.md
       content: modules/06_review/content_review.md
       final: modules/06_review/final_delivery.md
-      entry_headings: ["## 一、评审分级", "## 十、返修优先级", "## 十一、Blocking 条件"]
+      entry_headings: ["## 判断问题轻重", "## 安排返修", "## 判断能否交付"]
       stages:
         draft_semantic_review: [entry, content]
         final_review_and_delivery: [entry, content, final]

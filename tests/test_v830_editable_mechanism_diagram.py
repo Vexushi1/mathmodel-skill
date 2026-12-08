@@ -348,7 +348,10 @@ class ContractAndDriftTests(unittest.TestCase):
         packaged = (ROOT / "skills/mathmodel-skill/SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(str(plugin["version"]), str(bootstrap["skill_version"]))
         self.assertEqual(root_skill, packaged)
-        self.assertIn("Editable Mechanism Diagram", root_skill)
+        self.assertIn("draw.io", yaml.safe_load(root_skill.split("---", 2)[1])["metadata"]["triggers"])
+        self.assertIn("core/bootstrap.yaml", root_skill)
+        for name in ("generate_mechanism_drawio", "validate_drawio_figure"):
+            self.assertTrue((ROOT / bootstrap["entrypoints"][name].split()[1]).is_file())
 
 
 if __name__ == "__main__":

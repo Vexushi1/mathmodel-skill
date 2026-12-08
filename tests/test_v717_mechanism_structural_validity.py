@@ -104,20 +104,15 @@ class TestV717MechanismStructuralValidity(unittest.TestCase):
             "original-model reevaluation",
         ):
             self.assertIn(token, self.algorithm)
-        self.assertIn("按当前模型写出算法真正执行的判定和分支", self.algorithm)
+        self.assertIn("按真实实现排列判定、更新与返回", self.algorithm)
 
     def test_framework_persists_only_current_project_structural_facts(self):
-        for token in (
-            "**机理/几何结构有效性（按需；不适用时写 not_applicable）**",
-            "Object domain 与 active / visible subset",
-            "Event topology",
-            "Reduction provenance",
-            "Multi-resource composition",
-            "Solver applicability",
-            "original-model reevaluation",
-            "heuristic 弃置域",
-        ):
-            self.assertIn(token, self.framework)
+        prompt = self.framework.split("**机理/几何结构有效性（按需）**", 1)[1].split("**模型挑战与人工锁模**", 1)[0]
+        for heading in ("几何与物理判据", "连续事件的边界定位"):
+            self.assertIn(f"packs/task/mechanism.md#{heading}", prompt)
+            self.assertIn(f"### {heading}", self.mechanism)
+        for label in ("Physical event /", "Multi-resource composition：", "Event topology："):
+            self.assertNotIn(label, self.framework)
         self.assertIn("框架版本：`v0.8-project-memory`", self.framework)
         self.assertNotIn("MECHANISM_REVIEW.md", self.framework)
 

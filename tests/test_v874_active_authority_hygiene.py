@@ -19,7 +19,7 @@ class ActiveAuthorityHygieneTests(unittest.TestCase):
 
     def test_docx_module_has_distinct_optional_branch_label(self):
         first_line = read("modules/05_writing/docx.md").splitlines()[0]
-        self.assertEqual(first_line, "# Module 05E：可选 DOCX 审阅分支")
+        self.assertEqual(first_line, "# Module 05E：Word 审阅与排版")
 
     def test_artifact_packs_route_body_authority_to_protocol(self):
         for relative in ("packs/artifact/docx.md", "packs/artifact/latex.md"):

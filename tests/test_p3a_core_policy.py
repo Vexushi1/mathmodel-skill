@@ -25,10 +25,13 @@ class GlobalPolicyDedupTests(unittest.TestCase):
         self.assertLess(len(POLICY.read_bytes()), baseline)
 
     def test_cross_stage_invariants_remain_explicit(self):
-        for marker in self.mapping["retained_global_markers"]:
-            with self.subTest(marker=marker):
-                self.assertIn({"semantic_identity_hash": "core/model_approval_contract.yaml",
-                               "stale 结果不得写成 current": "传播 typed stale"}.get(marker, marker), self.policy_text)
+        for path, rules in self.mapping["retained_global_contracts"].items():
+            self.assertIn(path, self.policy_text)
+            contract = yaml.safe_load((ROOT / path).read_bytes())
+            for key, expected in rules.items():
+                with self.subTest(path=path, key=key):
+                    section, field = key.split(".")
+                    self.assertEqual(contract[section][field], expected)
 
     def test_stage_specific_examples_do_not_return_to_default_policy(self):
         for marker in self.mapping["removed_detail_markers"]:

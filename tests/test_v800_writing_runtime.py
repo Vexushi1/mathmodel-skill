@@ -177,11 +177,11 @@ class TestV800WritingRuntime(unittest.TestCase):
 
     def test_latex_is_adapter_not_structure_authority(self):
         self.assertIn("LaTeX Adapter", self.adapter)
-        self.assertIn("Template-First", self.adapter)
-        self.assertIn("本模块负责把已确定的论文内容放入当前 LaTeX 模板", self.adapter)
-        self.assertIn("modules/05_writing/paper_writing_protocol.md", self.adapter)
-        self.assertIn("一级骨架、二三级标题与正文组织由上述 Authority 确定", self.adapter)
-        self.assertIn("目标函数不得为了大括号整齐而塞进约束系统", self.adapter)
+        self.assertIn("先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件", self.adapter)
+        self.assertIn("环境或编译条款", self.adapter)
+        self.assertIn("paper_writing_protocol.md#按当前模板安排章节", self.adapter)
+        self.assertIn("正式章节按一级至三级", self.adapter)
+        self.assertIn("目标函数单列，约束按需要合并", self.adapter)
         self.assertIn("template_id / instruction_source / override_scope", self.adapter)
 
     def test_v7_migration_is_manual_dry_run_and_never_overwrites_body(self):

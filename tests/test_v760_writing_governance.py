@@ -63,7 +63,7 @@ class TestV760WritingGovernance(unittest.TestCase):
 
     def test_framework_template_is_project_memory_with_formula_and_citation_trace(self):
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
-        self.assertIn("只保留**当前有效项目事实、选择、状态与证据位置**", text)
+        self.assertIn("只保留当前有效项目事实、选择、状态与证据位置", text)
         self.assertIn("### 核心公式 Trace", text)
         self.assertIn("### Citation Evidence", text)
         self.assertIn("核心模型收束：`required / inline / not_applicable`", text)

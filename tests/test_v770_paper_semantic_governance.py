@@ -70,7 +70,7 @@ class TestV770PaperSemanticGovernance(unittest.TestCase):
             "**深化证据处置**",
         ):
             self.assertIn(heading, text)
-        self.assertIn("未明确要求时，论文数值默认保留小数点后两位", text)
+        self.assertIn("未指定时默认两位小数", text)
 
     def test_project_state_schema_keeps_new_fields_optional_for_legacy_read(self):
         paper_props = self.schema["properties"]["paper_framework"]["properties"]

@@ -36,11 +36,12 @@ class DefaultRuntimeReadPathTests(unittest.TestCase):
 
     def test_active_navigation_docs_do_not_present_legacy_resolver_as_default(self):
         skill = read("SKILL.md")
-        default_block = skill.split("## 默认执行", 1)[1].split("### 项目工作记忆", 1)[0]
-        self.assertIn("scripts/resolve_runtime.py", default_block)
-        self.assertIn("scripts/resolve_workflow.py", skill)
-        self.assertIn("legacy", skill.lower())
-        self.assertNotIn("再由 `scripts/resolve_workflow.py` 按任务加载最小模块集", default_block)
+        bootstrap = yaml.safe_load(read("core/bootstrap.yaml"))
+        default = bootstrap["startup_contract"]["resolver"]
+        legacy = bootstrap["entrypoints"]["resolve_legacy"].split()[1]
+        self.assertIn(default, skill)
+        self.assertNotIn(legacy, skill)
+        self.assertTrue((ROOT / legacy).is_file())
 
         router = read("RUNTIME_ROUTER.md")
         example_block = router.split("## 示例", 1)[1]

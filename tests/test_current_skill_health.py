@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 import unittest
 
 import yaml
@@ -19,18 +18,10 @@ class CurrentSkillHealthTests(unittest.TestCase):
         self.assertEqual(root_skill, packaged_skill)
         self.assertIn(f"version: {current}", root_skill)
         self.assertIn(f"# HSK 数学建模模块化工作流 v{current}", root_skill)
-        self.assertIn("Template Manifest", root_skill)
-        self.assertIn("Paper Writing Protocol", root_skill)
-        self.assertIn("Cross-File Chapter Handoff", root_skill)
-        self.assertIn("Primary Evidence Capture", root_skill)
-        self.assertIn("Scientific Figure Synthesis", root_skill)
-        self.assertIn("Model/Solver/Validator", root_skill)
-        self.assertIn("Claim Strength Calibration", root_skill)
-        self.assertIn("within-question local dependency architecture", root_skill)
-        self.assertIn("decisiveness-based detail allocation", root_skill)
-        self.assertIn("adaptive figure-result narrative", root_skill)
-        self.assertIn("Final Review Compliance & Evidence Sweep", root_skill)
-        self.assertIn("Editable Mechanism Diagram", root_skill)
+        sources = bootstrap["authoritative_sources"]
+        self.assertIn("core/bootstrap.yaml#startup_contract", root_skill)
+        for area in ("cumcm_template", "writing_runtime", "writing_reasoning", "figure_evidence", "review_final"):
+            self.assertTrue((ROOT / sources[area]).is_file(), area)
 
     def test_discovery_surfaces_reflect_structure_first_modeling(self):
         plugin = yaml.safe_load((ROOT / ".codex-plugin/plugin.json").read_text(encoding="utf-8")) or {}
@@ -52,35 +43,24 @@ class CurrentSkillHealthTests(unittest.TestCase):
         for token in ("条件驱动结构化简", "最小充分主模型", "结构匹配求解"):
             self.assertIn(token, agent_short)
         prompt = str(interface.get("default_prompt", ""))
-        for token in (
-            "core/bootstrap.yaml",
-            "scripts/resolve_runtime.py",
-            "convert problem conditions into mathematical consequences",
-            "condition-driven structural reduction",
-            "minimal-sufficient main model",
-            "structure-matched solver",
-            "project-root execution.solver_backend",
-            "core/user_execution_contract.yaml",
-            "selected Python or MATLAB backend",
-            "Formal MATLAB plotting reads exact evidence from current checked workbooks",
-        ):
-            self.assertIn(token, prompt)
+        self.assertIn("core/bootstrap.yaml#startup_contract", prompt)
+        self.assertIn("core/user_execution_contract.yaml#result_handoff", prompt)
+        self.assertEqual(agent["user_execution"], {
+            "default_owner": "user", "profile": "full_fidelity", "task_code_execution_allowed": False,
+        })
         self.assertNotIn("exact / proven_sufficient / heuristic", prompt)
         self.assertNotIn("Generate full-fidelity Python code for user execution", prompt)
 
     def test_active_skill_authority_targets_exist(self):
-        root_skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
-        authority = root_skill.split("## Authority 导航", 1)[1].split("\n## ", 1)[0]
-        targets = re.findall(
-            r"`((?:core|modules|templates|scripts|config|packs)/[^`]+)`",
-            authority,
-        )
-
-        self.assertIn("templates/model/model_paper_framework.md", targets)
-        self.assertNotIn("core/project_memory_contract.yaml", targets)
-        self.assertTrue(targets)
-        for relative in targets:
-            self.assertTrue((ROOT / relative).is_file(), relative)
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("core/bootstrap.yaml#startup_contract", skill)
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        sources = bootstrap["authoritative_sources"]
+        self.assertNotIn("core/project_memory_contract.yaml", sources.values())
+        for target in sources.values():
+            self.assertTrue((ROOT / target).is_file(), target)
+        output = yaml.safe_load((ROOT / sources["output"]).read_bytes())
+        self.assertTrue((ROOT / output["model_paper_framework"]["template"]).is_file())
 
     def test_output_contract_preserves_caption_owned_titles_and_adds_scientific_synthesis(self):
         contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8")) or {}

@@ -26,9 +26,9 @@ class TestWritingExpressionProtocol(unittest.TestCase):
 
     def test_framework_records_project_specific_writing_choices_only(self):
         framework = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
-        for token in ("### 当前写作选择", "正文总体结构", "核心模型收束状态", "特殊结构例外"):
+        for token in ("### 当前写作选择", "正文总体结构", "核心模型收束：", "特殊结构例外"):
             self.assertIn(token, framework)
-        self.assertIn("这里只记录**本项目的实际选择**", framework)
+        self.assertIn("只保留当前有效项目事实", framework)
         self.assertNotIn("命题准入检查：", framework)
 
 

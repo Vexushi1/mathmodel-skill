@@ -103,7 +103,8 @@ class P3BWritingRoleTests(unittest.TestCase):
         legacy_bytes = self.review_read_bytes(legacy)
         self.assertGreater(draft_bytes, 0)
         self.assertLess(draft_bytes, final_bytes)
-        self.assertLess(final_bytes, legacy_bytes)
+        self.assertEqual(final_bytes, legacy_bytes)
+        self.assertEqual(final_bytes, sum((ROOT / path).stat().st_size for path in CANONICAL_PATHS))
         self.assertGreater(legacy_bytes, len(self.review_entry.encode("utf-8")))
         # Adding duplicate rows changes neither the actual selected set nor its
         # byte measure. No planned/token-savings claim comes from file sizes.
@@ -246,7 +247,7 @@ class P3BWritingRoleTests(unittest.TestCase):
                 })
                 self.assertIn("paper_skeleton:", self.selected_source_text(rows, manifest))
         pdf_text = self.selected_source_text(final, pdf_rules)
-        self.assertIn("按实际页序检查当前 PDF 的全部页面", pdf_text)
+        self.assertIn("从第一页看到最后一页", pdf_text)
         self.assertIn("rendered_page_surface", pdf_text)
         final_stage = next(row for row in self.runtime_contract["template_first_progressive_authoring"]["stages"]
                            if row["id"] == "final_review_and_delivery")
@@ -307,9 +308,8 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn(full, docx["load_order"])
 
     def test_fw09_final_review_may_batch_but_must_cover_every_active_scope(self):
-        self.assertIn("可按 physical file / question / check family 分批读取", self.review)
-        self.assertIn("coverage ledger", self.review)
-        self.assertIn("不得抽样几个章节就宣称全文通过", self.review)
+        self.assertIn("记录已检查的文件、小问、主要结论、页码和必需检查", self.review)
+        self.assertIn("可分次核对，合起来覆盖完整稿件", self.review)
         stages = [s["id"] for s in self.runtime_contract["template_first_progressive_authoring"]["stages"]]
         self.assertLess(stages.index("draft_semantic_review"), stages.index("ai_cleanup"))
         self.assertLess(stages.index("ai_cleanup"), stages.index("final_review_and_delivery"))
@@ -317,7 +317,7 @@ class P3BWritingRoleTests(unittest.TestCase):
     def test_local_scope_expands_only_for_real_dependencies_or_full_review(self):
         self.assertIn("只写一问时，读取该问及其真实上游", self.protocol)
         self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
-        self.assertIn("只有跨问依赖、Title/Abstract、assembled seam、真实 Terminology/Numeric/Claim 冲突或 final review 需要时才扩大范围", self.cleanup)
+        self.assertIn("跨问依赖、摘要或标题、装配后的衔接、术语数值或主张冲突、终审需要时，再扩大范围", self.cleanup)
 
     def test_cleanup_and_review_are_consumers_not_second_math_authorities(self):
         for text in (self.cleanup, self.review):

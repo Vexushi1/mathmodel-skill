@@ -404,8 +404,8 @@ class ReviewReceiptTests(unittest.TestCase):
         path = self.skill / "core/module_manifest.yaml"
         manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
         headings = manifest["modules"]["review_delivery"]["reading_sources"]["entry_headings"]
-        self.assertIn("## 十一、Blocking 条件", headings)
-        headings.remove("## 十一、Blocking 条件")
+        self.assertIn("## 判断能否交付", headings)
+        headings.remove("## 判断能否交付")
         path.write_text(yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False),
                         encoding="utf-8")
         state_before = self.state_path.read_bytes()

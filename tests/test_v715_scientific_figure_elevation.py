@@ -9,21 +9,14 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
     def test_primary_solve_captures_current_run_evidence_without_eating_analysis(self):
         primary = (ROOT / "modules/03_solve_validate.md").read_text(encoding="utf-8")
         analysis = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
-        for token in (
-            "Primary Evidence Capture",
-            "current-run capture",
-            "alternative-world analysis",
-            "状态",
-            "逐时刻",
-            "候选可行解",
-            "收敛 trace",
-        ):
-            self.assertIn(token, primary)
-        self.assertIn("是否需要改变当前主计算", primary)
-        for token in ("参数敏感性", "压力场景", "替代算法", "多随机种子"):
-            self.assertIn(token, analysis)
-        self.assertIn("Analysis Evidence Capture", analysis)
-        self.assertIn("细粒度", analysis)
+        capture = primary.split("## 计算并保存每个必答量", 1)[1].split("\n## ", 1)[0]
+        for evidence in ("候选可行解", "迭代轨迹", "对象和时刻", "按样本保存观测、预测、残差"):
+            self.assertIn(evidence, capture)
+        experiments = analysis.split("## 验收实验与原始记录", 1)[1].split("\n## ", 1)[0]
+        for evidence in ("临界点前后状态", "实际设置", "实例或重复", "停止原因"):
+            self.assertIn(evidence, experiments)
+        self.assertIn("冻结主求解入口和源码依赖", analysis)
+        self.assertIn("独立深化入口", analysis)
 
     def test_starters_request_evidence_ready_outputs(self):
         starter_dir = ROOT / "templates/code/starter"
@@ -31,16 +24,19 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
             text = (starter_dir / name).read_text(encoding="utf-8")
             self.assertIn("Primary Evidence Capture", text, name)
         readme = (starter_dir / "README.md").read_text(encoding="utf-8")
-        self.assertIn("主求解检查当前计算的数值有效性", readme)
-        self.assertIn("改变计算条件的检验", readme)
-        self.assertIn("正式绘图阶段读取 `modules/04_figure_evidence.md`", readme)
-        self.assertIn("参数敏感性", readme)
-        self.assertIn("主工作簿验收后", readme)
-        self.assertIn("Analysis Necessity Gate", readme)
-        self.assertIn("`required`：按同一项目数值后端建立独立分析入口", readme)
-        self.assertIn("读取已核对主工作簿", readme)
-        self.assertIn("`not_required`", readme)
-        self.assertIn("不生成深化代码或工作簿", readme)
+        primary, analysis = readme.split("## 单独运行深化分析", 1)
+        for cue in ("PQS", "状态、约束、轨迹或残差", "停止证据", "validate_answer_tables"):
+            self.assertIn(cue, primary)
+        self.assertIn("主工作簿验收后冻结主入口及依赖", analysis)
+        decisions = [line for line in analysis.splitlines() if line.startswith("- ")]
+        self.assertEqual(len(decisions), 2)
+        self.assertIn("`not_required`", decisions[0])
+        self.assertIn("result_analysis_requirement_reason", decisions[0])
+        self.assertNotIn("结果深化分析.py", decisions[0])
+        for cue in ("`required`", "问题一结果深化分析.py", "沿用项目数值后端", "primary_workbook_sha256"):
+            self.assertIn(cue, decisions[1])
+        self.assertIn("参数敏感性", analysis)
+        self.assertIn("modules/04_figure_evidence.md", readme)
 
     def test_core_allows_simple_figures_and_requires_real_complementary_evidence(self):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")

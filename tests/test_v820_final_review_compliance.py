@@ -215,32 +215,28 @@ class TestV820FinalReviewCompliance(unittest.TestCase):
     def test_table_figure_readability_reuses_existing_review_family(self):
         review = review_text(ROOT)
         self.assertIn("figure_table_information_value", review)
-        self.assertIn("不新增新的可读性检查族", review)
-        self.assertIn("accepted 数值", review)
-        self.assertIn("绝对/相对误差", review)
-        self.assertIn("不得仅凭列数", review)
+        self.assertIn("保留原值、误差口径、指标方向、排序和精度", review)
         self.assertEqual(FAMILIES.count("figure_table_information_value"), 1)
 
     def test_readability_reuses_existing_review_pipeline_without_new_gate_or_state(self):
-        review = review_text(ROOT)
         cleanup = (ROOT / "modules/05_writing/ai_cleanup.md").read_text(encoding="utf-8")
         runtime = (ROOT / "core/writing_runtime_contract.yaml").read_text(encoding="utf-8")
         matrix = (ROOT / "templates/review/final_review_matrix.yaml").read_text(encoding="utf-8")
         project_state = (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")
         module_manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))
 
-        self.assertIn("draft_semantic_review", review)
-        self.assertIn("final_review_and_delivery", review)
+        stages = module_manifest["modules"]["review_delivery"]["reading_sources"]["stages"]
+        self.assertEqual(stages["draft_semantic_review"], ["entry", "content"])
+        self.assertEqual(stages["final_review_and_delivery"], ["entry", "content", "final"])
         self.assertIn("未解决 blocking/review_required", cleanup)
         self.assertLess(runtime.index("- id: draft_semantic_review"), runtime.index("- id: ai_cleanup"))
         self.assertLess(runtime.index("- id: ai_cleanup"), runtime.index("- id: final_review_and_delivery"))
         self.assertIn("八类动态 coverage", runtime)
 
-        self.assertIn("rendered_page_surface", review)
-        self.assertIn("figure_table_information_value", review)
-        self.assertIn("不新增新的可读性检查族", review)
-        self.assertIn("不进入 Project State", review)
-        self.assertIn("machine / manual / hybrid", review)
+        coverage = {row["check_family"]: row for row in yaml.safe_load(matrix)["coverage"]}
+        self.assertEqual(coverage["rendered_page_surface"]["verification_mode"], "manual")
+        self.assertEqual(coverage["figure_table_information_value"]["rule_source"],
+                         "modules/06_review/content_review.md#核对图表和真实结果")
 
         self.assertEqual(len(FAMILIES), 8)
         self.assertFalse(any("readability" in family for family in FAMILIES))

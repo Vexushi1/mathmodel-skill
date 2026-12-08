@@ -1,31 +1,16 @@
-# 题型、结构与验证能力分类器 v2.1
+# 按小问判定任务和结构
 
-按小问分类，定义见 `core/task_taxonomy.yaml` 完整原文。三个维度分别说明任务目标、有效结构和验证需求，**不直接推出模型名称、算法等级或复杂度**。分类后按 `modules/02_model_design.md` 从题目条件推导结构与化简机会。
+先写出本问要交付什么，再按[题型定义](../../core/task_taxonomy.yaml)记录目标、结构和验证需要。用[模型设计](../../modules/02_model_design.md)判断怎样利用这些条件。
 
-## 1. Objective：任务目标
+## 记录三个维度
 
-每问选择一个直接交付目标：
+- **目标** `classification.objective`。选一个直接交付目标。解释机理用 `explanation`，统计推断用 `inference`，预测未观测量用 `prediction`，评分或排序用 `evaluation`，选择可行决策用 `optimization`，由状态转移或试验生成系统行为用 `simulation`。
+- **结构** `classification.structures`。选 0–3 项会改变变量、约束、验证或交付的条件。可选物理、时间、空间、网络、调度、博弈、随机和静态表格结构，名称见题型定义。例如，网络中的容量和流守恒影响可行路径。
+- **验证** `capabilities`。按需要在小问顶层记录约束、可行性、均衡、守恒、离散、收敛、外样本、不确定性、泄漏、校准和可识别性。已有分类兼容字段按题型定义与现行字段对应。
 
-- `explanation`：解释机制、推导关系；
-- `inference`：估计、检验、关联或因果识别；
-- `prediction`：预测未来或未观测样本；
-- `evaluation`：评分、排序、分级或综合指数；
-- `optimization`：在可行域内选择决策；
-- `simulation`：通过状态转移或随机试验生成系统行为。
+按目标和实际结构读取相应题型手册。用户要求高级方法、主模型确需或有具体比较问题时，再读[高级方法的适用条件](advanced_method_gate.md)。
 
-## 2. Structures：问题结构
-
-按实际需要选择 0–3 项：`physical_mechanism`、`temporal`、`spatial`、`network`、`scheduling`、`game`、`stochastic`、`static_tabular`。
-
-只保留会改变变量、约束、验证或交付的结构。例如，网络可提示检查拓扑、稀疏或分解；物理结构可提示检查守恒、对称或尺度。性质仍须由题面、数据或推导支持。
-
-## 3. Capabilities：必做验证能力
-
-独立判断约束/可行性、均衡/守恒、离散/收敛、外样本、不确定性、泄漏、校准和可识别性需求。它们决定所需验证证据，统一登记在小问顶层 `capabilities`。
-
-`stochastic` 或不确定性需求不自动推出 DRO；`network` 不自动推出 GNN；`temporal` 不自动推出深度时序模型。模型复杂度按真实结构与最小充分性决定。
-
-## 4. 输出格式
+## 示例
 
 ```yaml
 问题一:
@@ -53,7 +38,3 @@
     temporal: 使用滞后与滚动验证
     spatial: 邻接和距离改变解释变量关系
 ```
-
-旧 `classification.capabilities`、`problem_types.primary/secondary` 和 `legacy_task_packs` 作为派生兼容字段，保持与当前三轴分类和顶层 capabilities 一致。
-
-高级方法不是题型标签，也不是默认第二路线。用户明确要求、主模型需要，或高级 comparator 有明确比较目的时，读取 `advanced_method_gate.md` 的完整准入要求。

@@ -27,24 +27,22 @@ class TestV7101ReadPathClosure(unittest.TestCase):
             self.assertEqual(str(yaml.safe_load(read(relative))["version"]), version, relative)
 
     def test_resolver_returned_pre_delivery_gates_are_complete_consumer_contract(self) -> None:
-        bootstrap = read("core/bootstrap.yaml")
-        agent_prompt = yaml.safe_load(read("agents/openai.yaml"))["interface"]["default_prompt"]
-        agents = read("AGENTS.md")
-        project = read("PROJECT_INSTRUCTIONS.md")
-        runtime = read("RUNTIME_ROUTER.md")
-        self.assertIn("every `pre_delivery_gates` entry returned by the resolver", bootstrap)
-        self.assertIn("authoritative and complete gate sequence", agent_prompt)
-        self.assertIn("execute every returned gate in resolver order", agent_prompt)
-        self.assertIn("every gate returned in the resolver's current `pre_delivery_gates` sequence", agents)
-        self.assertIn("resolver 当前返回的全部 `pre_delivery_gates`", project)
-        self.assertIn("完整且有序的执行序列", runtime)
-        self.assertNotIn("semantic_governance, code_delivery, user_execution_receipt and project_sync", agent_prompt)
+        bootstrap = yaml.safe_load(read("core/bootstrap.yaml"))
+        self.assertTrue(any("all pre_delivery_gates in resolver order" in rule
+                            for rule in bootstrap["hard_invariants"]))
+        host = yaml.safe_load(read("agents/openai.yaml"))["interface"]["default_prompt"]
+        for entry in (host, read("AGENTS.md"), read("PROJECT_INSTRUCTIONS.md"), read("SKILL.md")):
+            self.assertIn("pre_delivery_gates", entry)
+            self.assertIn("core/bootstrap.yaml", entry)
+        self.assertIn("完整且有序的执行序列", read("RUNTIME_ROUTER.md"))
 
     def test_terminal_docs_reach_validated_package_after_generation(self) -> None:
         for relative in ("SKILL.md", "skills/mathmodel-skill/SKILL.md", "RUNTIME_ROUTER.md"):
             text = read(relative)
-            self.assertIn("validated_submission_package", text, relative)
+            self.assertIn("core/bootstrap.yaml", text, relative)
             self.assertIn("pre_delivery_gates", text, relative)
+        command = yaml.safe_load(read("core/bootstrap.yaml"))["entrypoints"]["validate_submission_package"]
+        self.assertTrue((ROOT / command.split()[1]).is_file())
         runtime = read("RUNTIME_ROUTER.md")
         self.assertLess(runtime.index("review_delivery"), runtime.index("生成 official / reproducibility submission package"))
         self.assertLess(runtime.index("生成 official / reproducibility submission package"), runtime.index("validated_submission_package"))
@@ -80,11 +78,12 @@ class TestV7101ReadPathClosure(unittest.TestCase):
         self.assertIn("core/model_approval_contract.yaml", repository_index)
         self.assertIn("scripts/validate_model_approval.py", repository_index)
         self.assertIn("validate_model_approval.py", scripts_readme)
-        approval_chain = ("proposed_model_spec", "Model Reviewer", "Devil's Advocate",
-                          "awaiting_model_approval", "locked_model_spec")
-        self.assertTrue(all(token in readme for token in approval_chain))
-        self.assertEqual(sorted(readme.index(token) for token in approval_chain),
-                         [readme.index(token) for token in approval_chain])
+        self.assertIn("core/bootstrap.yaml", readme)
+        authorities = yaml.safe_load(read("core/bootstrap.yaml"))["authoritative_sources"]
+        approval = yaml.safe_load(read(authorities["model_approval"]))
+        self.assertEqual(approval["model_challenge"]["principle"], "independent_two_pass_review")
+        self.assertEqual(approval["states"]["pause_state"], "awaiting_model_approval")
+        self.assertEqual(approval["lock_semantics"]["after_approval"], "locked_model_spec")
 
     def test_project_state_example_waits_for_explicit_model_approval(self) -> None:
         example = yaml.safe_load(read("state/project_state.example.yaml"))
@@ -101,6 +100,17 @@ class TestV7101ReadPathClosure(unittest.TestCase):
         text = read("templates/review/result_manifest.yaml")
         self.assertIn("项目级 internal_metadata/", text)
         self.assertNotIn("项目级 metadata/", text)
+        scope = "用户明确要求完整复现包时"
+        for source in (text, read("packs/artifact/full_submission.md")):
+            self.assertIn(scope, source)
+        manifest = yaml.safe_load(text)
+        row = manifest["outputs"]["问题一"]
+        self.assertIsNone(manifest["project"]["framework_sync_status"])
+        self.assertIsNone(row["result_summary_status"])
+        self.assertIsNone(row["solution_workbook"])
+        self.assertIsNone(row["result_analysis_workbook"])
+        self.assertEqual(row["figure_sources"], [])
+        self.assertFalse(row["final"])
 
     def test_lint_backend_derives_release_version_from_bootstrap(self) -> None:
         text = read("scripts/lint_skill_checks.py")

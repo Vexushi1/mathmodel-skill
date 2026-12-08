@@ -16,6 +16,7 @@ if SCRIPTS not in sys.path:
 
 from analysis_comparison import mathematical_projection
 from instantiate_model_paper_framework import expand_to_full, instantiate
+from sync_project import render_project_backend_memory
 
 
 def load_module(name: str, relative: str):
@@ -321,6 +322,39 @@ class StructuredApprovalTests(unittest.TestCase):
 
 
 class RuntimeIdentityEvidenceTests(unittest.TestCase):
+    def test_filled_geometric_criterion_and_approval_survive_expansion_and_backend_sync(self):
+        payload = {
+            "schema_version": "1.0.0", "question": "Q1",
+            "research_object": "运动点进入目标区间的总时长",
+            "data_scope": [{"id": "D1", "source": "题面", "role": "轨迹"}],
+            "variables": [{"id": "V1", "symbol": "t", "role": "time", "domain": "[0,5]", "unit": "s"}],
+            "parameters": [{"id": "P1", "symbol": "r", "value": 0.5, "unit": "m"},
+                           {"id": "P2", "symbol": "v", "value": 1, "unit": "m/s"}],
+            "assumptions": [{"id": "A1", "statement": "运动点沿同一直线匀速前进"}],
+            "objective": {"sense": "report", "expression": "measure(I1 union I2)"},
+            "constraints": [{"id": "C1", "expression": "I1={t:abs(v*t-1m)<=r}; I2={t:abs(v*t-4m)<=r}"}],
+            "preprocessing_decision": "not_needed",
+            "algorithm_semantics": {"stages": ["求各区间端点", "取并集并求长度"]},
+            "dependencies": [],
+        }
+        compact = instantiate("compact")
+        criterion = "对象为运动点；两个闭区间分别按 C1 取端点，总时长取并集长度。"
+        model = framework(payload, prose=criterion).split("#### 当前模型口径\n", 1)[1].split("#### 结果摘要", 1)[0]
+        compact = compact.replace("#### 当前模型口径\n", "#### 当前模型口径\n" + model, 1)
+        approval = "用户批准原话与来源：按本问区间并集判据求解（测试消息 1）"
+        compact = compact.replace("用户批准原话与来源：", approval, 1)
+        state = {"execution": {"solver_backend": "python", "solver_backend_selection_reason": "复用已验区间例程"}}
+        expanded = render_project_backend_memory(expand_to_full(compact), state)
+        expected = SEMANTIC.semantic_identity_hash(payload)
+        for text in (compact, expanded):
+            with self.subTest(mode="compact" if text == compact else "full"), tempfile.TemporaryDirectory() as tmp:
+                self.assertIn(criterion, text)
+                self.assertIn(approval, text)
+                root = Path(tmp)
+                write_project(root, state_question=structured_question(payload), framework_text=text)
+                evidence = locked_row(RUNTIME.hydrate_project_context(root, "Q1"))
+                self.assertEqual((evidence["status"], evidence["actual_sha256"]), ("verified", expected))
+
     def test_duplicate_framework_scope_cannot_verify_the_last_approved_identity(self):
         approved = identity()
         changed = deepcopy(approved)

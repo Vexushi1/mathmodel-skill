@@ -60,9 +60,10 @@ class InitialModelingCoreV930Tests(unittest.TestCase):
 
     def test_classifier_does_not_map_structure_directly_to_advanced_model(self):
         text = read("packs/task/classifier.md")
-        self.assertIn("不直接推出模型名称、算法等级或复杂度", text)
-        self.assertIn("`network` 不自动推出 GNN", text)
-        self.assertIn("高级方法不是题型标签，也不是默认第二路线", text)
+        self.assertIn("(../../core/task_taxonomy.yaml)", text)
+        self.assertIn("(../../modules/02_model_design.md)", text)
+        self.assertIn("(advanced_method_gate.md)", text)
+        self.assertIn("用户要求高级方法、主模型确需或有具体比较问题时", text)
 
     def test_root_and_packaged_skill_remain_identical(self):
         self.assertEqual(read("SKILL.md"), read("skills/mathmodel-skill/SKILL.md"))

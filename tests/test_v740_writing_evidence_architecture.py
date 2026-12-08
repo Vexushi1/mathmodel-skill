@@ -29,7 +29,7 @@ class TestWritingEvidenceArchitecture(unittest.TestCase):
     def test_framework_remembers_evidence_placement_without_copying_manual(self):
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
         for token in (
-            "Formula Trace", "Citation Evidence", "正文章节与交付映射", "图表证据链",
+            "### 核心公式 Trace", "### Citation Evidence", "正文章节与交付映射", "图表证据链",
             "Terminology Registry", "Numeric Profile", "Title Claim Gate", "Paper Fragment Dependency Map",
         ):
             self.assertIn(token, text)

@@ -84,19 +84,14 @@ class AuthorReasoningContractTests(unittest.TestCase):
     def test_cleanup_and_review_consume_authority_and_explicitly_reject_voice_scoring(self):
         for text in (self.cleanup, self.review):
             self.assertIn("paper_writing_protocol.md#统一术语并规范引用和行文", text)
-            # These strings are present only to make the prohibited diagnostics explicit;
-            # their presence is not an implementation of a score.
-            self.assertIn("first_person_ratio", text)
-            self.assertIn("human_like_score", text)
-            self.assertIn("AI_like_score", text)
-            self.assertIn("不得", text)
+        self.assertIn("词频和句长不能用来判作者身份或语义正确性", self.cleanup)
+        self.assertIn("不按第一人称比例、连接词或所谓 AI 风格评分", self.review)
         self.assertIn("Keep / Compress / Re-subject / Delete", self.cleanup)
         # General paragraph necessity remains; no first-person-specific test.
         self.assertNotIn("Problem-Specificity", self.protocol)
-        self.assertIn("Paragraph Necessity、Model Rationale 与 Detail Allocation", self.cleanup)
+        self.assertIn("模型选择、机制和解释只用现有证据", self.cleanup)
         self.assertNotIn("Problem-Specificity", self.cleanup)
-        for phrase in ("Author Reasoning Semantic Review", "结论强度是否符合证据"):
-            self.assertIn(phrase, self.review)
+        self.assertIn("用证据的对象、样本、算法和适用范围审查结论", self.review)
 
     def test_machine_boundary_denies_pronoun_or_authorship_inference(self):
         boundary = set(self.reasoning["machine_audit_boundary"]["must_not_claim"])

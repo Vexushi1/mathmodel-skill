@@ -1,13 +1,5 @@
-# Nature figure reference assets
+# 论文图形参考
 
-本目录仅保存按需论文 Figure 视觉参考。机器入口为 `assets/figure_assets.yaml`。
+需要比较版式时，先从[图型与排版](../../templates/figure/chart_selection.md#按证据选图)确定当前图要表达的关系。用[参考索引](../figure_assets.yaml)的 `reference_index` 按证据结构、成图样式或版面需要选择少量示例，只打开命中项的 `path` 或 `paths`。
 
-这些图片用于对照图型、留白、面板层级、信息密度和复杂图例/布局处理，不是数据源、结果证据、固定配色模板或可直接复制的论文图。正式图仍必须满足：
-
-```text
-Python结果 → 标准工作簿 → Figure Contract → q{x}_plot.m → 论文图 → 正文结论
-```
-
-`assets/figure_assets.yaml#reference_index` 只把当前 Evidence Structure、publication pattern 或 layout need 映射到少量已有 asset key；最终是否采用某种视觉结构仍由 `modules/04_figure_evidence.md` 与 Figure Contract 决定。只有 `templates/figure/chart_selection.md` 判定视觉参考确有帮助时才做 lookup，并只加载命中的 `path/paths`。
-
-现有 atlas/gallery 只作为受控 visual-example surface；不得从参考图反推数据、结论、legend 语义、颜色或面板数量。
+可对照留白、面板层级、信息密度和图例位置。数值图用本题已验工作簿和 Figure Contract 决定数据、图型与编码，再用项目选定的 `qX_plot.py` 或 `qX_plot.m` 绘制。机理图按当前模型及其关系选工具。图的来源与入文条件见[绘图规则](../../modules/04_figure_evidence.md)。

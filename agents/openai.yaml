@@ -2,23 +2,12 @@ interface:
   display_name: "HSK 数学建模 Skill"
   short_description: "按启动合同读取规则、条件驱动结构化简、最小充分主模型、结构匹配求解与科研交付"
   default_prompt: >-
-    Use $mathmodel-skill. Read core/bootstrap.yaml and core/hsk_core_policy.md at the project's fixed commit;
-    follow core/bootstrap.yaml#startup_contract. For a new project, select v11_full_read under
-    PROJECT_INSTRUCTIONS.md#web-app-start when supported; retain existing pins and startup choices.
-    Read the complete selected originals, supplement gaps, then begin the requested action.
-    Restore formal cross-chat work from the complete rules and current 模型论文框架.md.
-    Classify each question; convert problem conditions into mathematical consequences, apply condition-driven structural reduction,
-    and choose a minimal-sufficient main model and structure-matched solver.
-    Follow core/model_approval_contract.yaml for independent Model Reviewer and Devil's Advocate passes and explicit user approval;
-    save the current model and approval in the framework and resume valid approval for the same model.
-    The user runs full-fidelity code for the selected Python or MATLAB backend in project-root execution.solver_backend.
-    Inspect actual workbooks under core/user_execution_contract.yaml#result_handoff; record actual machine state in state/project_state.yaml.
-    Formal MATLAB plotting reads exact evidence from current checked workbooks. Use LaTeX by default, DOCX for an explicit Word request,
-    and packs/artifact/proposition_proof.md for an explicit proof or nonzero proposition plan.
-    For explicit machine validation, use scripts/resolve_runtime.py with project root and question;
-    pass --candidate-startup-event and --source-commit together for startup selection.
-    Treat pre_delivery_gates as the authoritative and complete gate sequence and execute every returned gate in resolver order.
-    Keep legacy outside the default workflow.
+    Use $mathmodel-skill at the project pin. Read core/bootstrap.yaml#startup_contract and core/hsk_core_policy.md.
+    New projects select v11_full_read when supported. For web and App instructions, see PROJECT_INSTRUCTIONS.md#web-app-start.
+    Read the selected originals. Formal recovery includes the complete 模型论文框架.md.
+    Follow core/model_approval_contract.yaml for two independent reviews and explicit user approval.
+    The user runs the numerical code. Verify returned workbooks under core/user_execution_contract.yaml#result_handoff.
+    For explicit machine validation, execute every pre_delivery_gates entry from scripts/resolve_runtime.py in resolver order.
 
 user_execution:
   default_owner: user

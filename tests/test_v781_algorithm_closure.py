@@ -203,12 +203,9 @@ class TestV781AlgorithmClosure(unittest.TestCase):
         self.assertIn("核心证明仍须完整可恢复", self.full_submission)
 
     def test_final_review_explicitly_consumes_algorithm_trace(self):
-        for text in (self.review_module, self.review_pack):
-            self.assertIn("Algorithm Trace", text)
-            self.assertIn("stepwise", text)
-            self.assertIn("pseudocode", text)
-        self.assertIn("真实代码实现", self.review_module)
-        self.assertIn("工作簿结果", self.review_module)
+        self.assertIn("modules/06_review/content_review.md", self.review_pack)
+        for cue in ("`stepwise` 或 `pseudocode`", "已交付代码及工作簿", "关键操作、停止和输出"):
+            self.assertIn(cue, self.review_module)
 
 
 if __name__ == "__main__":

@@ -74,9 +74,13 @@ class TestV790RuntimeClosure(unittest.TestCase):
 
     def test_public_latex_audit_entrypoint_is_project_wrapper(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(output["writing_policy"]["latex_audit_entrypoint"], "scripts/audit_latex_project.py")
+        script = output["writing_policy"]["latex_audit_entrypoint"]
+        self.assertEqual(script, "scripts/audit_latex_project.py")
+        self.assertIn("core/bootstrap.yaml", (ROOT / "SKILL.md").read_text(encoding="utf-8"))
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        self.assertEqual(bootstrap["entrypoints"]["audit_latex_project"], "python " + script)
         for relative in (
-            "SKILL.md", "PROJECT_INSTRUCTIONS.md", "RUNTIME_ROUTER.md",
+            "PROJECT_INSTRUCTIONS.md", "RUNTIME_ROUTER.md",
             "modules/05_writing/latex.md", "modules/05_writing/ai_cleanup.md",
         ):
             text = (ROOT / relative).read_text(encoding="utf-8")
