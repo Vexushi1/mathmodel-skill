@@ -391,14 +391,15 @@ assert 'openpyxl' not in sys.modules
             self.assertEqual(report["issues"], [], report)
             observed = report["observed_sources"]
             for path in (code, workbook, primary, root / "input.json", root / "模型论文框架.md", root / "state/project_state.yaml"):
-                self.assertEqual(observed["project"][path.relative_to(root).as_posix()], hashlib.sha256(path.read_bytes()).hexdigest())
+                relative = path.resolve().relative_to(root.resolve()).as_posix()
+                self.assertEqual(observed["project"][relative], hashlib.sha256(path.read_bytes()).hexdigest())
             self.assertIn("scripts/analysis_comparison.py", observed["skill"])
             self.assertIn("templates/code/hsk_pipeline/workbook_validation.py", observed["skill"])
             delivery = gate.inspect_gate(root, state, "Q1", boundary="delivery", code_path=code)
             self.assertEqual(delivery["issues"], [], delivery)
-            self.assertEqual(delivery["observed_sources"]["project"][primary.relative_to(root).as_posix()],
+            self.assertEqual(delivery["observed_sources"]["project"][primary.resolve().relative_to(root.resolve()).as_posix()],
                              hashlib.sha256(primary.read_bytes()).hexdigest())
-            self.assertNotIn(workbook.relative_to(root).as_posix(), delivery["observed_sources"]["project"])
+            self.assertNotIn(workbook.resolve().relative_to(root.resolve()).as_posix(), delivery["observed_sources"]["project"])
 
     def test_comparison_uses_captured_upstream_revision_when_caller_supplies_old_state(self):
         from tests.test_v900_semantic_governance import framework, identity_payload

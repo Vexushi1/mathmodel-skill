@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -225,13 +226,33 @@ def _resolve_graphic(root: Path, token: str, directories: Iterable[Path]) -> Pat
 
 def _v5_lexical(path: Path) -> Path:
     """Normalize spelling without following a symlink or Windows junction."""
-    return Path(os.path.abspath(path))
+    lexical = Path(os.path.abspath(path))
+    if os.name == "nt":
+        from stage_code import _expand_windows_short_path
+
+        lexical = _expand_windows_short_path(lexical)
+    return lexical
+
+
+def _v5_has_link_component(path: Path) -> bool:
+    path = Path.cwd() / path
+    for component in (path, *path.parents):
+        try:
+            metadata = component.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(metadata.st_mode) or (
+            getattr(metadata, "st_reparse_tag", 0)
+            == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+        ):
+            return True
+    return False
 
 
 def _v5_no_alias(path: Path, label: str) -> Path:
     lexical = _v5_lexical(path)
     actual = lexical.resolve(strict=True)
-    if lexical != actual:
+    if _v5_has_link_component(path) or lexical != actual:
         raise ValueError(f"v5 {label} uses a symbolic-link/junction alias: {path}")
     return actual
 
@@ -501,11 +522,12 @@ def _v5_recorded_input_snapshot(
                 issues.append("recorder 的工作目录不属于当前 LaTeX 工程；请重编译")
         elif line.startswith("INPUT "):
             raw = Path(line[6:].strip().strip('"'))
-            lexical = _v5_lexical(raw if raw.is_absolute() else cwd / raw)
+            supplied = raw if raw.is_absolute() else cwd / raw
+            lexical = _v5_lexical(supplied)
             path = lexical.resolve()
             if path.is_relative_to(project):
-                if lexical != path:
-                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {lexical}")
+                if _v5_has_link_component(supplied) or lexical != path:
+                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {supplied}")
                 if (path in outputs and (
                     path.suffix.lower() in GENERATED_INPUT_SUFFIXES
                     or path == main.with_suffix(".run.xml")

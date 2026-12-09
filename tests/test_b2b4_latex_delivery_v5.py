@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +55,68 @@ class V5SourceAndRecorderTests(FigureProofFixture):
         self.image.write_bytes(b"different image bytes")
         self.assertNotEqual(snapshot["source_bundle_sha256"],
                             delivery.source_bundle_snapshot(self.main, **self.options)["source_bundle_sha256"])
+
+    @unittest.skipUnless(os.name == "nt", "Win32 8.3 path API")
+    def test_v5_windows_short_paths_preserve_source_and_recorder_identity(self):
+        import ctypes
+
+        short_name = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+        short_name.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        short_name.restype = ctypes.c_uint32
+
+        def short_path(path):
+            size = short_name(str(path), None, 0)
+            if not size:
+                self.skipTest("Filesystem does not expose an 8.3 alias")
+            buffer = ctypes.create_unicode_buffer(size)
+            self.assertTrue(short_name(str(path), buffer, size))
+            return Path(buffer.value)
+
+        short_project, short_main, short_image = map(short_path, (self.project, self.main, self.image))
+        if short_project == self.project and short_main == self.main:
+            self.skipTest("8.3 names are disabled on this volume")
+        expected = delivery.source_bundle_snapshot(self.main, **self.options)
+        for project, main, image in (
+            (short_project, self.main, self.image),
+            (self.project, short_main, short_image),
+            (short_project, short_main, short_image),
+        ):
+            with self.subTest(project=project, main=main):
+                options = {"project_root": project,
+                           "allowed_external_graphics": {"../figures/q1.png": image}}
+                self.assertEqual(delivery.source_bundle_snapshot(main, **options), expected)
+                self.main.with_suffix(".fls").write_text(
+                    f"PWD {short_path(self.latex)}\nINPUT {short_main}\nINPUT {short_image}\n",
+                    encoding="utf-8")
+                actual = delivery.recorded_input_snapshot(main, **options)
+                self.assertEqual(actual["dependency_issues"], [])
+                self.assertEqual(actual["actual_input_files"], expected["source_files"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows directory junction")
+    def test_v5_windows_junction_components_remain_rejected(self):
+        junction = self.project / "latex-junction"
+        created = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(junction), str(self.latex)],
+            capture_output=True, check=False)
+        self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+        self.addCleanup(junction.rmdir)
+        for main in (junction / "main.tex", junction / ".." / "final_latex" / "main.tex"):
+            with self.subTest(main=main), self.assertRaisesRegex(ValueError, "junction alias"):
+                delivery.source_bundle_snapshot(main, **self.options)
+        previous = Path.cwd()
+        try:
+            os.chdir(junction)
+            with self.assertRaisesRegex(ValueError, "junction alias"):
+                delivery.source_bundle_snapshot(Path("main.tex"), **self.options)
+        finally:
+            os.chdir(previous)
+        self.main.with_suffix(".fls").write_text(
+            f"PWD {junction}\nINPUT main.tex\nINPUT ../figures/q1.png\n", encoding="utf-8")
+        issues = delivery.recorded_input_snapshot(self.main, **self.options)["dependency_issues"]
+        self.assertTrue(any("recorder 工作目录存在别名" in issue for issue in issues), issues)
+        self.recorder("../figures/q1.png", str(junction / "main.tex"))
+        issues = delivery.recorded_input_snapshot(self.main, **self.options)["dependency_issues"]
+        self.assertTrue(any("实际项目输入使用符号链接或 junction 别名" in issue for issue in issues), issues)
 
     def test_v5_requires_recorder_image_and_rejects_unknown_project_input(self):
         self.recorder()

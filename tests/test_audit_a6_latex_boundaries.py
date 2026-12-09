@@ -252,7 +252,7 @@ class TestA6LatexBoundaries(unittest.TestCase):
             recorder = main.with_suffix(".fls")
             attest_current_paper(project, main)
             recorder.write_text(f"PWD {root}\n" + "".join(
-                f"INPUT {path.relative_to(root).as_posix()}\n" for path in delivery.source_bundle_files(main)))
+                f"INPUT {path.relative_to(root.resolve()).as_posix()}\n" for path in delivery.source_bundle_files(main)))
             report = delivery.write_compile_report(project=root, main=main, profile="cumcm",
                 engine="xelatex", bibliography="none", sequence=["xelatex"])
             def verify():
