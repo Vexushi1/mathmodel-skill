@@ -24,6 +24,7 @@ import validate_user_execution as acceptance
 
 
 def prepare_stage(root: Path, stage: str) -> Path:
+    root = Path(root).resolve()
     if stage == "primary":
         fixture.prepare(root)
     else:
@@ -51,6 +52,7 @@ def prepare_stage(root: Path, stage: str) -> Path:
 
 
 def run(root: Path, matlab: str) -> None:
+    root = Path(root).resolve()
     if root.exists() and any(root.iterdir()):
         raise ValueError("Use a fresh synthetic output directory")
     reports = []

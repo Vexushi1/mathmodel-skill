@@ -514,33 +514,30 @@ reading_policy:
             - full_fidelity_flags
             - result_handoff
             - code_bundle
-            - code_delivery.data_identity_mode
+            - current_receipt
+            - code_delivery.input_roles
             - code_delivery.stage_activation.primary
             - code_delivery.runtime_metadata
+            - code_delivery.canonical_config_name
             - code_delivery.standalone_files_forbidden_by_default
             - code_delivery.canonical_required_config_fields
             - code_delivery.policy_inherited_config_fields
             - code_delivery.backend_config
             - code_delivery.run_receipt_protocol
-            - code_delivery.stage_required_config_fields
-            - code_delivery.primary_quality_protocol_version
             - code_delivery.approved_primary_quality
             - code_delivery.execution_scale
-            - code_delivery.primary_quality_protocol_marker_scope
-            - code_delivery.primary_quality_protocol_binding
             - code_delivery.no_placeholder_markers
             - three_stage_policy.primary
             - three_stage_policy.isolation
             - returned_workbook.required_items
             - returned_workbook.versioned_receipt
-            - returned_workbook.stage_required_items
         - {path: core/code_quality_contract.yaml}
         - {path: core/numerical_verification_contract.yaml}
         - path: core/workbook_schema.yaml
           yaml_paths: [global_rules, capability_contract.required_sheets, solution_workbook.filename, solution_workbook.role, solution_workbook.common_required_sheets, solution_workbook.common_recommended_sheets]
           question_profiles: {objective: solution_workbook.objective_profiles, structures: solution_workbook.structure_profiles}
         - {path: core/output_contract.yaml, yaml_paths: [per_question.solver_scripts, per_question.mandatory_workbooks, per_question.stage_policy, per_question.auxiliary_source_contract]}
-        - {path: templates/code/starter/README.md, headings: ['## 生成本问主入口', '## 选择运行回执']}
+        - {path: templates/code/starter/README.md}
     case_memory_retrieve:
       read_now:
         - {path: packs/artifact/case_memory_retrieval.md}

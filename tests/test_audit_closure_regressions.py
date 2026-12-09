@@ -1,7 +1,7 @@
 """AUD-01/03/04/05 regressions on actual repository entrypoints.
 
-All numerical files below are explicitly synthetic test fixtures. These tests do
-not execute a user model or infer mathematical validity from an artifact hash.
+Numerical fixtures run the scalar test model through current delivery and acceptance.
+Native MATLAB execution is covered by the backend smoke job.
 """
 from __future__ import annotations
 
@@ -31,15 +31,15 @@ def project_bytes(root):
 
 
 class CurrentInputQualificationTests(unittest.TestCase):
-    def test_unchanged_primary_and_both_backends_are_current(self):
-        for backend in ("python", "matlab"):
+    def test_executed_primary_is_current(self):
+        for backend in ("python",):
             with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 state = project_fixture(root, (backend,))
                 self.assertEqual(prerequisites.primary_issues(root, state, state["subproblems"]["Q1"], require_project_policy=True), [])
 
     def test_unsynced_raw_input_change_or_deletion_is_rejected(self):
-        for backend in ("python", "matlab"):
+        for backend in ("python",):
             for operation in ("change", "delete"):
                 with self.subTest(backend=backend, operation=operation), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)

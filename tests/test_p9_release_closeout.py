@@ -33,18 +33,15 @@ class P9ReleaseCloseoutTests(unittest.TestCase):
             data = yaml.safe_load((ROOT / relative).read_text(encoding="utf-8")) or {}
             self.assertEqual(str(data["version"]), EXPECTED, relative)
 
-    def test_receipt_compatibility_remains_explicit_after_config_retirement(self):
-        contract = yaml.safe_load((ROOT / "core/user_execution_contract.yaml").read_text(encoding="utf-8")) or {}
-        delivery = contract["code_delivery"]
-        self.assertEqual(delivery["canonical_config_name"], "RUN_CONFIG")
-        self.assertTrue(delivery["run_receipt_protocol"]["new_writer_required"])
-        self.assertTrue(delivery["run_receipt_protocol"]["p5a_transitional_missing_marker_read_supported"])
-        receipt = contract["returned_workbook"]["versioned_receipt"]
-        self.assertTrue(receipt["p5a_transitional_missing_version_read_supported"])
-        self.assertEqual(receipt["declared_unknown_version_policy"], "fail_closed")
-        legacy = contract["legacy_compatibility"]
-        self.assertEqual(legacy["p5a_run_config_without_run_receipt_protocol"], "read_only_supported")
-        self.assertEqual(legacy["legacy_receipt_without_run_receipt_version"], "read_only_supported")
+    def test_current_receipt_format_is_explicit_after_retirement(self):
+        contract = yaml.safe_load((ROOT / "core/user_execution_contract.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(contract["code_delivery"]["canonical_config_name"], "RUN_CONFIG")
+        for receipt in (contract["code_delivery"]["run_receipt_protocol"],
+                        contract["returned_workbook"]["versioned_receipt"]):
+            self.assertEqual(receipt["current_version"], "2.0.0")
+            self.assertEqual(receipt["supported_versions"], ["2.0.0"])
+            self.assertEqual(receipt["missing_or_unknown_version"], "rejected")
+        self.assertNotIn("legacy_compatibility", contract)
 
     def test_release_docs_record_current_and_compatibility_decision(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

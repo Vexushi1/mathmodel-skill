@@ -38,7 +38,7 @@ def _fragment(identifier: str, kind: str, dependency: str, anchor: str) -> dict:
 class ClaimStaleWriterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         main = self.root / "final_latex/main.tex"
         main.parent.mkdir()
         main.write_text("\\documentclass{article}\n\\begin{document}\n\\end{document}\n", encoding="utf-8")

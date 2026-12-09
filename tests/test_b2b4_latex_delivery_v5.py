@@ -4,13 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import claim_consumption  # noqa: E402
 import latex_delivery as delivery  # noqa: E402
 
 
@@ -118,61 +116,45 @@ class V5SourceAndRecorderTests(FigureProofFixture):
             delivery.source_bundle_snapshot(self.main, **self.options)
 
 
-class V5ReportTests(FigureProofFixture):
+class V5ReportTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        state_path = self.project / "state" / "project_state.yaml"
-        state_path.parent.mkdir()
-        state_path.write_text(yaml.safe_dump({"paper_framework": {
-            "claim_consumption_policy": {
-                "protocol_version": "1.3.0", "mode": "enforce_latex_text_and_figure_chain"}}}),
-            encoding="utf-8")
-        self.state_path = state_path
-        self.framework = self.project / "模型论文框架.md"
-        self.framework.write_text("# framework", encoding="utf-8")
-        self.main.with_suffix(".pdf").write_bytes(b"unit PDF")
-        self.main.with_suffix(".log").write_text("synthetic success\n", encoding="utf-8")
-        self.recorder("../figures/q1.png")
-        self.gate = {
-            "status": "passed", "policy_protocol_version": "1.3.0",
-            "mode": "enforce_latex_text_and_figure_chain", "human_semantic_coverage": "not_assessed",
-            "observed_sources": {"project": {"state/project_state.yaml": "test"}},
-            "issues": [], "figure_image_paths": ["figures/q1.png"],
-            "figure_graphic_bindings": [
-                {"image_token": "../figures/q1.png", "image_path": "figures/q1.png"}],
-        }
-        audit = {
-            "audit_schema_version": "2.0.0", "status": "passed", "mode": "formal",
-            "main": "main.tex",
-            **delivery.source_bundle_snapshot(self.main, **self.options),
-            "framework_sha256": delivery.sha256_file(self.framework),
-            "claim_figure_gate": self.gate,
-        }
-        self.audit_path = self.latex / "latex_audit_report.yaml"
-        self.audit_path.write_text(yaml.safe_dump(audit, allow_unicode=True), encoding="utf-8")
+        from tests.current_package_fixture import complete_project
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.project = Path(self.temp.name).resolve()
+        self.state = complete_project(self.project, questions=1)
+        self.latex = self.project / "final_latex"
+        self.main = self.latex / "main.tex"
+        self.image = self.project / "figures/q1_f01.png"
+        self.state_path = self.project / "state/project_state.yaml"
 
     def test_v5_report_replays_live_figure_gate_and_disallows_v4_fallback(self):
-        with patch.object(claim_consumption, "formal_figure_gate", return_value=self.gate):
-            report = delivery.write_compile_report(
-                project=self.latex, main=self.main, profile="cumcm",
-                engine="xelatex", bibliography="none", sequence=["xelatex"])
-            self.assertEqual(report["report_schema_version"], "5.0.0")
-            self.assertEqual(report["status"], "passed", report)
-            self.assertEqual(delivery.verify_compile_report(
-                project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report), [])
-            self.image.write_bytes(b"changed")
-            self.assertTrue(delivery.verify_compile_report(
-                project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report))
-            self.image.write_bytes(b"image bytes")
-            stale_gate = dict(self.gate, figure_image_paths=["figures/other.png"])
-            with patch.object(claim_consumption, "formal_figure_gate", return_value=stale_gate):
-                self.assertTrue(delivery.verify_compile_report(
-                    project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report))
-            self.state_path.write_text(yaml.safe_dump({"paper_framework": {
-                "claim_consumption_policy": {
-                    "protocol_version": "1.2.0", "mode": "enforce_latex_text"}}}), encoding="utf-8")
-            self.assertTrue(any("v4" in issue for issue in delivery.verify_compile_report(
-                project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report)))
+        profile = delivery.current_profile_config("cumcm")
+        report = delivery.write_compile_report(
+            project=self.latex, main=self.main, profile="cumcm",
+            engine="xelatex", bibliography="biber", sequence=profile['sequence'],
+            profile_config=profile)
+        self.assertEqual(report["report_schema_version"], "5.0.0")
+        self.assertEqual(report["status"], "passed", report)
+        self.assertEqual(delivery.verify_compile_report(
+            project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report), [])
+        original_image = self.image.read_bytes()
+        self.image.write_bytes(b"changed")
+        self.assertTrue(delivery.verify_compile_report(
+            project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report))
+        self.image.write_bytes(original_image)
+        binding = self.state['paper_framework']['claim_consumption_policy']['figure_bindings'][0]
+        binding['image_path'] = 'figures/other.png'
+        self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding='utf-8')
+        self.assertTrue(delivery.verify_compile_report(
+            project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report))
+        policy = self.state['paper_framework']['claim_consumption_policy']
+        policy.update(protocol_version='1.2.0', mode='enforce_latex_text')
+        self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding='utf-8')
+        issues = delivery.verify_compile_report(
+            project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report)
+        self.assertTrue(any("2.0.0" in issue for issue in issues), issues)
 
     def test_old_v4_report_cannot_satisfy_live_v5_policy(self):
         issues = delivery.verify_compile_report(project=self.latex, main=self.main,

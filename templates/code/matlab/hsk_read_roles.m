@@ -56,13 +56,14 @@ end
 identity.input_members = members;
 identity.data_sha256 = hex(typecast(base.digest(),'uint8'));
 if hasAux, identity.auxiliary_data_sha256 = hex(typecast(aux.digest(),'uint8')); end
-guard = @verifyCurrent;
-    function verifyCurrent()
-        for j = 1:numel(members)
-            actual = hex(hashBytes(readBytes(bindings.(names{j}), 128*1024^2)));
-            assert(strcmp(actual,members{j}.byte_sha256), 'HSK:InputDrift', '%s changed during execution.', names{j});
-        end
-    end
+guard = @() verifyCurrent(bindings, names, members);
+end
+
+function verifyCurrent(bindings, names, members)
+for j = 1:numel(members)
+    actual = hex(hashBytes(readBytes(bindings.(names{j}), 128*1024^2)));
+    assert(strcmp(actual,members{j}.byte_sha256), 'HSK:InputDrift', '%s changed during execution.', names{j});
+end
 end
 
 function raw = readBytes(path, limit)

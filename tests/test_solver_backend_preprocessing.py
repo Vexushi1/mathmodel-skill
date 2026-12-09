@@ -29,6 +29,7 @@ MODEL_ROLE = {"role": "model", "kind": "preprocessing_workbook", "format": "xlsx
 
 
 def prepare_model_preprocessing(root):
+    root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     raw = root / "data/raw.csv"
     raw.parent.mkdir(parents=True, exist_ok=True)

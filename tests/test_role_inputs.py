@@ -17,7 +17,7 @@ class RoleInputTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.path = self.root / "站点.xlsx"
         self.rows = [["编号", "需水量", "旁注"], ["A", 20, "一"], ["B", 40, "二"]]
         self.write_rows(self.rows)
@@ -26,7 +26,8 @@ class RoleInputTests(unittest.TestCase):
                                 {"name": "需水量", "type": "number", "unit": "m3"}],
                      "keys": ["编号"], "distributable": True}
         self.config = {"stage": "primary", "run_receipt_protocol_version": "2.0.0", "input_roles": [self.role]}
-        self.state = {"data": {"sources": [{"name": "demand", "path": self.path.name}]}}
+        self.state = {"project": {"evidence_format": "2.0.0"},
+                      "data": {"sources": [{"name": "demand", "path": self.path.name}]}}
 
     def write_rows(self, rows):
         wb = openpyxl.Workbook()

@@ -118,9 +118,21 @@ def station_quality(context, checked):
         actual = set(peaks[["站点", "时刻", "峰值"]].itertuples(index=False, name=None))
         complete = bool(complete and actual == wanted and len(peaks) == len(wanted))
     total_matches = context.solution["核心指标"].iloc[0]["数值"] == total
-    return pd.DataFrame({"检查项": ["各站峰值及全部发生时刻", "观测总量"],
+    return pd.DataFrame({"Verification ID": ["PQ-Q1-01", "PQ-Q1-02"],
+                         "检查项": ["各站峰值及全部发生时刻", "观测总量"],
                          "是否通过": [complete, bool(total_matches)],
-                         "证据": [f"原始观测独立重算: {sorted(wanted)}", f"逐条求和: {total}"]})
+                         "证据": [f"原始观测独立重算: {sorted(wanted)}", f"逐条求和: {total}"],
+                         "判定关系": ["bool_true", "=="], "阈值或容差": [True, total],
+                         "实际值": [complete, context.solution["核心指标"].iloc[0]["数值"]],
+                         "证据工作表": ["站点峰值", "核心指标"],
+                         "阈值来源": ["mathematical_definition", "mathematical_definition"]})
+
+
+def quality_row(name, passed, evidence):
+    return pd.DataFrame({"Verification ID": ["PQ-Q1-01"], "检查项": [name],
+                         "是否通过": [passed], "证据": [evidence], "判定关系": ["bool_true"],
+                         "阈值或容差": [True], "实际值": [passed], "证据工作表": ["核心指标"],
+                         "阈值来源": ["mathematical_definition"]})
 
 
 class TestSplitPipelineRuntime(unittest.TestCase):
@@ -216,7 +228,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
     def test_standard_answer_sources_cannot_be_replaced_by_solver_tables(self):
         audit = AuditLog()
         audit.record("Info", "真实审计", "来自输入", "保留")
-        quality = pd.DataFrame({"检查项": ["真实检查"], "是否通过": [True], "证据": ["实算"]})
+        quality = quality_row("真实检查", True, "实算")
         checked = pd.DataFrame({"约束编号": ["C1"], "约束含义": ["非负"], "违反量": [0],
                                 "容差": [0], "是否满足": [True]})
         solution = solve({}, None)
@@ -273,9 +285,8 @@ class TestSplitPipelineRuntime(unittest.TestCase):
                     build_features_hook=build_features,
                     solve_hook=solve,
                     constraint_hook=constraints,
-                    quality_hook=lambda context, checked: pd.DataFrame(
-                        {"检查项": ["目标值"], "是否通过": [True], "证据": ["1.0"]}
-                    ),
+                    quality_hook=lambda context, checked: quality_row(
+                        "目标值", bool(context.solution["核心指标"].loc[0, "数值"] == 1.0), "与目标值1.0比较"),
                 )
                 tables = read_workbook_tables(result.solution_path)
                 self.assertEqual(float(tables["核心指标"].loc[0, "数值"]), 1.0)
@@ -291,9 +302,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             cfg = config(root)
 
             def quality(context, checked):
-                return pd.DataFrame(
-                    {"检查项": ["收敛"], "是否通过": [False], "证据": ["迭代上限"]}
-                )
+                return quality_row("收敛", False, "合成反例：达到迭代上限")
 
             with self.assertRaisesRegex(RuntimeError, "失败证据已写入"):
                 run_primary_pipeline(
@@ -341,9 +350,8 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             original_framework = cfg.framework_path.read_bytes()
 
             def quality(context, checked):
-                return pd.DataFrame(
-                    {"检查项": ["收敛"], "是否通过": [True], "证据": ["通过"]}
-                )
+                return quality_row("目标值", bool(context.solution["核心指标"].loc[0, "数值"] == 1.0),
+                                   "与目标值1.0比较")
 
             primary = run_primary_pipeline(
                 cfg,

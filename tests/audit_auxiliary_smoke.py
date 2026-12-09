@@ -26,6 +26,7 @@ from tests.test_solver_backend_preprocessing import MODEL_ROLE, prepare_native_p
 
 
 def instantiate_stage(root, backend, stage, state):
+    root = Path(root).resolve()
     entry = state["subproblems"]["Q1"]
     suffix = "m" if backend == "matlab" else "py"
     stem = "q1_solver" if stage == "primary" else "q1_analysis"
@@ -42,6 +43,7 @@ def instantiate_stage(root, backend, stage, state):
 
 
 def prepare_project(root, backend):
+    root = Path(root).resolve()
     state, _ = prepare_native_preprocessing(root)
     (root / "constraints.json").write_text('{"right_hand_side_offset":2}', encoding="utf-8")
     state["data"]["sources"].append({"name": "constraints", "path": "constraints.json", "role": "auxiliary constraint"})
@@ -53,6 +55,7 @@ def prepare_project(root, backend):
 
 
 def deliver_stage(root, backend, stage, state, matlab_command=None):
+    root = Path(root).resolve()
     code, config = instantiate_stage(root, backend, stage, state)
     native = {}
     errors, parsed = delivery.validate_script(root, code, stage, matlab_command=matlab_command,
@@ -64,6 +67,7 @@ def deliver_stage(root, backend, stage, state, matlab_command=None):
 
 
 def run_smoke(root, backend, matlab_command=None):
+    root = Path(root).resolve()
     state = prepare_project(root, backend)
     preprocessing_bytes = (root / state["preprocessing"]["workbook"]).read_bytes()
     outcomes = []

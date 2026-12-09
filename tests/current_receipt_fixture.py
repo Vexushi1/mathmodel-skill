@@ -84,6 +84,7 @@ def instantiate_stage(root: Path, template: Path, relative_code: str, *, updates
 
 def deliver_stage(root: Path, code: Path, *, matlab_command=None, require_native=False,
                   native_report=None) -> dict:
+    root, code = Path(root).resolve(), Path(code).resolve()
     config = delivery.STAGE_CODE.parse_stage_config(code)[1]
     issues, parsed = delivery.validate_script(root, code, config["stage"], matlab_command=matlab_command,
                                               require_native=require_native, native_report=native_report)

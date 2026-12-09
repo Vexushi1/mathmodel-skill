@@ -22,6 +22,7 @@ def full_machine_state():
 
 
 def prepare_case(root, backend, case):
+    root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     suffix = ".m" if backend == "matlab" else ".py"
     code_name = "q1_solver.m" if backend == "matlab" else "问题一求解.py"
@@ -101,6 +102,7 @@ def extra_cases():
 
 
 def prepare_native_context_cases(root, canonical_state):
+    root = Path(root).resolve()
     cases = [*context_cases(), *extra_cases(),
              {"name": "canonical_project", "allowed": True, "state_text": canonical_state},
              {"name": "full_machine_state", "allowed": True, "state_text": full_machine_state()}]

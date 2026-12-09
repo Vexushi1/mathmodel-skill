@@ -169,7 +169,7 @@ class TestV781AlgorithmClosure(unittest.TestCase):
         issues = self.validator.validate_framework_text(text, state=state)
         self.assertTrue(any("requires an implementation code anchor" in issue for issue in issues))
 
-    def test_analyzed_status_requires_current_result_summary(self):
+    def test_stale_summary_is_pending_only_at_numeric_acceptance(self):
         text = self.framework("not_needed")
         state = {
             "paper_framework": {"mode": "compact"},
@@ -184,8 +184,21 @@ class TestV781AlgorithmClosure(unittest.TestCase):
                 }
             },
         }
-        issues = self.validator.validate_framework_text(text, state=state)
-        self.assertTrue(any("result_summary_status must be current when status is analyzed" in issue for issue in issues))
+        entry = state["subproblems"]["Q1"]
+        for status, stale, pending in (
+            ("solved", True, True), ("analyzed", True, True), ("analyzed", False, False),
+            ("written", True, False), ("validated", True, False), ("completed", True, False),
+        ):
+            with self.subTest(status=status, artifacts_stale=stale):
+                entry.update(status=status, artifacts_stale=stale)
+                issues = self.validator.validate_framework_text(text, state=state)
+                if pending:
+                    self.assertEqual(issues, [])
+                else:
+                    self.assertTrue(any(
+                        f"result_summary_status must be current when status is {status}" in issue
+                        for issue in issues
+                    ), issues)
 
     def test_writing_and_review_routes_load_algorithm_pack_and_authority(self):
         routing = self.router["routing"]

@@ -278,7 +278,7 @@ class SolverBackendTests(unittest.TestCase):
         helper.write_text("value=3\n")
         self.assertTrue(STAGE.validate_stage_binding(
             self.root, entry, "primary", require_validated=True, project_backend="python"))
-        state = {"execution": {"solver_backend": "python", "solver_backend_selection_reason": "全题维护微例已审视"}}
+        state = self.state(entry)
         self.assertTrue(any("依赖SHA" in issue for issue in PREREQUISITES.primary_issues(self.root, state, entry)))
 
     def test_local_python_import_requires_explicit_dependency(self):

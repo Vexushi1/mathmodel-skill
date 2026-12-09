@@ -74,7 +74,7 @@ class P5aRunConfigTests(unittest.TestCase):
 
     def test_canonical_run_config_omits_inherited_policy_and_solver_version(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             script = self.write_script(root, "RUN_CONFIG", self.run_config())
             issues, config = CODE.validate_script(root, script, "primary")
             self.assertEqual(issues, [])
@@ -86,7 +86,7 @@ class P5aRunConfigTests(unittest.TestCase):
 
     def test_canonical_run_config_requires_explicit_input_roles(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             config = self.run_config()
             config.pop("input_roles")
             script = self.write_script(root, "RUN_CONFIG", config)
@@ -95,7 +95,7 @@ class P5aRunConfigTests(unittest.TestCase):
 
     def test_canonical_run_config_rejects_illegal_policy_override(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             config = self.run_config()
             config["allow_reduced_data"] = True
             script = self.write_script(root, "RUN_CONFIG", config)
@@ -104,7 +104,7 @@ class P5aRunConfigTests(unittest.TestCase):
 
     def test_canonical_run_config_accepts_matching_redundant_policy_override(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             config = self.run_config()
             config.update({"execution_owner": "user", "execution_profile": "full_fidelity"})
             config.update({flag: False for flag in FALSE_FLAGS})
@@ -116,14 +116,14 @@ class P5aRunConfigTests(unittest.TestCase):
     def test_retired_config_names_are_rejected(self):
         for name in ("FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 script = self.write_script(root, name, self.run_config())
                 issues, _ = CODE.validate_script(root, script, "primary")
                 self.assertTrue(any(name in issue and "RUN_CONFIG" in issue for issue in issues), issues)
 
     def test_delivery_rejects_mixed_config_names(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             script = self.write_script(
                 root,
                 "RUN_CONFIG",
@@ -144,7 +144,7 @@ class P5aRunConfigTests(unittest.TestCase):
     def test_cli_write_accepts_run_config_and_leaves_retired_projects_untouched(self):
         for name in ("RUN_CONFIG", "FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 fixture = execution_fixtures.UserExecutionContractTests()
                 script = fixture.make_project(root)
                 delivery = [sys.executable, str(ROOT / "scripts/validate_code_delivery.py"),
@@ -193,7 +193,7 @@ class P5aRunConfigTests(unittest.TestCase):
 
     def test_analysis_return_rejects_retired_primary_before_transaction_recovery(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             fixture.accept_primary(root, primary)

@@ -16,12 +16,14 @@ from tests.claim_fixture import install_record
 
 
 def files(root: Path) -> dict[str,str]:
+    root = Path(root).resolve()
     return {p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
             for p in root.rglob('*') if p.is_file()}
 
 
 def analysis_selector(root: Path, state: dict) -> None:
     """Bind the scalar-solution observation, distinct from the change-from-baseline result."""
+    root = Path(root).resolve()
     entry = state["subproblems"]["Q1"]
     stage = resolve_stage_code(root, "Q1", "analysis", entry=entry,
                                project_backend=state["execution"]["solver_backend"])

@@ -98,9 +98,9 @@ def scalar_approval(identity):
 def _seed():
     global _SEED
     if _SEED is not None:
-        return Path(_SEED.name)
+        return Path(_SEED.name).resolve()
     temporary = tempfile.TemporaryDirectory(prefix="current-paper-evidence-")
-    root = Path(temporary.name)
+    root = Path(temporary.name).resolve()
     current_receipt_smoke.prepare(root, "python")
     state = load_state(root)
     sib = scalar_identity()
@@ -118,6 +118,7 @@ def _seed():
 
 def prepare_current_paper(root: Path, main: Path) -> dict:
     """Retain the test manuscript and add a real scalar result to its formal chain."""
+    root, main = Path(root).resolve(), Path(main).resolve()
     seed = _seed()
     for source in seed.iterdir():
         if source.name == "_candidates":
@@ -132,6 +133,7 @@ def prepare_current_paper(root: Path, main: Path) -> dict:
 
 def bind_current_paper(root: Path, main: Path, *, value="3") -> dict:
     """Bind the accepted scalar result of an already prepared current project."""
+    root, main = Path(root).resolve(), Path(main).resolve()
     state = deepcopy(load_state(root))
     install_record(state)
     paper = state["paper_framework"]
@@ -175,6 +177,7 @@ def attest_current_paper(root: Path, main: Path) -> dict:
     """Create the actual current formal audit used by compile evidence fixtures."""
     from audit_latex_project import audit_project, write_audit_report
 
+    root, main = Path(root).resolve(), Path(main).resolve()
     prepare_current_paper(root, main)
     framework_path = root / "模型论文框架.md"
     findings = audit_project(main, framework_path=framework_path, require_framework=True, formal=True)

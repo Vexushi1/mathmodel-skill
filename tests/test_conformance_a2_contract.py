@@ -24,7 +24,7 @@ class A2AuthorityControls(unittest.TestCase):
         validator=Draft202012Validator({'$ref':'#/$defs/solver_stage_execution','$defs':schema['$defs']})
         self.assertTrue(validator.is_valid({}))
         with tempfile.TemporaryDirectory() as tmp:
-            slot=bound_fixture(Path(tmp))['subproblems']['Q1']['solver_execution']['primary']
+            slot=bound_fixture(Path(tmp).resolve())['subproblems']['Q1']['solver_execution']['primary']
             self.assertTrue(validator.is_valid(slot))
             for certificate in (gate.DELIVERY,gate.ACCEPTANCE):
                 for field,value in (('protocol_version','2.0.0'),('approved',True)):
@@ -43,14 +43,14 @@ class A2AuthorityControls(unittest.TestCase):
 
     def test_unknown_bindings_and_boolean_revisions_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            state=bound_fixture(Path(tmp));entry=state['subproblems']['Q1']
+            state=bound_fixture(Path(tmp).resolve());entry=state['subproblems']['Q1']
             for field,value in (('semantic_revision',True),('protocol_version','2.0.0'),('independent_review',True)):
                 modified=deepcopy(entry);modified['solver_execution']['primary'][gate.DELIVERY][field]=value
                 self.assertTrue(gate.stored_issues(modified,'Q1'))
 
     def test_corrupted_current_certificates_are_not_satisfied_by_hash_self_declarations(self):
         with tempfile.TemporaryDirectory() as tmp:
-            state=bound_fixture(Path(tmp));entry=state['subproblems']['Q1']
+            state=bound_fixture(Path(tmp).resolve());entry=state['subproblems']['Q1']
             entry['solver_execution']['primary'].pop(gate.ACCEPTANCE)
             self.assertTrue(gate.stored_issues(entry,'Q1'))
             entry['solver_execution']['primary'][gate.DELIVERY]['source_bundle_sha256']='a'*64

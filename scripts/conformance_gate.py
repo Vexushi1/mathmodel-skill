@@ -213,7 +213,9 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, stage: str
             result['issues'].append(f'conformance {question}.{stage}: {report["status"]}; '
                                     + '; '.join(details or [report.get('reason', 'structure not assessed')]))
             return result
-        actual_config = observe_execution_sources(root, state, question, report['binding'], observed)
+        actual_config = observe_execution_sources(
+            root, state, question, report['binding'], observed,
+            require_delivered_identity=boundary != 'delivery')
         result['observed_config_sha256'] = digest('HSK-conformance-config-v1', actual_config)
         record = entry['implementation_conformance'][stage]
         binding = {'protocol_version': '1.0.0', 'question': question, 'stage': stage,
@@ -256,7 +258,8 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, stage: str
 
 
 def observe_execution_sources(root: Path, state: Mapping[str, Any], question: str,
-                              binding: Mapping[str, Any], observed: dict) -> dict:
+                              binding: Mapping[str, Any], observed: dict, *,
+                              require_delivered_identity: bool = False) -> dict:
     """Capture the real execution read set; reuse the existing input identity verifier.
 
     Data bytes participate in optimistic transaction validation, not in a second
@@ -264,7 +267,7 @@ def observe_execution_sources(root: Path, state: Mapping[str, Any], question: st
     """
     import model_code_conformance as audit
     import run_config_parser
-    from stage_inputs import captured_input_paths, observe_inputs
+    from stage_inputs import captured_input_paths, observe_inputs, auxiliary_identity_issues
     from artifact_fingerprint import sha256_file
     from stage_code import _relative_path
     raw = audit._read(root, binding['entrypoint'], 2 * 1024 * 1024, observed['project'])
@@ -276,7 +279,13 @@ def observe_execution_sources(root: Path, state: Mapping[str, Any], question: st
         merge_read_sets(observed, {'project': {path.relative_to(root).as_posix(): sha256_file(path)}})
     snapshot = observe_inputs(root, config, state)
     merge_read_sets(observed, snapshot.get('observed_sources', {}))
-    issues = snapshot['issues']
+    issues = list(snapshot['issues'])
+    if require_delivered_identity:
+        entry = (state.get('subproblems') or {}).get(question, {})
+        selection = (entry.get('solver_execution') or {}).get(config.get('stage'), {})
+        if snapshot.get('semantic_data_sha256') != entry.get('data_hash'):
+            issues.append('input identity differs from the delivered data_hash')
+        issues.extend(auxiliary_identity_issues(snapshot, selection))
     if issues:
         raise ValueError('; '.join(issues))
     if config.get('stage') == 'analysis':

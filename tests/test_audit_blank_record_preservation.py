@@ -35,7 +35,9 @@ def solution_tables(*, audit_note="B的数值缺失，保留记录键与NaN，�
         "数据审计": pd.DataFrame({
             "等级": ["Info"], "检查项": ["输入说明"], "信息": [audit_note], "处理方式": ["保留原始记录"],
         }),
-        "主结果质量门": pd.DataFrame({"检查项": ["结构fixture"], "是否通过": [True], "证据": ["仅I/O测试"]}),
+        "主结果质量门": pd.DataFrame({"Verification ID": ["PQ-IO-01"], "检查项": ["结构fixture"],
+            "是否通过": [True], "证据": ["仅I/O测试"], "判定关系": ["bool_true"],
+            "阈值或容差": [True], "实际值": [True], "证据工作表": ["明细结果"], "阈值来源": ["fixture"]}),
         "明细结果": padded_records(),
     }
 

@@ -105,7 +105,7 @@ def structured_question(payload: dict | None = None) -> dict:
 def write_project(root: Path, *, state_question: dict, framework_text: str) -> None:
     (root / "state").mkdir(parents=True, exist_ok=True)
     state = {
-        "project": {"competition": "CUMCM", "problem": "A", "current_phase": "solve_validate"},
+        "project": {"evidence_format": "2.0.0", "competition": "CUMCM", "problem": "A", "current_phase": "solve_validate"},
         "preprocessing": {"decision": "not_needed", "status": "not_applicable"},
         "subproblems": {"Q1": state_question},
     }

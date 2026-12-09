@@ -117,6 +117,31 @@ def build_project(repo: Path, root: Path, mode: str) -> None:
     state["artifacts"] = {"approved_figures": [figure.relative_to(root).as_posix()]}
     from validate_model_paper_framework import sha256_text
     state["paper_framework"] = {"sync_status": "current", "sha256": sha256_text(text)}
+    if state.get("project", {}).get("evidence_format") == "2.0.0":
+        # Register the intended carrier and the executed binary-model result.
+        # Reading this plan does not qualify an unwritten manuscript.
+        state["paper_framework"].update({
+            "claim_consumption_policy": {
+                "protocol_version": "2.0.0",
+                "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
+                "required_consumptions": [{"claim_id": "minimum_cost",
+                    "fragment_kinds": ["abstract_claim", "question_result_text"]}],
+                "figure_bindings": [],
+            },
+            "claim_evidence": {
+                "protocol_version": "1.0.0",
+                "sources": [{"id": "objective", "question": "Q1", "stage": "primary",
+                    "artifact_role": "solution_workbook", "selector": {
+                        "sheet": "核心指标", "header_row": 1, "row_key": {"指标": "目标函数值"},
+                        "expected_cardinality": 1, "value_type": "scalar", "value_column": "数值",
+                        "identity_columns": {"metric": "指标"}, "unit": {"kind": "column", "column": "单位"}}}],
+                "derivations": [],
+                "claims": [{"id": "minimum_cost", "scope": "Q1", "kind": "computational",
+                    "text": "The minimum cost over all binary decisions is -2 CNY.",
+                    "evidence": [{"ref": "source:objective", "relation": "supports"}],
+                    "assertion": {"evidence_ref": "source:objective", "value": "-2", "unit": "CNY"}}],
+            },
+        })
     if mode == "stale_framework":
         state["paper_framework"]["sync_status"] = "stale"
     elif mode == "data_drift":

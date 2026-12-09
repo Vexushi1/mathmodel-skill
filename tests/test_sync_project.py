@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import sys
 import tempfile
 import unittest
@@ -19,12 +18,9 @@ from tests.current_receipt_fixture import (
 
 
 def load_syncer():
-    spec = importlib.util.spec_from_file_location("sync_project", ROOT / "scripts/sync_project.py")
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    import sync_project
+
+    return sync_project
 
 
 def append_sheet(book: Workbook, title: str, headers, row):
@@ -227,7 +223,7 @@ class TestSyncProject(unittest.TestCase):
 
         fixture = execution.UserExecutionContractTests()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture.accept_primary(root, fixture.make_project(root))
             fixture.activate_analysis(root)
             experiments = [{"id": key, "method": "参数敏感性", "target": f"测试 {key}", "claim": f"{key} 稳定"}
@@ -252,7 +248,7 @@ class TestSyncProject(unittest.TestCase):
     def test_discovers_artifacts_writes_report_and_final_framework_hash(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root)
             (result / "q1_plot.m").write_text('readcell("问题一求解结果.xlsx");', encoding="utf-8")
             report = syncer.synchronize(root, write=True, delivery_scope="design")
@@ -266,7 +262,7 @@ class TestSyncProject(unittest.TestCase):
     def test_designed_project_does_not_require_workbooks(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
             write_state(root, status="designed", phase="model_design")
             report = syncer.synchronize(root, write=False)
@@ -275,7 +271,7 @@ class TestSyncProject(unittest.TestCase):
     def test_formal_code_scope_passes_with_primary_code_only(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="designed", phase="solve_validate", include_solution=False, include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False, delivery_scope="code")
             self.assertEqual(report["delivery_scope"], "code")
@@ -284,7 +280,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solve_phase_defaults_to_code_scope(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="designed", phase="solve_validate", include_solution=False, include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False)
             self.assertEqual(report["delivery_scope"], "code")
@@ -292,7 +288,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solved_project_does_not_require_analysis_before_formal_results_delivery(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="solved", phase="solve_validate", include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False)
             self.assertFalse(any("结果深化分析" in issue for issue in report["issues"]))
@@ -300,7 +296,7 @@ class TestSyncProject(unittest.TestCase):
     def test_analyzed_project_requires_result_analysis_workbook(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="analyzed", phase="result_analysis", include_analysis=False)
             report = syncer.synchronize(root, write=False)
             self.assertTrue(any("缺少标准结果深化分析工作簿" in issue for issue in report["issues"]))
@@ -308,7 +304,7 @@ class TestSyncProject(unittest.TestCase):
     def test_formal_results_scope_requires_analysis_code_and_workbook(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="solved", phase="solve_validate", include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False, delivery_scope="results")
             self.assertTrue(any("结果深化分析" in issue for issue in report["issues"]))
@@ -317,7 +313,7 @@ class TestSyncProject(unittest.TestCase):
     def test_capability_required_sheet_is_enforced(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             caps = capabilities(requires_out_of_sample_validation=True)
             result = setup_project(root, status="solved", caps=caps, phase="solve_validate", include_analysis=False, include_analysis_code=False)
             write_solution(result / "问题一求解结果.xlsx", out_of_sample=False)
@@ -327,7 +323,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solution_hash_change_invalidates_quality_and_analysis(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="result_analysis")
             initial = syncer.synchronize(root, write=False)
             current = initial["questions"]["Q1"]["artifact_hashes"]
@@ -354,7 +350,7 @@ class TestSyncProject(unittest.TestCase):
     def test_analysis_code_change_only_invalidates_analysis_chain(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="result_analysis")
             initial = syncer.synchronize(root, write=False)
             snapshot = initial["questions"]["Q1"]
@@ -380,7 +376,7 @@ class TestSyncProject(unittest.TestCase):
     def test_figure_scope_accepts_caption_owned_title_policy(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text('readcell("问题一求解结果.xlsx");', encoding="utf-8")
             report = syncer.synchronize(root, write=False, delivery_scope="figures")
@@ -391,7 +387,7 @@ class TestSyncProject(unittest.TestCase):
         syncer = load_syncer()
         for call in ('title(gca, "结果")', 'sgtitle("结果")'):
             with self.subTest(call=call), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 result = setup_project(root, status="analyzed", phase="figure_evidence")
                 (result / "q1_plot.m").write_text(
                     f'readcell("问题一求解结果.xlsx"); {call};',
@@ -404,7 +400,7 @@ class TestSyncProject(unittest.TestCase):
     def test_matlab_title_in_comment_is_not_executable_title(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text(
                 '% title(gca, "仅注释示例");\nreadcell("问题一求解结果.xlsx");',
@@ -417,7 +413,7 @@ class TestSyncProject(unittest.TestCase):
     def test_figure_scope_checks_declared_export(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text(
                 'readcell("问题一求解结果.xlsx"); exportgraphics(gca, "图表/missing.png");',

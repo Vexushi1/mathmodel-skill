@@ -56,6 +56,7 @@ def framework(identity, specs=None):
 
 
 def prepare_project(root, backend, payload=PAYLOAD):
+    root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     if (root / "state/project_state.yaml").exists():
         raise ValueError("Use a fresh isolated repository-fixture directory")
@@ -106,6 +107,7 @@ def comparison_scope(identity, backend):
 
 
 def activate_comparison(root, state, backend, payload=PAYLOAD):
+    root = Path(root).resolve()
     holdout = payload["scenarios"].index("holdout")
     entry = state["subproblems"]["Q1"]
     specs = comparison_scope(model_identity(), backend)
@@ -159,6 +161,7 @@ def activate_comparison(root, state, backend, payload=PAYLOAD):
 
 
 def instantiate(root, backend, stage, state, plan_hash=None, *, config_overrides=None):
+    root = Path(root).resolve()
     python = backend == "python"
     name = ("问题一求解.py" if stage == "primary" else "问题一结果深化分析.py") if python else ("q1_solver.m" if stage == "primary" else "q1_analysis.m")
     helper = "starter/comparison_numerics.py" if python else "matlab/hsk_comparison_fit.m"
@@ -190,6 +193,7 @@ def instantiate(root, backend, stage, state, plan_hash=None, *, config_overrides
 
 
 def execute_stage(root, backend, code, stage, matlab_command, *, expected_error=None):
+    root = Path(root).resolve()
     if backend == "python":
         command = [sys.executable, str(code), "--input", f"model={root / 'input.json'}"]
     else:
@@ -208,6 +212,7 @@ def execute_stage(root, backend, code, stage, matlab_command, *, expected_error=
 
 
 def run_valid_case(root, backend, matlab_command, payload):
+    root = Path(root).resolve()
     holdout = payload["scenarios"].index("holdout")
     state = prepare_project(root, backend, payload)
     outcomes, primary_bytes, plan_hash = [], None, None
@@ -296,6 +301,7 @@ def run_valid_case(root, backend, matlab_command, payload):
 
 
 def run_smoke(root, backend, matlab_command=None):
+    root = Path(root).resolve()
     report = run_valid_case(root, backend, matlab_command, PAYLOAD)
     report["ordinary_comparison"] = run_ordinary_case(root / "ordinary", backend, matlab_command)
     reordered = deepcopy(PAYLOAD)
@@ -318,6 +324,7 @@ def run_smoke(root, backend, matlab_command=None):
 
 
 def run_ordinary_case(root, backend, matlab_command=None):
+    root = Path(root).resolve()
     root.mkdir(parents=True)
     (root / QUESTION).mkdir()
     (root / "input.json").write_text(json.dumps(PAYLOAD), encoding="utf-8")

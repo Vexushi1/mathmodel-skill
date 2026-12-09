@@ -23,7 +23,6 @@ import project_transaction as transaction
 import stage_code
 import validate_user_execution as receipts
 from solver_backend_mixed_smoke import python_primary as current_python_primary, python_analysis as current_python_analysis
-from test_solver_backend_end_to_end import reference_digest
 from tests.current_receipt_fixture import (deliver_stage, file_hash, instantiate_stage, promote_stage,
                                            replace_config, run_python_stage, save_state)
 from stage_inputs import observe_inputs
@@ -108,7 +107,7 @@ class MigrationPreviewTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        self.root = Path(self.tmp.name).resolve() / "project"
         shutil.copytree(self.base, self.root)
 
     def change(self, mutate):

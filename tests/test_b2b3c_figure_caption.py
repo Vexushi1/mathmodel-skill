@@ -94,19 +94,22 @@ class FigureCaptionNumericTests(unittest.TestCase):
         self.assertEqual(check['status'], 'needs_review', report)
         self.assertIn('outside the bound claim fragment span', check['reason'])
 
-    def test_old_text_gate_ignores_new_caption_numeric_observation(self):
+    def test_retired_text_policy_cannot_qualify_caption_values(self):
         policy = self.state['paper_framework']['claim_consumption_policy']
-        self.assertEqual(claim_consumption.formal_text_gate(self.root)['status'], 'not_applicable')
+        self.assertEqual(claim_consumption.inspect_project(self.root)[
+            'figure_caption_numeric_checks'][0]['status'], 'matched')
         policy.update(protocol_version='1.2.0', mode='enforce_latex_text')
         self.save_projection()
         before = claim_consumption.formal_text_gate(self.root)
         self.set_caption('Result evidence 110.00 ratio.')
         after = claim_consumption.formal_text_gate(self.root)
         self.assertEqual(before['status'], after['status'])
-        self.assertEqual(before['audit_status'], after['audit_status'])
+        self.assertEqual(before['status'], 'failed')
         self.assertEqual(before['issues'], after['issues'])
-        self.assertEqual(claim_consumption.inspect_project(self.root)[
-            'figure_caption_numeric_checks'][0]['status'], 'conflict')
+        rejected = claim_consumption.inspect_project(self.root)
+        self.assertEqual(rejected['status'], 'blocked', rejected)
+        self.assertEqual(rejected['b1_status'], 'not_assessed')
+        self.assertEqual(rejected['figure_caption_numeric_checks'], [])
 
     def test_missing_or_mismatched_unit_needs_review(self):
         for caption in ('Result evidence 100.00.', 'Result evidence 100.00 kg.',
@@ -175,14 +178,15 @@ class FigureCaptionNumericTests(unittest.TestCase):
         self.assertNotEqual(report['figure_caption_numeric_checks'][0]['status'], 'matched', report)
         self.assertEqual(report['figure_identity_checks'][0]['identity_status'], 'needs_review')
 
-    def test_stale_original_image_and_legacy_binding_do_not_qualify_caption(self):
+    def test_stale_original_image_and_incomplete_binding_do_not_qualify_caption(self):
         (self.root / 'figures/q1_f01.png').write_bytes(b'replaced image')
         report = claim_consumption.inspect_project(self.root)
         self.assertEqual(report['figure_caption_numeric_checks'][0]['status'], 'not_assessed', report)
         self.binding.pop('source_bindings')
         self.save_projection()
         report = claim_consumption.inspect_project(self.root)
-        self.assertEqual(report['figure_caption_numeric_checks'][0]['status'], 'not_assessed', report)
+        self.assertEqual(report['status'], 'blocked', report)
+        self.assertEqual(report['figure_caption_numeric_checks'], [], report)
         self.state['paper_framework']['claim_consumption_policy'].pop('figure_bindings')
         self.save_projection()
         report = claim_consumption.inspect_project(self.root)

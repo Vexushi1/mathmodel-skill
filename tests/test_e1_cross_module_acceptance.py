@@ -49,27 +49,20 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
             code, config = original(root, backend, stage, state)
             helper = code.parent / "e1_helper.py"
             helper.write_text("def checked_solution(value):\n    return value\n", encoding="utf-8")
-            old_config = repr(config)
-            config["code_dependencies"] = [{
+            config["code_dependencies"].append({
                 "path": helper.relative_to(root).as_posix(), "sha256": digest(helper),
-            }]
+            })
+            from tests.current_receipt_fixture import replace_config
             text = code.read_text(encoding="utf-8")
-            marker = "RUN_CONFIG = " + old_config
+            text = text.replace("from stage_run import StageRun",
+                                "from stage_run import StageRun\nfrom e1_helper import checked_solution", 1)
+            marker = "solution = rhs / coefficient" if stage == "primary" else "values = [number(rhs / a) for a in grid]"
+            replacement = ("solution = checked_solution(rhs / coefficient)" if stage == "primary"
+                           else "values = [checked_solution(number(rhs / a)) for a in grid]")
             if text.count(marker) != 1:
-                raise AssertionError("synthetic RUN_CONFIG marker is ambiguous")
-            text = text.replace(marker, "RUN_CONFIG = " + repr(config), 1)
-            old_bundle = 'digest(root, [code.relative_to(root).as_posix()])'
-            if text.count(old_bundle) != 1:
-                raise AssertionError("synthetic receipt bundle marker is ambiguous")
-            text = text.replace(old_bundle,
-                                'digest(root, [code.relative_to(root).as_posix(), '
-                                '*[row["path"] for row in config["code_dependencies"]]])', 1)
-            # The helper participates in the calculation and in both stage
-            # receipt bundles. A later helper change cannot reuse the seed.
-            text = text.replace("solution = b / a", "solution = checked_solution(b / a)", 1)
-            text = text.replace("import openpyxl\n",
-                                "import openpyxl\nfrom e1_helper import checked_solution\n", 1)
-            code.write_text(text, encoding="utf-8")
+                raise AssertionError("Current scalar computation marker is ambiguous")
+            text = text.replace(marker, replacement, 1)
+            code.write_text(replace_config(text, config), encoding="utf-8", newline="\n")
             return code, config
 
         with patch.object(claim_fixture.smoke, "instantiate_stage", side_effect=with_helper):
@@ -87,17 +80,10 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         framework = self.state["paper_framework"]
         framework["claim_consumption_policy"].update(
-            protocol_version="1.5.0", mode="enforce_selected_paper_claim_chain",
+            protocol_version="2.0.0",
             paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
         )
-        # C2 paper consumption requires selected carrier 1.5. Reuse the
-        # existing complete Figure fixture instead of declaring an incomplete
-        # selected policy on a text-only fixture. Its image is an identity
-        # fixture; neither review below claims rendered or visual approval.
-        for binding in framework["claim_consumption_policy"]["figure_bindings"]:
-            binding["carrier_locator"] = {
-                "kind": "latex_label", "value": binding.pop("latex_label"),
-            }
+        framework["claim_consumption_policy"].pop("mode", None)
         main = self.root / "final_latex/main.tex"
         main.write_text(main.read_text(encoding="utf-8").replace(
             "\\begin{document}", "\\title{Synthetic scalar equation study}\n\\begin{document}", 1),
@@ -199,7 +185,7 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
     def test_current_final_review_replays_paper_after_a_reviewer_misses_a_number(self):
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy["protocol_version"] = "2.0.0"
-        del policy["mode"]
+        policy.pop("mode", None)
         self.save_projection()
         self.install_bound_review_pair()
         gate = review_consumption.evaluate_gate(self.root, "final_review_and_delivery")

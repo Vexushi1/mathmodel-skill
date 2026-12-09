@@ -68,7 +68,7 @@ class OptInTests(unittest.TestCase):
             state, _, _ = fixture(root)
             declare(root, state)
             path=root/"模型论文框架.md"
-            path.write_text(path.read_text(encoding="utf-8").replace("x_i in {0,1}", "x_i >= 0"),encoding="utf-8")
+            path.write_text(path.read_text(encoding="utf-8").replace("q = h * (u - ambient)", "q = u - ambient"),encoding="utf-8")
             self.assertEqual(audit.inspect_project(root,"Q1","primary")["status"],"blocked")
 
     def test_config_uses_captured_source_bytes_not_a_second_unbound_file_read(self):

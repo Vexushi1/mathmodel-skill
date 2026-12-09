@@ -41,7 +41,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_code_delivery_updates_only_target_question(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             code = fixture.make_project(root)
             state = self.read_state(root)
@@ -57,7 +57,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_analysis_change_invalidates_only_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             fixture.accept_primary(root, primary)
@@ -82,7 +82,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_primary_change_invalidates_primary_and_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             state = self.read_state(root)

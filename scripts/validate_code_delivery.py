@@ -782,7 +782,6 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     quality_issues = primary_quality_config_issues(config)
     if quality_issues:
         raise ValueError("; ".join(quality_issues))
-    PROJECT_TX.load_state_for_update(project_root)
     from runtime_assurance import ProjectStateSnapshot
     snapshot = ProjectStateSnapshot.capture(project_root)
     state = snapshot.payload()

@@ -28,6 +28,7 @@ from tests.test_model_code_conformance import save
 
 
 def prepare(root: Path, backend: str = 'python', required=('primary','analysis')) -> dict:
+    root = Path(root).resolve()
     state = prepare_project(root, backend)
     sib = identity()
     sib.update(research_object='Synthetic scalar equation a*x=b+offset',
@@ -47,6 +48,7 @@ def prepare(root: Path, backend: str = 'python', required=('primary','analysis')
 
 
 def declare(root: Path, state: dict, stage: str) -> None:
+    root = Path(root).resolve()
     observed = audit.inspect_project(root,'Q1',stage,inventory=True)
     assert observed['status']=='not_assessed', observed
     # Source mapping is a structural test declaration; not a proof of activation.
@@ -67,6 +69,7 @@ def declare(root: Path, state: dict, stage: str) -> None:
 
 
 def prepare_stage(root: Path, state: dict, backend: str, stage: str):
+    root = Path(root).resolve()
     code, config = instantiate_stage(root,backend,stage,state)
     state['subproblems']['Q1']['code' if stage=='primary' else 'result_analysis_code']=code.relative_to(root).as_posix()
     save(root,state)
@@ -76,6 +79,7 @@ def prepare_stage(root: Path, state: dict, backend: str, stage: str):
 
 
 def run_stage(root: Path, backend: str, stage: str, state: dict, matlab_command=None):
+    root = Path(root).resolve()
     code,config=prepare_stage(root,state,backend,stage)
     native={}
     issues,parsed=delivery.validate_script(root,code,stage,matlab_command=matlab_command,
@@ -110,6 +114,7 @@ def run_stage(root: Path, backend: str, stage: str, state: dict, matlab_command=
 
 
 def run_smoke(root: Path, backend: str, matlab_command=None):
+    root = Path(root).resolve()
     root.mkdir(parents=True,exist_ok=True)
     state=prepare(root,backend)
     pre=(root/state['preprocessing']['workbook']).read_bytes()

@@ -111,7 +111,16 @@ class FigureSourceBindingsSchemaTests(unittest.TestCase):
         self.assertTrue(any("question conflicts" in issue for issue in
                             state_validator._validate_claim_consumption_policy(state)))
         project = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
-        project["paper_framework"].update(with_sources())
+        paper = with_sources()
+        policy = paper['claim_consumption_policy']
+        policy.update(protocol_version='2.0.0',
+                      paper_source={'format': 'latex', 'entrypoint': 'final_latex/main.tex'})
+        policy.pop('mode')
+        for binding in policy['figure_bindings']:
+            binding['carrier_locator'] = {'kind': 'latex_label', 'value': binding.pop('latex_label')}
+        for fragment in paper['paper_fragments']:
+            fragment['source_file'] = 'final_latex/main.tex'
+        project["paper_framework"].update(paper)
         self.assertEqual(state_validator.validate_state_payload(project, project_root=ROOT), [])
 
 

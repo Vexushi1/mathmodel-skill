@@ -25,7 +25,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.fixture = fixtures.UserExecutionContractTests()
 
     def primary(self, *, accepted=False):
@@ -85,7 +85,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         for missing in ("source", "input"):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temp:
                 # Each iteration has independently delivered source and captured XLSX.
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 code, workbook, state = self.primary()
                 (code if missing == "source" else self.root / "data.csv").unlink()
                 before = deepcopy(state)
@@ -190,7 +190,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def test_missing_input_does_not_mask_observed_source_or_helper_drift(self):
         for changed in ("source", "helper"):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 code, workbook, state = self.primary(accepted=True)
                 if changed == "source":
                     code.write_text(code.read_text(encoding="utf-8") + "\n# actual changed delivery\n", encoding="utf-8")
@@ -318,7 +318,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def test_confirmed_preprocessing_drift_invalidates_downstream_data(self):
         for changed, label in (("source", "源码"), ("raw", "input differs"), ("workbook", "工作簿")):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 fixture = self.accepted_preprocessing()
                 self.register_discoverable_primary(fixture)
                 if changed == "source":

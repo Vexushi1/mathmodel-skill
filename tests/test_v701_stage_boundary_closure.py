@@ -33,7 +33,7 @@ def load_receipt():
 class TestV701StageBoundaryClosure(unittest.TestCase):
     def test_unscoped_code_delivery_preserves_accepted_primary_and_delivers_analysis(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             fixture.accept_primary(root, primary)
@@ -81,7 +81,7 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
 
     def test_wrong_stage_in_standard_filename_is_rejected_before_state_write(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, workbook, state = self.candidate(root)
             self.change_receipt(workbook, "stage", "analysis")
             before = (root / "state/project_state.yaml").read_bytes()
@@ -91,7 +91,7 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
 
     def test_wrong_problem_name_is_rejected_before_state_write(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, workbook, state = self.candidate(root)
             self.change_receipt(workbook, "problem_name", "问题二")
             before = (root / "state/project_state.yaml").read_bytes()
@@ -102,7 +102,7 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
 
     def test_nonstandard_workbook_directory_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             _, candidate, state = self.candidate(root)
             workbook = root / "misc/问题一求解结果.xlsx"
             workbook.parent.mkdir()
@@ -112,7 +112,7 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
 
     def test_old_result_directory_is_rejected_without_state_or_file_changes(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             _, candidate, state = self.candidate(root)
             workbook = root / "结果数据表/问题一/问题一求解结果.xlsx"
             workbook.parent.mkdir(parents=True)

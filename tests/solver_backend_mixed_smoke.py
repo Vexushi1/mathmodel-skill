@@ -32,6 +32,7 @@ UPSTREAM = {"role": "upstream", "kind": "raw", "format": "xlsx", "sheet": "核�
 
 
 def accept(root: Path, question: str, backend: str, expected: float) -> None:
+    root = Path(root).resolve()
     receipt = load_module("mixed_smoke_receipt", "scripts/validate_user_execution.py")
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     candidate, = (root / "_candidates").glob(f"*/{question}求解结果.xlsx")
@@ -51,6 +52,7 @@ def accept(root: Path, question: str, backend: str, expected: float) -> None:
 
 
 def register(root: Path, question: str, code: Path, backend: str, paths: list[str]) -> None:
+    root = Path(root).resolve()
     state = load_state(root) if (root / "state/project_state.yaml").exists() else {
         "project": {"evidence_format": "2.0.0", "competition": "test", "problem": "synthetic", "current_phase": "solve_validate"},
         "data": {"sources": [{"name": "model", "path": "input.json", "role": "raw input"}], "active_source_mode": "raw"},
@@ -82,6 +84,7 @@ def register(root: Path, question: str, code: Path, backend: str, paths: list[st
 
 
 def python_primary(root: Path, question: str, upstream: bool) -> None:
+    root = Path(root).resolve()
     config = dict(stage="primary", problem_name=question, solver_backend="python",
                   input_roles=[MODEL, UPSTREAM] if upstream else [MODEL], solver="scalar_division", random_seed=2026,
                   tolerance=1e-10, iteration_or_time_limit="direct", expected_workbook=f"{question}求解/{question}求解结果.xlsx",
@@ -102,6 +105,7 @@ def python_primary(root: Path, question: str, upstream: bool) -> None:
 
 
 def python_analysis(root: Path) -> None:
+    root = Path(root).resolve()
     primary = root / QUESTION / "问题一求解结果.xlsx"
     state_path = root / "state/project_state.yaml"
     state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
@@ -135,6 +139,7 @@ def python_analysis(root: Path) -> None:
 
 
 def matlab_downstream(root: Path, *, register_code: bool = True) -> Path:
+    root = Path(root).resolve()
     code, _, _ = instantiate_stage(root, ROOT / "templates/code/current/q1_solver.m", "问题二求解/q2_solver.m",
         updates={"problem_name": "问题二", "input_roles": [MODEL, UPSTREAM],
                  "expected_workbook": "问题二求解/问题二求解结果.xlsx"})
@@ -146,6 +151,7 @@ def matlab_downstream(root: Path, *, register_code: bool = True) -> Path:
 
 
 def prepare(source_root: Path, project: Path) -> None:
+    source_root, project = Path(source_root).resolve(), Path(project).resolve()
     if project.exists():
         raise ValueError("Same-backend smoke requires a fresh project directory.")
     source_state = yaml.safe_load((source_root / "state/project_state.yaml").read_text(encoding="utf-8"))
@@ -177,6 +183,7 @@ def prepare(source_root: Path, project: Path) -> None:
 
 
 def verify(project: Path) -> None:
+    project = Path(project).resolve()
     marker = json.loads((project / "synthetic_fixture.json").read_text(encoding="utf-8"))
     assert marker["fixture"] == "same_backend_solver_native_v1" and marker["purpose"] == "repository_test"
     report = json.loads((project / "same_backend_matlab_report.json").read_text(encoding="utf-8"))

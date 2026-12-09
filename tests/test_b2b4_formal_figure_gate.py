@@ -1,4 +1,4 @@
-"""Explicit 1.3.0 Figure-chain gate over live B1 and static modular LaTeX."""
+"""Current Figure-chain gate over live B1 and static modular LaTeX."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -33,7 +33,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         fixture.FigureCaptionNumericTests.setUp(self)
         policy = self.state['paper_framework']['claim_consumption_policy']
         policy.update(
-            protocol_version='1.3.0', mode='enforce_latex_text_and_figure_chain',
+            protocol_version='2.0.0',
             required_consumptions=[{
                 'claim_id': 'answer_claim',
                 'fragment_kinds': ['abstract_claim', 'question_result_text', 'figure_or_table_claim'],
@@ -56,7 +56,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
     def tearDown(self):
         fixture.FigureCaptionNumericTests.tearDown(self)
 
-    def test_schema_requires_nonempty_bindings_and_each_source_binding(self):
+    def test_schema_allows_pure_text_and_requires_each_declared_source_binding(self):
         schema = yaml.safe_load((Path(__file__).resolve().parents[1] /
                                  'core/project_state.schema.yaml').read_text(encoding='utf-8'))
         self.assertEqual(schema['version'], '8.17.0')
@@ -64,9 +64,9 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
             '$ref': '#/$defs/claim_consumption_policy', '$defs': schema['$defs']})
         policy = self.state['paper_framework']['claim_consumption_policy']
         self.assertTrue(validator.is_valid(policy))
-        self.assertFalse(validator.is_valid({k: v for k, v in policy.items()
+        self.assertTrue(validator.is_valid({k: v for k, v in policy.items()
                                              if k != 'figure_bindings'}))
-        self.assertFalse(validator.is_valid({**policy, 'figure_bindings': []}))
+        self.assertTrue(validator.is_valid({**policy, 'figure_bindings': []}))
         row = dict(policy['figure_bindings'][0])
         row.pop('source_bindings')
         self.assertFalse(validator.is_valid({**policy, 'figure_bindings': [row]}))
@@ -76,8 +76,8 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         before = bytes_in(self.root)
         gate = claims.formal_figure_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
-        self.assertEqual(gate['policy_protocol_version'], '1.3.0')
-        self.assertEqual(gate['mode'], 'enforce_latex_text_and_figure_chain')
+        self.assertEqual(gate['policy_protocol_version'], '2.0.0')
+        self.assertIsNone(gate['mode'])
         self.assertEqual(gate['b1_status'], 'evidence_checked')
         self.assertEqual(gate['figure_image_paths'], ['figures/q1_f01.png'])
         self.assertEqual(gate['figure_graphic_bindings'], [{
@@ -88,9 +88,9 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         self.assertIn('final_latex/body.tex', gate['observed_sources']['project'])
         self.assertIn('scripts/claim_figure_source.py', gate['observed_sources']['skill'])
         self.assertEqual(bytes_in(self.root), before)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'passed')
 
-    def test_old_pairs_are_not_applicable_to_new_gate(self):
+    def test_old_pairs_are_rejected_by_current_gate(self):
         policy = self.state['paper_framework']['claim_consumption_policy']
         for version, mode in (('1.0.0', 'observe'), ('1.1.0', 'propagate'),
                               ('1.2.0', 'enforce_latex_text')):
@@ -98,7 +98,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
                 policy.update(protocol_version=version, mode=mode)
                 self.save_projection()
                 gate = claims.formal_figure_gate(self.root)
-                self.assertEqual(gate['status'], 'not_applicable', gate)
+                self.assertEqual(gate['status'], 'failed', gate)
                 self.assertEqual(gate['figure_image_paths'], [])
                 self.assertEqual(gate['figure_graphic_bindings'], [])
 

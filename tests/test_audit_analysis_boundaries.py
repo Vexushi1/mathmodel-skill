@@ -43,7 +43,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
                  "missing_reason", "missing_methods", "not_required")
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 fixture, state, code = self.project(root)
                 workbook = fixture.make_analysis_workbook(root, code)
                 entry = state["subproblems"]["Q1"]
@@ -77,7 +77,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_existing_analysis_file_alone_does_not_authorize_receipt(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root, delivered=False)
             entry = state["subproblems"]["Q1"]
             entry.update(result_analysis_code=code.relative_to(root).as_posix(),
@@ -90,7 +90,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_required_chain_and_figure_only_stale_remain_usable(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root)
             entry = state["subproblems"]["Q1"]
             entry.update(artifacts_stale=True, stale_layers=["figure_bundle"])
@@ -103,7 +103,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_analysis_cli_read_and_write_refuse_not_required(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root)
             state["subproblems"]["Q1"]["result_analysis_status"] = "not_required"
             fixture.write_state(root, state)
@@ -122,7 +122,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_accepted_analysis_still_requires_its_necessity_reason(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root)
             candidate = fixture.make_analysis_workbook(root, code)
             self.assertEqual(fixture.accept_workbook(root, candidate, state), [])
@@ -137,7 +137,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_analysis_delivery_cannot_replace_the_primary_data_identity(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root)
             (root / "data.csv").write_text("value\n2\n", encoding="utf-8")
             issues, config = CODE.validate_script(root, code, "analysis")
@@ -149,7 +149,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
     def test_project_level_preprocessing_must_remain_verified(self):
         from tests.test_solver_backend_preprocessing import SolverBackendPreprocessingTests, MODEL_ROLE
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             pre = SolverBackendPreprocessingTests()
             pre.prepare_root(root)
             pre.accept_preprocessing()
@@ -171,7 +171,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
     def test_successful_receipts_close_only_their_verified_numeric_layers(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, state, code = self.project(root)
             entry = state["subproblems"]["Q1"]
             entry.update(artifacts_stale=True, stale_layers=[
@@ -202,7 +202,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
         import shutil
         from tests.solver_backend_mixed_smoke import python_primary, python_analysis
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             shutil.copyfile(ROOT / "tests/fixtures/solver_backends/input.json", root / "input.json")
             python_primary(root, "问题一", False)
             python_primary(root, "问题二", True)
@@ -269,14 +269,14 @@ class ConditionalAnalysisStateTests(unittest.TestCase):
     def test_not_required_allows_later_states_without_analysis_artifacts(self):
         for status in ("validated", "written", "completed"):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 state = self.state(root, status)
                 self.assertEqual(STATE.validate_state_payload(state, project_root=root), [])
 
     def test_not_required_is_not_analyzed_and_needs_accepted_primary_and_reason(self):
         for case in ("analyzed", "pending_primary", "missing_reason"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 state = self.state(root, "analyzed" if case == "analyzed" else "validated")
                 entry = state["subproblems"]["Q1"]
                 if case == "pending_primary":

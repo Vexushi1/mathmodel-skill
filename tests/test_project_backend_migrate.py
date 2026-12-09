@@ -151,7 +151,7 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        self.root = Path(self.tmp.name).resolve() / "project"
         self.state = make_unselected_project(self.root)
 
     def test_unselected_fixture_is_current_schema_and_framework_valid(self):
@@ -289,7 +289,7 @@ class CurrentAcceptedMigrationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        self.root = Path(self.tmp.name).resolve() / "project"
         shutil.copytree(self.base, self.root)
 
     def test_reason_revision_keeps_rechecked_accepted_source_and_workbook(self):
@@ -447,7 +447,7 @@ class CurrentAcceptedMigrationTests(unittest.TestCase):
                          "after_replace:state/project_state.yaml", "after_replace:report"):
             with self.subTest(boundary=boundary):
                 with tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory) / "project"
+                    root = Path(directory).resolve() / "project"
                     shutil.copytree(self.base, root)
                     report = preview(root, "matlab")
                     if boundary == "after_replace:report":

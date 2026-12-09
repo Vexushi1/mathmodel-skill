@@ -29,7 +29,7 @@ def frontmatter(path):
 class TestA7EntryConsistency(unittest.TestCase):
     def run_plan(self, root, **arguments):
         state = {
-            "project": {"competition": "CUMCM"},
+            "project": {"competition": "CUMCM", "evidence_format": "2.0.0"},
             "subproblems": {"Q1": {
                 "classification": {"objective": "optimization", "structures": ["stochastic", "temporal"]},
                 "capabilities": {"requires_convergence_diagnostic": True, "requires_uncertainty_quantification": True},

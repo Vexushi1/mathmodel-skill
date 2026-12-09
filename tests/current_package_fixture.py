@@ -158,6 +158,7 @@ def _numerical_project(root, *, analysis, preprocessing, questions, preprocessin
 
 
 def attach_package_paper(root, questions, *, value="3"):
+    root = Path(root).resolve()
     main = root / "final_latex/main.tex"
     main.parent.mkdir()
     main.write_text("\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n"
@@ -243,6 +244,7 @@ def attach_package_paper(root, questions, *, value="3"):
 
 
 def compile_fixture(root, state):
+    root = Path(root).resolve()
     """Persist real audit/compile reports from explicit synthetic TeX inputs."""
     state["artifacts"]["compile_report"] = "final_latex/compile_report.yaml"
     save_state(root, state)
@@ -283,10 +285,11 @@ def compile_fixture(root, state):
 def complete_project(root, *, analysis="not_required", preprocessing=False, questions=2,
                      preprocessing_workbook="数据预处理/数据预处理结果.xlsx", raw_auxiliary=None,
                      result_dependency=False):
+    root = Path(root).resolve()
     key = (analysis, preprocessing, questions, preprocessing_workbook, raw_auxiliary, result_dependency)
     if key not in _SEEDS:
         temporary = tempfile.TemporaryDirectory(prefix="current-package-")
-        seed = Path(temporary.name)
+        seed = Path(temporary.name).resolve()
         try:
             _numerical_project(seed, analysis=analysis, preprocessing=preprocessing, questions=questions,
                                preprocessing_workbook=preprocessing_workbook, raw_auxiliary=raw_auxiliary,

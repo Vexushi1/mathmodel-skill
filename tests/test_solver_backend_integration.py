@@ -123,12 +123,12 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_current_state_cannot_qualify_retired_primary_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.assert_retired_receipts_unqualified(root, qualified_fixture(root), "primary")
 
     def test_current_state_cannot_qualify_retired_analysis_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             qualified_fixture(root)
             _, state = accept_analysis(root)
             self.assert_retired_receipts_unqualified(root, state, "analysis")
@@ -137,7 +137,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
         from tests.test_solver_backend_preprocessing import prepare_model_preprocessing
 
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code, _, bindings = prepare_model_preprocessing(root)
             candidate = run_python_stage(root, code, bindings)
             issues, _, state = promote_stage(root, candidate)
@@ -171,7 +171,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_selected_state_wins_over_conflicting_new_preference_without_mutation(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             qualified_fixture(root)
             before = (root / "state/project_state.yaml").read_bytes()
             plan = resolve_runtime("figures", project_root=root, question="Q1", solver_backend="matlab")
@@ -182,7 +182,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_current_state_is_respected_when_cli_omits_backend(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             qualified_fixture(root)
             plan = resolve_runtime("figures", project_root=root, question="Q1")
             self.assertEqual(plan["solver_backend"]["resolved"], "python")
@@ -190,7 +190,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_noncurrent_state_cannot_qualify_an_accepted_primary(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             original = qualified_fixture(root)
             self.assertIn("validated_results", hydrate_project_context(root, "Q1")["verified_artifacts"])
             for version in (None, "1.1.0", "99.0.0"):
@@ -214,7 +214,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
         from tests.test_solver_backend_preprocessing import prepare_model_preprocessing
 
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code, _, bindings = prepare_model_preprocessing(root)
             candidate = run_python_stage(root, code, bindings)
             issues, _, original = promote_stage(root, candidate)
@@ -238,7 +238,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_helper_drift_blocks_runtime_before_sync_and_uses_primary_event(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             state = qualified_fixture(root, helper=True)
             self.assertIn("validated_results", hydrate_project_context(root, "Q1")["verified_artifacts"])
             entry = state["subproblems"]["Q1"]
@@ -258,7 +258,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_analysis_bundle_drift_does_not_invalidate_primary_qualification(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             qualified_fixture(root)
             code, _ = accept_analysis(root)
             self.assertIn("validated_results", hydrate_project_context(root, "Q1")["verified_artifacts"])
@@ -269,7 +269,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_package_requires_executed_solver_and_all_helpers(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             state = complete_project(root, questions=1)
             required, issues = reproducibility_requirements(root, state)
             self.assertEqual(issues, [])
@@ -281,7 +281,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_trace_current_matlab_anchor_checks_role_and_function(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             prepare_native_source(root, "matlab")
             entry = load_state(root)["subproblems"]["Q1"]
             self.assertEqual(entry["primary_execution_status"], "awaiting_user_execution")
@@ -301,7 +301,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_selection_reason_change_does_not_invalidate_current_result(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             state = qualified_fixture(root)
             entry = state["subproblems"]["Q1"]
             state["execution"]["solver_backend_selection_reason"] = "Updated explanation, identical source"
@@ -329,7 +329,7 @@ class SolverBackendIntegrationTests(unittest.TestCase):
 
     def test_current_python_cannot_lose_metadata_to_evade_bundle_consumers(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             state = qualified_fixture(root, helper=True)
             entry = state["subproblems"]["Q1"]
             code = root / entry["code"]

@@ -26,7 +26,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
 
     def test_current_receipt_cannot_downgrade_by_omitting_version(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, _, candidate, state = self.prepare(root)
             book = openpyxl.load_workbook(candidate)
             sheet = book["运行配置"]
@@ -43,7 +43,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
 
     def test_current_source_cannot_downgrade_via_legacy_result_directory(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             _, _, candidate, state = self.prepare(root)
             legacy = root / "结果数据表/问题一/问题一求解结果.xlsx"
             legacy.parent.mkdir(parents=True)
@@ -53,7 +53,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
     def test_current_source_and_receipt_require_strict_trace(self):
         for strict in (False, True):
             with self.subTest(strict=strict), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 fixture, _, candidate, state = self.prepare(root)
                 if not strict:
                     book = openpyxl.load_workbook(candidate)
@@ -68,7 +68,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
 
     def test_unversioned_source_is_rejected_without_current_acceptance(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture, source, candidate, state = self.prepare(root)
             config = CODE.STAGE_CODE.parse_stage_config(source)[1]
             config.pop("run_receipt_protocol_version")
@@ -82,7 +82,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
     def test_boolean_numerical_failure_cannot_be_accepted(self):
         for evidence_passed in (False, True):
             with self.subTest(evidence_passed=evidence_passed), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 fixture, _, candidate, state = self.prepare(root)
                 entry = state["subproblems"]["Q1"]
                 entry["capabilities"] = {"requires_leakage_check": True}

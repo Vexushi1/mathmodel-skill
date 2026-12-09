@@ -71,6 +71,7 @@ def framework(payload: dict | None = None, *, prose: str = "当前模型说明�
 def base_state() -> dict:
     legacy_hash = "a" * 64
     return {
+        "project": {"evidence_format": "2.0.0"},
         "semantic_governance_version": "1.0.0",
         "subproblems": {
             "Q1": {

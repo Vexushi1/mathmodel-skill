@@ -176,7 +176,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_code_delivery_does_not_mark_solved(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             issues, config = CODE.validate_script(root, code, "primary")
             self.assertEqual(issues, [])
@@ -188,7 +188,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_reduced_flag_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             text = code.read_text(encoding="utf-8").replace("'allow_reduced_data': False", "'allow_reduced_data': True")
             code.write_text(text, encoding="utf-8")
@@ -197,7 +197,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_retired_primary_quality_marker_is_rejected_in_both_stages(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.make_project(root)
             for stage, filename in (("primary", "问题一求解.py"), ("analysis", "问题一结果深化分析.py")):
                 with self.subTest(stage=stage):
@@ -212,7 +212,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_primary_workbook_acceptance_marks_solved(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             state = self.accept_primary(root, code)
             self.assertEqual(state["subproblems"]["Q1"]["status"], "solved")
@@ -220,7 +220,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_current_primary_receipt_rejects_an_unresolved_verification_id(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -241,7 +241,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_primary_receipt_qualifies_typed_metric_observations_and_interval_endpoints(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             code = self.make_project(root)
             issues, config = CODE.validate_script(root, code, "primary")
             self.assertEqual(issues, [])
@@ -291,7 +291,7 @@ class UserExecutionContractTests(unittest.TestCase):
     def test_primary_schema_failures_never_acquire_validated_workbook_hash(self):
         for missing in ("核心指标", "数据审计", None):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 code = self.make_project(root)
                 _, config = CODE.validate_script(root, code, "primary")
                 CODE.update_state(root, config, code)
@@ -321,7 +321,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_structure_failure_does_not_become_accepted_or_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -365,7 +365,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_each_registered_ordinary_method_requires_substantive_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性", "场景压力测试"])
             original = workbook.read_bytes()
             cases = (
@@ -408,7 +408,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_returned_experiments_are_reconstructed_from_the_delivered_source(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -461,7 +461,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_posthoc_unadjudicated_row_cannot_pass_or_reject_a_frozen_claim(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             original = workbook.read_bytes()
             for identifier, disposition, expected in (
@@ -503,7 +503,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_optional_observations_only_overturn_the_same_frozen_required_claim(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             required, = self.ordinary_experiments(["参数敏感性"])
@@ -565,7 +565,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_missing_source_cannot_turn_an_optional_failure_into_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             first, = self.ordinary_experiments(["参数敏感性"])
@@ -592,7 +592,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_static_delivery_rejects_omitted_plan_duplicate_id_and_caller_substitution(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             row, = self.ordinary_experiments(["参数敏感性"])
@@ -616,7 +616,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_python_and_matlab_returned_plan_is_bound_to_the_exact_source_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             plan = self.ordinary_experiments(["参数敏感性", "场景压力测试"])
             for ext, backend in (("py", "python"), ("m", "matlab")):
                 with self.subTest(backend=backend):
@@ -629,11 +629,12 @@ class UserExecutionContractTests(unittest.TestCase):
                             json.dumps(config, ensure_ascii=False) + "');\nend")
                     source.write_text(body, encoding="utf-8")
                     entry = {"result_analysis_code": source.name, "analysis_code_sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
-                    recovered, issues = RECEIPT.delivered_stage_config(root, {}, entry, "analysis")
+                    state = {"project": {"evidence_format": "2.0.0"}}
+                    recovered, issues = RECEIPT.delivered_stage_config(root, state, entry, "analysis")
                     self.assertEqual(issues, [])
                     self.assertEqual(recovered["ordinary_experiments"], plan)
                     source.write_text(body.replace("stress-a", "other"), encoding="utf-8")
-                    recovered, issues = RECEIPT.delivered_stage_config(root, {}, entry, "analysis")
+                    recovered, issues = RECEIPT.delivered_stage_config(root, state, entry, "analysis")
                     self.assertIsNone(recovered)
                     self.assertTrue(any("SHA-256" in detail for detail in issues))
 
@@ -643,7 +644,7 @@ class UserExecutionContractTests(unittest.TestCase):
         schema = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_bytes())
         for method in (" 参数敏感性 ", " parameter_sensitivity "):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 # A previously delivered source without an ordinary method had no experiment list.
                 workbook = self.prepare_ordinary_analysis(root, ["历史自定义"])
                 state = self.read_state(root)
@@ -676,7 +677,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_unknown_legacy_analysis_method_does_not_invent_a_required_sheet(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["历史项目自定义分析名称"])
             state = self.read_state(root)
             issues = self.accept_workbook(root, workbook, state)
@@ -685,7 +686,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_unversioned_analysis_is_rejected_without_writing(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             candidate = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             self.assertEqual(self.accept_workbook(root, candidate), [])
             state = self.read_state(root)
@@ -708,7 +709,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_malformed_summary_is_failed_evidence_without_a_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             for value in (None, "未核对"):
                 with self.subTest(value=value):
@@ -735,7 +736,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_accepted_analysis_rechecks_new_required_coverage(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             candidate = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             self.assertEqual(self.accept_workbook(root, candidate), [])
             state = self.read_state(root)
@@ -767,7 +768,7 @@ class UserExecutionContractTests(unittest.TestCase):
         for field in ("classification", "problem_types", "capabilities"):
             for invalid in ([], ["unexpected"], "unexpected"):
                 with self.subTest(field=field, invalid=invalid), tempfile.TemporaryDirectory() as temp:
-                    root = Path(temp)
+                    root = Path(temp).resolve()
                     code = self.make_project(root)
                     _, config = CODE.validate_script(root, code, "primary")
                     CODE.update_state(root, config, code)
@@ -782,7 +783,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_active_comparison_retains_budget_before_unbounded_candidate_read(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -804,7 +805,7 @@ class UserExecutionContractTests(unittest.TestCase):
     def test_primary_recomputed_threshold_is_required_even_with_close_reported_actual(self):
         for threshold, reported, expected in ((1e-12, 9e-13, False), (1e-9, 1.5e-12, True)):
             with self.subTest(threshold=threshold), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 code = self.make_project(root)
                 _, config = CODE.validate_script(root, code, "primary")
                 CODE.update_state(root, config, code)
@@ -830,7 +831,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_workbook_changed_after_capture_cannot_acquire_qualification(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -854,7 +855,7 @@ class UserExecutionContractTests(unittest.TestCase):
     def test_no_workbooks_reports_failure_without_empty_receipt_transaction(self):
         for strict in (False, True):
             with self.subTest(strict=strict), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 self.make_project(root)
                 before = (root / "state/project_state.yaml").read_bytes()
                 args = ["validate_user_execution.py", str(root), "--write", *( ["--strict"] if strict else [])]
@@ -871,7 +872,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_primary_receipt_cli_commits_captured_state_and_workbook(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -890,7 +891,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_data_hash_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -901,7 +902,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_filename_and_stage_must_match(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.make_project(root)
             code = root / "问题一求解" / "问题一结果深化分析.py"
             self.write_code(code, self.config("primary", "问题一求解结果.xlsx"))
@@ -910,7 +911,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_requires_accepted_primary(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.make_project(root)
             analysis = self.make_analysis_code(root)
             issues, config = CODE.validate_script(root, analysis, "analysis")
@@ -920,7 +921,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_delivery_keeps_primary_path_and_hash_frozen(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             state = self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -938,7 +939,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_change_does_not_invalidate_primary_quality(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -959,7 +960,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_failed_analysis_conclusion_uses_core_answer_rejection_return(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -996,7 +997,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_old_project_analysis_conclusion_does_not_change_state(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             book = openpyxl.load_workbook(workbook)
             book["结论稳定性汇总"]["D2"] = False
@@ -1015,7 +1016,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_accepted_primary_is_frozen_outside_solve_validate(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             state = self.read_state(root)

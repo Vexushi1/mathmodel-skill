@@ -18,7 +18,7 @@ class SyncSourceReadSetTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.result = setup_project(
             self.root, status="solved", phase="solve_validate",
             include_analysis=False, include_analysis_code=False,
@@ -61,7 +61,7 @@ class SyncSourceReadSetTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 # Each case gets fresh original bytes and accepted identities.
                 with tempfile.TemporaryDirectory() as temp:
-                    self.root = Path(temp)
+                    self.root = Path(temp).resolve()
                     self.result = setup_project(
                         self.root, status="solved", phase="solve_validate",
                         include_analysis=False, include_analysis_code=False,
