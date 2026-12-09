@@ -766,6 +766,8 @@ def require_paper_write(
         PROJECT_TX.require_current_project(root)
     if report_path is not None:
         _require_report_destination(root, Path(report_path), report_label)
+    if not template_smoke:
+        PROJECT_TX._check_recovery_identity(root)
 
 
 def _claim_policy(project: Path) -> Mapping[str, Any] | None:

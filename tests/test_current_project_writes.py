@@ -316,6 +316,60 @@ class CurrentProjectWriteTests(unittest.TestCase):
             render.prepare_profile_files(project, "cumcm")
             self.assertEqual(tree_bytes(root), before)
 
+    def test_paper_writers_check_prepared_state_copies_without_recovering(self):
+        import audit_latex_project as audit
+        import latex_delivery as delivery
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            state = prepare(root)
+            main = root / "final_latex/main.tex"
+            main.with_suffix(".pdf").write_bytes(b"synthetic PDF unit fixture")
+            (root / "companion.txt").write_bytes(b"old companion")
+
+            def interrupt(point):
+                if point == "after_journal_prepared":
+                    raise RuntimeError("prepared")
+
+            with self.assertRaisesRegex(RuntimeError, "prepared"):
+                TX.commit_project_state(root, deepcopy(state), expected_generation=TX.state_generation(state),
+                    writes_before_state=[("companion.txt", "new companion")], failure_hook=interrupt)
+            (root / TX.LOCK_RELATIVE_PATH).unlink()
+            before = tree_bytes(root)
+            delivery.require_paper_write(main, report_path=main.parent / "latex_audit_report.yaml")
+            self.assertEqual(tree_bytes(root), before)
+            journal_path = root / TX.JOURNAL_RELATIVE_PATH
+            journal_bytes = journal_path.read_bytes()
+            journal = yaml.safe_load(journal_bytes)
+            entry = next(row for row in journal["entries"] if row["path"] == TX.STATE_RELATIVE_PATH)
+            operations = (
+                ("audit", lambda: audit.write_audit_report(main_file=main, findings=[])),
+                ("compile", lambda: delivery.write_compile_report(project=main.parent, main=main,
+                    profile="cumcm", engine="xelatex", bibliography="biber", sequence=["xelatex"])),
+            )
+            for copy in ("staged", "backup"):
+                target = root / entry[copy]
+                original = target.read_bytes()
+                for source in (
+                    "project:\n  evidence_format: 1.4.0\n",
+                    "project:\n  evidence_format: 1.4.0\n  'evidence_format': 2.0.0\n",
+                    "project:\n  evidence_format: 9.0.0\n",
+                ):
+                    target.write_text(source, encoding="utf-8")
+                    entry["new_sha256" if copy == "staged" else "old_sha256"] = TX.sha256_file(target)
+                    journal_path.write_text(yaml.safe_dump(journal), encoding="utf-8")
+                    before = tree_bytes(root)
+                    for writer, operation in operations:
+                        with self.subTest(copy=copy, source=source, writer=writer):
+                            with self.assertRaises(TX.ProjectFormatError):
+                                operation()
+                            self.assertEqual(tree_bytes(root), before)
+                target.write_bytes(original)
+                journal_path.write_bytes(journal_bytes)
+                journal = yaml.safe_load(journal_bytes)
+                entry = next(row for row in journal["entries"] if row["path"] == TX.STATE_RELATIVE_PATH)
+
     def test_candidate_cannot_remove_current_format_before_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
