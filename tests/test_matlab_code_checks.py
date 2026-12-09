@@ -161,27 +161,15 @@ class MatlabCodeChecksTests(unittest.TestCase):
 
     def test_unfinished_native_evidence_is_disclosed_without_blocking_delivery(self):
         import validate_code_delivery as delivery
-        from artifact_fingerprint import combined_hash
+        from tests.current_receipt_fixture import instantiate_stage
+        from tests.current_receipt_smoke import prepare_project
 
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            source = root / "问题一求解/q1_solver.m"
-            source.parent.mkdir()
-            data = root / "input.json"
-            data.write_text("{}\n", encoding="utf-8")
-            config = {"stage": "primary", "problem_name": "问题一", "solver_backend": "matlab",
-                      "data_paths": ["input.json"], "data_sha256": combined_hash([data], root), "solver": "direct", "random_seed": 2026,
-                      "tolerance": 1e-8, "iteration_or_time_limit": "direct", "expected_workbook": "问题一求解结果.xlsx",
-                      "run_receipt_protocol_version": "1.1.0", "primary_quality_protocol_version": "1.0.0", "code_dependencies": []}
-            source.write_text(matlab_source(config), encoding="utf-8")
+            root = Path(temp).resolve()
+            prepare_project(root, "matlab")
+            source, _, _ = instantiate_stage(root, ROOT / "templates/code/current/q1_solver.m",
+                                             "问题一求解/q1_solver.m")
             state_path = root / "state/project_state.yaml"
-            state_path.parent.mkdir()
-            state_path.write_text(yaml.safe_dump({
-                "project": {"current_phase": "solve_validate"},
-                "preprocessing": {"decision": "not_needed"},
-                "execution": {"solver_backend": "matlab", "solver_backend_selection_reason": "合成维护案例"},
-                "subproblems": {"Q1": {"status": "designed"}}, "data": {},
-            }, allow_unicode=True), encoding="utf-8")
             failed = subprocess.CompletedProcess([], 7, "Launcher started", "License Manager Error -9")
             captured = io.StringIO()
             with patch.object(MATLAB.subprocess, "run", return_value=failed), patch.object(sys, "argv", [
@@ -190,7 +178,9 @@ class MatlabCodeChecksTests(unittest.TestCase):
                 code = delivery.main()
             report = yaml.safe_load(captured.getvalue())
             entry = yaml.safe_load(state_path.read_text(encoding="utf-8"))["subproblems"]["Q1"]
-        self.assertEqual(code, 0)
+            self.assertFalse((root / "问题一求解/问题一求解结果.xlsx").exists())
+            self.assertFalse((root / "_candidates").exists())
+        self.assertEqual(code, 0, report)
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["issues"], [])
         self.assertFalse(report["task_code_executed"])
@@ -201,10 +191,12 @@ class MatlabCodeChecksTests(unittest.TestCase):
         self.assertNotIn("validated_bundle_sha256", entry["solver_execution"]["primary"])
 
     def test_current_matlab_templates_have_parseable_unique_configs(self):
-        for path in (ROOT / "templates/code/matlab").glob("q1_*.m"):
+        for name in ("q1_solver.m", "q1_analysis.m"):
+            path = ROOT / "templates/code/current" / name
             with self.subTest(path=path.name):
                 config = MATLAB.parse_config(path.read_text(encoding="utf-8"))[1]
                 self.assertEqual(config["solver_backend"], "matlab")
+                self.assertEqual(config["run_receipt_protocol_version"], "2.0.0")
                 contract = yaml.safe_load((ROOT / "core/code_quality_contract.yaml").read_text(encoding="utf-8"))
                 self.assertEqual(MATLAB.matlab_code_findings(path.read_text(encoding="utf-8"), config,
                                                           contract=contract, filename=path.name)[0], [])

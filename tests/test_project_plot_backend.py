@@ -138,6 +138,7 @@ class ProjectPlotBackendTests(unittest.TestCase):
             relative = "问题一求解/q1_plot.py"
             digest = hashlib.sha256(script.read_bytes()).hexdigest()
             state = {
+                "project": {"evidence_format": "2.0.0"},
                 "plotting": {"backend": "python", "selection_reason": "whole-project Figure"},
                 "execution": {"solver_backend": "python"},
                 "preprocessing": {"decision": "not_needed"},

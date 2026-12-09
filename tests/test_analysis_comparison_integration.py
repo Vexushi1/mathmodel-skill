@@ -152,7 +152,7 @@ assert 'openpyxl' not in sys.modules
             state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             entry = state["subproblems"]["Q1"]
             self.assertEqual(entry["result_analysis_workbook"],
-                             str(Path("问题一求解") / "问题一结果深化分析.xlsx"))
+                             "问题一求解/问题一结果深化分析.xlsx")
             report = gate.inspect_gate(root, state, "Q1", boundary="current")
             self.assertFalse(report["enabled"])
             self.assertEqual(report["issues"], [], report)

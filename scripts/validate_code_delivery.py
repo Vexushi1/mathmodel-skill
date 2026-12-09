@@ -596,7 +596,7 @@ def validate_script(
         )
         issues.extend(conformance["issues"])
         binding = conformance.get("delivery_candidate")
-        if binding and binding["entrypoint"] != script.relative_to(project_root).as_posix():
+        if binding and binding["entrypoint"] != script.resolve().relative_to(project_root.resolve()).as_posix():
             issues.append("conformance: inspected entry differs from the delivered script")
         if native_report is not None and conformance["enabled"]:
             native_report["conformance"] = conformance
@@ -755,6 +755,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     retired = _retired_script_path_issue(project_root, script)
     if retired:
         raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"script: {retired}", field="script")
+    supplied_script = script
     project_root = project_root.resolve()
     script = script.resolve()
     script.relative_to(project_root)
@@ -810,7 +811,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
         actual_backend = STAGE_CODE.script_identity(script).backend
         if not modern or config.get("solver_backend") != project_backend or actual_backend != project_backend:
             raise ValueError("项目后端与源码/RUN_CONFIG/协议不一致，禁止交付")
-    fingerprint = STAGE_CODE.stage_code_fingerprint(project_root, script, config.get("code_dependencies", [])) if modern else None
+    fingerprint = STAGE_CODE.stage_code_fingerprint(project_root, supplied_script, config.get("code_dependencies", [])) if modern else None
     if expected_bundle_sha256 is not None and (fingerprint is None or fingerprint["bundle_sha256"] != expected_bundle_sha256.lower()):
         raise ValueError("源码bundle在代码检查后改变，禁止登记未验证版本")
     observation = {}

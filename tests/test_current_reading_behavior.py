@@ -1,4 +1,7 @@
 from copy import deepcopy
+import base64
+import hashlib
+from io import BytesIO
 import json
 import subprocess
 import sys
@@ -8,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+import openpyxl
 
 from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
 from reading_plan_observer import worker
@@ -35,6 +39,96 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         result = self.observe(self.original)
         self.assertTrue(result["pass"], result)
         self.assertTrue(all(item["delta"] == 0 for item in result["metrics"].values()))
+
+    def test_independent_real_runs_separate_identity_from_business_values(self):
+        other = json.loads(subprocess.check_output([
+            sys.executable, "-X", "utf8", str(ROOT / "tests/reading_plan_observer.py"),
+            "--worker", str(ROOT), "0",
+        ], text=True, encoding="utf-8"))
+        result = self.observe(other)
+        self.assertTrue(result["pass"], result)
+        self.assertEqual(result["project_evidence_differences"], [])
+        self.assertIn("stages.primary.receipt.run_id", result["execution_identity"]["differences"])
+        self.assertFalse(result["execution_identity"]["representation_bytes_are_reading_savings"])
+
+    def test_project_hashes_and_source_inventory_cannot_be_forged(self):
+        for mutation in ("snapshot", "reading", "artifact", "missing_input", "changed_input", "wrong_source"):
+            with self.subTest(mutation=mutation):
+                record = deepcopy(self.original)
+                reading = record["plan"]["reading_plan"]
+                if mutation == "snapshot":
+                    reading["project_snapshot"]["sha256"] = "0" * 64
+                elif mutation == "reading":
+                    row = next(row for row in reading["read_now"] if row["origin"] == "project")
+                    row["sha256"] = "0" * 64
+                elif mutation in {"artifact", "wrong_source"}:
+                    row = next(row for row in reading["project_sources"]
+                               if row["artifact"] == "accepted_solution_workbook")
+                    if mutation == "artifact":
+                        row["actual_sha256"] = row["expected_sha256"] = "0" * 64
+                    else:
+                        row["path"] = "问题一求解/问题一结果深化分析.xlsx"
+                elif mutation == "missing_input":
+                    del record["project_evidence"]["files"]["data.csv"]
+                else:
+                    record["project_evidence"]["files"]["data.csv"] = base64.b64encode(b"x,y\n0,6\n1,-2\n").decode()
+                result = compare_case(record, record, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertIn("invalid_observation", result)
+
+    def test_rebound_workbook_still_rejects_wrong_value_precision_and_unit(self):
+        for cell, value in (("B2", -3), ("B2", -2.00000001), ("C2", "USD")):
+            with self.subTest(cell=cell, value=value):
+                record = deepcopy(self.original)
+                material = record["project_evidence"]
+                path = "问题一求解/问题一求解结果.xlsx"
+                book = openpyxl.load_workbook(BytesIO(base64.b64decode(material["accepted_workbooks"][path])))
+                try:
+                    book["核心指标"][cell] = value
+                    stream = BytesIO()
+                    book.save(stream)
+                finally:
+                    book.close()
+                raw = stream.getvalue()
+                encoded = base64.b64encode(raw).decode()
+                material["accepted_workbooks"][path] = material["files"][path] = encoded
+                for container, name in ((material, "accepted_state"), (material["files"], "state/project_state.yaml")):
+                    state = yaml.safe_load(base64.b64decode(container[name]))
+                    entry = state["subproblems"]["Q1"]
+                    for field in ("artifact_hashes", "validated_artifact_hashes"):
+                        entry[field]["solution_workbook"] = hashlib.sha256(raw).hexdigest()
+                    container[name] = base64.b64encode(yaml.safe_dump(state, allow_unicode=True).encode()).decode()
+                result = compare_case(record, record, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertIn("binary optimum, decision, unit or precision", result["invalid_observation"])
+
+    def test_rebound_state_cannot_keep_forged_qualified_plan(self):
+        for field, value in (("human_model_approval_status", "revoked"),
+                             ("approved_semantic_identity_hash", "0" * 64),
+                             ("primary_execution_status", "rejected"), ("result_quality_status", "failed"),
+                             ("analysis_execution_status", "rejected"), ("result_analysis_status", "failed")):
+            with self.subTest(field=field):
+                record = deepcopy(self.original)
+                files = record["project_evidence"]["files"]
+                name = "state/project_state.yaml"
+                state = yaml.safe_load(base64.b64decode(files[name]))
+                state["subproblems"]["Q1"][field] = value
+                raw = yaml.safe_dump(state, allow_unicode=True).encode()
+                files[name] = base64.b64encode(raw).decode()
+                reading = record["plan"]["reading_plan"]
+                digest = hashlib.sha256(raw).hexdigest()
+                reading["project_snapshot"]["sha256"] = digest
+                for group in ("read_now", "conditional"):
+                    for row in reading[group]:
+                        if row["origin"] == "project" and row["path"] == name:
+                            self.assertEqual(row["selectors"], {})
+                            row.update(sha256=digest, source_bytes=len(raw), planned_bytes=len(raw),
+                                       ranges=[[1, len(raw.splitlines())]])
+                reading["metrics"]["planned_project_read_bytes"] = sum(
+                    row["planned_bytes"] for row in reading["read_now"] if row["origin"] == "project")
+                result = compare_case(record, record, self.checkout, self.checkout)
+                self.assertFalse(result["pass"], result)
+                self.assertIn("qualification conflicts with captured State", result["invalid_observation"])
 
     def test_style_startup_selection_and_other_actions(self):
         expected_ids = {9: "style_current", 10: "style_unscoped", 12: "style_figure_drift", 13: "style_no_approval"}

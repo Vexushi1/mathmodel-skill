@@ -238,6 +238,37 @@ class SolverBackendTests(unittest.TestCase):
             STAGE.stage_code_fingerprint(short_root, short_root / "问题一求解/missing.m")
         with self.assertRaises(STAGE.StageCodeMissingError):
             STAGE.resolve_stage_code(short_root, "Q1", "analysis", "matlab")
+
+        from tests.test_conformance_execution import source_fixture
+        project = canonical_root / "current delivery"
+        project.mkdir()
+        _, delivered_source, _ = source_fixture(project)
+        supplied_root = short_path(project)
+        self.assertNotEqual(supplied_root, project)
+        validated = {}
+        issues, config = CODE.validate_script(supplied_root, delivered_source, "primary", native_report=validated)
+        self.assertEqual(issues, [], issues)
+        with self.assertRaises(ValueError):
+            delivered_source.relative_to(supplied_root)
+
+        def project_bytes():
+            return {path.relative_to(project).as_posix(): path.read_bytes() if path.is_file() else None
+                    for path in project.rglob("*")}
+
+        before = project_bytes()
+        unnormalized = delivered_source.parent / ".." / delivered_source.parent.name / delivered_source.name
+        with self.assertRaisesRegex(ValueError, "非规范"):
+            CODE.update_state(supplied_root, config, unnormalized)
+        self.assertEqual(project_bytes(), before)
+        CODE.update_state(supplied_root, config, delivered_source,
+                          expected_source_sha256=file_hash(delivered_source),
+                          expected_bundle_sha256=validated["validated_bundle_sha256"],
+                          validated_observed_sources=validated["validated_observed_sources"])
+        delivered = load_state(project)["subproblems"]["Q1"]
+        self.assertEqual(delivered["code"], "问题一求解/问题一求解.py")
+        self.assertEqual(delivered["solver_execution"]["primary"]["bundle_sha256"],
+                         validated["validated_bundle_sha256"])
+
         source.write_text("value=1\n", encoding="utf-8")
         schema = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_text(encoding="utf-8"))
         observed = snapshot._snapshot_question(short_root, "问题一", {"status": "designed"}, schema, "a" * 64, None)
