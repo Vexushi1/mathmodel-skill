@@ -57,13 +57,14 @@ def select_project_backend(
     """Commit one project backend and its framework memory in the existing transaction.
 
     Selection is an implementation policy, not Model Approval, environment proof,
-    or a numerical source transition. Historical projects use migration instead.
+    or a numerical source transition. Existing current projects change backend through migration.
     """
     import project_transaction as transaction
     import sync_project
     import validate_model_paper_framework as framework_validator
     import validate_project_state as state_validator
 
+    transaction.require_current_project(project_root)
     if not _backend(backend) or not _reason(reason):
         raise ProjectBackendSelectionError("select requires python/matlab and a non-empty reason")
     if isinstance(expected_generation, bool) or not isinstance(expected_generation, int) or expected_generation < 0:
@@ -85,7 +86,7 @@ def select_project_backend(
         if declaration["selected_backend"] != backend:
             raise ProjectBackendSelectionError("project backend is already selected; use explicit migration to change it")
     elif declaration["kind"] != "unselected":
-        raise ProjectBackendSelectionError("historical numerical declarations require explicit project migration")
+        raise ProjectBackendSelectionError("retired stage selectors require the project original fixed revision")
 
     # Review every question's needs; design proceeds one question at a time.
     questions = state.get("subproblems")
@@ -368,10 +369,6 @@ def _retirement_candidate(state: Mapping[str, Any], stages: list[dict[str, Any]]
         if (question, stage) in retired:
             entry["status"] = "designed" if (question, "primary") in retired else (
                 "solved" if original[question].get("primary_execution_status") == "accepted" else "designed")
-    for entry in entries.values():
-        for record in entry.get("solver_execution", {}).values():
-            record.pop("backend", None)
-            record.pop("selection_reason", None)
     candidate.setdefault("execution", {}).update(zip(POLICY_FIELDS, (target, reason)))
     framework = candidate.get("paper_framework", {})
     fragments = _mark_paper_fragments_stale(framework, set(merged["affected_questions"]))
@@ -425,14 +422,17 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                   state_snapshot=snapshot.describe(), stages=[], issues=list(report["issues"]),
                   preview_sha256=None, state_delta=[], effects={}, expected_file_hashes={}, coverage_complete=False,
                   effects_sha256=None, history_file_hashes={},
-                  remaining_write_gates=["canonical_schema_and_consumer_cutover", "semantic_and_model_approval_review",
-                                         "explicit_snapshot_bound_confirmation",
+                  remaining_write_gates=["explicit_snapshot_bound_confirmation",
                                          "archive_inventory_and_raw_copy", "framework_candidate_sync", "guarded_transaction"],
                   schema_validated=False, migration_authorized=False, write_supported=False,
                   semantic_approval_rechecked=False, archive_prepared=False,
-                  evidence_recheck_protocol="historical_numeric_1.1_not_new_canonical_admission")
+                  evidence_recheck_protocol="current_candidate_2.0")
     if snapshot.raw is None:
         report["issues"].append("migration preview requires an existing project state")
+    elif state.get("project", {}).get("evidence_format") != "2.0.0":
+        report["issues"].append("evidence_format 必须为 2.0.0；旧项目按原固定提交处理")
+    if report["kind"] not in ("unselected", "canonical_declarations"):
+        report["issues"].append("retired stage selectors require the project original fixed revision")
     if report["issues"]:
         return report
     report["issues"].extend(_preview_shape_issues(state))
@@ -471,19 +471,12 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
     report["dependency_edges"] = edges
     workbooks: dict[str, tuple[str, str]] = {}
     standard_workbooks: dict[str, tuple[str, str]] = {}
-    # A private historical adapter only; no root/stage dual selection is persisted.
-    historical_state = deepcopy(state)
+    # Normalize hash spelling only in this read-only validation copy.
+    validation_state = deepcopy(state)
     for q, entry in entries.items():
-        # SHA-256 hex case is not a different data identity. Keep this historical
-        # adapter private; the raw caller state and its snapshot remain unchanged.
         for field in ("data_hash", "validated_data_hash"):
             if _sha(entry.get(field)):
-                historical_state["subproblems"][q][field] = entry[field].lower()
-        if report["selected_backend"] and report["kind"] != "canonical_declarations":
-            for stage in ("primary", "analysis"):
-                if _has_stage_binding(entry, stage):
-                    historical_state["subproblems"][q].setdefault("solver_execution", {}).setdefault(stage, {}).update(
-                        backend=report["selected_backend"], selection_reason="Read-only historical evidence adapter")
+                validation_state["subproblems"][q][field] = entry[field].lower()
         if stage_code.question_number(q) is not None:
             problem_name = stage_code.question_name(q)
             for st, suffix in (("primary", "求解结果"), ("analysis", "结果深化分析")):
@@ -604,29 +597,8 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                         raise ValueError(f"source changed during fingerprint: {item['path']}")
                 # Historical evidence is never an escape from a modern source binding.
                 if not is_source_receipt(config.get("run_receipt_protocol_version")):
-                    if record.get("bundle_sha256") or record.get("validated_bundle_sha256"):
-                        raise ValueError(f"{question}.{stage}: modern binding cannot downgrade to a legacy config")
-                    if entry.get(hashkey) and read_set[code] != str(entry[hashkey]).lower():
-                        raise ValueError(f"{question}.{stage}: historical entry digest conflicts")
-                    closure_issues = stage_code.dependency_reference_issues(root, path, config)
-                    if closure_issues:
-                        raise ValueError(f"{question}.{stage}: legacy source inventory is unresolved: {closure_issues}")
-                    for source in stage_inputs.input_files(root, config.get("data_paths")):
-                        capture(source.relative_to(root).as_posix())
-                    if workbook:
-                        wbpath = capture(workbook)
-                        rc, errors = receipts.configuration_map(wbpath)
-                        errors.extend(receipts.validate_run_receipt_binding(rc, config))
-                        if errors:
-                            raise ValueError(f"{question}.{stage}: legacy receipt/config conflict: {errors}")
-                        for name in ("artifact_hashes", "validated_artifact_hashes"):
-                            saved = entry.get(name, {}).get(wbkey)
-                            if saved and str(saved).lower() != read_set[workbook]:
-                                raise ValueError(f"{question}.{stage}: legacy workbook digest conflicts")
-                    row.update(action="rebuild_legacy", evidence_status="unqualified_legacy_requires_rebuild",
-                               inputs=list(config["data_paths"]))
-                    continue
-                input_paths = stage_inputs.declared_role_paths(root, config, historical_state)
+                    raise ValueError(f"{question}.{stage}: run_receipt_protocol_version 必须为 2.0.0")
+                input_paths = stage_inputs.declared_role_paths(root, config, validation_state)
                 for relative in input_paths:
                     capture(relative)
                     source = workbooks.get(relative) or standard_workbooks.get(relative)
@@ -638,7 +610,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                         if (source[0], question) not in numeric_edges:
                             row["issues"].append(f"input {relative} lacks an explicit numerical or conservative legacy dependency")
                 row["inputs"] = input_paths
-                current = historical_state["subproblems"][question]
+                current = validation_state["subproblems"][question]
                 accepted = entry.get(f"{stage}_execution_status") == "accepted"
                 row["issues"].extend(stage_code.validate_stage_binding(
                     root, current, stage, require_validated=accepted,
@@ -649,9 +621,9 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                     saved = entry.get(name, {}).get(code_layer)
                     if saved and str(saved).lower() != fingerprint["entry_sha256"]:
                         row["issues"].append(f"{name}.{code_layer} differs from source bytes")
-                observed = stage_inputs.observe_inputs(root, config, historical_state)
+                observed = stage_inputs.observe_inputs(root, config, validation_state)
                 row["issues"].extend(observed["issues"])
-                if str(observed.get("semantic_data_sha256", config.get("data_sha256", ""))).lower() != str(entry.get("data_hash", "")).lower():
+                if str(observed.get("semantic_data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
                     row["issues"].append("RUN_CONFIG input identity disagrees with delivered project data_hash")
                 layers = set(entry.get("stale_layers", []))
                 relevant = {"data", "primary_code", "solution_workbook"} | (
@@ -666,7 +638,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                     if (wb_problem, wb_stage) != (problem, stage):
                         row["issues"].append("registered workbook identity differs from its stage")
                     row["issues"].extend(receipts.validate_run_receipt_binding(receipt, config))
-                    row["issues"].extend(receipts.validate_execution_evidence(receipt, historical_state, current, stage))
+                    row["issues"].extend(receipts.validate_execution_evidence(receipt, validation_state, current, stage))
                     if str(receipt.get("code_bundle_sha256", "")).lower() != fingerprint["bundle_sha256"]:
                         row["issues"].append("receipt bundle differs from current source fingerprint")
                     for name in ("artifact_hashes", "validated_artifact_hashes"):
@@ -676,9 +648,9 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                     if accepted and not stale:
                         if not entry.get("validated_artifact_hashes", {}).get(wbkey):
                             row["issues"].append("accepted workbook lacks its validated raw digest")
-                        row["issues"].extend(receipts.validate_one(root, wbpath, deepcopy(historical_state), False))
+                        row["issues"].extend(receipts.validate_one(root, wbpath, deepcopy(validation_state), False))
                         if stage == "primary":
-                            row["issues"].extend(primary_issues(root, historical_state, current))
+                            row["issues"].extend(primary_issues(root, validation_state, current))
                 elif accepted:
                     row["issues"].append("accepted stage lacks a registered workbook")
                 row["evidence_status"] = "accepted_rechecked" if accepted and not stale else "source_rechecked_not_accepted"
@@ -743,12 +715,10 @@ def migrate_project_backend(
     import project_transaction as transaction
     import state_transitions
     import sync_project
-    import validate_model_approval as approval
-    import semantic_identity
-    from analysis_prerequisites import analysis_issues
     import validate_model_paper_framework as framework_validator
     import validate_project_state as state_validator
 
+    transaction.require_current_project(project_root)
     if confirm_migration is not True:
         raise ProjectBackendMigrationError("migration needs explicit confirmation of the reviewed project and effects")
     if type(expected_generation) is not int or expected_generation < 0:
@@ -804,54 +774,6 @@ def migrate_project_backend(
         framework_text = framework_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise ProjectBackendMigrationError("registered framework is unreadable UTF-8") from exc
-    # Retention is a new current numerical binding, even when the old source is
-    # delivered but has not yet produced an accepted workbook. Check approval,
-    # necessity, and the actual structured semantic identity before archiving.
-    retained_rows = [row for row in report["stages"] if row["action"] == "retain_candidate"]
-    inspections, framework_error = semantic_identity.framework_semantic_evidence(framework_text)
-    if framework_error:
-        raise ProjectBackendMigrationError(framework_error)
-    blockers = approval.pending_semantic_approval_issues(
-        candidate["subproblems"], inspections, transition_contract=contract,
-    ) if retained_rows else {}
-    for question in sorted({row["question"] for row in retained_rows}):
-        entry = candidate["subproblems"][question]
-        issues = approval.validate_question(question, entry)
-        if issues:
-            raise ProjectBackendMigrationError("retained numerical stage lacks current Model Approval: " + "; ".join(issues))
-        inspected = inspections.get(question)
-        if inspected is None:
-            raise ProjectBackendMigrationError(f"{question}: retained numerical stage lacks its framework section")
-        if inspected["mode"] == "malformed":
-            raise ProjectBackendMigrationError(f"{question}: current structured semantic identity is invalid: {inspected['error']}")
-        if inspected["mode"] != "semantic_identity_v1" or any(
-            str(entry.get(field, "")).lower() != str(inspected[observed]).lower()
-            for field, observed in (("semantic_identity_schema_version", "semantic_identity_schema_version"),
-                                    ("semantic_identity_hash", "semantic_identity_hash"),
-                                    ("validated_semantic_identity_hash", "semantic_identity_hash"),
-                                    ("approved_semantic_identity_hash", "semantic_identity_hash"),
-                                    ("semantic_text_hash", "semantic_text_hash"))
-        ):
-            raise ProjectBackendMigrationError(
-                f"{question}: retained stage requires a current framework SIB matching validated and approved state identity"
-            )
-        if question in blockers:
-            raise ProjectBackendMigrationError("retained numerical stage lacks current Model Approval: " + "; ".join(blockers[question]))
-    for row in retained_rows:
-        if row["stage"] != "analysis":
-            continue
-        entry = candidate["subproblems"][row["question"]]
-        historical_workbook = (root / entry["result_analysis_workbook"]
-                               if row["evidence_status"] == "accepted_rechecked" and entry.get("result_analysis_workbook")
-                               else None)
-        issues = analysis_issues(
-            root, candidate, entry, historical_workbook=historical_workbook,
-            require_project_policy=True,
-        )
-        if issues:
-            raise ProjectBackendMigrationError(
-                f"{row['question']}.analysis: retained stage lacks Analysis Necessity Gate: " + "; ".join(issues)
-            )
     rendered = sync_project.render_project_backend_memory(framework_text, candidate)
     framework["sha256"] = framework_validator.sha256_text(rendered)
     archive_relative = report["archive_directory"]

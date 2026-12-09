@@ -285,9 +285,16 @@ class ClaimConsumptionContractTests(unittest.TestCase):
         ]
         self.assertEqual(state_validator._validate_claim_consumption_policy(item), [])
 
-    def test_project_validator_enables_opt_in_only(self):
+    def test_current_project_validator_requires_current_policy_when_declared(self):
         state = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
-        state["paper_framework"].update(framework())
+        paper = framework()
+        paper['claim_consumption_policy'].update(
+            protocol_version='2.0.0',
+            paper_source={'format': 'latex', 'entrypoint': 'final_latex/main.tex'})
+        paper['claim_consumption_policy'].pop('mode')
+        for fragment in paper['paper_fragments']:
+            fragment['source_file'] = 'final_latex/main.tex'
+        state["paper_framework"].update(paper)
         self.assertEqual(state_validator.validate_state_payload(state, project_root=ROOT), [])
         state["paper_framework"]["paper_fragments"][0]["depends_on"] = ["claim:unknown"]
         issues = state_validator.validate_state_payload(state, project_root=ROOT)

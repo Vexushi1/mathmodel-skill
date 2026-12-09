@@ -259,16 +259,18 @@ class TypedQuestionDependencyGateTests(unittest.TestCase):
             helper.write_text("VALUE = 1\n", encoding="utf-8")
             data.write_text("x\n1\n", encoding="utf-8")
             config = {
+                "run_receipt_protocol_version": "2.0.0",
                 "code_dependencies": [{
                     "path": "问题一求解/helper.py", "sha256": "0" * 64,
                 }],
-                "data_paths": ["问题一求解/input.csv"],
-                "auxiliary_data_paths": [],
+                "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}],
             }
+            state = {"project": {"evidence_format": "2.0.0"},
+                     "data": {"sources": [{"name": "samples", "path": "问题一求解/input.csv"}]}}
             observed = {}
             with patch.object(GATE.STAGE_CODE, "parse_stage_config",
                               return_value=("python", config)):
-                GATE._capture_stage_inputs(root, "问题一求解/问题一求解.py", observed)
+                GATE._capture_stage_inputs(root, "问题一求解/问题一求解.py", observed, state)
             self.assertIn("问题一求解/helper.py", observed)
             self.assertIn("问题一求解/input.csv", observed)
             self.assertEqual(observed["问题一求解/helper.py"],

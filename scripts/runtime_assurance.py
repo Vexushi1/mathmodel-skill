@@ -24,6 +24,7 @@ import analysis_prerequisites as ANALYSIS_PREREQUISITES
 import analysis_comparison_gate as COMPARISON
 import conformance_gate as CONFORMANCE
 import execution_provenance as EXECUTION_PROVENANCE
+from execution_protocol import current_project
 import stage_code as STAGE_CODE
 import state_transitions as STATE_TRANSITIONS
 from project_transaction import JOURNAL_RELATIVE_PATH, STATE_RELATIVE_PATH, ProjectTransactionError, state_generation
@@ -976,6 +977,9 @@ def hydrate_project_context(
     evidence: list[dict[str, Any]] = []
     verified: set[str] = set()
     conflicts: list[str] = list(backend_policy["issues"])
+    project_format_current = current_project(state)
+    if not project_format_current:
+        conflicts.append("当前产物资格要求 State.project.evidence_format=2.0.0")
     comparison_read_set = {"project": {}, "skill": {}}
     conflicts.extend(
         issue
@@ -1022,7 +1026,8 @@ def hydrate_project_context(
     if semantic_rows and all(item["status"] == "verified" for item in semantic_rows):
         verified.add("locked_model_spec")
 
-    preprocessing_status = preprocessing.get("status") == "accepted"
+    preprocessing_status = (project_format_current and preprocessing.get("status") == "accepted"
+                            and preprocessing.get("quality_status") == "passed")
     pre = _file_evidence(
         root,
         artifact="preprocessing_workbook",
@@ -1033,10 +1038,15 @@ def hydrate_project_context(
         accepted_reason=(
             "project-level preprocessing workbook is accepted"
             if preprocessing_status
-            else "project-level preprocessing workbook is not accepted"
+            else "project-level preprocessing requires the current project format and accepted/passed results"
         ),
     )
     if preprocessing.get("decision") == "project_level" or preprocessing.get("workbook"):
+        if pre["status"] == "verified":
+            receipt_issues = EXECUTION_PROVENANCE.current_workbook_receipt_issues(
+                root, state, preprocessing.get("workbook"), "preprocessing")
+            if receipt_issues:
+                pre.update(status="not_accepted", reason="; ".join(receipt_issues))
         evidence.append(pre)
         if pre["status"] == "verified":
             verified.update({"preprocessing_workbook", "accepted_preprocessing_workbook"})
@@ -1125,6 +1135,11 @@ def hydrate_project_context(
                 else "result-analysis execution or stability status is not accepted"
             ),
         )
+        if analysis_row["status"] == "verified":
+            receipt_issues = EXECUTION_PROVENANCE.current_workbook_receipt_issues(
+                root, state, item.get("result_analysis_workbook"), "analysis")
+            if receipt_issues:
+                analysis_row.update(status="not_accepted", reason="; ".join(receipt_issues))
         if analysis_row["status"] == "verified" and (
             project_backend is not None or item.get("result_analysis_code") or selections.get("analysis")
         ):

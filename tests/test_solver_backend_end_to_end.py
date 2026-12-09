@@ -29,6 +29,10 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from templates.code.hsk_pipeline import result_io
+from tests.current_receipt_fixture import (
+    check_ordinary_experiments, deliver_stage, file_hash, instantiate_stage,
+    load_state, promote_stage, replace_config, run_python_stage, save_state,
+)
 QUESTION = "问题一求解"
 NEGATIVE_ANALYSIS = Path("negative/ordinary-claim")
 CONFIG = re.compile(r"RUN_CONFIG = jsondecode\('([^\n]*)'\);")
@@ -44,40 +48,14 @@ def load_module(name: str, relative: str):
     return module
 
 
-def file_hash(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def reference_digest(root: Path, paths: list[str]) -> str:
     """Independent protocol reference used to compare MATLAB's byte-level output."""
+    root = Path(root).resolve()
     digest = hashlib.sha256()
     for relative in sorted(paths, key=lambda item: item.encode("utf-8")):
         digest.update(relative.encode("utf-8") + b"\0")
         digest.update(bytes.fromhex(file_hash(root / relative)))
     return digest.hexdigest()
-
-
-def check_ordinary_experiments(book, expected, kept):
-    def records(sheet):
-        rows = book[sheet].iter_rows(values_only=True)
-        headers = next(rows)
-        return [dict(zip(headers, row)) for row in rows]
-
-    design = {row["检验ID"]: row for row in records("分析设计")}
-    summary = {row["检验ID"]: row for row in records("结论稳定性汇总")}
-    detail = records("参数敏感性")
-    assert set(design) == set(summary) == set(expected) == {row["检验ID"] for row in detail}
-    observed = {}
-    for identifier, values in expected.items():
-        rows = [row for row in detail if row["检验ID"] == identifier]
-        observed[identifier] = [row["结果指标"] for row in rows]
-        assert observed[identifier] == values
-        assert all(row["观测状态"] == "completed" for row in rows)
-        claim = summary[identifier]
-        assert claim["是否保持"] == kept[identifier]
-        assert claim["主张处置"] == ("support" if kept[identifier] else "reject")
-        assert claim["证据工作表"] == "参数敏感性"
-    return observed
 
 
 def verify_r2_answer_workbook(path: Path, scenario: str, *, submission_formats: bool = False) -> None:
@@ -120,33 +98,27 @@ def verify_r2_answer_workbook(path: Path, scenario: str, *, submission_formats: 
 
 
 def instantiate(root: Path, stage: str, **updates) -> Path:
+    root = Path(root).resolve()
     name = "q1_solver.m" if stage == "primary" else "q1_analysis.m"
-    source = (ROOT / "templates/code/matlab" / name).read_text(encoding="utf-8")
-    match = CONFIG.search(source)
-    assert match is not None
-    config = json.loads(match.group(1).replace("''", "'"))
-    config.update(updates)
-    if "data_sha256" not in updates:
-        config["data_sha256"] = reference_digest(root, config["data_paths"])
-    literal = json.dumps(config, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
-    source = source[:match.start(1)] + literal + source[match.end(1):]
-    path = root / QUESTION / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(source, encoding="utf-8", newline="\n")
-    return path
+    extras = updates.pop("code_dependencies", [])
+    code, config, dependencies = instantiate_stage(
+        root, ROOT / "templates/code/current" / name, QUESTION + "/" + name, updates=updates)
+    if extras:
+        config["code_dependencies"] = dependencies + extras
+        code.write_text(replace_config(code.read_text(encoding="utf-8"), config, "matlab"),
+                        encoding="utf-8", newline="\n")
+    return code
 
 
 def stage_state(root: Path, stage: str, code: Path) -> dict:
-    return {"bundle_sha256": reference_digest(root, [code.relative_to(root).as_posix()])}
-
-
-def save_state(root: Path, state: dict) -> None:
-    (root / "state").mkdir(exist_ok=True)
-    (root / "state/project_state.yaml").write_text(
-        yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    root = Path(root).resolve()
+    import stage_code
+    config = stage_code.parse_stage_config(code)[1]
+    return {"bundle_sha256": stage_code.stage_code_fingerprint(root, code, config["code_dependencies"])["bundle_sha256"]}
 
 
 def prepare_approved_primary_quality(root: Path) -> None:
+    root = Path(root).resolve()
     from tests.test_v900_semantic_identity_binding import framework, identity, structured_question
     from primary_quality_specification import normalize_specification, specification_sha256
 
@@ -173,8 +145,7 @@ def prepare_approved_primary_quality(root: Path) -> None:
     }]}}
     specification = normalize_specification(payload["extensions"]["primary_quality_specification"], "Q1")
     digest = specification_sha256(specification)
-    code = instantiate(project, "primary", run_receipt_protocol_version="1.3.0",
-                       primary_quality_protocol_version="1.1.0", primary_quality_spec_sha256=digest)
+    code = instantiate(project, "primary", primary_quality_spec_sha256=digest)
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     state["subproblems"]["Q1"].update(
         structured_question(payload), primary_code_sha256=file_hash(code),
@@ -185,6 +156,7 @@ def prepare_approved_primary_quality(root: Path) -> None:
 
 
 def prepare_execution_scale(root: Path) -> None:
+    root = Path(root).resolve()
     from execution_scale import normalize_scale_plan, scale_plan_sha256
 
     approved = root / "approved-primary-quality"
@@ -197,8 +169,8 @@ def prepare_execution_scale(root: Path) -> None:
     approved_config = json.loads(CONFIG.search(approved_code.read_text(encoding="utf-8")).group(1))
     plan = normalize_scale_plan({"axis": "repetitions", "mode": "exact", "count": 1}, "primary")
     code = instantiate(
-        project, "primary", run_receipt_protocol_version="1.4.0", execution_scale_plan=plan,
-        execution_scale_plan_sha256=scale_plan_sha256(plan), primary_quality_protocol_version="1.1.0",
+        project, "primary", execution_scale_plan=plan,
+        execution_scale_plan_sha256=scale_plan_sha256(plan),
         primary_quality_spec_sha256=approved_config["primary_quality_spec_sha256"],
     )
     state = yaml.safe_load((approved / "state/project_state.yaml").read_text(encoding="utf-8"))
@@ -209,6 +181,7 @@ def prepare_execution_scale(root: Path) -> None:
 
 
 def prepare(root: Path) -> None:
+    root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     if (root / QUESTION / "问题一求解结果.xlsx").exists():
         raise ValueError("Use a fresh output directory; existing numerical results are not overwritten by preparation.")
@@ -216,21 +189,24 @@ def prepare(root: Path) -> None:
     (root / "synthetic_fixture.json").write_text(
         json.dumps({"fixture": "solver_backend_native_v1", "purpose": "repository_test"}), encoding="utf-8")
     code = instantiate(root, "primary")
-    state = {"project": {"competition": "test", "problem": "synthetic", "current_phase": "solve_validate"},
+    state = {"project": {"evidence_format": "2.0.0", "competition": "test", "problem": "synthetic", "current_phase": "solve_validate"},
+             "data": {"active_source_mode": "raw", "sources": [{"name": "model", "path": "input.json", "role": "raw input"}]},
              "preprocessing": {"decision": "not_needed", "status": "not_applicable", "quality_status": "not_applicable"},
              "execution": {"solver_backend": "matlab",
                            "solver_backend_selection_reason": "Synthetic whole-project native workbook integration"},
              "subproblems": {"Q1": {
                  "status": "designed", "selected_model": "a*x=b", "capabilities": {"requires_equilibrium_residual": True},
                  "code": code.relative_to(root).as_posix(), "primary_code_sha256": file_hash(code),
-                 "data_hash": reference_digest(root, ["input.json"]), "result_quality_status": "pending",
+                 "result_quality_status": "pending",
                  "result_analysis_status": "pending", "primary_execution_status": "awaiting_user_execution",
                  "solver_execution": {"primary": stage_state(root, "primary", code)},
              }}}
     save_state(root, state)
     prepare_approved_primary_quality(root)
     prepare_execution_scale(root)
-    writer = (ROOT / "templates/code/matlab/q1_solver.m").read_text(encoding="utf-8")
+    from tests.current_producer_fixture import prepare_native_context_cases
+    prepare_native_context_cases(root, (root / "state/project_state.yaml").read_text(encoding="utf-8"))
+    writer = (ROOT / "templates/code/current/hsk_stage_run.m").read_text(encoding="utf-8")
     writer = writer[writer.index("function write_workbook("):]
     probe = '''function native_writer_probe(filename,mode)
 cells = {'记录键','数值','标记'; '0001',1.5,true; '9007199254740993',"",false};
@@ -250,8 +226,8 @@ end
     shutil.copyfile(R2_FIXTURE / "input.json", answer_root / "input.json")
     answer_probe = (R2_FIXTURE / "r2_answer_probe.m").read_text(encoding="utf-8")
     (root / "r2_answer_probe.m").write_text(answer_probe + writer, encoding="utf-8", newline="\n")
-    source = (ROOT / "templates/code/matlab/q1_solver.m").read_text(encoding="utf-8")
-    hashes = source[source.index("function path = project_path("):source.index("function receipt = make_receipt(")]
+    source = (ROOT / "templates/code/current/hsk_stage_run.m").read_text(encoding="utf-8")
+    hashes = source[source.index("function path = project_path("):source.index("function cells = make_receipt(")]
     probe = '''function native_hash_probe(root)
 root = fullfile(string(root),"hash-probe");
 result = files_digest(root,["\ue000.txt";"\U0001f600.txt";"a.txt"]);
@@ -266,40 +242,40 @@ end
     (root / "hash-probe").mkdir()
     for name in ("\ue000.txt", "\U0001f600.txt", "a.txt"):
         (root / "hash-probe" / name).write_text(name, encoding="utf-8")
-    for case in ("input_hash", "missing_input", "nonfinite_result"):
+    for case in ("input_drift", "missing_input", "nonfinite_result"):
         destination = root / "negative" / case
         destination.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / "input.json", destination / "input.json")
         if case == "nonfinite_result":
             payload = {"coefficient": 1e-308, "right_hand_side": 1e308, "sensitivity_coefficients": [1.5, 2, 3]}
             (destination / "input.json").write_text(json.dumps(payload), encoding="utf-8")
-        instantiate(destination, "primary")
-        if case == "input_hash":
-            with (destination / "input.json").open("a", encoding="utf-8") as handle:
-                handle.write(" ")
+        negative_code = instantiate(destination, "primary")
+        if case == "input_drift":
+            source = negative_code.read_text(encoding="utf-8")
+            marker = "stage = hsk_stage_run(entrypoint, RUN_CONFIG, bindings);"
+            source = source.replace(marker, marker + "\nfid=fopen(bindings.model,'a'); assert(fid>=0); fwrite(fid,' '); fclose(fid);", 1)
+            negative_code.write_text(source, encoding="utf-8", newline="\n")
         elif case == "missing_input":
             (destination / "input.json").unlink()
 
 
 def prepare_preprocessed(root: Path) -> None:
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    fixture = load_module("native_preprocessing_fixture", "tests/test_solver_backend_preprocessing.py")
-    state, digest = fixture.prepare_native_preprocessing(root)
+    root = Path(root).resolve()
+    from tests.test_solver_backend_preprocessing import MODEL_ROLE, prepare_native_preprocessing
+    state, digest = prepare_native_preprocessing(root)
     (root / "synthetic_fixture.json").write_text(json.dumps({
         "fixture": "solver_backend_native_v1", "purpose": "repository_test"}), encoding="utf-8")
     (root / "preprocessing_native_fixture.json").write_text(json.dumps({
         "preprocessing": state["preprocessing"], "workbook_sha256": digest,
-        "upstream_is_synthetic_receipt_fixture": True, "python_preprocessing_executed": False,
+        "python_preprocessing_executed": True,
     }, ensure_ascii=False), encoding="utf-8")
-    code = instantiate(root, "primary", data_paths=["数据预处理/数据预处理结果.xlsx"],
-                       data_sha256=digest, data_identity_mode="preprocessing_workbook")
+    code = instantiate(root, "primary", input_roles=[MODEL_ROLE])
     state["project"]["current_phase"] = "solve_validate"
     state["execution"] = {"solver_backend": "matlab",
                           "solver_backend_selection_reason": "Synthetic whole-project native workbook integration"}
     state["subproblems"]["Q1"].update(
         selected_model="a*x=b", capabilities={"requires_equilibrium_residual": True},
-        code=code.relative_to(root).as_posix(), primary_code_sha256=file_hash(code), data_hash=digest,
+        code=code.relative_to(root).as_posix(), primary_code_sha256=file_hash(code),
         result_quality_status="pending", result_analysis_status="pending",
         primary_execution_status="awaiting_user_execution",
         solver_execution={"primary": stage_state(root, "primary", code)})
@@ -307,6 +283,7 @@ def prepare_preprocessed(root: Path) -> None:
 
 
 def verify(root: Path, stage: str) -> None:
+    root = Path(root).resolve()
     runtime_report = json.loads((root / f"{stage}_matlab_report.json").read_text(encoding="utf-8"))
     assert runtime_report["actual_matlab_execution"] is True and runtime_report["status"] == "passed"
     assert runtime_report["matlab_release"]
@@ -314,15 +291,19 @@ def verify(root: Path, stage: str) -> None:
     io = result_io
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
-    workbook = root / QUESTION / ("问题一求解结果.xlsx" if stage == "primary" else "问题一结果深化分析.xlsx")
+    candidate = Path(runtime_report["workbook"]).resolve()
+    assert candidate.is_relative_to(root / "_candidates")
+    issues, workbook, state = promote_stage(root, candidate)
+    assert not issues, issues
+    entry = state["subproblems"]["Q1"]
     code = root / entry["code" if stage == "primary" else "result_analysis_code"]
     config, issues = receipt.configuration_map(workbook)
     if issues:
         raise AssertionError(issues)
     assert config["solver_backend"] == "matlab"
-    assert config["run_receipt_version"] == "1.1.0"
+    assert config["run_receipt_version"] == "2.0.0"
     assert config["code_sha256"] == file_hash(code)
-    assert config["code_bundle_sha256"] == reference_digest(root, [code.relative_to(root).as_posix()])
+    assert config["code_bundle_sha256"] == stage_state(root, stage, code)["bundle_sha256"]
     io.validate_workbook_file(workbook, "solution" if stage == "primary" else "result_analysis",
                               capabilities=entry["capabilities"] if stage == "primary" else {})
     issues = receipt.validate_one(root, workbook, state, True)
@@ -336,7 +317,6 @@ def verify(root: Path, stage: str) -> None:
             assert values["绝对方程残差"] <= 1e-10
             assert book["状态明细"]["A2"].value == "0001"
         else:
-            assert config["ordinary_experiment_protocol_version"] == "1.0.0"
             check_ordinary_experiments(book, {"SENS-Q1-SIGN": [4, 3, 2], "SENS-Q1-CHANGE": [1, 0, 1]},
                                        {"SENS-Q1-SIGN": True, "SENS-Q1-CHANGE": True})
     finally:
@@ -355,6 +335,14 @@ def verify(root: Path, stage: str) -> None:
     if stage == "primary" and not (root / "preprocessing_native_fixture.json").exists():
         assert runtime_report["answer_delivery_probe"] == "baseline_ties_precision_passed"
         assert runtime_report["reader_artifact_probe"] == "current_paths_and_retired_artifacts_passed"
+        assert runtime_report["producer_context_probe"] == "current_offline_and_first_write_rejections_passed"
+        context_manifest = json.loads((root / "context-cases.json").read_text(encoding="utf-8"))
+        assert set(runtime_report["producer_context_cases"]) == {row["name"] for row in context_manifest}
+        for row in context_manifest:
+            folder = root / row["project"]
+            candidates = list((folder / "_candidates").glob("*/问题一求解结果.xlsx"))
+            assert len(candidates) == int(row["allowed"]) * (2 if row["repeat"] else 1), row["name"]
+            assert not (folder / "问题一求解/问题一求解结果.xlsx").exists()
         reader_root = root / "reader-artifacts"
         for directory, primary_value, analysis_value in (
             ("current/问题一求解", 11, 23),
@@ -383,7 +371,9 @@ def verify(root: Path, stage: str) -> None:
     if (root / "preprocessing_native_fixture.json").exists():
         baseline = json.loads((root / "preprocessing_native_fixture.json").read_text(encoding="utf-8"))
         assert state["preprocessing"] == baseline["preprocessing"]
-        assert config["data_sha256"] == baseline["workbook_sha256"]
+        member, = json.loads(config["input_members"])
+        assert member["byte_sha256"] == baseline["workbook_sha256"]
+        assert baseline["python_preprocessing_executed"] is True
         assert file_hash(root / "数据预处理/数据预处理结果.xlsx") == baseline["workbook_sha256"]
         assert runtime_report["preprocessing_workbook_unchanged"]
     save_state(root, state)
@@ -409,19 +399,21 @@ def verify(root: Path, stage: str) -> None:
 
 
 def verify_approved_primary_quality(root: Path, runtime_report: dict, receipt) -> None:
+    root = Path(root).resolve()
     project = root / "approved-primary-quality"
     workbook = project / QUESTION / "问题一求解结果.xlsx"
-    assert Path(runtime_report["approved_primary_quality_workbook"]).resolve() == workbook.resolve()
+    candidate = Path(runtime_report["approved_primary_quality_workbook"]).resolve()
+    issues, official, _ = promote_stage(project, candidate)
+    assert not issues and official == workbook, issues
     state = yaml.safe_load((project / "state/project_state.yaml").read_text(encoding="utf-8"))
     code = project / QUESTION / "q1_solver.m"
     delivered = json.loads(CONFIG.search(code.read_text(encoding="utf-8")).group(1))
     config, issues = receipt.configuration_map(workbook)
     assert not issues, issues
-    assert config["run_receipt_version"] == "1.3.0"
-    assert config["primary_quality_protocol_version"] == "1.1.0"
+    assert config["run_receipt_version"] == "2.0.0"
     assert config["primary_quality_spec_sha256"] == delivered["primary_quality_spec_sha256"]
-    assert json.loads(config["data_paths"]) == delivered["data_paths"]
-    assert config["data_identity_mode"] == delivered.get("data_identity_mode", "combined")
+    member, = json.loads(config["input_members"])
+    assert member["role"] == "model" and member["byte_sha256"] == file_hash(project / "input.json")
     book = openpyxl.load_workbook(workbook, data_only=True)
     try:
         assert book["主结果质量门"]["J1"].value == "单位"
@@ -440,18 +432,21 @@ def verify_approved_primary_quality(root: Path, runtime_report: dict, receipt) -
 
 
 def verify_execution_scale(root: Path, runtime_report: dict, receipt) -> None:
+    root = Path(root).resolve()
     project = root / "execution-scale"
     workbook = project / QUESTION / "问题一求解结果.xlsx"
-    assert Path(runtime_report["execution_scale_workbook"]).resolve() == workbook.resolve()
+    candidate = Path(runtime_report["execution_scale_workbook"]).resolve()
+    issues, official, _ = promote_stage(project, candidate)
+    assert not issues and official == workbook, issues
     code = project / QUESTION / "q1_solver.m"
     delivered = json.loads(CONFIG.search(code.read_text(encoding="utf-8")).group(1))
     config, issues = receipt.configuration_map(workbook)
     assert not issues, issues
-    assert config["run_receipt_version"] == "1.4.0"
+    assert config["run_receipt_version"] == "2.0.0"
     assert config["execution_scale_plan_sha256"] == delivered["execution_scale_plan_sha256"]
     assert config["primary_quality_spec_sha256"] == delivered["primary_quality_spec_sha256"]
-    assert json.loads(config["data_paths"]) == delivered["data_paths"]
-    assert config["data_identity_mode"] == delivered.get("data_identity_mode", "combined")
+    member, = json.loads(config["input_members"])
+    assert member["role"] == "model" and member["byte_sha256"] == file_hash(project / "input.json")
     book = openpyxl.load_workbook(workbook, data_only=True)
     try:
         rows = list(book["重复试验结果"].values)
@@ -470,6 +465,7 @@ def verify_execution_scale(root: Path, runtime_report: dict, receipt) -> None:
 
 
 def prepare_analysis(root: Path, *, tolerance: float | None = None) -> None:
+    root = Path(root).resolve()
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
     assert entry["primary_execution_status"] == "accepted"
@@ -478,8 +474,8 @@ def prepare_analysis(root: Path, *, tolerance: float | None = None) -> None:
     if tolerance is not None:
         updates["tolerance"] = tolerance
     if state["preprocessing"]["decision"] == "project_level":
-        updates.update(data_identity_mode="preprocessing_workbook", data_paths=["数据预处理/数据预处理结果.xlsx"],
-                       data_sha256=file_hash(root / "数据预处理/数据预处理结果.xlsx"))
+        from tests.test_solver_backend_preprocessing import MODEL_ROLE
+        updates["input_roles"] = [MODEL_ROLE]
     code = instantiate(root, "analysis", **updates)
     entry.update(result_analysis_requirement_reason="Test the declared coefficient range", analysis_methods=["参数敏感性"],
                  result_analysis_code=code.relative_to(root).as_posix(), analysis_code_sha256=file_hash(code),
@@ -489,15 +485,18 @@ def prepare_analysis(root: Path, *, tolerance: float | None = None) -> None:
 
 
 def require_synthetic_fixture(root: Path) -> None:
+    root = Path(root).resolve()
     marker = json.loads((root / "synthetic_fixture.json").read_text(encoding="utf-8"))
     assert marker["fixture"] == "solver_backend_native_v1" and marker["purpose"] == "repository_test"
 
 
 def prepare_negative_analysis(root: Path) -> None:
+    root = Path(root).resolve()
     require_synthetic_fixture(root)
     project = root / NEGATIVE_ANALYSIS
     for name in ("synthetic_fixture.json", "input.json", "state/project_state.yaml",
-                 f"{QUESTION}/q1_solver.m", f"{QUESTION}/问题一求解结果.xlsx"):
+                 f"{QUESTION}/q1_solver.m", f"{QUESTION}/hsk_stage_run.m", f"{QUESTION}/hsk_read_roles.m",
+                 f"{QUESTION}/问题一求解结果.xlsx"):
         target = project / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / name, target)
@@ -506,6 +505,7 @@ def prepare_negative_analysis(root: Path) -> None:
 
 
 def run_negative_analysis(root: Path, matlab_command: str) -> None:
+    root = Path(root).resolve()
     project = root / NEGATIVE_ANALYSIS
     require_synthetic_fixture(project)
     folder = project / QUESTION
@@ -516,21 +516,33 @@ def run_negative_analysis(root: Path, matlab_command: str) -> None:
     quote = str(code.parent).replace("'", "''")
     # MATLAB resolves the current directory first. Launch beside the delivered file in a fresh process.
     expression = (f"cd('{quote}'); a=which('q1_analysis'); b=fullfile(pwd,'q1_analysis.m'); "
-                  "assert(strcmp(a,b) || (ispc && strcmpi(a,b))); q1_analysis();")
+                  "assert(strcmp(a,b) || (ispc && strcmpi(a,b))); "
+                  f"q1_analysis(struct('model','{str(project / 'input.json').replace(chr(39),chr(39)*2)}'));")
     process = subprocess.run([matlab_command, "-batch", expression], capture_output=True, encoding="utf-8",
                              errors="replace", timeout=300)
     (project / "analysis_native.log").write_text(process.stdout + process.stderr, encoding="utf-8")
     assert process.returncode == 0, process.stdout + process.stderr
     assert file_hash(primary) == file_hash(root / QUESTION / primary.name) == baseline_hash
-    workbook = folder / "问题一结果深化分析.xlsx"
+    candidate, = (project / "_candidates").glob("*/问题一结果深化分析.xlsx")
+    workbook = candidate
     state = yaml.safe_load((project / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
+    primary_binding = dict(entry["solver_execution"]["primary"])
+    primary_validated = {key: entry["validated_artifact_hashes"][key]
+                         for key in ("primary_code", "solution_workbook", "data")}
     # The validator distinguishes a completed counterexample from an invalid receipt.
-    receipt = load_module("native_negative_receipt", "scripts/validate_user_execution.py")
-    issues = receipt.validate_one(project, workbook, state, True)
+    issues, _, state = promote_stage(project, candidate)
+    entry = state["subproblems"]["Q1"]
     assert issues == ["存在核心结论未保持"], issues
     assert entry["analysis_execution_status"] == entry["result_analysis_status"] == "redo_required"
-    assert entry["primary_execution_status"] == "accepted"
+    assert entry["primary_execution_status"] == entry["result_quality_status"] == "pending"
+    assert entry["status"] == "designed" and state["project"]["current_phase"] == "solve_validate"
+    assert {key: entry["validated_artifact_hashes"][key] for key in primary_validated} == primary_validated
+    assert entry["solver_execution"]["primary"] == primary_binding
+    assert file_hash(primary) == baseline_hash
+    assert not (folder / "问题一结果深化分析.xlsx").exists()
+    original = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
+    assert original["subproblems"]["Q1"]["primary_execution_status"] == "accepted"
     with workbook.open("rb") as stream:
         book = openpyxl.load_workbook(stream, read_only=True, data_only=True)
         try:
@@ -539,10 +551,10 @@ def run_negative_analysis(root: Path, matlab_command: str) -> None:
             assert type(observed["SENS-Q1-CHANGE"][1]) in (int, float)
         finally:
             book.close()
-    save_state(project, state)
 
 
 def deliver(root: Path, stage: str, matlab_command: str) -> None:
+    root = Path(root).resolve()
     require_synthetic_fixture(root)
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
@@ -568,7 +580,7 @@ def deliver(root: Path, stage: str, matlab_command: str) -> None:
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
     assert entry[f"{stage}_execution_status"] == "awaiting_user_execution"
-    assert entry["solver_execution"][stage]["bundle_sha256"] == reference_digest(root, [script])
+    assert entry["solver_execution"][stage]["bundle_sha256"] == stage_state(root, stage, root / script)["bundle_sha256"]
     assert "validated_bundle_sha256" not in entry["solver_execution"][stage]
     if stage == "analysis" and (root / NEGATIVE_ANALYSIS).is_dir():
         deliver(root / NEGATIVE_ANALYSIS, stage, matlab_command)
@@ -583,8 +595,8 @@ class SolverBackendFixtureTests(unittest.TestCase):
         from validate_user_execution import analysis_passed
         import stage_code
 
-        template = ROOT / "templates/code/starter/q1_analysis.py"
-        matlab = ROOT / "templates/code/matlab/q1_analysis.m"
+        template = ROOT / "templates/code/current/q1_analysis.py"
+        matlab = ROOT / "templates/code/current/q1_analysis.m"
         expected_plan = stage_code.parse_stage_config(matlab, "matlab")[1]["ordinary_experiments"]
         for rhs in (6, 0):
             with self.subTest(right_hand_side=rhs), tempfile.TemporaryDirectory() as temp:
@@ -602,16 +614,10 @@ class SolverBackendFixtureTests(unittest.TestCase):
                 (root / "input.json").write_text(json.dumps({
                     "coefficient": 2, "right_hand_side": rhs, "sensitivity_coefficients": [1.5, 2, 3],
                 }), encoding="utf-8")
-                script = folder / "问题一结果深化分析.py"
-                source = template.read_text(encoding="utf-8").replace("__ACCEPTED_PRIMARY_SHA256__", file_hash(primary))
-                script.write_text(source.replace("__DATA_SHA256__", reference_digest(root, ["input.json"])),
-                                  encoding="utf-8", newline="\n")
-                config = stage_code.parse_stage_config(script, "python")[1]
+                script, config, _ = instantiate_stage(root, template, QUESTION + "/问题一结果深化分析.py",
+                    updates={"primary_workbook_sha256": file_hash(primary)})
                 self.assertEqual(config["ordinary_experiments"], expected_plan)
-                process = subprocess.run([sys.executable, str(script)], cwd=root, capture_output=True,
-                                         encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
-                self.assertEqual(process.returncode, 0, process.stderr)
-                workbook = root / config["expected_workbook"]
+                workbook = run_python_stage(root, script, {"model": root / "input.json"})
                 result_io.validate_workbook_file(workbook, "result_analysis", analysis_methods=["参数敏感性"],
                                                  ordinary_experiments=expected_plan)
                 observed_status = analysis_passed(workbook, ordinary_experiments=expected_plan)
@@ -623,9 +629,9 @@ class SolverBackendFixtureTests(unittest.TestCase):
                                                          "SENS-Q1-CHANGE": [1, 0, 1] if rhs else [0, 0, 0]},
                                                    {"SENS-Q1-SIGN": bool(rhs), "SENS-Q1-CHANGE": bool(rhs)})
                         receipt = dict(list(book["运行配置"].values)[1:])
-                        self.assertEqual(receipt["ordinary_experiment_protocol_version"], "1.0.0")
+                        self.assertEqual(receipt["run_receipt_version"], "2.0.0")
                         self.assertEqual(receipt["code_sha256"], file_hash(script))
-                        self.assertEqual(receipt["code_bundle_sha256"], reference_digest(root, [script.relative_to(root).as_posix()]))
+                        self.assertEqual(receipt["code_bundle_sha256"], stage_state(root, "analysis", script)["bundle_sha256"])
                         self.assertEqual(receipt["primary_workbook_sha256"], file_hash(primary))
                     finally:
                         book.close()
@@ -637,30 +643,33 @@ class SolverBackendFixtureTests(unittest.TestCase):
             prepare(root)
             source = (root / QUESTION / "q1_solver.m").read_text(encoding="utf-8")
             config = json.loads(CONFIG.search(source).group(1))
-            self.assertEqual(config["data_sha256"], reference_digest(root, ["input.json"]))
+            self.assertEqual(config["input_roles"], [{"role": "model", "kind": "raw", "format": "bytes"}])
             self.assertEqual(config["solver_backend"], "matlab")
-            self.assertFalse(list(root.rglob("*.xlsx")))
+            self.assertEqual([path.relative_to(root).as_posix() for path in root.rglob("*.xlsx")],
+                ["context-cases/raw_named_attachment/结果数据表/问题一/问题一求解结果.xlsx"])
+            self.assertFalse(list(root.rglob("_candidates")))
+            self.assertTrue(all(file_hash(root / row["path"]) == row["sha256"] for row in config["code_dependencies"]))
             self.assertEqual((root / "r2-answers/input.json").read_bytes(), (R2_FIXTURE / "input.json").read_bytes())
-            writer = (ROOT / "templates/code/matlab/q1_solver.m").read_text(encoding="utf-8")
+            writer = (ROOT / "templates/code/current/hsk_stage_run.m").read_text(encoding="utf-8")
             self.assertTrue((root / "r2_answer_probe.m").read_text(encoding="utf-8").endswith(
                 writer[writer.index("function write_workbook("):]))
             self.assertTrue((root / "negative/nonfinite_result" / QUESTION / "q1_solver.m").is_file())
             approved_code = root / "approved-primary-quality" / QUESTION / "q1_solver.m"
             approved = json.loads(CONFIG.search(approved_code.read_text(encoding="utf-8")).group(1))
-            self.assertEqual(approved["run_receipt_protocol_version"], "1.3.0")
-            self.assertEqual(approved["primary_quality_protocol_version"], "1.1.0")
+            self.assertEqual(approved["run_receipt_protocol_version"], "2.0.0")
             self.assertRegex(approved["primary_quality_spec_sha256"], r"^[0-9a-f]{64}$")
             scale_source = root / "execution-scale" / QUESTION / "q1_solver.m"
             scale = json.loads(CONFIG.search(scale_source.read_text(encoding="utf-8")).group(1))
-            self.assertEqual(scale["run_receipt_protocol_version"], "1.4.0")
+            self.assertEqual(scale["run_receipt_protocol_version"], "2.0.0")
             self.assertEqual(scale["execution_scale_plan"], {"axis": "repetitions", "count": 1, "mode": "exact"})
             self.assertRegex(scale["execution_scale_plan_sha256"], r"^[0-9a-f]{64}$")
 
     def test_analysis_template_does_not_call_primary_or_write_its_workbook(self):
-        source = (ROOT / "templates/code/matlab/q1_analysis.m").read_text(encoding="utf-8")
+        source = (ROOT / "templates/code/current/q1_analysis.m").read_text(encoding="utf-8")
         self.assertNotIn("q1_solver(", source)
         self.assertIn("primary_workbook_sha256", source)
-        self.assertIn("workbook ~= primary", source)
+        self.assertIn("stage.finish(sheets)", source)
+        self.assertIn("workbook = stage.output", source)
 
 
 @unittest.skipUnless(os.environ.get("HSK_MATLAB_SOLVER_OUTPUT"), "real MATLAB outputs were not supplied")

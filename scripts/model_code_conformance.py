@@ -154,8 +154,8 @@ def _source_snapshot(root: Path, question: str, stage: str, state: dict, entry: 
             or config.get("problem_name") != code.problem_name
             or not execution_protocol.is_source_receipt(config.get("run_receipt_protocol_version"))):
         raise ConformanceError("stage/source/config backend, question or protocol mismatch")
-    if execution_protocol.auxiliary_config_issues(config):
-        raise ConformanceError("incomplete auxiliary input protocol in source declaration")
+    if execution_protocol.current_format_issues(config):
+        raise ConformanceError("source declaration does not use the current receipt format")
     dependencies = config.get("code_dependencies", [])
     if not isinstance(dependencies, list) or len(dependencies) + 1 > limits["source_files"]:
         raise ConformanceError("source dependency count is invalid or exceeds budget")

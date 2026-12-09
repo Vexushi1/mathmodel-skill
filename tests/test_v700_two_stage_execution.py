@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-import test_user_execution_contract as execution_fixtures
+from tests import test_user_execution_contract as execution_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,7 +41,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_code_delivery_updates_only_target_question(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             code = fixture.make_project(root)
             state = self.read_state(root)
@@ -57,7 +57,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_analysis_change_invalidates_only_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             fixture.accept_primary(root, primary)
@@ -68,7 +68,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             CODE.update_state(root, cfg, analysis)
             workbook = fixture.make_analysis_workbook(root, analysis)
             state = self.read_state(root)
-            self.assertEqual(execution_fixtures.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             self.write_state(root, state)
             fixture.write_code(analysis, fixture.config("analysis", "问题一结果深化分析.xlsx"), marker=1)
             issues, cfg = CODE.validate_script(root, analysis, "analysis")
@@ -82,7 +82,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_primary_change_invalidates_primary_and_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             state = self.read_state(root)
@@ -96,7 +96,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             CODE.update_state(root, cfg, analysis)
             workbook = fixture.make_analysis_workbook(root, analysis)
             state = self.read_state(root)
-            self.assertEqual(execution_fixtures.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             state["project"]["current_phase"] = "solve_validate"
             self.write_state(root, state)
             fixture.write_code(primary, fixture.config("primary", "问题一求解结果.xlsx"), marker=1)

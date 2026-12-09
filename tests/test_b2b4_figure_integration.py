@@ -45,7 +45,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
     def setUp(self):
         fixture.FigureCaptionNumericTests.setUp(self)
         self.state['paper_framework']['claim_consumption_policy'].update(
-            protocol_version='1.3.0', mode='enforce_latex_text_and_figure_chain',
+            protocol_version='2.0.0',
             required_consumptions=[{
                 'claim_id': 'answer_claim',
                 'fragment_kinds': ['abstract_claim', 'question_result_text', 'figure_or_table_claim'],
@@ -118,12 +118,13 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         pdf = self.latex / 'main.pdf'
         package = self.root / 'submission.zip'
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': packager.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf',
                                'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest()}]}
         with zipfile.ZipFile(package, 'w') as archive:
             archive.writestr('submission_manifest.yaml', yaml.safe_dump(manifest))
             archive.write(pdf, 'final_latex/main.pdf')
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])):
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])):
             package_report = package_validator.validate_package(self.root, package)
         self.assertEqual(package_report['status'], 'passed', package_report)
 
@@ -151,6 +152,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         pdf = self.latex / 'main.pdf'
         package = self.root / 'submission.zip'
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': packager.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf',
                                'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest()}]}
         with zipfile.ZipFile(package, 'w') as archive:
@@ -176,7 +178,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         with patch.object(synchronizer, 'contract_preflight_issues', return_value=[]), \
                 patch.object(synchronizer, '_scope_artifact_issues', return_value=[]):
             report = synchronizer.synchronize(self.root, write=False, delivery_scope='latex')
-        self.assertEqual(report['claim_figure_gate']['status'], 'passed', report)
+        self.assertEqual(report['claim_paper_gate']['status'], 'passed', report)
         self.assertNotIn('claim_text_gate', report)
 
     def test_formal_sync_preserves_current_v5_proof_sources(self):
@@ -198,7 +200,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
                 patch.object(synchronizer, '_scope_artifact_issues', return_value=[]):
             report = synchronizer.synchronize(self.root, write=True, delivery_scope='latex')
         self.assertEqual(report['status'], 'passed', report['issues'])
-        self.assertEqual(report['claim_figure_gate']['status'], 'passed', report)
+        self.assertEqual(report['claim_paper_gate']['status'], 'passed', report)
         self.assertFalse(report['state_write_performed'], report)
         self.assertEqual((self.root / 'state/project_state.yaml').read_bytes(), state_before)
         self.assertEqual((self.root / '模型论文框架.md').read_bytes(), framework_before)

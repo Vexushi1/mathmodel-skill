@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 import hashlib
+from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
 import zipfile
 import zlib
@@ -18,6 +20,10 @@ import openpyxl
 import yaml
 
 from tests import test_b2b4_figure_integration as figure_fixture
+from tests.conformance_a2_smoke import run_smoke
+from tests.current_package_fixture import attach_package_paper
+from tests.current_paper_fixture import add_sync_metadata
+from tests.claim_evidence_smoke import analysis_selector
 from tests.claim_fixture import answer_record
 from tests.test_model_code_conformance import bytes_in, save
 from tests.test_sync_project import capabilities
@@ -35,18 +41,48 @@ from project_transaction import LOCK_RELATIVE_PATH
 
 class B2b5ContinuousAcceptanceTests(unittest.TestCase):
     save_projection = figure_fixture.FigureFormalChainIntegrationTests.save_projection
-    set_caption = figure_fixture.FigureFormalChainIntegrationTests.set_caption
+
+    def set_caption(self, caption: str, optional: str = '') -> None:
+        binding = self.state['paper_framework']['claim_consumption_policy']['figure_bindings'][0]
+        fragment = next(row for row in self.fragments if row['id'] == binding['fragment_id'])
+        path = self.root / fragment['source_file']
+        text = path.read_text(encoding='utf-8')
+        start = text.index('\\caption')
+        end = text.index('\n', start)
+        path.write_text(text[:start] + f'\\caption{optional}{{{caption}}}' + text[end:], encoding='utf-8')
+        cells = self.registry_row.split('|')
+        cells[2] = f' {caption} '
+        self.registry_row = '|'.join(cells)
+        self.save_projection()
 
     @classmethod
     def setUpClass(cls):
-        figure_fixture.FigureFormalChainIntegrationTests.setUpClass.__func__(cls)
+        cls.seed_temp = tempfile.TemporaryDirectory(prefix='current-b12-')
+        cls.addClassCleanup(cls.seed_temp.cleanup)
+        cls.seed = Path(cls.seed_temp.name).resolve()
+        run_smoke(cls.seed, 'python')
 
     @classmethod
     def tearDownClass(cls):
-        figure_fixture.FigureFormalChainIntegrationTests.tearDownClass.__func__(cls)
+        cls.seed_temp.cleanup()
 
     def setUp(self):
-        figure_fixture.FigureFormalChainIntegrationTests.setUp(self)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        shutil.copytree(self.seed, self.root, dirs_exist_ok=True, ignore=shutil.ignore_patterns('_candidates'))
+        self.state = yaml.safe_load((self.root / 'state/project_state.yaml').read_bytes())
+        entry = self.state['subproblems']['Q1']
+        for holder in (self.state['preprocessing'], *entry['solver_execution'].values()):
+            for member in holder['input_members']:
+                member['distributable'] = True
+        save(self.root, self.state)
+        self.state = attach_package_paper(self.root, 1, value='4')
+        add_sync_metadata(self.root, self.state)
+        self.latex = self.root / 'final_latex'
+        self.fragments = self.state['paper_framework']['paper_fragments']
+        self.registry_row = next(line for line in (self.root / '模型论文框架.md').read_text(encoding='utf-8').splitlines()
+                                 if line.startswith('| Q1_F01 |'))
         self.state.update(
             requirements={'total': 0, 'completed': [], 'pending': []}, decisions={},
             variables={'locked': [], 'source': {}}, risks=[],
@@ -73,9 +109,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         # follow a new section, so claim edits cannot change its identity.
         path = self.root / '模型论文框架.md'
         text = path.read_text(encoding='utf-8')
-        text = text.replace('# 模型论文框架\n', '# 模型论文框架\n\n'
-                            '> 本文件只保留当前有效版本。\n\n'
-                            '## 当前有效口径\n\n## 各问模型与结果\n', 1)
+        text = text.replace('待求解。', '已验收解为 4。')
         text = text.split('### Paper Fragment Dependency Map', 1)[0]
         text += ('\n## 待办与缺口\n\n'
                  '### Terminology Registry\n\n### Numeric Profile\n\n')
@@ -85,14 +119,17 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         source = auxiliary['sources'][0]
         source['id'] = 'auxiliary'
         claim = auxiliary['claims'][0]
-        claim.update(id='aux_claim', text='The synthetic local stability estimate is 100.',
+        claim.update(id='aux_claim', text='The synthetic local stability estimate is 4.',
                      numeric_profile_id='N98')
         claim['evidence'][0]['ref'] = 'source:auxiliary'
-        claim['assertion'].update(evidence_ref='source:auxiliary', value='100.0',
+        claim['assertion'].update(evidence_ref='source:auxiliary', value='4.0', unit='无量纲',
                                   display_location='abstract')
+        selected = deepcopy(self.state)
+        selected['paper_framework']['claim_evidence']['sources'] = [source]
+        analysis_selector(self.root, selected)
         framework['claim_evidence']['sources'].append(source)
         framework['claim_evidence']['claims'].append(claim)
-        framework['numeric_profile'][1].update(abstract_decimals=1, body_decimals=2)
+        framework['numeric_profile'][1].update(unit='无量纲', abstract_decimals=1, body_decimals=2)
         framework['claim_consumption_policy']['required_consumptions'].append({
             'claim_id': 'aux_claim', 'fragment_kinds': ['abstract_claim', 'question_result_text'],
         })
@@ -104,8 +141,8 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
             self.fragments.append({'id': identifier, 'kind': kind, 'scope': 'Q1',
                                    'depends_on': [dependency], 'anchor': anchor,
                                    'source_file': f'final_latex/{filename}.tex', 'status': 'current'})
-        (self.latex / 'aux_abstract.tex').write_text('Auxiliary: 100.0.\n', encoding='utf-8')
-        (self.latex / 'aux_body.tex').write_text('Stability: 100.00 at the tested coefficient.\n',
+        (self.latex / 'aux_abstract.tex').write_text('Auxiliary: 4.0.\n', encoding='utf-8')
+        (self.latex / 'aux_body.tex').write_text('Stability: 4.00 at the tested coefficient.\n',
                                                encoding='utf-8')
         (self.latex / 'aux_context.tex').write_text('Context: the local stability assessment.\n',
                                                   encoding='utf-8')
@@ -142,7 +179,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.numerical_before = self.numerical_snapshot()
 
     def tearDown(self):
-        figure_fixture.FigureFormalChainIntegrationTests.tearDown(self)
+        self.temp.cleanup()
 
     def reload(self):
         self.state = yaml.safe_load((self.root / 'state/project_state.yaml').read_text(encoding='utf-8'))
@@ -186,10 +223,10 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
             'id': 'E12', 'method_or_source': 'Synthetic accepted coefficient analysis',
             'target_claim': target, 'disposition': action,
             'key_finding': ('One tested coefficient does not justify the auxiliary stability wording.'
-                            if auxiliary else 'Synthetic review challenges the registered direct-answer claim.'),
+                            if auxiliary else 'The direct-answer wording exceeds the accepted scope.'),
             'required_action': ('rewrite the auxiliary claim to the selected tested coefficient only'
-                                if auxiliary else 'rewrite the challenged answer after a dedicated model review'),
-            'status': 'current',
+                                if auxiliary else 'rewrite the answer wording within its accepted scope'),
+            'status': 'current', 'impact_scope': 'auxiliary_wording',
         }]
         save(self.root, self.state)
 
@@ -256,7 +293,8 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.assertTrue((self.root / LOCK_RELATIVE_PATH).is_file())
         files = packager.reproducibility_files(self.root, output)
         self.assertNotIn(self.root / LOCK_RELATIVE_PATH, files)
-        manifest = packager.build_manifest(self.root, files, kind='reproducibility', metadata={})
+        manifest = packager.build_manifest(self.root, files, kind='reproducibility', metadata={
+            'input_roles': packager.package_role_inputs(self.root, self.state)[0]})
         self.assertNotIn(LOCK_RELATIVE_PATH, {record['path'] for record in manifest['files']})
         with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
             for path in files:
@@ -291,7 +329,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
 
         report = synchronizer.synchronize(self.root, write=True, delivery_scope='latex')
         self.assertTrue(report['state_write_performed'], report['issues'])
-        self.assertEqual(report['claim_figure_gate']['status'], 'failed')
+        self.assertEqual(report['claim_paper_gate']['status'], 'failed')
         self.assertEqual(report['claim_stale_fragments'], affected)
         self.assertEqual(report['stale_questions'], [])
         self.reload()
@@ -316,8 +354,8 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         # Explicit synthetic author review: revise the wording and confirm all
         # affected rows. This is fixture input, never an automatic repair API.
         self.state['paper_framework']['claim_evidence']['claims'][1]['text'] = (
-            'The synthetic result at the selected coefficient is 100.')
-        (self.latex / 'aux_body.tex').write_text('Stability: 100.00 for the selected coefficient only.\n',
+            'The synthetic result at the selected coefficient is 4.')
+        (self.latex / 'aux_body.tex').write_text('Stability: 4.00 for the selected coefficient only.\n',
                                                encoding='utf-8')
         (self.latex / 'aux_context.tex').write_text('Context: no claim about untested coefficients.\n',
                                                   encoding='utf-8')
@@ -360,7 +398,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.assertEqual(bytes_in(self.root), before)
         report = synchronizer.synchronize(self.root, write=True, delivery_scope='latex')
         self.assertTrue(report['state_write_performed'], report['issues'])
-        self.assertEqual(report['claim_figure_gate']['status'], 'failed')
+        self.assertEqual(report['claim_paper_gate']['status'], 'failed')
         self.assertEqual(report['invalidated_claim_ids'], ['aux_claim'])
         self.assertEqual(report['claim_stale_fragments'], affected)
         self.assertEqual(report['stale_questions'], [])
@@ -376,7 +414,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
     def test_real_xelatex_b12_repair_regenerates_current_figure_and_package_proof(self):
         self.exercise_auxiliary_repair('reject', real_compile=True)
 
-    def test_core_claim_disposition_stales_its_figure_and_all_registered_consumptions(self):
+    def test_answer_wording_disposition_stales_its_figure_and_all_registered_consumptions(self):
         """Verify dependency targeting only, not acceptance of a revised core model."""
         original = self.statuses()
         affected = ['paper.abstract.q1', 'paper.figure.q1', 'paper.result.q1']

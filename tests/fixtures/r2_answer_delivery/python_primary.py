@@ -24,14 +24,18 @@ def solve(payload, scenario):
         events.append([station, "已触发" if triggered else "未触发", triggered[0] if triggered else None,
                        "达到阈值" if triggered else "全部采样值低于阈值"])
     network_peak = max(sum(row[index] for row in values) for index in range(len(times)))
+    covered = len({row[1] for row in peaks})
     return {
         "运行配置": [["项目", "值"], ["execution_owner", "user"],
                  ["execution_profile", "full_fidelity"], ["stage", "primary"]],
         "核心指标": [["指标", "数值"], ["全网峰值", network_peak]],
         "数据审计": [["等级", "检查项", "信息", "处理方式"],
                  ["Info", "事件时刻", "未触发事件的时刻缺失", "保留空值、状态与原因"]],
-        "主结果质量门": [["检查项", "是否通过", "证据"],
-                   ["逐站峰值", len({row[1] for row in peaks}) == len(payload["stations"]), "每站保留全部并列峰时"]],
+        "主结果质量门": [["Verification ID", "检查项", "是否通过", "证据", "判定关系",
+                       "阈值或容差", "实际值", "证据工作表", "阈值来源"],
+                   ["PQ-Q1-01", "逐站峰值覆盖", covered >= len(payload["stations"]),
+                    "由峰值表重数站点", ">=", len(payload["stations"]), covered,
+                    "站点峰值", "mathematical_definition"]],
         "站点峰值": [["记录键", "站点", "峰值", "时刻", "单位", "时间单位"], *peaks],
         "执行停止证据": [["迭代或样本数", "指标", "数值", "单位"],
                     [len(times), "末采样时刻", times[-1], "s"]],

@@ -1,4 +1,4 @@
-"""End-to-end acceptance for the B2 1.5 selected-paper claim chain.
+"""End-to-end acceptance for the current selected-paper claim chain.
 
 These tests keep the existing synthetic accepted workbook and Figure-source
 chain.  They change only the selected paper carrier so the new protocol is
@@ -24,11 +24,11 @@ from tests import test_b2b4_formal_figure_gate as legacy_fixture  # noqa: E402
 from tests.test_model_code_conformance import save  # noqa: E402
 
 
-SELECTED_PAIR = ("1.5.0", "enforce_selected_paper_claim_chain")
+SELECTED_PAIR = ("2.0.0", None)
 
 
 class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
-    """Reuse the accepted B1/Figure fixture with the 1.5 LaTeX carrier."""
+    """Reuse the accepted B1/Figure fixture with the current LaTeX carrier."""
 
     save_projection = legacy_fixture.B2b4FormalFigureGateTests.save_projection
     set_caption = legacy_fixture.B2b4FormalFigureGateTests.set_caption
@@ -46,12 +46,11 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
             protocol_version=SELECTED_PAIR[0],
-            mode=SELECTED_PAIR[1],
             paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
         )
         self.binding = policy["figure_bindings"][0]
-        label = self.binding.pop("latex_label")
-        self.binding["carrier_locator"] = {"kind": "latex_label", "value": label}
+        self.assertEqual(self.binding["carrier_locator"],
+                         {"kind": "latex_label", "value": "fig:q1-f01"})
         self.save_projection()
         self._baseline_state = deepcopy(self.state)
         self._baseline_registry = self.registry_row
@@ -611,11 +610,9 @@ class B2cSelectedDocxAcceptanceTests(unittest.TestCase):
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
             protocol_version=SELECTED_PAIR[0],
-            mode=SELECTED_PAIR[1],
             paper_source={"format": "docx", "entrypoint": self.docx_relative},
         )
         self.binding = policy["figure_bindings"][0]
-        self.binding.pop("latex_label")
         self.binding["carrier_locator"] = {
             "kind": "docx_bookmark",
             "value": "fig_q1",

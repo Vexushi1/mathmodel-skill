@@ -84,7 +84,7 @@ def subproblem(*, depends_on=None, complexity="passed", revision=1, category="in
 class SemanticGovernanceTests(unittest.TestCase):
     def make_project(self):
         temp = tempfile.TemporaryDirectory()
-        root = Path(temp.name)
+        root = Path(temp.name).resolve()
         (root / "state").mkdir()
         (root / "模型论文框架.md").write_text(FRAMEWORK, encoding="utf-8")
         state = {
@@ -147,20 +147,16 @@ class SemanticGovernanceTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertTrue(any("complexity_sanity_status" in item for item in report["issues"]))
 
-    def test_first_valid_legacy_write_requires_sib_and_does_not_backfill_hashes(self):
+    def test_legacy_state_is_readable_but_first_write_cannot_backfill_hashes(self):
         temp, root = self.make_project()
         self.addCleanup(temp.cleanup)
-        state_path = root / "state" / "project_state.yaml"
-        before = state_path.read_text(encoding="utf-8")
+        before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
         historical = SEMANTIC.validate_project(root, write=False, strict=True)
-        report = SEMANTIC.validate_project(root, write=True, strict=True)
-        after = state_path.read_text(encoding="utf-8")
+        with self.assertRaises(SEMANTIC.PROJECT_TX.ProjectFormatError):
+            SEMANTIC.validate_project(root, write=True, strict=True)
+        after = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
         self.assertEqual(historical["status"], "passed", historical)
-        self.assertEqual(report["status"], "failed", report)
-        self.assertEqual(report["legacy_write_blocked_sources"], ["Q1", "Q2", "Q3"])
-        self.assertEqual(report["migration_sources"], ["Q1", "Q2", "Q3"])
-        self.assertTrue(any("有效SIB" in item for item in report["issues"]), report)
         self.assertEqual(before, after)
         state = self.read_state(root)
         for key in ("Q1", "Q2", "Q3"):
@@ -181,18 +177,16 @@ class SemanticGovernanceTests(unittest.TestCase):
         (root / "state" / "project_state.yaml").write_text(
             yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8"
         )
-        state_path = root / "state" / "project_state.yaml"
-        before_write = state_path.read_text(encoding="utf-8")
+        before_write = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
         diagnostic = SEMANTIC.validate_project(root, write=False, strict=True)
-        blocked = SEMANTIC.validate_project(root, write=True, strict=True)
-        after_write = state_path.read_text(encoding="utf-8")
+        with self.assertRaises(SEMANTIC.PROJECT_TX.ProjectFormatError):
+            SEMANTIC.validate_project(root, write=True, strict=True)
+        after_write = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
         self.assertEqual(diagnostic["status"], "passed", diagnostic)
         self.assertEqual(diagnostic["changed_sources"], ["Q1"])
         self.assertEqual(diagnostic["affected_questions"], ["Q1", "Q2", "Q3"])
-        self.assertEqual(blocked["status"], "failed", blocked)
-        self.assertEqual(blocked["legacy_write_blocked_sources"], ["Q1", "Q2", "Q3"])
         self.assertEqual(before_write, after_write)
 
         persisted = self.read_state(root)

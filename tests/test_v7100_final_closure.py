@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import yaml
 
+from tests.current_paper_fixture import prepare_current_paper
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
@@ -84,14 +86,14 @@ class TestV7100FinalClosure(unittest.TestCase):
             result = final / "sections/result.tex"
             result.write_text("A bounded result.\n", encoding="utf-8", newline="\n")
             framework = root / "模型论文框架.md"
-            framework.write_text("# 模型论文框架\n", encoding="utf-8", newline="\n")
+            prepare_current_paper(root, main)
             profile = {"engine": "xelatex", "bibliography": "none", "sequence": ["xelatex"]}
             report_path = final / "latex_audit_report.yaml"
 
             class CompilerBoundaryReached(RuntimeError):
                 pass
 
-            def stop_at_compiler(*args):
+            def stop_at_compiler(*args, **kwargs):
                 self.assertTrue(report_path.is_file())
                 report = yaml.safe_load(report_path.read_text(encoding="utf-8"))
                 self.assertEqual(report["status"], "passed", report)
@@ -99,8 +101,8 @@ class TestV7100FinalClosure(unittest.TestCase):
                 self.assertEqual(report["main"], "main.tex")
                 self.assertEqual(report["framework_sha256"], hashlib.sha256(framework.read_bytes()).hexdigest())
                 sources = {item["path"]: item["sha256"] for item in report["source_files"]}
-                self.assertEqual(sources["main.tex"], hashlib.sha256(main.read_bytes()).hexdigest())
-                self.assertEqual(sources["sections/result.tex"], hashlib.sha256(result.read_bytes()).hexdigest())
+                self.assertEqual(sources["final_latex/main.tex"], hashlib.sha256(main.read_bytes()).hexdigest())
+                self.assertEqual(sources["final_latex/sections/result.tex"], hashlib.sha256(result.read_bytes()).hexdigest())
                 raise CompilerBoundaryReached
 
             with patch.object(sys, "argv", ["render_paper.py", str(final), "--profile", "audit_test"]), \
@@ -126,6 +128,8 @@ class TestV7100FinalClosure(unittest.TestCase):
                 "\\documentclass{article}\\begin{document}x\\end{document}",
                 encoding="utf-8", newline="\n",
             )
+            prepare_current_paper(final.parent, main)
+            (final.parent / "模型论文框架.md").unlink()
             profile = {"engine": "xelatex", "bibliography": "none", "sequence": ["xelatex"]}
             with patch.object(sys, "argv", ["render_paper.py", str(final), "--profile", "audit_test"]), \
                     patch.object(self.render, "load_profiles", return_value={"audit_test": profile}), \
@@ -145,7 +149,7 @@ class TestV7100FinalClosure(unittest.TestCase):
                 "\\documentclass{article}\\begin{document}"
                 "\\label{same}\\label{same}x\\end{document}", encoding="utf-8", newline="\n",
             )
-            (root / "模型论文框架.md").write_text("# 模型论文框架\n", encoding="utf-8", newline="\n")
+            prepare_current_paper(root, main)
             profile = {"engine": "xelatex", "bibliography": "none", "sequence": ["xelatex"]}
             with patch.object(sys, "argv", ["render_paper.py", str(final), "--profile", "audit_test"]), \
                     patch.object(self.render, "load_profiles", return_value={"audit_test": profile}), \

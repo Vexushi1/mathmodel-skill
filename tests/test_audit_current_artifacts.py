@@ -3,13 +3,17 @@ from __future__ import annotations
 from copy import deepcopy
 import importlib.util
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
+from xml.sax.saxutils import escape
+import zipfile
 
 import yaml
 
-from tests.test_sync_project import ROOT, load_syncer, setup_project, stage_code
+from tests.current_package_fixture import complete_project
+from tests.current_paper_fixture import add_sync_metadata
+from tests.test_b2c_total_acceptance import CONTENT_TYPES, DOCX_VALID_DRAWING, ROOT_RELS
+from tests.test_sync_project import ROOT, load_syncer
 
 SYNC = load_syncer()
 SPEC = importlib.util.spec_from_file_location("audit_reading_plan", ROOT / "scripts/reading_plan.py")
@@ -27,36 +31,96 @@ def figure_table(rows):
     return text + "".join(f"| {identifier} | {script} | {output} |\n" for identifier, script, output in rows)
 
 
-def make_current_project(root, *, root_figure=False):
-    folder = setup_project(root, status="validated", phase="writing_docx")
-    script = folder / "q1_plot.m"
-    script.write_text('readcell("问题一求解结果.xlsx");\n', encoding="utf-8")
-    figure = (root / "figures/当前图.pdf") if root_figure else (folder / "当前图.pdf")
-    figure.parent.mkdir(exist_ok=True)
-    figure.write_bytes(b"%PDF synthetic figure v1")
+def _selected_docx(root, state):
+    """Build a literal DOCX carrier for the actual scalar workbook results."""
+    relative = "draft_docx/paper.docx"
+    path = root / relative
+    path.parent.mkdir()
+    paper = state["paper_framework"]
+    policy = paper["claim_consumption_policy"]
+    policy["paper_source"] = {"format": "docx", "entrypoint": relative}
     framework = root / "模型论文框架.md"
-    if root_figure:
-        framework.write_text(framework.read_text(encoding="utf-8").replace(
-            "## 图表证据链\n", "## 图表证据链\n" + figure_table([
-                ("F1", "问题一求解/q1_plot.m", "figures/当前图.pdf")
-            ])
-        ), encoding="utf-8")
-    (root / "paper.docx").write_bytes(b"synthetic existence fixture")
-    (root / "input.csv").write_text("x,y\n1,2\n", encoding="utf-8")
-    state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
-    state["data"] = {"sources": [{"name": "fixture", "path": "input.csv", "role": "input"}]}
-    state["artifacts"].update(approved_figures=[figure.relative_to(root).as_posix()], docx=["paper.docx"])
-    entry = state["subproblems"]["Q1"]
-    entry.update(solution_workbook="问题一求解/问题一求解结果.xlsx",
-                 result_analysis_workbook="问题一求解/问题一结果深化分析.xlsx",
-                 matlab_script="问题一求解/q1_plot.m")
-    write_state(root, state)
-    snapshot = SYNC.synchronize(root, delivery_scope="docx")["questions"]["Q1"]
-    entry["artifact_hashes"] = deepcopy(snapshot["artifact_hashes"])
-    entry["validated_artifact_hashes"] = deepcopy(snapshot["artifact_hashes"])
+    text = framework.read_text(encoding="utf-8")
+    paragraphs, relationships, images = [], [], []
+    for index, binding in enumerate(policy["figure_bindings"], 1):
+        fragments = [item for item in paper["paper_fragments"] if item["scope"] == f"Q{index}"]
+        fragment = next(item for item in fragments if item["kind"] == "figure_or_table_claim")
+        caption = ("First" if index == 1 else "Second") + " scalar result 3 无量纲."
+        text = text.replace(f"final_latex/figure_q{index}.tex:7", f"{relative}:p{4 * index}")
+        text = text.replace(f"| Q{index}_F01 | Scalar result 3 无量纲. |", f"| Q{index}_F01 | {caption} |")
+        fragment["anchor"] = caption.removesuffix(" 3 无量纲.")
+        text = text.replace(f"| {fragment['id']} | figure_or_table_claim | Q{index} | claim:{'answer_claim' if index == 1 else 'answer_claim_q2'} | Scalar result |",
+                            f"| {fragment['id']} | figure_or_table_claim | Q{index} | claim:{'answer_claim' if index == 1 else 'answer_claim_q2'} | {fragment['anchor']} |")
+        bookmark = f"figure_q{index}"
+        reference = ("First" if index == 1 else "Second") + " accepted result figure."
+        binding["carrier_locator"] = {"kind": "docx_bookmark", "value": bookmark, "body_reference": reference}
+        for kind in ("abstract_claim", "question_result_text"):
+            item = next(item for item in fragments if item["kind"] == kind)
+            paragraphs.append(f"<w:p><w:r><w:t>{escape(item['anchor'])} 3.</w:t></w:r></w:p>")
+        drawing = DOCX_VALID_DRAWING.replace("rImg1", f"rImg{index}")
+        paragraphs.append(f'<w:p><w:bookmarkStart w:id="{index}" w:name="{bookmark}"/>'
+                          f'<w:r>{drawing}</w:r><w:r><w:t>{escape(caption)}</w:t></w:r>'
+                          f'<w:bookmarkEnd w:id="{index}"/></w:p>')
+        paragraphs.append(f'<w:p><w:hyperlink w:anchor="{bookmark}"><w:r><w:t>{reference}</w:t></w:r></w:hyperlink></w:p>')
+        relationships.append(f'<Relationship Id="rImg{index}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure{index}.png"/>')
+        images.append((f"word/media/figure{index}.png", (root / binding["image_path"]).read_bytes()))
+    for fragment in paper["paper_fragments"]:
+        text = text.replace(f"`{fragment['source_file']}`", f"`{relative}`")
+        fragment["source_file"] = relative
+    document = ('<?xml version="1.0" encoding="UTF-8"?><w:document '
+                'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+                'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'
+                + "".join(paragraphs) + '<w:sectPr/></w:body></w:document>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", CONTENT_TYPES)
+        archive.writestr("_rels/.rels", ROOT_RELS)
+        archive.writestr("word/document.xml", document)
+        archive.writestr("word/_rels/document.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + "".join(relationships) + '</Relationships>')
+        for name, contents in images:
+            archive.writestr(name, contents)
+    framework.write_text(text, encoding="utf-8")
+    state["artifacts"]["docx"] = [relative]
+
+
+def make_current_project(root, *, root_figure=False, questions=1, result_dependency=False):
+    state = complete_project(root, analysis="passed", questions=questions, result_dependency=result_dependency)
+    add_sync_metadata(root, state)
+    state["project"]["current_phase"] = "writing_docx"
+    framework = root / "模型论文框架.md"
+    text = framework.read_text(encoding="utf-8")
+    figures = []
+    for number, chinese in enumerate(("一", "二")[:questions], 1):
+        entry = state["subproblems"][f"Q{number}"]
+        entry.update(status="validated", result_summary_status="current", validation_status="passed",
+                     evidence=[entry["solution_workbook"], entry["result_analysis_workbook"]])
+        old_relative = f"figures/q{number}_f01.png"
+        relative = "figures/当前图.png" if root_figure and number == 1 else f"问题{chinese}求解/当前图.png"
+        figure = root / relative
+        (root / old_relative).rename(figure)
+        figures.append(figure)
+        text = text.replace(old_relative, relative)
+        script = root / entry["matlab_script"]
+        export = "../" + relative if relative.startswith("figures/") else "当前图.png"
+        script.write_text(f'readcell("问题{chinese}求解结果.xlsx");\nexportgraphics(gcf, "{export}");\n', encoding="utf-8")
+        state["paper_framework"]["claim_consumption_policy"]["figure_bindings"][number - 1]["image_path"] = relative
+    state["artifacts"]["approved_figures"] = [path.relative_to(root).as_posix() for path in figures]
+    state["artifacts"]["figures"] = list(state["artifacts"]["approved_figures"])
+    framework.write_text(text, encoding="utf-8")
+    _selected_docx(root, state)
     state["paper_framework"]["sha256"] = SYNC.sha256_text(framework.read_text(encoding="utf-8"))
     write_state(root, state)
-    return state, figure
+    snapshots = SYNC.synchronize(root, delivery_scope="docx")["questions"]
+    for question, snapshot in snapshots.items():
+        entry = state["subproblems"][question]
+        for role in ("data", "primary_code", "analysis_code", "solution_workbook", "result_analysis_workbook"):
+            assert snapshot["artifact_hashes"][role] == entry["validated_artifact_hashes"][role]
+        entry["artifact_hashes"] = deepcopy(snapshot["artifact_hashes"])
+        entry["validated_artifact_hashes"] = deepcopy(snapshot["artifact_hashes"])
+    write_state(root, state)
+    return state, figures[0]
 
 
 class CurrentArtifactTests(unittest.TestCase):
@@ -89,7 +153,7 @@ class CurrentArtifactTests(unittest.TestCase):
             baseline = SYNC.synchronize(root, delivery_scope="docx")
             snapshot = baseline["questions"]["Q1"]
             self.assertEqual(baseline["status"], "passed", baseline["issues"])
-            self.assertEqual(snapshot["figures"], ["figures/当前图.pdf"])
+            self.assertEqual(snapshot["figures"], ["figures/当前图.png"])
             self.assertEqual(READING._figure_binding(root, state, "Q1"), [])
             figure.write_bytes(b"%PDF synthetic figure v2")
             changed = SYNC.synchronize(root, delivery_scope="docx")
@@ -128,7 +192,7 @@ class CurrentArtifactTests(unittest.TestCase):
             root = Path(temp)
             state, figure = make_current_project(root)
             target = root / "figures/q1.pdf"
-            target.parent.mkdir()
+            target.parent.mkdir(exist_ok=True)
             figure.rename(target)
             state["artifacts"]["approved_figures"] = ["figures/q1.pdf"]
             write_state(root, state)
@@ -228,7 +292,7 @@ class CurrentArtifactTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed", report["issues"])
             self.assertEqual(report["stale_questions"], [])
             self.assertEqual(report["questions"]["Q1"]["individual_figure_hashes"],
-                             {"figures/当前图.pdf": SYNC.sha256_file(figure)})
+                             {"figures/当前图.png": SYNC.sha256_file(figure)})
 
     def test_invalid_current_mapping_warns_in_discovery_but_blocks_formal_figure_scope(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -246,16 +310,36 @@ class CurrentArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state, figure = make_current_project(root)
-            state["paper_framework"]["paper_fragments"] = [
-                {"id": "result", "scope": "Q1", "depends_on": [], "status": "current"},
-                {"id": "abstract", "scope": "global", "depends_on": ["result"], "status": "current"},
-                {"id": "unrelated", "scope": "Q2", "depends_on": [], "status": "current"},
-            ]
+            paper = state["paper_framework"]
+            abstract = next(item for item in paper["paper_fragments"] if item["kind"] == "abstract_claim")
+            abstract.update(scope="global", depends_on=["claim:answer_claim", "paper.result.q1"])
+            paper["paper_fragments"].append({
+                "id": "paper.unrelated", "kind": "paper_section", "scope": "Q2", "depends_on": [],
+                "anchor": "Background note", "source_file": "draft_docx/paper.docx", "status": "current",
+            })
+            framework = root / "模型论文框架.md"
+            text = framework.read_text(encoding="utf-8").replace(
+                "| paper.abstract.q1 | abstract_claim | Q1 | claim:answer_claim |",
+                "| paper.abstract.q1 | abstract_claim | global | claim:answer_claim;paper.result.q1 |")
+            text = text.replace("\n## 图表证据链", "\n| paper.unrelated | paper_section | Q2 |  | Background note | `draft_docx/paper.docx` | current |\n\n## 图表证据链")
+            framework.write_text(text, encoding="utf-8")
+            paper["sha256"] = SYNC.sha256_text(text)
+            docx = root / "draft_docx/paper.docx"
+            with zipfile.ZipFile(docx) as archive:
+                parts = {name: archive.read(name) for name in archive.namelist()}
+            parts["word/document.xml"] = parts["word/document.xml"].replace(
+                b"<w:sectPr/>", b"<w:p><w:r><w:t>Background note</w:t></w:r></w:p><w:sectPr/>")
+            with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name, data in parts.items():
+                    archive.writestr(name, data)
             write_state(root, state)
+            baseline = SYNC.synchronize(root, delivery_scope="docx")
+            self.assertEqual(baseline["status"], "passed", baseline["issues"])
             figure.write_bytes(b"changed")
             before = (root / "state/project_state.yaml").read_bytes()
             report = SYNC.synchronize(root, delivery_scope="docx")
-            self.assertEqual(report["stale_paper_fragments"], ["abstract", "result"])
+            self.assertEqual(report["stale_paper_fragments"],
+                             ["paper.abstract.q1", "paper.figure.q1", "paper.result.q1"])
             self.assertTrue(any("stale paper fragments" in item for item in report["issues"]))
             self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
@@ -263,36 +347,7 @@ class CurrentArtifactTests(unittest.TestCase):
         for dependent in (True, False):
             with self.subTest(dependent=dependent), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                state, _ = make_current_project(root)
-                folder = root / "问题二求解"
-                shutil.copytree(root / "问题一求解", folder)
-                for path in list(folder.iterdir()):
-                    replacement = path.name.replace("问题一", "问题二").replace("q1_plot", "q2_plot")
-                    if replacement != path.name:
-                        path.rename(path.with_name(replacement))
-                state["subproblems"]["Q2"] = yaml.safe_load(yaml.safe_dump(
-                    state["subproblems"]["Q1"], allow_unicode=True
-                ).replace("问题一", "问题二").replace("q1_plot", "q2_plot").replace("Q1", "Q2"))
-                second = state["subproblems"]["Q2"]
-                for stage, field, digest_field in (
-                    ("primary", "code", "primary_code_sha256"),
-                    ("analysis", "result_analysis_code", "analysis_code_sha256"),
-                ):
-                    code = root / second[field]
-                    code.write_text(code.read_text(encoding="utf-8").replace("问题一", "问题二"),
-                                    encoding="utf-8")
-                    identity = stage_code.stage_code_fingerprint(root, code)
-                    second[digest_field] = identity["entry_sha256"]
-                    second["solver_execution"][stage]["bundle_sha256"] = identity["bundle_sha256"]
-                    second["solver_execution"][stage]["validated_bundle_sha256"] = identity["bundle_sha256"]
-                second["depends_on"] = [{"question": "Q1", "kind": "result"}] if dependent else []
-                framework = root / "模型论文框架.md"
-                framework.write_text(framework.read_text(encoding="utf-8").replace(
-                    "## 图表证据链", "### Q2\n\n## 图表证据链"
-                ), encoding="utf-8")
-                state["paper_framework"]["sha256"] = SYNC.sha256_text(framework.read_text(encoding="utf-8"))
-                state["artifacts"]["approved_figures"].append("问题二求解/当前图.pdf")
-                write_state(root, state)
+                state, _ = make_current_project(root, questions=2, result_dependency=dependent)
                 snapshots = SYNC.synchronize(root, delivery_scope="docx")["questions"]
                 for key, snapshot in snapshots.items():
                     state["subproblems"][key]["artifact_hashes"] = deepcopy(snapshot["artifact_hashes"])

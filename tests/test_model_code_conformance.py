@@ -27,11 +27,24 @@ def save(root, state):
     (root / "state/project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
-def fixture(root, backend="python", stage="primary", expression="h * (u - ambient)", extra="", helper=False):
+def fixture(root, backend="python", stage="primary", expression="h * (u - ambient)", extra="", helper=False,
+            input_source="not_read.csv"):
     sib = identity()
-    sib["constraints"][0]["implementation_expression"] = {"python": "h * (u - ambient)", "matlab": "h * (u - ambient)"}
-    state = {"project": {"competition": "CUMCM", "problem": "synthetic"},
+    sib.update(research_object="对流边界热通量",
+        data_scope=[{"id": "D1", "source": input_source, "role": "边界温度和传热系数"}],
+        variables=[{"id": "V1", "symbol": "q", "role": "derived", "domain": "real"},
+                   {"id": "V2", "symbol": "u", "role": "state", "domain": "real"}],
+        parameters=[{"id": "P1", "symbol": "h", "unit": "W/(m2*K)"},
+                    {"id": "P2", "symbol": "ambient", "unit": "K"}],
+        assumptions=[{"id": "A1", "statement": "有限边界温度，非负传热系数"}],
+        objective={"sense": "evaluate", "expression": "q = h * (u - ambient)"},
+        constraints=[{"id": "C1", "expression": "q = h * (u - ambient)",
+                      "implementation_expression": {"python": "h * (u - ambient)", "matlab": "h * (u - ambient)"}}],
+        algorithm_semantics={"model_family": "convective_boundary_flux", "solver_role": "direct_evaluation"})
+    state = {"project": {"evidence_format": "2.0.0", "competition": "CUMCM", "problem": "synthetic"},
              "execution": {"solver_backend": backend, "solver_backend_selection_reason": "synthetic whole-task declaration"},
+             "data": {"active_source_mode": "raw", "sources": [{"name": "boundary", "path": input_source,
+                                                               "role": "边界温度和传热系数"}]},
              "subproblems": {"Q1": structured_question(sib)},
              "preprocessing": {"decision": "question_local", "status": "not_applicable"}}
     directory = root / "问题一求解"
@@ -40,8 +53,8 @@ def fixture(root, backend="python", stage="primary", expression="h * (u - ambien
                 "q1_solver.m" if stage == "primary" else "q1_analysis.m")
     path = directory / filename
     config = {"stage": stage, "problem_name": "问题一", "solver_backend": backend,
-              "run_receipt_protocol_version": "1.1.0", "data_paths": ["not_read.csv"],
-              "data_sha256": "1" * 64, "code_dependencies": []}
+              "run_receipt_protocol_version": "2.0.0",
+              "input_roles": [{"role": "boundary", "kind": "raw", "format": "bytes"}], "code_dependencies": []}
     if helper:
         helper_path = directory / ("helper.py" if backend == "python" else "helper.m")
         helper_path.write_text("def helper(x):\n    return x\n" if backend == "python" else
@@ -87,7 +100,7 @@ class ConformanceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
 
     def result(self, stage="primary"):
         return conformance.inspect_project(self.root, "Q1", stage)
@@ -151,7 +164,7 @@ class ConformanceTests(unittest.TestCase):
     def test_robin_to_value_boundary_changes_fail_direct_syntactic_reference(self):
         for backend in ("python", "matlab"):
             with self.subTest(backend=backend), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 state, _, _ = fixture(root, backend, expression="u - ambient")
                 declare(root, state, check_expression=True)
                 report = conformance.inspect_project(root, "Q1", "primary")

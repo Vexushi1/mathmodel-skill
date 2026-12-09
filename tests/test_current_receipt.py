@@ -1,14 +1,14 @@
 """Current stage receipts bind actual source, role inputs and the approved experiment."""
-import hashlib
-import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 import unittest
 
 import openpyxl
-import yaml
+
+from tests.current_receipt_fixture import (
+    deliver_stage, instantiate_stage, load_state, run_python_stage, save_state,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -17,47 +17,50 @@ import validate_user_execution as returned
 import execution_protocol as protocol
 
 
-def run_preprocessing(project, *, source_relative="称重.csv"):
-    """Instantiate, register and execute the unit-conversion example. Return its candidate."""
-    project.mkdir(parents=True, exist_ok=True)
-    folder = project / "数据预处理"
-    folder.mkdir()
+def prepare_preprocessing_project(project, *, source_relative="称重.csv"):
+    state = {"project": {"evidence_format": "2.0.0", "current_phase": "data_preprocessing"},
+             "preprocessing": {"decision": "project_level", "covered_raw_sources": [source_relative]},
+             "data": {"active_source_mode": "raw", "sources": [{"name": "samples", "path": source_relative}]},
+             "subproblems": {}}
+    save_state(project, state)
+
+
+def prepare_preprocessing(project, *, source_relative="称重.csv"):
+    """Add the unit-conversion stage to an existing project without replacing its State."""
+    state = load_state(project)
+    if state.get("project", {}).get("evidence_format") != "2.0.0":
+        raise ValueError("Preprocessing fixture requires a current project")
+    state.setdefault("preprocessing", {}).update(decision="project_level", covered_raw_sources=[source_relative])
+    sources = state.setdefault("data", {}).setdefault("sources", [])
+    if not any(row.get("path") == source_relative for row in sources):
+        sources.append({"name": "samples", "path": source_relative})
+    save_state(project, state)
     source = project / source_relative
     source.parent.mkdir(parents=True, exist_ok=True)
-    if source.suffix == ".xlsx":
+    if not source.exists() and source.suffix == ".xlsx":
         book = openpyxl.Workbook()
         for row in (("id", "mass_g"), ("P1", 1250), ("P2", 3000)):
             book.active.append(row)
         book.save(source)
         book.close()
-    else:
+    elif not source.exists():
         source.write_text("id,mass_g\nP1,1250\nP2,3000\n", encoding="utf-8")
-    state = {"project": {"evidence_format": "2.0.0", "current_phase": "data_preprocessing"},
-             "preprocessing": {"decision": "project_level", "covered_raw_sources": [source_relative]},
-             "data": {"active_source_mode": "raw", "sources": [{"name": "samples", "path": source_relative}]},
-             "subproblems": {}}
-    state_path = project / "state/project_state.yaml"
-    state_path.parent.mkdir(exist_ok=True)
-    state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-    deps = []
-    for path in (ROOT / "templates/code/current/stage_run.py", ROOT / "templates/code/hsk_pipeline/role_inputs.py"):
-        dest = folder / path.name
-        shutil.copyfile(path, dest)
-        deps.append({"path": dest.relative_to(project).as_posix(), "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()})
-    text = (ROOT / "templates/code/current/preprocessing.py").read_text(encoding="utf-8")
-    code = folder / "数据预处理.py"
-    text = text.replace('"kind": "raw"', '"kind": "raw", "distributable": True')
+    template = ROOT / "templates/code/current/preprocessing.py"
+    roles = delivery.STAGE_CODE.parse_stage_config(template)[1]["input_roles"]
+    roles[0]["distributable"] = True
     if source.suffix == ".xlsx":
-        text = text.replace('"format": "csv"', '"format": "xlsx", "sheet": "Sheet"')
-    code.write_text(text.replace('"code_dependencies": []', '"code_dependencies": ' + repr(deps)), encoding="utf-8")
-    issues, config = delivery.validate_script(project, code, "preprocessing")
-    if issues:
-        raise ValueError(issues)
-    delivery.update_state(project, config, code)
-    subprocess.run([sys.executable, str(code), "--input", f"samples={source}"], cwd=project,
-                   capture_output=True, text=True, check=True)
-    candidate, = (project / "_candidates").glob("*/数据预处理结果.xlsx")
-    return candidate
+        roles[0].update(format="xlsx", sheet="Sheet")
+    code, _, _ = instantiate_stage(project, template, "数据预处理/数据预处理.py", updates={"input_roles": roles})
+    deliver_stage(project, code)
+    return code, {"samples": source}
+
+
+def run_preprocessing(project, *, source_relative="称重.csv"):
+    """Instantiate, register and execute the unit-conversion example. Return its candidate."""
+    if not (project / "state/project_state.yaml").exists():
+        prepare_preprocessing_project(project, source_relative=source_relative)
+    code, bindings = prepare_preprocessing(project, source_relative=source_relative)
+    return run_python_stage(project, code, bindings)
 
 
 class CurrentReceiptTests(unittest.TestCase):

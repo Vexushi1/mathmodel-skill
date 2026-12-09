@@ -7,11 +7,17 @@ import importlib.util
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 from unittest import mock
 
 import openpyxl
 import yaml
+
+from tests.current_receipt_fixture import (
+    file_hash, instantiate_stage, replace_config, run_python_stage,
+)
+from stage_inputs import capture_roles, member_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FALSE_FLAGS = (
@@ -39,17 +45,19 @@ class UserExecutionContractTests(unittest.TestCase):
         (root / "state").mkdir()
         data = root / "data.csv"
         data.write_text("value\n1\n", encoding="utf-8")
-        self.data_hash = ARTIFACTS.combined_hash([data], root)
         folder = root / "问题一求解"
         folder.mkdir()
-        code = folder / "问题一求解.py"
+        code, _, self.code_dependencies = instantiate_stage(
+            root, ROOT / "tests/fixtures/current_control_stage.py", "问题一求解/问题一求解.py")
         config = self.config("primary", "问题一求解结果.xlsx")
+        observed = capture_roles(config["input_roles"], {"samples": data})
+        self.data_hash = member_digest(observed.trusted_members, semantic=True)
         self.write_code(code, config)
         state = {
-            "project": {"competition": "test", "problem": "A", "current_phase": "solve_validate", "version": "7.2.1"},
+            "project": {"competition": "test", "problem": "A", "current_phase": "solve_validate", "evidence_format": "2.0.0"},
             "execution": {"solver_backend": "python",
                           "solver_backend_selection_reason": "全题维护微例及用户执行环境已审视"},
-            "data": {"active_source_mode": "raw"},
+            "data": {"active_source_mode": "raw", "sources": [{"name": "samples", "path": "data.csv", "role": "raw"}]},
             "preprocessing": {
                 "decision": "not_needed", "level": "none", "status": "not_applicable",
                 "evidence": ["fixture raw data is directly usable"], "operations": [],
@@ -73,127 +81,75 @@ class UserExecutionContractTests(unittest.TestCase):
     def config(self, stage: str, workbook: str) -> dict:
         config = {
             "execution_owner": "user", "execution_profile": "full_fidelity", "stage": stage,
-            "problem_name": "问题一", "data_paths": ["data.csv"],
-            "data_sha256": getattr(self, "data_hash", "a" * 64),
-            "solver": "test", "solver_version": "1", "random_seed": 2026, "tolerance": 1e-8,
-            "iteration_or_time_limit": "full", "expected_workbook": workbook,
-            "solver_backend": "python", "run_receipt_protocol_version": "1.1.0",
-            "code_dependencies": [],
+            "problem_name": "问题一", "solver": "test", "random_seed": 2026, "tolerance": 1e-8,
+            "iteration_or_time_limit": "all rows", "expected_workbook": "问题一求解/" + workbook,
+            "solver_backend": "python", "run_receipt_protocol_version": "2.0.0",
+            "input_roles": [{"role": "samples", "kind": "raw", "format": "csv",
+                             "fields": [{"name": "value", "type": "number", "unit": "1"}]}],
+            "code_dependencies": getattr(self, "code_dependencies", []),
             **{flag: False for flag in FALSE_FLAGS},
         }
-        if stage == "primary":
-            config["primary_quality_protocol_version"] = "1.0.0"
-        elif stage == "analysis":
+        if stage == "analysis":
+            config["primary_workbook"] = "问题一求解/问题一求解结果.xlsx"
             config["primary_workbook_sha256"] = getattr(self, "primary_workbook_sha", "b" * 64)
             if getattr(self, "analysis_experiments", None):
-                config.update(ordinary_experiment_protocol_version="1.0.0",
-                              ordinary_experiments=self.analysis_experiments)
+                config["ordinary_experiments"] = self.analysis_experiments
         return config
 
     def write_code(self, path: Path, config: dict, marker: int = 0) -> None:
-        path.write_text(
-            "RUN_CONFIG = " + repr(config)
-            + f"\n\ndef main():\n    return {marker}\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n",
-            encoding="utf-8",
-        )
+        source = (ROOT / "tests/fixtures/current_control_stage.py").read_text(encoding="utf-8")
+        source = replace_config(source, config).replace("SOURCE_MARKER = 0", f"SOURCE_MARKER = {marker}")
+        path.write_text(source, encoding="utf-8", newline="\n")
 
     def write_state(self, root: Path, state: dict) -> None:
         (root / "state" / "project_state.yaml").write_text(
-            yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8"
+            yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8", newline="\n"
         )
 
     def read_state(self, root: Path) -> dict:
         return yaml.safe_load((root / "state" / "project_state.yaml").read_text(encoding="utf-8"))
 
     def make_primary_workbook(self, root: Path, code: Path, data_hash: str | None = None) -> Path:
-        workbook = root / "问题一求解" / "问题一求解结果.xlsx"
-        book = openpyxl.Workbook()
-        sheet = book.active
-        sheet.title = "运行配置"
-        sheet.append(["项目", "值"])
-        items = self.runtime_items("primary", code, data_hash or self.data_hash)
-        for key, value in items.items():
-            sheet.append([key, value])
-        quality = book.create_sheet("主结果质量门")
-        quality.append([
-            "Verification ID", "检查项", "是否通过", "证据", "判定关系",
-            "阈值或容差", "实际值", "证据工作表", "阈值来源",
-        ])
-        quality.append([
-            "PQ-Q1-01", "完整主计算", True, "基础证据", "bool_true",
-            True, True, "基础数值证据", "solver_tolerance",
-        ])
-        evidence = book.create_sheet("基础数值证据")
-        evidence.append(["检查项", "数值"])
-        evidence.append(["full_fidelity", 1])
-        metrics = book.create_sheet("核心指标")
-        metrics.append(["指标", "数值"])
-        metrics.append(["输入value汇总", 1])
-        audit = book.create_sheet("数据审计")
-        audit.append(["等级", "检查项", "信息", "处理方式"])
-        audit.append(["Info", "data.csv/value", "单条有限输入value=1，无缺失", "保持原值"])
-        book.save(workbook)
-        return workbook
+        candidate = run_python_stage(root, code, {"samples": "data.csv"})
+        if data_hash is not None:
+            book = openpyxl.load_workbook(candidate)
+            try:
+                for row in book["运行配置"]:
+                    if row[0].value == "data_sha256":
+                        row[1].value = data_hash
+                book.save(candidate)
+            finally:
+                book.close()
+        return candidate
 
     def make_analysis_workbook(self, root: Path, code: Path) -> Path:
-        workbook = root / "问题一求解" / "问题一结果深化分析.xlsx"
-        book = openpyxl.Workbook()
-        runtime = book.active
-        runtime.title = "运行配置"
-        runtime.append(["项目", "值"])
-        for key, value in self.runtime_items("analysis", code, self.data_hash).items():
-            runtime.append([key, value])
-        design = book.create_sheet("分析设计")
-        design.append(["风险来源", "分析问题", "方法", "指标", "通过标准", "检验ID"])
-        sensitivity = book.create_sheet("参数敏感性")
-        sensitivity.append(["参数", "基准值", "变化值", "结果指标", "检验ID", "观测状态"])
-        summary = book.create_sheet("结论稳定性汇总")
-        summary.append(["核心结论", "分析方法", "稳定范围", "是否保持", "检验ID", "主张处置", "证据工作表"])
-        experiments = CODE.STAGE_CODE.parse_stage_config(code)[1].get("ordinary_experiments")
-        if experiments:
-            for row in experiments:
-                method, identifier = row["method"], row["id"]
-                design.append(["参数", row["target"], method, "目标值", "结论保持", identifier])
-                summary.append([row["claim"], method, "0.9--1.1", True, identifier, "support", method])
-                if method == "参数敏感性":
-                    sensitivity.append(["p", 1.0, 1.1, 2.0, identifier, "completed"])
-        else:
-            design.append(["参数", "稳定性", "敏感性", "目标值", "结论保持"])
-            sensitivity.append(["p", 1.0, 1.1, 2.0])
-            summary.append(["方案A", "敏感性", "0.9--1.1", True])
-        book.save(workbook)
-        return workbook
+        return run_python_stage(root, code, {"samples": "data.csv"})
 
-    def runtime_items(self, stage: str, code: Path, data_hash: str) -> dict:
-        items = {
-            "execution_owner": "user", "execution_profile": "full_fidelity", "stage": stage,
-            "problem_name": "问题一", "code_sha256": hashlib.sha256(code.read_bytes()).hexdigest(),
-            "data_sha256": data_hash, "solver": "test", "solver_version": "1", "tolerance": 1e-8,
-            "iteration_or_time_limit": "full", "actual_stop_reason": "optimal", "random_seed": 2026,
-            "repetitions_or_scenarios": 100, "grid_or_time_range": "full", "fallback_used": False,
-            "platform": "test", **{flag: False for flag in FALSE_FLAGS},
-            "run_receipt_version": "1.1.0", "solver_backend": "python",
-            "code_bundle_sha256": CODE.STAGE_CODE.stage_code_fingerprint(code.parents[1], code)["bundle_sha256"],
-        }
-        if stage == "primary":
-            items["primary_quality_protocol_version"] = "1.0.0"
-        elif stage == "analysis":
-            items["primary_workbook_sha256"] = self.primary_workbook_sha
-            declared = CODE.STAGE_CODE.parse_stage_config(code)[1]
-            if "ordinary_experiment_protocol_version" in declared:
-                items["ordinary_experiment_protocol_version"] = declared["ordinary_experiment_protocol_version"]
-        return items
+    def accept_workbook(self, root: Path, candidate: Path, state: dict | None = None) -> list[str]:
+        if state is not None:
+            self.write_state(root, state)
+        issues = RECEIPT.promote_candidate(root, candidate, write=True)
+        saved = self.read_state(root)
+        if state is not None:
+            def reload_into(current, persisted):
+                for key in set(current) - set(persisted):
+                    del current[key]
+                for key, value in persisted.items():
+                    if isinstance(value, dict) and isinstance(current.get(key), dict):
+                        reload_into(current[key], value)
+                    else:
+                        current[key] = value
+            reload_into(state, saved)
+        return issues
 
     def accept_primary(self, root: Path, code: Path) -> dict:
         issues, config = CODE.validate_script(root, code, "primary")
         self.assertEqual(issues, [])
         CODE.update_state(root, config, code)
         workbook = self.make_primary_workbook(root, code)
-        self.primary_workbook_sha = hashlib.sha256(workbook.read_bytes()).hexdigest()
+        self.assertEqual(self.accept_workbook(root, workbook), [])
         state = self.read_state(root)
-        issues = RECEIPT.validate_one(root, workbook, state, True)
-        self.assertEqual(issues, [])
-        self.write_state(root, state)
+        self.primary_workbook_sha = file_hash(root / state["subproblems"]["Q1"]["solution_workbook"])
         return state
 
     @staticmethod
@@ -220,7 +176,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_code_delivery_does_not_mark_solved(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             issues, config = CODE.validate_script(root, code, "primary")
             self.assertEqual(issues, [])
@@ -232,74 +188,60 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_reduced_flag_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             text = code.read_text(encoding="utf-8").replace("'allow_reduced_data': False", "'allow_reduced_data': True")
             code.write_text(text, encoding="utf-8")
             issues, _ = CODE.validate_script(root, code, "primary")
             self.assertTrue(any("allow_reduced_data" in item for item in issues))
 
-    def test_primary_protocol_marker_is_required_only_for_primary(self):
+    def test_retired_primary_quality_marker_is_rejected_in_both_stages(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            primary = self.make_project(root)
-            text = primary.read_text(encoding="utf-8").replace(
-                ", 'primary_quality_protocol_version': '1.0.0'", ""
-            )
-            primary.write_text(text, encoding="utf-8")
-            issues, _ = CODE.validate_script(root, primary, "primary")
-            self.assertTrue(any("primary_quality_protocol_version" in item for item in issues))
-            analysis = self.make_analysis_code(root)
-            analysis_issues, _ = CODE.validate_script(root, analysis, "analysis")
-            self.assertFalse(any("primary_quality_protocol_version" in item for item in analysis_issues))
+            root = Path(temp).resolve()
+            self.make_project(root)
+            for stage, filename in (("primary", "问题一求解.py"), ("analysis", "问题一结果深化分析.py")):
+                with self.subTest(stage=stage):
+                    config = self.config(stage, filename.removesuffix(".py") + ".xlsx")
+                    config["primary_quality_protocol_version"] = "1.0.0"
+                    code = root / "问题一求解" / filename
+                    self.write_code(code, config)
+                    before = (root / "state/project_state.yaml").read_bytes()
+                    issues, _ = CODE.validate_script(root, code, stage)
+                    self.assertTrue(any("primary_quality_protocol_version" in item for item in issues), issues)
+                    self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
     def test_primary_workbook_acceptance_marks_solved(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             state = self.accept_primary(root, code)
             self.assertEqual(state["subproblems"]["Q1"]["status"], "solved")
             self.assertEqual(state["subproblems"]["Q1"]["result_quality_status"], "passed")
 
-    def test_historical_primary_receipt_rejects_an_unresolved_verification_id(self):
+    def test_current_primary_receipt_rejects_an_unresolved_verification_id(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             code = self.make_project(root)
-            # Recreate a previously delivered source without a v7.14 quality binding.
-            config = self.config("primary", "问题一求解结果.xlsx")
-            del config["primary_quality_protocol_version"]
-            self.write_code(code, config)
+            _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
             workbook = self.make_primary_workbook(root, code)
-            book = openpyxl.load_workbook(workbook)
-            metadata = book["运行配置"]
-            protocol_row = next(cell.row for cell in metadata["A"]
-                                if cell.value == "primary_quality_protocol_version")
-            metadata.delete_rows(protocol_row)
             for marker in (None, '="PQ-Q1-01"'):
                 with self.subTest(marker=marker):
+                    book = openpyxl.load_workbook(workbook)
                     book["主结果质量门"]["A2"] = marker
                     book.save(workbook)
-                    before = workbook.read_bytes()
+                    book.close()
                     state = self.read_state(root)
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
-                    entry = state["subproblems"]["Q1"]
-                    self.assertEqual(workbook.read_bytes(), before)
-                    if marker is None:
-                        self.assertEqual(issues, [])
-                        self.assertEqual(entry["primary_execution_status"], "accepted")
-                        self.assertEqual(entry["validated_artifact_hashes"]["solution_workbook"],
-                                         hashlib.sha256(before).hexdigest())
-                    else:
-                        self.assertTrue(any("主结果质量门!A2" in issue and "缓存" in issue
-                                            for issue in issues), issues)
-                        self.assertEqual(entry["primary_execution_status"], "rejected")
-                        self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
-            book.close()
+                    before = (root / "state/project_state.yaml").read_bytes()
+                    issues = self.accept_workbook(root, workbook)
+                    self.assertTrue(any("主结果质量门" in issue for issue in issues), issues)
+                    self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
+                    self.assertEqual(self.read_state(root), state)
+                    self.assertNotIn("solution_workbook", state["subproblems"]["Q1"].get("validated_artifact_hashes", {}))
 
     def test_primary_receipt_qualifies_typed_metric_observations_and_interval_endpoints(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             code = self.make_project(root)
             issues, config = CODE.validate_script(root, code, "primary")
             self.assertEqual(issues, [])
@@ -336,16 +278,20 @@ class UserExecutionContractTests(unittest.TestCase):
                         entry["capabilities"] = {"requires_uncertainty_quantification": True}
                     book.save(workbook)
                     book.close()
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
+                    before_state = deepcopy(state)
+                    issues = self.accept_workbook(root, workbook, state)
                     self.assertEqual(not issues, accepted, issues)
-                    self.assertEqual(entry.get("status") == "solved", accepted)
-                    self.assertEqual(entry.get("primary_execution_status") == "accepted", accepted)
-                    self.assertEqual("solution_workbook" in entry.get("validated_artifact_hashes", {}), accepted)
+                    if accepted:
+                        self.assertEqual(entry["status"], "solved")
+                        self.assertEqual(entry["primary_execution_status"], "accepted")
+                        self.assertEqual(entry["validated_artifact_hashes"]["solution_workbook"], file_hash(workbook))
+                    else:
+                        self.assertEqual(state, before_state)
 
     def test_primary_schema_failures_never_acquire_validated_workbook_hash(self):
         for missing in ("核心指标", "数据审计", None):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 code = self.make_project(root)
                 _, config = CODE.validate_script(root, code, "primary")
                 CODE.update_state(root, config, code)
@@ -366,16 +312,16 @@ class UserExecutionContractTests(unittest.TestCase):
                 state = self.read_state(root)
                 if missing is None:
                     state["subproblems"]["Q1"]["capabilities"] = {"requires_equilibrium_residual": True}
-                issues = RECEIPT.validate_one(root, workbook, state, True)
+                issues = self.accept_workbook(root, workbook, state)
                 self.assertTrue(any("结构Schema" in issue for issue in issues), issues)
                 entry = state["subproblems"]["Q1"]
-                self.assertEqual(entry["primary_execution_status"], "rejected")
-                self.assertEqual(entry["result_quality_status"], "failed")
+                self.assertEqual(entry["primary_execution_status"], "awaiting_user_execution")
+                self.assertEqual(entry["result_quality_status"], "pending")
                 self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
 
     def test_analysis_structure_failure_does_not_become_accepted_or_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -389,11 +335,11 @@ class UserExecutionContractTests(unittest.TestCase):
             book.close()
             state = self.read_state(root)
             primary_hash = state["subproblems"]["Q1"]["validated_artifact_hashes"]["solution_workbook"]
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             entry = state["subproblems"]["Q1"]
             self.assertTrue(any("结构Schema" in issue for issue in issues), issues)
-            self.assertEqual(entry["analysis_execution_status"], "rejected")
-            self.assertEqual(entry["result_analysis_status"], "failed")
+            self.assertEqual(entry["analysis_execution_status"], "awaiting_user_execution")
+            self.assertEqual(entry["result_analysis_status"], "pending")
             self.assertNotIn("result_analysis_workbook", entry["validated_artifact_hashes"])
             self.assertEqual(entry["validated_artifact_hashes"]["solution_workbook"], primary_hash)
             self.assertEqual(entry["primary_execution_status"], "accepted")
@@ -419,7 +365,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_each_registered_ordinary_method_requires_substantive_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性", "场景压力测试"])
             original = workbook.read_bytes()
             cases = (
@@ -445,15 +391,15 @@ class UserExecutionContractTests(unittest.TestCase):
                     state["paper_framework"]["claim_consumption_policy"] = {
                         "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain",
                     }
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
+                    issues = self.accept_workbook(root, workbook, state)
                     entry = state["subproblems"]["Q1"]
                     if complete:
                         self.assertEqual(issues, [], issues)
                         self.assertEqual(entry["analysis_execution_status"], "accepted")
                     else:
                         self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-                        self.assertEqual(entry["analysis_execution_status"], "rejected")
-                        self.assertEqual(entry["result_analysis_status"], "failed")
+                        self.assertEqual(entry["analysis_execution_status"], "awaiting_user_execution")
+                        self.assertEqual(entry["result_analysis_status"], "pending")
                         self.assertNotIn("result_analysis_workbook", entry["validated_artifact_hashes"])
                     self.assertEqual(entry["primary_execution_status"], "accepted")
                     self.assertEqual(entry["validated_artifact_hashes"]["solution_workbook"],
@@ -462,7 +408,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_returned_experiments_are_reconstructed_from_the_delivered_source(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -483,10 +429,10 @@ class UserExecutionContractTests(unittest.TestCase):
             book.save(workbook)
             book.close()
             state = self.read_state(root)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(self.accept_workbook(root, workbook, state), [])
             accepted = state["subproblems"]["Q1"]["validated_artifact_hashes"]["result_analysis_workbook"]
             original = workbook.read_bytes()
-            for case in ("deleted", "missing_disposition", "technical_failure", "receipt_marker_removed"):
+            for case in ("deleted", "missing_disposition", "technical_failure", "receipt_identity_removed"):
                 with self.subTest(case=case):
                     workbook.write_bytes(original)
                     book = openpyxl.load_workbook(workbook)
@@ -500,22 +446,22 @@ class UserExecutionContractTests(unittest.TestCase):
                     else:
                         runtime = book["运行配置"]
                         for row in runtime.iter_rows():
-                            if row[0].value == "ordinary_experiment_protocol_version":
+                            if row[0].value == "input_members":
                                 runtime.delete_rows(row[0].row)
                                 break
                     book.save(workbook)
                     book.close()
                     self.assertNotEqual(hashlib.sha256(workbook.read_bytes()).hexdigest(), accepted)
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
-                    expected = "ordinary_experiment_protocol_version" if case == "receipt_marker_removed" else second["id"]
+                    issues = self.accept_workbook(root, workbook, state)
+                    expected = "input_members" if case == "receipt_identity_removed" else second["id"]
                     self.assertTrue(any(expected in issue for issue in issues), issues)
-                    self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "rejected")
+                    self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
                     self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
                     self.assertEqual(state["subproblems"]["Q1"]["validated_artifact_hashes"]["result_analysis_workbook"], accepted)
 
     def test_posthoc_unadjudicated_row_cannot_pass_or_reject_a_frozen_claim(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             original = workbook.read_bytes()
             for identifier, disposition, expected in (
@@ -532,14 +478,16 @@ class UserExecutionContractTests(unittest.TestCase):
                     book.save(workbook)
                     book.close()
                     state = self.read_state(root)
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
-                    self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], expected, issues)
+                    before_state = deepcopy(state)
+                    issues = self.accept_workbook(root, workbook, state)
                     self.assertNotIn("存在核心结论未保持", issues)
                     self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
                     if expected == "rejected":
                         self.assertTrue(any("posthoc" in issue for issue in issues), issues)
+                        self.assertEqual(state, before_state)
                     else:
                         self.assertEqual(issues, [])
+                        self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
             book = openpyxl.load_workbook(workbook)
             summary = book["结论稳定性汇总"]
             summary.delete_rows(2)
@@ -549,13 +497,13 @@ class UserExecutionContractTests(unittest.TestCase):
             self.assertEqual(RECEIPT.analysis_passed(workbook, ordinary_experiments=self.analysis_experiments)[:2],
                              (False, "failed"))
             state = self.read_state(root)
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             self.assertTrue(any("sensitivity-a" in issue for issue in issues), issues)
-            self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "rejected")
+            self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
 
     def test_optional_observations_only_overturn_the_same_frozen_required_claim(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             required, = self.ordinary_experiments(["参数敏感性"])
@@ -568,6 +516,8 @@ class UserExecutionContractTests(unittest.TestCase):
             CODE.update_state(root, config, source)
             workbook = self.make_analysis_workbook(root, source)
             original = workbook.read_bytes()
+            baseline_state = self.read_state(root)
+            official = root / config["expected_workbook"]
             for label, summary_edits, failed_observation, expected in (
                 ("side supports", {}, None, "accepted"),
                 ("side modifies", {"D4": False, "F4": "modify"}, None, "accepted"),
@@ -580,6 +530,8 @@ class UserExecutionContractTests(unittest.TestCase):
                 ("summary substitutes claim", {"A4": required["claim"], "D4": False, "F4": "reject"}, None, "rejected"),
             ):
                 with self.subTest(label=label):
+                    self.write_state(root, deepcopy(baseline_state))
+                    official.unlink(missing_ok=True)
                     book = openpyxl.load_workbook(io.BytesIO(original))
                     for cell, value in summary_edits.items():
                         book["结论稳定性汇总"][cell] = value
@@ -589,26 +541,31 @@ class UserExecutionContractTests(unittest.TestCase):
                     book.close()
                     before = workbook.read_bytes()
                     state = self.read_state(root)
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
+                    issues = self.accept_workbook(root, workbook, state)
                     entry = state["subproblems"]["Q1"]
-                    self.assertEqual(entry["analysis_execution_status"], expected, issues)
+                    self.assertEqual(entry["analysis_execution_status"],
+                                     "awaiting_user_execution" if expected == "rejected" else expected, issues)
                     self.assertEqual("存在核心结论未保持" in issues, expected == "redo_required")
-                    self.assertEqual(entry["primary_execution_status"], "accepted")
+                    self.assertEqual(entry["primary_execution_status"],
+                                     "pending" if expected == "redo_required" else "accepted")
+                    self.assertEqual(file_hash(root / entry["solution_workbook"]), self.primary_workbook_sha)
                     self.assertEqual(workbook.read_bytes(), before)
 
+            self.write_state(root, deepcopy(baseline_state))
+            official.unlink(missing_ok=True)
             book = openpyxl.load_workbook(io.BytesIO(original))
             book["结论稳定性汇总"].delete_rows(2)
             book.save(workbook)
             book.close()
             self.assertEqual(RECEIPT.analysis_passed(workbook, ordinary_experiments=plan)[:2], (False, "failed"))
             state = self.read_state(root)
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             self.assertTrue(any(required["id"] in issue for issue in issues), issues)
-            self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "rejected")
+            self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "awaiting_user_execution")
 
     def test_missing_source_cannot_turn_an_optional_failure_into_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             first, = self.ordinary_experiments(["参数敏感性"])
@@ -625,17 +582,17 @@ class UserExecutionContractTests(unittest.TestCase):
             book.save(book_path)
             book.close()
             state = self.read_state(root)
-            self.assertEqual(RECEIPT.validate_one(root, book_path, state, True), [])
+            self.assertEqual(self.accept_workbook(root, book_path, state), [])
             before = yaml.safe_dump(state, allow_unicode=True)
             source.unlink()
-            issues = RECEIPT.validate_one(root, book_path, state, True)
+            issues = self.accept_workbook(root, book_path, state)
             self.assertTrue(any("无法判定主张处置" in issue for issue in issues), issues)
             self.assertNotIn("存在核心结论未保持", issues)
             self.assertEqual(yaml.safe_dump(state, allow_unicode=True), before)
 
     def test_static_delivery_rejects_omitted_plan_duplicate_id_and_caller_substitution(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.accept_primary(root, self.make_project(root))
             self.activate_analysis(root)
             row, = self.ordinary_experiments(["参数敏感性"])
@@ -649,8 +606,7 @@ class UserExecutionContractTests(unittest.TestCase):
             source = self.make_analysis_code(root, experiments=[row])
             _, config = CODE.validate_script(root, source, "analysis")
             config.pop("ordinary_experiments")
-            config.pop("ordinary_experiment_protocol_version")
-            with self.assertRaisesRegex(ValueError, "源码不一致"):
+            with self.assertRaisesRegex(ValueError, "源码配置不一致"):
                 CODE.update_state(root, config, source)
             source.write_text(source.read_text(encoding="utf-8")
                               + "\nRUN_CONFIG['ordinary_experiments'].append({'id': 'late'})\n", encoding="utf-8")
@@ -660,23 +616,25 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_python_and_matlab_returned_plan_is_bound_to_the_exact_source_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             plan = self.ordinary_experiments(["参数敏感性", "场景压力测试"])
             for ext, backend in (("py", "python"), ("m", "matlab")):
                 with self.subTest(backend=backend):
                     source = root / ("q1_analysis." + ext)
-                    config = {"stage": "analysis", "solver_backend": backend, "run_receipt_protocol_version": "1.1.0",
-                              "ordinary_experiment_protocol_version": "1.0.0", "ordinary_experiments": plan}
+                    config = {"stage": "analysis", "solver_backend": backend, "run_receipt_protocol_version": "2.0.0",
+                              "code_dependencies": [], "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}],
+                              "ordinary_experiments": plan}
                     body = ("RUN_CONFIG = " + repr(config) if backend == "python" else
                             "function q1_analysis()\nRUN_CONFIG = jsondecode('" +
                             json.dumps(config, ensure_ascii=False) + "');\nend")
                     source.write_text(body, encoding="utf-8")
                     entry = {"result_analysis_code": source.name, "analysis_code_sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
-                    recovered, issues = RECEIPT.delivered_stage_config(root, {}, entry, "analysis")
+                    state = {"project": {"evidence_format": "2.0.0"}}
+                    recovered, issues = RECEIPT.delivered_stage_config(root, state, entry, "analysis")
                     self.assertEqual(issues, [])
                     self.assertEqual(recovered["ordinary_experiments"], plan)
                     source.write_text(body.replace("stress-a", "other"), encoding="utf-8")
-                    recovered, issues = RECEIPT.delivered_stage_config(root, {}, entry, "analysis")
+                    recovered, issues = RECEIPT.delivered_stage_config(root, state, entry, "analysis")
                     self.assertIsNone(recovered)
                     self.assertTrue(any("SHA-256" in detail for detail in issues))
 
@@ -686,7 +644,7 @@ class UserExecutionContractTests(unittest.TestCase):
         schema = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_bytes())
         for method in (" 参数敏感性 ", " parameter_sensitivity "):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 # A previously delivered source without an ordinary method had no experiment list.
                 workbook = self.prepare_ordinary_analysis(root, ["历史自定义"])
                 state = self.read_state(root)
@@ -701,9 +659,9 @@ class UserExecutionContractTests(unittest.TestCase):
                     CODE.update_state(root, config, source)
                 snapshot = _validate_workbook(workbook, "result_analysis", schema, entry, project_root=root)
                 self.assertTrue(any("冻结实验" in issue for issue in snapshot), snapshot)
-                issues = RECEIPT.validate_one(root, workbook, state, True)
+                issues = self.accept_workbook(root, workbook, state)
                 self.assertTrue(any("冻结实验" in issue for issue in issues), issues)
-                self.assertEqual(entry["analysis_execution_status"], "rejected")
+                self.assertEqual(entry["analysis_execution_status"], "awaiting_user_execution")
                 self.assertEqual(entry["primary_execution_status"], "accepted")
 
                 source = self.make_analysis_code(root, experiments=self.ordinary_experiments(["参数敏感性"]))
@@ -714,67 +672,44 @@ class UserExecutionContractTests(unittest.TestCase):
                 state = self.read_state(root)
                 entry = state["subproblems"]["Q1"]
                 self.assertEqual(_validate_workbook(workbook, "result_analysis", schema, entry, project_root=root), [])
-                self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+                self.assertEqual(self.accept_workbook(root, workbook, state), [])
                 self.assertEqual(entry["analysis_execution_status"], "accepted")
 
     def test_unknown_legacy_analysis_method_does_not_invent_a_required_sheet(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["历史项目自定义分析名称"])
             state = self.read_state(root)
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             self.assertEqual(issues, [], issues)
             self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
 
-    def test_unversioned_analysis_read_checks_only_mapped_ordinary_evidence(self):
+    def test_unversioned_analysis_is_rejected_without_writing(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            workbook = self.prepare_ordinary_analysis(root, ["历史项目自定义分析名称"])
+            root = Path(temp).resolve()
+            candidate = self.prepare_ordinary_analysis(root, ["参数敏感性"])
+            self.assertEqual(self.accept_workbook(root, candidate), [])
             state = self.read_state(root)
+            state["project"].pop("evidence_format")
             entry = state["subproblems"]["Q1"]
-            state.pop("execution")
-            entry.pop("solver_execution")
-            for stage, path_field, hash_field, expected_workbook in (
-                ("primary", "code", "primary_code_sha256", Path(entry["solution_workbook"]).name),
-                ("analysis", "result_analysis_code", "analysis_code_sha256", workbook.name),
-            ):
-                code = root / entry[path_field]
-                config = self.config(stage, expected_workbook)
-                config.pop("run_receipt_protocol_version")
-                code.write_text(f"RUN_CONFIG = {config!r}\n", encoding="utf-8")
-                digest = hashlib.sha256(code.read_bytes()).hexdigest()
-                entry[hash_field] = digest
-                entry["artifact_hashes"][f"{stage}_code"] = digest
-                if stage == "primary":
-                    entry["validated_artifact_hashes"]["primary_code"] = digest
-
-            book = openpyxl.load_workbook(workbook)
-            try:
-                runtime = book["运行配置"]
-                for index in range(runtime.max_row, 1, -1):
-                    key = runtime.cell(index, 1).value
-                    if key in {"run_receipt_version", "solver_backend", "code_bundle_sha256",
-                               "primary_workbook_sha256"}:
-                        runtime.delete_rows(index)
-                    elif key == "code_sha256":
-                        runtime.cell(index, 2, entry["analysis_code_sha256"])
-                book["分析设计"].cell(1, 1, "旧风险字段")
-                book.save(workbook)
-
-                self.assertEqual(RECEIPT.validate_one(root, workbook, state, False), [])
-                entry["analysis_methods"].append("场景压力测试")
-                issues = RECEIPT.validate_one(root, workbook, state, False)
-                self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-
-                self.add_pressure_evidence(book)
-                book.save(workbook)
-                self.assertTrue(any("冻结实验" in issue for issue in RECEIPT.validate_one(root, workbook, state, False)))
-            finally:
-                book.close()
+            official = root / entry["result_analysis_workbook"]
+            code = root / entry["result_analysis_code"]
+            config = CODE.STAGE_CODE.parse_stage_config(code)[1]
+            config.pop("run_receipt_protocol_version")
+            self.write_code(code, config)
+            self.write_state(root, state)
+            before = {path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            self.assertTrue(any("evidence_format" in issue
+                                for issue in RECEIPT.validate_one(root, official, state, False)))
+            with self.assertRaisesRegex(RECEIPT.PROJECT_TX.ProjectFormatError, "evidence_format|当前版本"):
+                RECEIPT.promote_candidate(root, candidate, write=True)
+            self.assertEqual({path.relative_to(root).as_posix(): path.read_bytes()
+                              for path in root.rglob("*") if path.is_file()}, before)
 
     def test_malformed_summary_is_failed_evidence_without_a_core_rejection(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             for value in (None, "未核对"):
                 with self.subTest(value=value):
@@ -789,66 +724,51 @@ class UserExecutionContractTests(unittest.TestCase):
                     state["paper_framework"]["claim_consumption_policy"] = {
                         "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain",
                     }
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
+                    issues = self.accept_workbook(root, workbook, state)
                     self.assertTrue(any("是否保持" in issue for issue in issues), issues)
                     self.assertNotIn("存在核心结论未保持", issues)
                     entry = state["subproblems"]["Q1"]
-                    self.assertEqual(entry["analysis_execution_status"], "rejected")
-                    self.assertEqual(entry["result_analysis_status"], "failed")
+                    self.assertEqual(entry["analysis_execution_status"], "awaiting_user_execution")
+                    self.assertEqual(entry["result_analysis_status"], "pending")
                     self.assertEqual(entry["primary_execution_status"], "accepted")
                     self.assertEqual(state["project"]["current_phase"], "result_analysis")
                     self.assertNotIn("solution_workbook", entry.get("stale_layers", []))
 
-    def test_legacy_exact_accepted_analysis_remains_readable_without_new_coverage(self):
+    def test_accepted_analysis_rechecks_new_required_coverage(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
+            root = Path(temp).resolve()
+            candidate = self.prepare_ordinary_analysis(root, ["参数敏感性"])
+            self.assertEqual(self.accept_workbook(root, candidate), [])
             state = self.read_state(root)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
-            # Represent an existing historical acceptance made before all selected tables were checked.
             entry = state["subproblems"]["Q1"]
+            official = root / entry["result_analysis_workbook"]
             accepted = entry["validated_artifact_hashes"]["result_analysis_workbook"]
+            self.assertEqual(RECEIPT.validate_one(root, official, state, False), [])
             entry["analysis_methods"].append("场景压力测试")
             self.write_state(root, state)
             before = (root / "state/project_state.yaml").read_bytes()
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, False), [])
-            self.assertEqual(hashlib.sha256(workbook.read_bytes()).hexdigest(), accepted)
+            issues = RECEIPT.validate_one(root, official, state, False)
+            self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
+            self.assertEqual(file_hash(official), accepted)
             self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
-
             observed_only = self.read_state(root)
-            observed_entry = observed_only["subproblems"]["Q1"]
-            del observed_entry["validated_artifact_hashes"]["result_analysis_workbook"]
-            # Synchronization may record changed bytes here without independent acceptance.
-            observed_entry.setdefault("artifact_hashes", {})["result_analysis_workbook"] = accepted
-            issues = RECEIPT.validate_one(root, workbook, observed_only, False)
+            del observed_only["subproblems"]["Q1"]["validated_artifact_hashes"]["result_analysis_workbook"]
+            issues = RECEIPT.validate_one(root, official, observed_only, False)
+            self.assertTrue(any("已验收摘要" in issue for issue in issues), issues)
+            book = openpyxl.load_workbook(candidate)
+            book["参数敏感性"]["D2"] = 3.0
+            book.save(candidate)
+            book.close()
+            issues = self.accept_workbook(root, candidate)
             self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-            self.assertEqual(observed_entry["analysis_execution_status"], "accepted")
-            self.assertEqual(observed_entry["result_analysis_status"], "passed")
-
-            unaccepted = self.read_state(root)
-            unaccepted["subproblems"]["Q1"].update(
-                analysis_execution_status="rejected", result_analysis_status="failed",
-            )
-            issues = RECEIPT.validate_one(root, workbook, unaccepted, False)
-            self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-
-            book = openpyxl.load_workbook(workbook)
-            try:
-                book["参数敏感性"]["D2"] = 3.0
-                book.save(workbook)
-            finally:
-                book.close()
-            issues = RECEIPT.validate_one(root, workbook, state, True)
-            self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-            self.assertEqual(entry["analysis_execution_status"], "rejected")
-            self.assertEqual(entry["validated_artifact_hashes"]["result_analysis_workbook"], accepted)
-            self.assertEqual(entry["primary_execution_status"], "accepted")
+            self.assertEqual(file_hash(official), accepted)
+            self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
     def test_malformed_schema_context_returns_issues_without_qualification(self):
         for field in ("classification", "problem_types", "capabilities"):
             for invalid in ([], ["unexpected"], "unexpected"):
                 with self.subTest(field=field, invalid=invalid), tempfile.TemporaryDirectory() as temp:
-                    root = Path(temp)
+                    root = Path(temp).resolve()
                     code = self.make_project(root)
                     _, config = CODE.validate_script(root, code, "primary")
                     CODE.update_state(root, config, code)
@@ -856,14 +776,14 @@ class UserExecutionContractTests(unittest.TestCase):
                     state = self.read_state(root)
                     entry = state["subproblems"]["Q1"]
                     entry[field] = invalid
-                    issues = RECEIPT.validate_one(root, workbook, state, True)
+                    issues = self.accept_workbook(root, workbook, state)
                     self.assertTrue(any(field in issue and "Schema" in issue for issue in issues), issues)
                     self.assertNotEqual(entry["primary_execution_status"], "accepted")
                     self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
 
     def test_active_comparison_retains_budget_before_unbounded_candidate_read(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -872,15 +792,20 @@ class UserExecutionContractTests(unittest.TestCase):
                 handle.truncate(32 * 1024 * 1024 + 1)
             state = self.read_state(root)
             state["subproblems"]["Q1"]["analysis_comparison"] = {"protocol_version": "1.0.0"}
-            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded candidate read")):
-                with self.assertRaisesRegex(ValueError, "byte budget"):
-                    RECEIPT.validate_one(root, workbook, state, True)
+            read_bytes = Path.read_bytes
+            def forbid_unbounded_candidate(path):
+                if path.resolve() == workbook.resolve():
+                    raise AssertionError("unbounded candidate read")
+                return read_bytes(path)
+            with mock.patch.object(Path, "read_bytes", forbid_unbounded_candidate):
+                with self.assertRaisesRegex(ValueError, "读取上限|byte budget"):
+                    self.accept_workbook(root, workbook, state)
             self.assertNotEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
 
     def test_primary_recomputed_threshold_is_required_even_with_close_reported_actual(self):
         for threshold, reported, expected in ((1e-12, 9e-13, False), (1e-9, 1.5e-12, True)):
             with self.subTest(threshold=threshold), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 code = self.make_project(root)
                 _, config = CODE.validate_script(root, code, "primary")
                 CODE.update_state(root, config, code)
@@ -898,15 +823,15 @@ class UserExecutionContractTests(unittest.TestCase):
                 book.close()
                 state = self.read_state(root)
                 state["subproblems"]["Q1"]["capabilities"] = {"requires_equilibrium_residual": True}
-                issues = RECEIPT.validate_one(root, workbook, state, True)
+                issues = self.accept_workbook(root, workbook, state)
                 entry = state["subproblems"]["Q1"]
                 self.assertEqual(not issues, expected, issues)
-                self.assertEqual(entry["primary_execution_status"], "accepted" if expected else "rejected")
+                self.assertEqual(entry["primary_execution_status"], "accepted" if expected else "awaiting_user_execution")
                 self.assertEqual("solution_workbook" in entry.get("validated_artifact_hashes", {}), expected)
 
     def test_workbook_changed_after_capture_cannot_acquire_qualification(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
@@ -922,7 +847,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
             with mock.patch.object(RECEIPT, "quality_passed", side_effect=change_after_capture):
                 with self.assertRaises((RuntimeError, ValueError)):
-                    RECEIPT.validate_one(root, workbook, state, True)
+                    self.accept_workbook(root, workbook, state)
             entry = state["subproblems"]["Q1"]
             self.assertNotEqual(entry["primary_execution_status"], "accepted")
             self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
@@ -930,7 +855,7 @@ class UserExecutionContractTests(unittest.TestCase):
     def test_no_workbooks_reports_failure_without_empty_receipt_transaction(self):
         for strict in (False, True):
             with self.subTest(strict=strict), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 self.make_project(root)
                 before = (root / "state/project_state.yaml").read_bytes()
                 args = ["validate_user_execution.py", str(root), "--write", *( ["--strict"] if strict else [])]
@@ -947,18 +872,18 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_primary_receipt_cli_commits_captured_state_and_workbook(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
             workbook = self.make_primary_workbook(root, code)
             generation = RECEIPT.PROJECT_TX.state_generation(self.read_state(root))
             output = io.StringIO()
-            with mock.patch("sys.argv", ["validate_user_execution.py", str(root), "--write", "--strict"]), redirect_stdout(output):
+            with mock.patch("sys.argv", ["validate_user_execution.py", str(root), "--workbook", str(workbook), "--write", "--strict"]), redirect_stdout(output):
                 self.assertEqual(RECEIPT.main(), 0)
             report = yaml.safe_load(output.getvalue())
             self.assertEqual(report["status"], "passed")
-            self.assertFalse(report["no_workbooks"])
+            self.assertEqual(report["checked_workbooks"], [workbook.relative_to(root.resolve()).as_posix()])
             state = self.read_state(root)
             self.assertEqual(RECEIPT.PROJECT_TX.state_generation(state), generation + 1)
             self.assertEqual(state["subproblems"]["Q1"]["validated_artifact_hashes"]["solution_workbook"],
@@ -966,18 +891,18 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_data_hash_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             code = self.make_project(root)
             _, config = CODE.validate_script(root, code, "primary")
             CODE.update_state(root, config, code)
             workbook = self.make_primary_workbook(root, code, data_hash="b" * 64)
             state = self.read_state(root)
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             self.assertTrue(any("data_sha256" in item for item in issues))
 
     def test_analysis_filename_and_stage_must_match(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.make_project(root)
             code = root / "问题一求解" / "问题一结果深化分析.py"
             self.write_code(code, self.config("primary", "问题一求解结果.xlsx"))
@@ -986,7 +911,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_requires_accepted_primary(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             self.make_project(root)
             analysis = self.make_analysis_code(root)
             issues, config = CODE.validate_script(root, analysis, "analysis")
@@ -996,7 +921,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_delivery_keeps_primary_path_and_hash_frozen(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             state = self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -1014,7 +939,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_analysis_change_does_not_invalidate_primary_quality(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -1035,7 +960,7 @@ class UserExecutionContractTests(unittest.TestCase):
 
     def test_failed_analysis_conclusion_uses_core_answer_rejection_return(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             self.activate_analysis(root)
@@ -1059,7 +984,7 @@ class UserExecutionContractTests(unittest.TestCase):
             state["subproblems"]["Q1"].update(
                 model_challenge_status="passed", human_model_approval_status="approved",
             )
-            issues = RECEIPT.validate_one(root, workbook, state, True)
+            issues = self.accept_workbook(root, workbook, state)
             self.assertIn("存在核心结论未保持", issues)
             entry = state["subproblems"]["Q1"]
             self.assertEqual(state["project"]["current_phase"], "solve_validate")
@@ -1070,47 +995,28 @@ class UserExecutionContractTests(unittest.TestCase):
             self.assertIn("solution_workbook", entry["stale_layers"])
             self.assertEqual(entry["human_model_approval_status"], "approved")
 
-    def test_failed_analysis_conclusion_preserves_legacy_return_behavior(self):
+    def test_old_project_analysis_conclusion_does_not_change_state(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            primary = self.make_project(root)
-            self.accept_primary(root, primary)
-            self.activate_analysis(root)
-            analysis = self.make_analysis_code(root)
-            issues, config = CODE.validate_script(root, analysis, "analysis")
-            self.assertEqual(issues, [])
-            CODE.update_state(root, config, analysis)
-            workbook = self.make_analysis_workbook(root, analysis)
+            root = Path(temp).resolve()
+            workbook = self.prepare_ordinary_analysis(root, ["参数敏感性"])
             book = openpyxl.load_workbook(workbook)
             book["结论稳定性汇总"]["D2"] = False
             book["结论稳定性汇总"]["F2"] = "reject"
             book.save(workbook)
             book.close()
             state = self.read_state(root)
-            state["project"]["current_phase"] = "result_analysis"
-            state["next_gate"] = {"module": "result_analysis", "condition": "legacy review"}
-            state["paper_framework"]["claim_consumption_policy"] = {
-                "protocol_version": "1.3.0",
-                "mode": "enforce_latex_text_and_figure_chain",
-            }
-            prior_status = state["subproblems"]["Q1"]["status"]
-            issues = RECEIPT.validate_one(root, workbook, state, True)
-            self.assertIn("存在核心结论未保持", issues)
-            entry = state["subproblems"]["Q1"]
-            self.assertEqual(state["project"]["current_phase"], "solve_validate")
-            self.assertEqual(state["next_gate"]["module"], "result_analysis")
-            self.assertEqual(entry["status"], prior_status)
-            self.assertEqual(entry["result_analysis_status"], "redo_required")
-            self.assertEqual(entry["analysis_execution_status"], "redo_required")
-            self.assertEqual(
-                entry["stale_layers"],
-                ["result_analysis_workbook", "matlab_script", "figure_bundle", "framework"],
-            )
-            self.assertNotIn("solution_workbook", entry["stale_layers"])
+            state["project"]["evidence_format"] = "1.0.0"
+            self.write_state(root, state)
+            before = {path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            with self.assertRaisesRegex(RECEIPT.PROJECT_TX.ProjectFormatError, "evidence_format|当前版本"):
+                RECEIPT.promote_candidate(root, workbook, write=True)
+            self.assertEqual({path.relative_to(root).as_posix(): path.read_bytes()
+                              for path in root.rglob("*") if path.is_file()}, before)
 
     def test_accepted_primary_is_frozen_outside_solve_validate(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             primary = self.make_project(root)
             self.accept_primary(root, primary)
             state = self.read_state(root)
@@ -1134,7 +1040,7 @@ class ResidualUnitReceiptTests(unittest.TestCase):
                 self.addCleanup(fixture.doCleanups)
                 fixture.configure_approved_primary_quality(residual_unit="m", residual_threshold=1)
                 fixture.deliver_and_execute_primary_fixture()
-                book = openpyxl.load_workbook(fixture.workbook)
+                book = openpyxl.load_workbook(fixture.candidate)
                 sheet = book["均衡残差"]
                 columns = {cell.value: cell.column for cell in sheet[1]}
                 sheet.cell(2, columns["残差"]).value = value
@@ -1143,15 +1049,15 @@ class ResidualUnitReceiptTests(unittest.TestCase):
                 quality = book["主结果质量门"]
                 actual = next(cell.column for cell in quality[1] if cell.value == "实际值")
                 quality.cell(2, actual).value = 0.5
-                book.save(fixture.workbook)
+                book.save(fixture.candidate)
                 book.close()
                 output = io.StringIO()
                 with mock.patch("sys.argv", ["validate_user_execution.py", str(fixture.root),
-                                             "--workbook", str(fixture.workbook), "--strict", "--write"]), redirect_stdout(output):
+                                             "--workbook", str(fixture.candidate), "--strict", "--write"]), redirect_stdout(output):
                     result = RECEIPT.main()
                 self.assertEqual(result == 0, accepted, output.getvalue())
                 entry = fixture.state()["subproblems"]["Q1"]
-                self.assertEqual(entry["primary_execution_status"], "accepted" if accepted else "rejected")
+                self.assertEqual(entry["primary_execution_status"], "accepted" if accepted else "awaiting_user_execution")
                 self.assertEqual(entry["status"] == "solved", accepted)
                 self.assertEqual("solution_workbook" in entry.get("validated_artifact_hashes", {}), accepted)
                 if not accepted:

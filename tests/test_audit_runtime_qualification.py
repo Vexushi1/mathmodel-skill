@@ -1,4 +1,3 @@
-import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -10,50 +9,22 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from runtime_assurance import hydrate_project_context, reconcile_legacy_artifacts
 from resolve_runtime import resolve_runtime
-from tests import test_solver_backends as solver_fixtures
+from tests.test_solver_backend_downstream_identity import project_fixture
 
 
 class RuntimeQualificationTests(unittest.TestCase):
     def state(self, root, *, primary=True, analysis=True):
-        (root / "state").mkdir()
-        (root / "问题一求解").mkdir()
-        hashes = {}
-        for layer, name in (("solution_workbook", "问题一求解结果.xlsx"),
-                            ("result_analysis_workbook", "问题一结果深化分析.xlsx")):
-            path = root / "问题一求解" / name
-            path.write_bytes(layer.encode())
-            hashes[layer] = hashlib.sha256(path.read_bytes()).hexdigest()
-        fixture = solver_fixtures.SolverBackendTests()
-        fixture.root = root
-        primary_config = fixture.config("python")
-        primary_source = fixture.source(primary_config)
-        entry = fixture.entry(primary_source, primary_config, accepted=primary)
-        analysis_config = fixture.config("python", stage="analysis",
-                                         primary_workbook_sha256=hashes["solution_workbook"])
-        analysis_source = fixture.source(analysis_config)
-        analysis_entry = fixture.entry(analysis_source, analysis_config, accepted=analysis)
-        entry.update(result_analysis_code=analysis_entry["result_analysis_code"],
-                     analysis_code_sha256=analysis_entry["analysis_code_sha256"])
-        entry["solver_execution"].update(analysis_entry["solver_execution"])
-        artifact_hashes = {**hashes, "data": primary_config["data_sha256"],
-                           "primary_code": entry["primary_code_sha256"],
-                           "analysis_code": entry["analysis_code_sha256"]}
-        entry.update({
-            "classification": {"objective": "optimization", "structures": []},
-            "primary_execution_status": "accepted" if primary else "pending",
-            "result_quality_status": "passed" if primary else "pending",
-            "analysis_execution_status": "accepted" if analysis else "pending",
-            "result_analysis_status": "passed" if analysis else "pending",
-            "solution_workbook": "问题一求解/问题一求解结果.xlsx",
-            "result_analysis_workbook": "问题一求解/问题一结果深化分析.xlsx",
-            "artifact_hashes": artifact_hashes, "validated_artifact_hashes": dict(artifact_hashes),
-            "validated_data_hash": primary_config["data_sha256"],
-        })
-        return {"project": {"competition": "CUMCM"},
-                "execution": {"solver_backend": "python",
-                              "solver_backend_selection_reason": "Synthetic whole-problem review"},
-                "preprocessing": {"decision": "not_needed", "status": "not_applicable"},
-                "subproblems": {"Q1": entry}}
+        state = project_fixture(root, ("python",), analysis=True)
+        state["project"]["competition"] = "CUMCM"
+        entry = state["subproblems"]["Q1"]
+        entry["classification"] = {"objective": "optimization", "structures": []}
+        # Each negative starts with real accepted artifacts, then withdraws the
+        # selected qualification without changing the execution evidence.
+        if not primary:
+            entry.update(primary_execution_status="pending", result_quality_status="pending")
+        if not analysis:
+            entry.update(analysis_execution_status="pending", result_analysis_status="pending")
+        return state
 
     def write(self, root, state):
         (root / "state/project_state.yaml").write_text(

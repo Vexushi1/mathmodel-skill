@@ -1,4 +1,4 @@
-"""Peripheral runtime and LaTeX integration for the B2 1.5 selected carrier."""
+"""Peripheral runtime and LaTeX integration for the current selected carrier."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -38,8 +38,7 @@ def selected_policy(carrier: str) -> dict:
                if carrier == "latex" else
                {"kind": "docx_bookmark", "value": "fig_q1", "body_reference": "见图1"})
     return {
-        "protocol_version": "1.5.0",
-        "mode": "enforce_selected_paper_claim_chain",
+        "protocol_version": "2.0.0",
         "paper_source": {"format": carrier, "entrypoint": f"{folder}/paper.{suffix}"},
         "required_consumptions": [{
             "claim_id": "Q1_answer", "fragment_kinds": ["question_result_text"],
@@ -76,8 +75,9 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
         for field in ("impact_scope", "return_stage=solve_validate", "return_stage=model_design"):
             self.assertIn(field, analysis_module)
 
-    def test_1_5_inherits_structured_rejection_runtime(self):
+    def test_current_policy_uses_structured_rejection_runtime(self):
         state = {
+            "project": {"evidence_format": "2.0.0"},
             "paper_framework": {"claim_consumption_policy": selected_policy("latex")},
             "subproblems": {
                 "Q1": {"analysis_evidence_dispositions": [{
@@ -93,7 +93,7 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
         result = runtime_assurance._current_structured_rejections(state, ["Q1", "Q2"])
         self.assertTrue(result["Q1"]["blocks_primary"], result)
         self.assertTrue(result["Q2"]["blocks_primary"], result)
-        self.assertTrue(any("B2 1.5" in item for item in result["Q1"]["primary_reasons"]))
+        self.assertTrue(any("B2 2.0" in item for item in result["Q1"]["primary_reasons"]))
         self.assertTrue(validate_user_execution._uses_structured_rejection_policy(state))
 
     def test_1_0_to_1_3_do_not_activate_structured_rejection_runtime(self):
@@ -131,7 +131,7 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
     def test_resolver_loads_only_the_selected_carrier_adapter(self):
         example = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:
-            project = Path(temporary)
+            project = Path(temporary).resolve()
             (project / "state").mkdir()
             state_path = project / "state/project_state.yaml"
 
@@ -170,7 +170,7 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
 
     def test_docx_artifact_list_cannot_substitute_an_unselected_file(self):
         with tempfile.TemporaryDirectory() as temporary:
-            project = Path(temporary)
+            project = Path(temporary).resolve()
             (project / "draft_docx").mkdir()
             (project / "draft_docx/selected.docx").write_bytes(b"selected")
             (project / "draft_docx/other.docx").write_bytes(b"other")
@@ -203,11 +203,12 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
             "See \\ref{fig:q1}.\\end{document}\n", encoding="utf-8",
         )
         (self.project / "state/project_state.yaml").write_text(yaml.safe_dump({
+            "project": {"evidence_format": "2.0.0"},
             "paper_framework": {"claim_consumption_policy": selected_policy("latex")},
         }, allow_unicode=True), encoding="utf-8")
         self.gate = {
-            "status": "passed", "policy_protocol_version": "1.5.0",
-            "mode": "enforce_selected_paper_claim_chain", "carrier_format": "latex",
+            "status": "passed", "policy_protocol_version": "2.0.0",
+            "mode": None, "carrier_format": "latex",
             "human_semantic_coverage": "not_assessed", "issues": [],
             "observed_sources": {"project": {}, "skill": {}},
             "figure_image_paths": ["figures/q1.png"],
@@ -281,6 +282,7 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
     def test_docx_policy_never_selects_latex_v5(self):
         state_path = self.project / "state/project_state.yaml"
         state_path.write_text(yaml.safe_dump({
+            "project": {"evidence_format": "2.0.0"},
             "paper_framework": {"claim_consumption_policy": selected_policy("docx")},
         }, allow_unicode=True), encoding="utf-8")
         self.assertFalse(latex_delivery._v5_policy_declared(self.main))
@@ -294,11 +296,12 @@ class DocxSubmissionClosureTests(unittest.TestCase):
             (project / "draft_docx").mkdir()
             (project / "draft_docx/paper.docx").write_bytes(b"docx")
             (project / "state/project_state.yaml").write_text(yaml.safe_dump({
+                "project": {"evidence_format": "2.0.0"},
                 "paper_framework": {"claim_consumption_policy": selected_policy("docx")},
             }, allow_unicode=True), encoding="utf-8")
             gate = {
-                "status": "passed", "policy_protocol_version": "1.5.0",
-                "mode": "enforce_selected_paper_claim_chain", "carrier_format": "docx",
+                "status": "passed", "policy_protocol_version": "2.0.0",
+                "mode": None, "carrier_format": "docx",
                 "human_semantic_coverage": "not_assessed", "issues": [],
                 "observed_sources": {"project": {}, "skill": {}},
                 "figure_image_paths": ["figures/q1.png"],
@@ -314,7 +317,7 @@ class DocxSubmissionClosureTests(unittest.TestCase):
 
 
 class SelectedPolicyStructuredSyncTests(unittest.TestCase):
-    """Prove exact 1.5 inherits the existing atomic B12 rejection writer."""
+    """Exercise the selected current carrier with actual B12 execution evidence."""
 
     save_projection = rejection_fixture.B2b6RejectionReturnTests.save_projection
     set_caption = rejection_fixture.B2b6RejectionReturnTests.set_caption
@@ -337,17 +340,12 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
 
     def setUp(self):
         rejection_fixture.B2b6RejectionReturnTests.setUp(self)
+        self.root = self.root.resolve()
+        self.latex = self.latex.resolve()
         policy = self.state["paper_framework"]["claim_consumption_policy"]
-        policy.update(
-            protocol_version="1.5.0",
-            mode="enforce_selected_paper_claim_chain",
-            paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
-        )
-        for binding in policy["figure_bindings"]:
-            label = binding.pop("latex_label")
-            binding["carrier_locator"] = {"kind": "latex_label", "value": label}
-        for fragment in self.state["paper_framework"]["paper_fragments"]:
-            fragment.setdefault("source_file", "final_latex/main.tex")
+        self.assertEqual(policy["protocol_version"], "2.0.0")
+        self.assertNotIn("mode", policy)
+        self.assertEqual(policy["paper_source"], {"format": "latex", "entrypoint": "final_latex/main.tex"})
         self.save_projection()
 
     def tearDown(self):
@@ -412,11 +410,19 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         return audit, report
 
     def instantiate_claim_paper(self):
-        previous = self.latex.rename(self.root.parent / "claim-fragments")
+        previous = self.latex.rename(self.root / "claim-fragments")
         selected = Path(instantiate(self.latex, competition="CUMCM", edition="2026")["main"])
         for fragment in previous.glob("*.tex"):
-            if fragment.name != "main.tex":
+            if fragment.name not in {"main.tex", "current_evidence.tex"}:
                 shutil.copyfile(fragment, self.latex / fragment.name)
+        for identifier, filename, text in (
+            ("paper.abstract.q1", "abstract.tex", "Current abstract result: 4."),
+            ("paper.result.q1", "body.tex", "Current body result: 4."),
+        ):
+            fragment = next(row for row in self.fragments if row["id"] == identifier)
+            fragment["source_file"] = "final_latex/" + filename
+            (self.latex / filename).write_text(text + "\n", encoding="utf-8", newline="\n")
+        shutil.rmtree(previous)
         metadata = self.latex / "config/metadata.tex"
         author = metadata.read_text(encoding="utf-8")
         for sample, value in (("XXX问题的XXX建模与分析", "稳态指标校验"), ("YYYY", "2026"),
@@ -430,7 +436,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
             "sections/02_problem_analysis": r"\section{问题分析}\subsection{问题一的分析}用同一观测序列检验扰动。",
             "sections/03_assumptions": r"\section{模型假设}各时刻采用同一量测单位。",
             "sections/04_symbols": r"\section{符号说明}水平指标记为 $x$。",
-            "sections/06_question1": (r"\section{问题一模型建立及求解}\input{body}\input{result}"
+            "sections/06_question1": (r"\section{问题一模型建立及求解}\input{body}\input{figure_q1}"
                                       r"\input{aux_body}\input{aux_context}"),
             "sections/09_evaluation": r"\section{模型的评价与推广}数值精度分析参见文献~\cite{higham}。",
             "sections/10_ai_tool_statement": r"\section*{AI工具使用声明}本参赛队在竞赛过程中未使用任何AI工具。",
@@ -448,6 +454,10 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.state["paper_framework"]["claim_consumption_policy"]["paper_source"][
             "entrypoint"
         ] = selected.relative_to(self.root).as_posix()
+        self.state["artifacts"].update(
+            latex_source=selected.relative_to(self.root).as_posix(),
+            compiled_pdf=selected.with_suffix(".pdf").relative_to(self.root).as_posix(),
+        )
         self.save_projection()
         self.reload()
 
@@ -456,13 +466,15 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
     def test_current_table_only_compile_and_direct_package(self):
         selected = self.instantiate_claim_paper()
         policy = self.state["paper_framework"]["claim_consumption_policy"]
-        policy.update(protocol_version="2.0.0", figure_bindings=[])
-        del policy["mode"]
+        binding = policy["figure_bindings"][0]
+        table_fragment = next(row for row in self.fragments if row["id"] == binding["fragment_id"])
+        table_path = self.root / table_fragment["source_file"]
+        policy["figure_bindings"] = []
         self.state["artifacts"]["approved_figures"] = []
         self.state["artifacts"]["figures"] = []
         self.registry_row = ""
-        (self.latex / "result.tex").write_text(
-            r"\begin{tabular}{lr}Result evidence & 100.00 \\ \end{tabular}", encoding="utf-8")
+        table_path.write_text(
+            r"\begin{tabular}{lr}Scalar result & 4.00 无量纲 \\ \end{tabular}", encoding="utf-8")
         self.state["paper_framework"]["numeric_profile"][0]["table_decimals"] = 2
         self.save_projection()
         gate = claim_consumption.formal_paper_gate(self.root)
@@ -477,18 +489,18 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         package = self.package()
         check = validate_submission_package.validate_package(self.root, package)
         self.assertEqual(check["issues"], [])
-        with (self.latex / "result.tex").open("a", encoding="utf-8") as paper:
+        with table_path.open("a", encoding="utf-8") as paper:
             paper.write(" Undeclared 17.")
         invalid = validate_submission_package.validate_package(self.root, package)
         self.assertEqual(invalid["status"], "failed")
         self.assertTrue(any("numeric" in issue for issue in invalid["issues"]), invalid["issues"])
 
-    def test_live_1_5_gate_compile_proof_and_submission_package_replay(self):
+    def test_current_gate_compile_proof_and_submission_package_replay(self):
         selected = self.instantiate_claim_paper()
 
         gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
-        self.assertEqual(gate["policy_protocol_version"], "1.5.0")
+        self.assertEqual(gate["policy_protocol_version"], "2.0.0")
         self.assertEqual(gate["human_semantic_coverage"], "not_assessed")
 
         audit, compile_report = self.proof()
@@ -498,7 +510,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertEqual(compile_report["recorder"], "hsk_main.fls", compile_report)
         proof = audit["claim_figure_gate"]
         self.assertEqual(proof["status"], "passed", proof)
-        self.assertEqual(proof["policy_protocol_version"], "1.5.0", proof)
+        self.assertEqual(proof["policy_protocol_version"], "2.0.0", proof)
         self.assertEqual(proof["human_semantic_coverage"], "not_assessed", proof)
         audit_path = self.latex / "latex_audit_report.yaml"
         self.assertEqual(compile_report["audit_status"], "passed", compile_report)
@@ -607,7 +619,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         )
 
     @unittest.skipUnless(shutil.which("xelatex"), "XeLaTeX is not installed")
-    def test_real_xelatex_1_5_selected_carrier_proof_and_package(self):
+    def test_real_xelatex_current_selected_carrier_proof_and_package(self):
         self.instantiate_claim_paper()
         gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
@@ -620,7 +632,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         package_report = validate_submission_package.validate_package(self.root, package)
         self.assertEqual(package_report["status"], "passed", package_report)
 
-    def test_auxiliary_rejection_keeps_primary_state_under_1_5(self):
+    def test_current_auxiliary_rejection_keeps_primary_state(self):
         before = self.state["subproblems"]["Q1"]["result_quality_status"]
         report = self.sync_with(self.disposition(
             identifier="E15", target="aux_claim", action="reject",
@@ -630,7 +642,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertEqual(self.state["project"]["current_phase"], "writing_latex")
         self.assertEqual(self.state["subproblems"]["Q1"]["result_quality_status"], before)
 
-    def test_core_rejection_returns_to_solve_validate_under_1_5(self):
+    def test_current_core_rejection_returns_to_solve_validate(self):
         report = self.sync_with(self.disposition(
             identifier="E15", target="answer_claim", action="reject",
             impact_scope="core_answer", return_stage="solve_validate",
@@ -640,7 +652,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertEqual(self.state["project"]["current_phase"], "solve_validate")
         self.assertEqual(self.state["next_gate"]["module"], "solve_validate")
 
-    def test_model_rejection_returns_to_model_design_under_1_5(self):
+    def test_current_model_rejection_returns_to_model_design(self):
         report = self.sync_with(self.disposition(
             identifier="E15", target="answer_claim", action="reject",
             impact_scope="model_validity", return_stage="model_design",
@@ -652,7 +664,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertEqual(self.state["subproblems"]["Q1"]["human_model_approval_status"],
                          "stale")
 
-    def test_1_5_state_validator_enforces_structured_rejection_profile(self):
+    def test_current_state_validator_enforces_structured_rejection_profile(self):
         row = self.disposition(
             identifier="E15", target="answer_claim", action="reject",
             impact_scope="core_answer", return_stage="solve_validate",
@@ -675,7 +687,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         self.assertTrue(any("project.current_phase" in issue for issue in issues), issues)
         self.assertTrue(any("next_gate.module" in issue for issue in issues), issues)
 
-    def test_legacy_1_0_to_1_4_do_not_activate_selected_paper_gate(self):
+    def test_legacy_paper_policy_cannot_downgrade_current_project(self):
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.pop("paper_source")
         for binding in policy["figure_bindings"]:
@@ -698,13 +710,13 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
                 policy.update(protocol_version=version, mode=mode)
                 self.save_projection()
                 gate = claim_consumption.formal_paper_gate(self.root)
-                self.assertEqual(gate["status"], "not_applicable", gate)
+                self.assertEqual(gate["status"], "failed", gate)
                 self.assertEqual(gate["figure_image_paths"], [])
         policy.update(protocol_version="1.4.0",
                       mode="enforce_latex_text_and_figure_chain")
         self.save_projection()
         legacy_gate = claim_consumption.formal_figure_gate(self.root)
-        self.assertEqual(legacy_gate["status"], "passed", legacy_gate)
+        self.assertEqual(legacy_gate["status"], "failed", legacy_gate)
 
 
 if __name__ == "__main__":

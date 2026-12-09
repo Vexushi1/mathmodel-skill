@@ -391,14 +391,14 @@ project_sync:
     accepted_source_bundle: solver_execution.<stage>.validated_bundle_sha256记录最后一次真实验收执行的源码bundle；交付新源码只更新bundle_sha256，不删除或覆盖validated_bundle_sha256
   data_hash_policy:
     solver_protocol_1_1:
-      authority: core/user_execution_contract.yaml#code_delivery.data_identity_mode
+      authority: core/user_execution_contract.yaml#code_delivery.input_roles
       observer: scripts/stage_inputs.py
-      primary: 按当前主入口RUN_CONFIG.data_paths与data_identity_mode观察实际输入摘要，写入artifact_hashes.data；不得用项目全局data.sources摘要替代本问已声明输入集合。
+      primary: 按当前主入口 RUN_CONFIG.input_roles 观察真实输入，写入角色语义摘要 artifact_hashes.data。文件位置从项目 data.sources 按角色解析。
       analysis: 核查深化入口声明的每个输入及其当前摘要，仍须继承主data_hash；不覆盖主artifact_hashes.data或任何交付及验收身份，核查失败须阻断同步与交付。
       identity: combined使用既有输入集合摘要；preprocessing_workbook使用唯一accepted预处理XLSX的普通文件SHA，不改变project_level数据身份。
       invalid_inputs: 缺失、越界或身份不一致须明确报错，不静默回退项目全局输入。
       observed_only: 观察源码与输入变化并沿既有事件失效；不得刷新已交付RUN_CONFIG、data_hash、validated_data_hash或validated_bundle_sha256来使旧运行重新有效。
-      auxiliary_inputs: 该来源观察链也消费可选receipt 1.2；辅助字段与摘要只服从user_execution_contract.code_delivery.auxiliary_inputs。主data_hash仍为accepted预处理XLSX身份，辅助字节冲突分别使主数据或分析层失效，不能因主XLSX未变而跳过。
+      auxiliary_inputs: 辅助角色按 user_execution_contract.code_delivery.auxiliary_inputs 核验；主 data_hash 为基础角色语义摘要，辅助内容变化分别使主数据或分析层失效。
     project_level: 已验收数据预处理结果.xlsx哈希；预处理阶段另记录state/project_state.yaml中的raw data sources
     not_needed: 旧1.0及历史项目沿用state/project_state.yaml中的原始data.sources哈希；新1.1按solver_protocol_1_1观察阶段输入。
     question_local: 旧1.0及历史项目沿用原始data.sources哈希，局部变换保持本问模型/代码语义绑定；新1.1按solver_protocol_1_1观察阶段输入。

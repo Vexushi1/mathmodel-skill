@@ -13,7 +13,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import execution_provenance as PROVENANCE
 import validate_project_state as STATE
-from artifact_fingerprint import combined_hash, framework_section_hash
+from stage_inputs import observe_inputs
+from tests.test_v900_semantic_identity_binding import framework, identity, structured_question
+from artifact_fingerprint import framework_section_hash
 
 
 def load_syncer():
@@ -47,17 +49,33 @@ def write_receipt_workbook(path: Path, config: dict[str, object]) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def input_observation(root):
+    state = {"project": {"evidence_format": "2.0.0"},
+             "data": {"sources": [{"name": "model", "path": "data.csv"}]}}
+    config = {"run_receipt_protocol_version": "2.0.0", "stage": "primary",
+              "input_roles": [{"role": "model", "kind": "raw", "format": "bytes"}]}
+    return state, observe_inputs(root, config, state)
+
+
+def control_receipt(root, code_hash, bundle_hash):
+    """Provenance-only receipt over actual bytes; not a numerical acceptance fixture."""
+    _state, observed = input_observation(root)
+    return {"stage": "primary", "run_receipt_version": "2.0.0",
+            "code_sha256": code_hash, "code_bundle_sha256": bundle_hash,
+            "input_members": observed["input_members"], "data_sha256": observed["data_sha256"]}
+
+
 def accepted_primary_entry(workbook: Path, workbook_hash: str, data_hash: str, code_hash: str, bundle_hash: str):
     root = workbook.parents[1]
     framework_path = root / "模型论文框架.md"
-    framework_path.write_text("## Q1\nAccepted framework content.\n", encoding="utf-8")
-    framework_hash = framework_section_hash(framework_path, "## Q1")
+    payload = identity()
+    approved = structured_question(payload)
+    framework_path.write_text(framework(payload, prose="Accepted framework content."), encoding="utf-8")
+    framework_hash = framework_section_hash(framework_path, "### Q1：第一问")
     return {
         "status": "solved",
-        "framework_section": "## Q1",
-        "semantic_identity_hash": sha("validated semantic identity"),
-        "validated_semantic_identity_hash": sha("validated semantic identity"),
-        "approved_semantic_identity_hash": sha("validated semantic identity"),
+        "framework_section": "### Q1：第一问",
+        **approved,
         "primary_execution_status": "accepted",
         "result_quality_status": "passed",
         "solution_workbook": workbook.relative_to(workbook.parents[1]).as_posix(),
@@ -81,6 +99,7 @@ def accepted_primary_entry(workbook: Path, workbook_hash: str, data_hash: str, c
             "primary": {
                 "bundle_sha256": bundle_hash,
                 "validated_bundle_sha256": bundle_hash,
+                "input_members": input_observation(root)[1]["trusted_members"],
             }
         },
     }
@@ -232,22 +251,14 @@ class ExecutionProvenanceTests(unittest.TestCase):
             workbook = result_dir / "问题一求解结果.xlsx"
             data_file = root / "data.csv"
             data_file.write_text("x,y\n1,2\n", encoding="utf-8")
-            data_hash = combined_hash([data_file], root)
+            data_hash = input_observation(root)[1]["semantic_data_sha256"]
             code_hash, old_bundle, new_bundle = sha("accepted code"), sha("accepted bundle"), sha("cleaned bundle")
-            config = {
-                "stage": "primary",
-                "run_receipt_protocol_version": "1.1.0",
-                "run_receipt_version": "1.1.0",
-                "code_sha256": code_hash,
-                "code_bundle_sha256": old_bundle,
-                "data_paths": ["data.csv"],
-                "data_identity_mode": "combined",
-                "data_sha256": data_hash,
-            }
+            config = control_receipt(root, code_hash, old_bundle)
             workbook_hash = write_receipt_workbook(workbook, config)
             entry = accepted_primary_entry(workbook, workbook_hash, data_hash, code_hash, old_bundle)
             entry["solver_execution"]["primary"]["bundle_sha256"] = new_bundle
-            state = {"subproblems": {"Q1": entry}}
+            state, _observed = input_observation(root)
+            state["subproblems"] = {"Q1": entry}
             issues, warnings = PROVENANCE.accepted_result_issues(root, state, entry, "primary")
             self.assertEqual(issues, [])
             self.assertTrue(any("current source bundle differs" in warning for warning in warnings), warnings)
@@ -264,20 +275,12 @@ class ExecutionProvenanceTests(unittest.TestCase):
             workbook = result_dir / "问题一求解结果.xlsx"
             data_file = root / "data.csv"
             data_file.write_text("x,y\n1,2\n", encoding="utf-8")
-            data_hash = combined_hash([data_file], root)
+            data_hash = input_observation(root)[1]["semantic_data_sha256"]
             code_hash, bundle_hash = sha("accepted code"), sha("accepted bundle")
-            workbook_hash = write_receipt_workbook(workbook, {
-                "stage": "primary",
-                "run_receipt_protocol_version": "1.1.0",
-                "run_receipt_version": "1.1.0",
-                "code_sha256": code_hash,
-                "code_bundle_sha256": bundle_hash,
-                "data_paths": ["data.csv"],
-                "data_identity_mode": "combined",
-                "data_sha256": data_hash,
-            })
+            workbook_hash = write_receipt_workbook(workbook, control_receipt(root, code_hash, bundle_hash))
             entry = accepted_primary_entry(workbook, workbook_hash, data_hash, code_hash, bundle_hash)
-            state = {"subproblems": {"Q1": entry}}
+            state, _observed = input_observation(root)
+            state["subproblems"] = {"Q1": entry}
             with workbook.open("ab") as handle:
                 handle.write(b"tampered")
             issues, _ = PROVENANCE.accepted_result_issues(root, state, entry, "primary")
@@ -291,21 +294,13 @@ class ExecutionProvenanceTests(unittest.TestCase):
             workbook = result_dir / "问题一求解结果.xlsx"
             data_file = root / "data.csv"
             data_file.write_text("x,y\n1,2\n", encoding="utf-8")
-            data_hash = combined_hash([data_file], root)
+            data_hash = input_observation(root)[1]["semantic_data_sha256"]
             code_hash, bundle_hash = sha("accepted code"), sha("accepted bundle")
-            workbook_hash = write_receipt_workbook(workbook, {
-                "stage": "primary",
-                "run_receipt_protocol_version": "1.1.0",
-                "run_receipt_version": "1.1.0",
-                "code_sha256": code_hash,
-                "code_bundle_sha256": bundle_hash,
-                "data_paths": ["data.csv"],
-                "data_identity_mode": "combined",
-                "data_sha256": data_hash,
-            })
+            workbook_hash = write_receipt_workbook(workbook, control_receipt(root, code_hash, bundle_hash))
             entry = accepted_primary_entry(workbook, workbook_hash, data_hash, code_hash, bundle_hash)
-            state = {"subproblems": {"Q1": entry}}
-            (root / "模型论文框架.md").write_text("## Q1\nA changed framework claim.\n", encoding="utf-8")
+            state, _observed = input_observation(root)
+            state["subproblems"] = {"Q1": entry}
+            (root / "模型论文框架.md").write_text(framework(identity(), prose="A changed framework claim."), encoding="utf-8")
             issues, _ = PROVENANCE.accepted_result_issues(root, state, entry, "primary")
             self.assertTrue(any("framework section differs" in issue for issue in issues), issues)
 

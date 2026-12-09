@@ -1,4 +1,8 @@
 """Compute the declared QR/SVD comparison from actual role inputs."""
+import sys
+
+sys.dont_write_bytecode = True
+
 from io import BytesIO
 import json
 import random

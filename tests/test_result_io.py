@@ -131,7 +131,9 @@ class TestResultIO(unittest.TestCase):
 
     def quality_table(self):
         return pd.DataFrame(
-            {"检查项": ["收敛"], "是否通过": [True], "证据": ["达到终止条件"]}
+            {"Verification ID": ["PQ-Q1-01"], "检查项": ["目标值"], "是否通过": [True],
+             "证据": ["合成目标值绝对值不超过1"], "判定关系": ["abs<="], "阈值或容差": [1.0], "实际值": [1.0],
+             "证据工作表": ["核心指标"], "阈值来源": ["mathematical_definition"]}
         )
 
     def run_config(self, stage="primary"):
@@ -320,10 +322,14 @@ class TestResultIO(unittest.TestCase):
     def test_only_logical_quality_row_may_omit_unit_without_audit(self):
         tables = self.solution_tables()
         tables["主结果质量门"] = pd.DataFrame({
+            "Verification ID": ["PQ-Q1-01", "PQ-Q1-02"],
             "检查项": ["收敛", "残差"],
             "是否通过": [True, True],
             "证据": ["达到终止条件", "由结果重算"],
             "判定关系": ["bool_true", "<="],
+            "阈值或容差": [True, 1e-10], "实际值": [True, 0.0],
+            "证据工作表": ["核心指标", "核心指标"],
+            "阈值来源": ["mathematical_definition", "solver_tolerance"],
             "单位": [None, "1"],
         })
         MOD.validate_workbook_tables(tables, "solution")

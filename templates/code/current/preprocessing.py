@@ -1,4 +1,8 @@
 """Convert the measured masses in grams to kilograms and preserve each sample ID."""
+import sys
+
+sys.dont_write_bytecode = True
+
 import math
 import platform
 

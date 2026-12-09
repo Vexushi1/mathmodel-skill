@@ -1,9 +1,8 @@
 """Consume real routed sources across boundaries without advancing a project.
 
-These are repository integration tests, not competition runs or proof that a
-model understood a source. Name-only compatibility inputs below deliberately
-remain declared_unverified. Synthetic workbook fixtures test existing provenance
-and disposition rules; no numerical code or delivery gate is executed here.
+Accepted project fixtures run the small binary model through current delivery
+and receipt checks. The reader itself must return sources without writing to
+that project or changing the resolved qualification.
 """
 from __future__ import annotations
 
@@ -487,9 +486,13 @@ class StageReadingLifecycleTests(unittest.TestCase):
             for key in ("code", "result_analysis_code", "solution_workbook", "result_analysis_workbook"):
                 (project / entry.pop(key)).unlink()
             for key in ("solver_execution", "primary_code_sha256", "analysis_code_sha256", "result_quality_status",
-                        "result_analysis_status", "validated_data_hash", "artifact_hashes", "validated_artifact_hashes"):
+                        "result_analysis_status", "data_hash", "validated_data_hash", "artifact_hashes", "validated_artifact_hashes"):
                 entry.pop(key)
             entry.update(primary_execution_status="pending", analysis_execution_status="pending")
+            self.assertEqual(len(state["data"]["sources"]), 1)
+            for source in state["data"]["sources"]:
+                source["name"] = "附件1"
+                source["sha256"] = hashlib.sha256((project / source["path"]).read_bytes()).hexdigest()
             path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
             options = dict(competition="CUMCM", request="交付问题一的 Python 主求解代码。", project_root=project, question="Q1")
             plan = resolve_runtime("code_and_solution", **options)
@@ -502,7 +505,6 @@ class StageReadingLifecycleTests(unittest.TestCase):
             self.assertEqual(resolve_runtime("code_and_solution", **options)["reading_plan"]["profile"], "full")
             raw.write_bytes(original)
             source = {"name": "附件1", "path": raw.name, "role": "输入", "sha256": hashlib.sha256(original).hexdigest()}
-            del entry["data_hash"]
             state["data"] = {"active_source_mode": "raw", "sources": [source]}
             path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
             attachment_plan = resolve_runtime("code_and_solution", **options)

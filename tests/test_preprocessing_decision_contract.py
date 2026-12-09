@@ -304,48 +304,24 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             self.assertTrue(any("函数句柄" in item and "normalize" in item for item in issues))
 
     def test_project_level_code_gate_blocks_covered_raw_source_but_allows_independent_auxiliary(self):
-        config = {
-            "execution_owner": "user", "execution_profile": "full_fidelity",
-            "stage": "primary", "problem_name": "问题一",
-            "data_paths": ["数据预处理/数据预处理结果.xlsx", "data/aux.csv"],
-            "data_sha256": "b" * 64, "solver": "test", "solver_version": "1",
-            "random_seed": 2026, "tolerance": 1e-8, "iteration_or_time_limit": "full",
-            "expected_workbook": "问题一求解结果.xlsx",
-            "allow_reduced_data": False, "allow_coarser_grid": False,
-            "allow_shorter_horizon": False, "allow_fewer_repetitions": False,
-            "allow_relaxed_tolerance": False, "allow_silent_solver_fallback": False,
-        }
+        from tests.audit_auxiliary_smoke import prepare_project, instantiate_stage
+
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "state").mkdir()
-            (root / "state/project_state.yaml").write_text(
-                yaml.safe_dump({"preprocessing": {
-                    "decision": "project_level", "status": "accepted", "quality_status": "passed",
-                    "workbook": "数据预处理/数据预处理结果.xlsx", "workbook_sha256": "b" * 64,
-                    "covered_raw_sources": ["data/raw.csv"],
-                }}, allow_unicode=True),
-                encoding="utf-8",
-            )
-            folder = root / "问题一求解"
-            folder.mkdir()
-            script = folder / "问题一求解.py"
-            script.write_text(
-                "RUN_CONFIG = " + repr(config)
-                + "\nimport pandas as pd\ndef main():\n    pd.read_csv('data/raw.csv')\n    return 0"
-                + "\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
-                encoding="utf-8",
-            )
-            issues, _ = self.code_gate.validate_script(root, script, "primary")
-            self.assertTrue(any("不得重新读取已覆盖共享原始数据源" in item for item in issues))
-
-            script.write_text(
-                "RUN_CONFIG = " + repr(config)
-                + "\nimport pandas as pd\ndef main():\n    pd.read_csv('data/aux.csv')\n    return 0"
-                + "\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
-                encoding="utf-8",
-            )
-            issues, _ = self.code_gate.validate_script(root, script, "primary")
-            self.assertFalse(any("共享原始数据源" in item for item in issues))
+            state = prepare_project(root, "python")
+            script, _ = instantiate_stage(root, "python", "primary", state)
+            original = script.read_text(encoding="utf-8")
+            covered = state["preprocessing"]["covered_raw_sources"][0]
+            for path, forbidden in ((covered, True), ("constraints.json", False)):
+                with self.subTest(source=path):
+                    text = original.replace("def main():", "def main():\n    pd.read_json(" + repr(path) + ")", 1)
+                    text = text.replace("from stage_run import StageRun", "from stage_run import StageRun\nimport pandas as pd", 1)
+                    script.write_text(text, encoding="utf-8", newline="\n")
+                    issues, _ = self.code_gate.validate_script(root, script, "primary")
+                    covered_issues = [item for item in issues if "覆盖" in item and "原始" in item]
+                    self.assertEqual(bool(covered_issues), forbidden, issues)
+                    if not forbidden:
+                        self.assertEqual(issues, [])
 
     def test_figure_evidence_order_matches_router_stage_boundary(self):
         text = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 from pathlib import Path
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 
 import yaml
 
-from reading_plan_cases import CASES, build_project
+from reading_plan_cases import CASES, build_project, _accepted_seed
 
 HERE = Path(__file__).resolve()
 
@@ -46,6 +47,35 @@ def normalize(value, repo, project):
     return value
 
 
+def project_evidence(repo, project):
+    """Retain original bytes for independent identity and numerical checks."""
+    files = {}
+    for path in sorted(project.rglob("*")):
+        relative = path.relative_to(project)
+        if (not path.is_file() or any(part.startswith(".") or part in {"_candidates", "__pycache__"}
+                                      for part in relative.parts)):
+            continue
+        files[relative.as_posix()] = base64.b64encode(path.read_bytes()).decode("ascii")
+    seed = _accepted_seed(repo)
+    state_raw = (seed / "state/project_state.yaml").read_bytes()
+    state = yaml.safe_load(state_raw)
+    entry = state["subproblems"]["Q1"]
+    from validate_user_execution import validate_one
+    validation = {}
+    for stage, field in (("primary", "solution_workbook"), ("analysis", "result_analysis_workbook")):
+        validation[stage] = validate_one(seed, seed / entry[field], state, False)
+        if validation[stage]:
+            raise ValueError(f"{stage} seed failed original receipt validator: {validation[stage]}")
+    if (seed / "state/project_state.yaml").read_bytes() != state_raw:
+        raise ValueError("read-only seed qualification changed State")
+    accepted = {entry[field]: base64.b64encode((seed / entry[field]).read_bytes()).decode("ascii")
+                for field in ("solution_workbook", "result_analysis_workbook")}
+    return {"files": files, "accepted_workbooks": accepted,
+            "accepted_inputs": {row["path"]: base64.b64encode((seed / row["path"]).read_bytes()).decode("ascii")
+                                for row in state["data"]["sources"]},
+            "accepted_state": base64.b64encode(state_raw).decode("ascii"), "validation": validation}
+
+
 def worker(repo, index):
     sys.path.insert(0, str(repo / "scripts"))
     from resolve_runtime import resolve_runtime
@@ -60,7 +90,8 @@ def worker(repo, index):
         value = normalize(plan, repo, project)
         declared = sum(len((repo / path).read_bytes()) for path in dict.fromkeys(plan["load_order"]))
         return {"id": identifier, "plan": value, "legacy_declared_bytes": declared,
-                "authority_versions": authority_versions(repo)}
+                "authority_versions": authority_versions(repo),
+                "project_evidence": project_evidence(repo, project) if fixture else None}
 
 
 def collect(repo):

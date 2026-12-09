@@ -2,7 +2,10 @@ function stage = hsk_stage_run(entrypoint, config, bindings)
 % Bind the selected files and delivered source to one candidate workbook.
 assert(strcmp(config.solver_backend, 'matlab') && strcmp(config.run_receipt_protocol_version, '2.0.0'), ...
     'HSK:Backend', 'Use the current MATLAB stage configuration.');
-root = string(fileparts(fileparts(entrypoint)));
+check_config(config);
+entrypoint = string(java.io.File(char(entrypoint)).getCanonicalPath());
+root = stage_root(entrypoint, config);
+require_candidate_context(root);
 [inputs, identity, guard] = hsk_read_roles(config.input_roles, bindings);
 source = check_source(root, entrypoint, config);
 stage.inputs = inputs;
@@ -24,7 +27,24 @@ stage.receipt = @(elapsed,reason,count) make_receipt(config, identity, source, r
 stage.finish = @(sheets) publish(root, entrypoint, config, source, guard, stage.output, sheets);
 end
 
+function check_config(config)
+retired = {'ordinary_experiment_protocol_version','analysis_comparison_protocol_version', ...
+    'primary_quality_protocol_version','data_paths','auxiliary_data_paths','data_identity_mode', ...
+    'data_sha256','auxiliary_data_sha256'};
+assert(~any(isfield(config,retired)),'HSK:Configuration','Use the current MATLAB stage configuration.');
+fields = {'primary_quality_spec_sha256','primary';'analysis_comparison_plan_sha256','analysis'};
+for k = 1:size(fields,1)
+    if isfield(config,fields{k,1})
+        value = config.(fields{k,1});
+        assert(strcmp(config.stage,fields{k,2}) && ischar(value) && ...
+            ~isempty(regexp(value,'^[0-9a-fA-F]{64}$','once')), ...
+            'HSK:Configuration','Use a valid digest for the declared stage.');
+    end
+end
+end
+
 function publish(root, entrypoint, config, source, guard, output, sheets)
+require_candidate_context(root);
 guard();
 assert(isequal(source,check_source(root,entrypoint,config)), 'HSK:Source', 'Source changed during execution.');
 if strcmp(config.stage, 'analysis')
@@ -36,6 +56,165 @@ assert(~isfolder(folder), 'HSK:Candidate', 'Candidate directory already exists.'
 [ok, message] = mkdir(folder);
 assert(ok, 'HSK:Candidate', '%s',message);
 write_workbook(output, sheets);
+end
+
+function root = stage_root(entrypoint, config)
+problem = string(config.problem_name);
+if strcmp(config.stage,'preprocessing') && problem == "数据预处理"
+    directory = "数据预处理"; workbook = "数据预处理结果.xlsx";
+elseif ismember(string(config.stage),["primary","analysis"]) && ...
+        ~isempty(regexp(char(problem),'^问题[一二三四五六七八九十百]+$','once'))
+    directory = problem + "求解";
+    if strcmp(config.stage,'primary'), workbook = problem + "求解结果.xlsx";
+    else, workbook = problem + "结果深化分析.xlsx"; end
+else
+    error('HSK:ProjectContext','Use a declared numerical stage and problem name.');
+end
+folder = string(fileparts(entrypoint));
+[~, name] = fileparts(folder);
+assert(string(config.expected_workbook) == directory + "/" + workbook && name == directory, ...
+    'HSK:ProjectContext','Place the entrypoint in the standard stage directory.');
+assert(~path_exists(fullfile(folder,"state")) && ~path_exists(fullfile(folder,"模型论文框架.md")), ...
+    'HSK:ProjectContext','The entrypoint is in a project root; place it in its stage directory.');
+root = string(fileparts(folder));
+end
+
+function require_candidate_context(root)
+assert(~path_exists(fullfile(root,"state",".project_transaction.yaml")), ...
+    'HSK:ProjectContext','Recover the pending project transaction before running a numerical stage.');
+state = fullfile(root,"state","project_state.yaml");
+if ~path_exists(state)
+    markers = ["state","模型论文框架.md","sync_report.yaml","final_latex","draft_docx"];
+    for marker = markers
+        assert(~path_exists(fullfile(root,marker)), 'HSK:ProjectContext', ...
+            'Incomplete project State; use the fixed project version to recover it.');
+    end
+    return
+end
+file = java.io.File(char(state));
+canonical = string(file.getCanonicalPath());
+assert(file.isFile() && ~java.nio.file.Files.isSymbolicLink(file.toPath()) && ...
+    (canonical == state || (ispc && strcmpi(canonical,state))), ...
+    'HSK:ProjectContext','Project State must be an ordinary file.');
+text = state_text(state);
+lines = visible_state_lines(text);
+require_state_marker(lines);
+end
+
+function require_state_marker(lines)
+fields = direct_state_fields(lines);
+projects = 0; markers = 0;
+for k = 1:size(fields,1)
+    indent = fields{k,1}; key = fields{k,2}; value = fields{k,3};
+    if indent == 0 && strcmp(key,'project')
+        projects = projects + 1;
+        assert(isempty(value),'HSK:ProjectContext','Project State needs a plain project mapping.');
+    elseif indent == 2 && strcmp(key,'evidence_format')
+        markers = markers + 1;
+        assert(ismember(string(value),["2.0.0","'2.0.0'",'"2.0.0"']), ...
+            'HSK:ProjectContext','Use project.evidence_format: 2.0.0; replay older projects at their fixed version.');
+    end
+end
+assert(projects == 1 && markers == 1,'HSK:ProjectContext','Project State needs one project.evidence_format: 2.0.0.');
+end
+
+function fields = direct_state_fields(lines)
+fields = cell(0,3); inProject = false; seenChild = false; listIndent = -1;
+for k = 1:size(lines,1)
+    indent = lines{k,1}; line = lines{k,2};
+    if isempty(line), continue; end
+    assert(~(inProject && indent > 2 && ~seenChild),'HSK:ProjectContext','Unsupported project State indentation.');
+    if indent == 0 || (inProject && indent == 2)
+        if ~isempty(regexp(line,'^-(?:\s|$)','once'))
+            assert(listIndent == indent,'HSK:ProjectContext','Unsupported project State sequence.');
+            continue
+        end
+        match = regexp(line,'^([A-Za-z_][A-Za-z_0-9]*):(?:\s.*)?$','tokens','once');
+        assert(~isempty(match),'HSK:ProjectContext','Unsupported project State mapping.');
+        key = match{1}; value = strtrim(line(numel(key)+2:end));
+        if indent == 0
+            inProject = strcmp(key,'project');
+            seenChild = false;
+        end
+        if indent == 2, seenChild = true; end
+        listIndent = -1;
+        if isempty(value) && ~ismember(string(key),["project","evidence_format"]), listIndent = indent; end
+        fields(end+1,:) = {indent,key,value}; %#ok<AGROW>
+    elseif inProject && indent < 2
+        error('HSK:ProjectContext','Unsupported project State indentation.');
+    end
+end
+end
+
+function present = path_exists(path)
+file = java.io.File(char(path));
+present = file.exists() || java.nio.file.Files.isSymbolicLink(file.toPath());
+end
+
+function text = state_text(path)
+fid = fopen(path,'rb');
+assert(fid >= 0,'HSK:ProjectContext','Cannot read project State as UTF-8.');
+cleanup = onCleanup(@() fclose(fid));
+raw = fread(fid,Inf,'*uint8').';
+if numel(raw) >= 3 && isequal(raw(1:3),uint8([239,187,191])), raw = raw(4:end); end
+try
+    text = native2unicode(raw,'UTF-8');
+catch
+    error('HSK:ProjectContext','Cannot read project State as UTF-8.');
+end
+assert(isequal(unicode2native(text,'UTF-8'),raw),'HSK:ProjectContext','Cannot read project State as UTF-8.');
+text = strrep(text,sprintf('\r\n'),newline);
+end
+
+function lines = visible_state_lines(text)
+rawLines = strsplit(text,newline,'CollapseDelimiters',false);
+quote = ''; flow = ''; block = -1; lines = cell(0,2);
+for k = 1:numel(rawLines)
+    raw = rawLines{k};
+    indent = numel(raw) - numel(regexprep(raw,'^ *',''));
+    prefix = regexp(raw,'^\s*','match','once');
+    assert(~any(raw == char(13) | raw == char(0)) && ~contains(prefix,char(9)), ...
+        'HSK:ProjectContext','Unsupported project State text.');
+    if isempty(strtrim(raw)) || startsWith(strtrim(raw),'#'), continue; end
+    if block >= 0
+        if indent > block, continue; end
+        block = -1;
+    end
+    continued = ~isempty(quote) || ~isempty(flow);
+    [line,quote,flow] = scan_state_line(raw,quote,flow);
+    if continued, continue; end
+    if isempty(quote) && isempty(flow) && ~isempty(regexp(line,'(?:^|[:\-])\s*[|>][0-9+\-]*$','once'))
+        block = indent;
+    end
+    lines(end+1,:) = {indent,line}; %#ok<AGROW>
+end
+assert(isempty(quote) && isempty(flow),'HSK:ProjectContext','Unclosed project State value.');
+end
+
+function [line,quote,flow] = scan_state_line(raw,quote,flow)
+i = 1; last = numel(raw); previous = '';
+while i <= numel(raw)
+    ch = raw(i);
+    if ~isempty(quote)
+        if quote == '"' && ch == '\', i = i + 2; continue; end
+        if ch == quote
+            if quote == '''' && i < numel(raw) && raw(i+1) == '''', i = i + 2; continue; end
+            quote = '';
+        end
+    elseif ch == '#' && (i == 1 || isspace(raw(i-1)))
+        last = i-1; break
+    elseif ismember(ch,['"','''']) && (isempty(previous) || ismember(previous,':,[{-?'))
+        quote = ch;
+    elseif ismember(ch,'[{') && (~isempty(flow) || isempty(previous) || ismember(previous,':,[{-?'))
+        flow(end+1) = ch; %#ok<AGROW>
+    elseif ismember(ch,']}') && ~isempty(flow)
+        assert(ismember(string([flow(end),ch]),["[]","{}"]),'HSK:ProjectContext','Unsupported project State flow value.');
+        flow(end) = [];
+    end
+    if ~isspace(ch), previous = ch; end
+    i = i+1;
+end
+line = strtrim(raw(1:last));
 end
 
 function identity = check_source(root, entrypoint, config)

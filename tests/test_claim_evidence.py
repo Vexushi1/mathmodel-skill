@@ -15,12 +15,12 @@ import zipfile
 import yaml
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'scripts'))
 import claim_evidence as audit
-from claim_sources import Sources
 from claim_workbook import Workbook
 import conformance_gate
 from tests import conformance_a2_smoke as smoke
 from tests.test_model_code_conformance import save,bytes_in
 from tests.claim_fixture import install_record, source, workbook
+from tests.claim_evidence_smoke import analysis_selector
 
 class ClaimAggregateEvidenceTests(unittest.TestCase):
     def test_workbook_aggregation_and_explicit_assertions(self):
@@ -74,7 +74,7 @@ class ClaimAggregateEvidenceTests(unittest.TestCase):
 class ClaimEvidenceIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp=tempfile.TemporaryDirectory();cls.seed=Path(cls.tmp.name)/'seed';cls.seed.mkdir()
+        cls.tmp=tempfile.TemporaryDirectory();cls.seed=(Path(cls.tmp.name)/'seed').resolve();cls.seed.mkdir()
         state=smoke.prepare(cls.seed,'python',required=('primary','analysis'))
         state,_=smoke.run_stage(cls.seed,'python','primary',state)
         state,_=smoke.run_stage(cls.seed,'python','analysis',state)
@@ -82,7 +82,7 @@ class ClaimEvidenceIntegrationTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
-        self.tmp2=tempfile.TemporaryDirectory();self.root=Path(self.tmp2.name)/'project';shutil.copytree(self.seed,self.root)
+        self.tmp2=tempfile.TemporaryDirectory();self.root=(Path(self.tmp2.name)/'project').resolve();shutil.copytree(self.seed,self.root)
         self.state=deepcopy(self.__class__.state);install_record(self.state);save(self.root,self.state)
     def tearDown(self):self.tmp2.cleanup()
     def test_actual_pipeline_source_qualified_and_readonly(self):
@@ -90,8 +90,53 @@ class ClaimEvidenceIntegrationTests(unittest.TestCase):
         self.assertEqual(report['status'],'evidence_checked',report)
         self.assertFalse(report['execution_authorized']);self.assertEqual(report['semantic_support'],'not_established')
         self.assertEqual(bytes_in(self.root),before)
+    def test_current_revalidation_guidance_replays_original_candidate(self):
+        entry=self.state['subproblems']['Q1']
+        approval={key:deepcopy(value) for key,value in entry.items()
+                  if 'approved' in key or 'approval' in key or key in ('semantic_revision','semantic_identity_hash')}
+        original_workbooks={name:data for name,data in bytes_in(self.root).items() if name.endswith('.xlsx')}
+        entry['implementation_conformance']['primary']['mappings'][0]['rationale']='Clarified synthetic mapping; the original computation is unchanged.'
+        save(self.root,self.state)
+        before=bytes_in(self.root)
+        report=audit.inspect_project(self.root)
+        self.assertEqual(report['status'],'blocked',report)
+        self.assertEqual(bytes_in(self.root),before)
+        guidance,=report['revalidation_guidance']
+        self.assertFalse(guidance['commands_executed'])
+        self.assertEqual(guidance['stage'],'primary')
+        delivery_command,receipt_command=guidance['commands']
+        self.assertEqual(sum(arg.count('<run-id>') for command in guidance['commands'] for arg in command),1)
+        candidate,=(self.root/'_candidates').glob('*/'+Path(entry['solution_workbook']).name)
+        self.assertEqual(receipt_command[receipt_command.index('--workbook')+1],
+                         '_candidates/<run-id>/'+candidate.name)
+
+        def execute(command):
+            self.assertEqual(command[0],'python')
+            result=subprocess.run([sys.executable,'-B',*command[1:]],cwd=ROOT,
+                                  capture_output=True,text=True,encoding='utf-8')
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
+        execute(delivery_command)
+        state_path=self.root/'state/project_state.yaml'
+        delivered=yaml.safe_load(state_path.read_bytes())
+        self.assertEqual(delivered['subproblems']['Q1']['solver_execution']['primary'][conformance_gate.ACCEPTANCE]['applicability'],'stale')
+        before=bytes_in(self.root)
+        execute(['python','scripts/validate_user_execution.py',str(self.root),'--workbook',entry['solution_workbook'],'--write','--strict'])
+        self.assertEqual(bytes_in(self.root),before)
+        self.assertEqual(audit.inspect_project(self.root)['status'],'blocked')
+        execute([arg.replace('<run-id>',candidate.parent.name) for arg in receipt_command])
+
+        after=yaml.safe_load(state_path.read_bytes())
+        accepted=after['subproblems']['Q1']
+        self.assertEqual(accepted['solver_execution']['primary'][conformance_gate.ACCEPTANCE]['applicability'],'current')
+        self.assertEqual(approval,{key:accepted[key] for key in approval})
+        self.assertEqual(original_workbooks,{name:data for name,data in bytes_in(self.root).items() if name.endswith('.xlsx')})
+        before=bytes_in(self.root)
+        result=audit.inspect_project(self.root)
+        self.assertEqual(result['status'],'evidence_checked',result)
+        self.assertEqual(bytes_in(self.root),before)
     def test_actual_analysis_uses_accepted_runtime_evidence(self):
-        install_record(self.state,'analysis');save(self.root,self.state)
+        install_record(self.state,'analysis');analysis_selector(self.root,self.state);save(self.root,self.state)
         before=bytes_in(self.root);report=audit.inspect_project(self.root)
         self.assertEqual(report['status'],'evidence_checked',report)
         self.assertEqual(report['sources'][0]['artifact'],'accepted_result_analysis_workbook')
@@ -150,7 +195,7 @@ class ClaimEvidenceIntegrationTests(unittest.TestCase):
             with patch.object(Workbook,'select',new=drift):report=audit.inspect_project(self.root)
             self.assertEqual(report['status'],'blocked');p.write_bytes(old)
     def test_upstream_source_drift_during_analysis_selection_is_blocked(self):
-        install_record(self.state,'analysis');save(self.root,self.state)
+        install_record(self.state,'analysis');analysis_selector(self.root,self.state);save(self.root,self.state)
         original=Workbook.select
         def drift(reader,*args):
             selected=original(reader,*args)
@@ -213,49 +258,35 @@ class ClaimCrossVersionTests(unittest.TestCase):
         proc=subprocess.run([sys.executable,'-B',str(ROOT/'scripts'/script),str(self.root),*args],capture_output=True,text=True,encoding='utf-8')
         self.assertEqual(proc.returncode,expected_exit,proc.stdout+proc.stderr)
         return proc.stdout
-    def test_old_primary_revalidates_but_unregistered_analysis_requires_new_delivery(self):
+    def test_historical_project_refuses_current_writers_without_changing_evidence(self):
         before=bytes_in(self.root);entry=self.state['subproblems']['Q1'];approval={k:entry[k] for k in entry if 'approved' in k or 'approval' in k}
+        directories={p.relative_to(self.root).as_posix() for p in self.root.rglob('*') if p.is_dir()}
+        self.assertNotEqual(self.state['project'].get('evidence_format'),'2.0.0')
         report=audit.inspect_project(self.root)
         self.assertEqual(report['status'],'blocked');self.assertEqual(bytes_in(self.root),before)
-        self.assertTrue(report['revalidation_guidance'])
-        first=report['revalidation_guidance'][0]
-        self.assertNotEqual(first['old_authority_sha256'],first['current_authority_sha256'])
+        self.assertEqual(report['revalidation_guidance'],[])
+        self.assertFalse(report['execution_authorized'])
         workbooks={k:v for k,v in before.items() if k.endswith('.xlsx')}
-        # Requalify the original primary workbook through both current coordinators.
-        self.cli('validate_code_delivery.py','--script',entry['code'],'--stage','primary','--write','--strict')
-        self.cli('validate_user_execution.py','--workbook',entry['solution_workbook'],'--write','--strict')
-        result=audit.inspect_project(self.root)
-        self.assertEqual(result['status'],'evidence_checked',result)
+        for stage,code_key,workbook_key in (
+            ('primary','code','solution_workbook'),
+            ('analysis','result_analysis_code','result_analysis_workbook'),
+        ):
+            with self.subTest(stage=stage):
+                delivery=self.cli('validate_code_delivery.py','--script',entry[code_key],
+                                  '--stage',stage,'--write','--strict',expected_exit=1)
+                self.assertIn('evidence_format',delivery)
+                self.assertEqual(bytes_in(self.root),before)
+                self.assertEqual({p.relative_to(self.root).as_posix() for p in self.root.rglob('*') if p.is_dir()},directories)
+                execution=self.cli('validate_user_execution.py','--workbook',entry[workbook_key],
+                                   '--write','--strict',expected_exit=1)
+                self.assertIn('evidence_format',execution)
+                self.assertEqual(bytes_in(self.root),before)
+                self.assertEqual({p.relative_to(self.root).as_posix() for p in self.root.rglob('*') if p.is_dir()},directories)
 
-        state_file=self.root/'state/project_state.yaml'
-        current=yaml.safe_load(state_file.read_bytes())
-        self.assertFalse(current['subproblems']['Q1'].get('result_analysis_requirement_reason'))
-        current['subproblems']['Q1']['result_analysis_requirement_reason']='Reconfirmed synthetic coefficient stress test after primary revalidation'
-        save(self.root,current)
-        guide=Sources(self.root,state_file.read_bytes(),current,
-                      yaml.safe_load((ROOT/'core/claim_evidence_contract.yaml').read_text(encoding='utf-8')))
-        self.assertTrue(guide.revalidation_guidance('Q1','analysis')[-1]['prerequisites_before_commands'])
-
-        # Reassessment cannot supply a pre-run manifest missing from the historical source.
-        before_delivery=bytes_in(self.root)
-        delivery=self.cli('validate_code_delivery.py','--script',entry['result_analysis_code'],
-                          '--stage','analysis','--write','--strict',expected_exit=1)
-        self.assertIn('已激活普通深化方法缺少冻结实验: 参数敏感性',delivery)
-        self.assertEqual(bytes_in(self.root),before_delivery)
-        self.cli('validate_user_execution.py','--workbook',entry['result_analysis_workbook'],
-                 '--write','--strict',expected_exit=1)
-
-        after=yaml.safe_load(state_file.read_bytes())
+        after=yaml.safe_load((self.root/'state/project_state.yaml').read_bytes())
         question=after['subproblems']['Q1']
-        self.assertEqual(question['primary_execution_status'],'accepted')
-        self.assertNotEqual(question.get('analysis_execution_status'),'accepted')
         self.assertEqual(approval,{k:question[k] for k in approval})
         self.assertEqual(workbooks,{k:v for k,v in bytes_in(self.root).items() if k.endswith('.xlsx')})
-        result=audit.inspect_project(self.root)
-        self.assertEqual(result['status'],'evidence_checked',result)
-        install_record(after,'analysis');save(self.root,after)
-        result=audit.inspect_project(self.root)
-        self.assertEqual(result['status'],'blocked',result)
     def test_changed_input_cannot_be_repaired_by_revalidation_guidance(self):
         p=self.root/'constraints.json';p.write_text('{"right_hand_side_offset":99}')
         before=bytes_in(self.root);report=audit.inspect_project(self.root)
@@ -269,13 +300,13 @@ class ClaimActivationCompatibilityTests(unittest.TestCase):
     def test_new_projects_without_a2_and_analysis_only_retain_original_policies(self):
         for policy in ('none','analysis_only'):
             with self.subTest(policy=policy),tempfile.TemporaryDirectory() as tmp:
-                root=Path(tmp)/'project';root.mkdir()
+                root=(Path(tmp)/'project').resolve();root.mkdir()
                 state=smoke.prepare(root,'python',required=('analysis',))
                 if policy=='none':state['subproblems']['Q1'].pop(conformance_gate.POLICY)
                 save(root,state)
                 state,_=smoke.run_stage(root,'python','primary',state)
                 state,_=smoke.run_stage(root,'python','analysis',state)
-                install_record(state,'analysis');save(root,state)
+                install_record(state,'analysis');analysis_selector(root,state);save(root,state)
                 before=bytes_in(root);report=audit.inspect_project(root)
                 self.assertEqual(report['status'],'evidence_checked',report)
                 self.assertEqual(before,bytes_in(root))

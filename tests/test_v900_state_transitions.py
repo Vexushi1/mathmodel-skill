@@ -76,13 +76,17 @@ class CodeDeliveryTransitionContractTests(unittest.TestCase):
             script = root / "问题一求解/问题一求解.py"
             script.parent.mkdir()
             script.write_text("print('placeholder')\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "缺少项目状态"):
+            before = {path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            with self.assertRaisesRegex(CODE_DELIVERY.PROJECT_TX.ProjectFormatError, "缺少当前项目 State"):
                 CODE_DELIVERY.update_state(
                     root,
                     {"stage": "primary", "problem": "问题一"},
                     script,
                 )
             self.assertFalse((root / "state/project_state.yaml").exists())
+            self.assertEqual(before, {path.relative_to(root).as_posix(): path.read_bytes()
+                                      for path in root.rglob("*") if path.is_file()})
 
 
 class StateTransitionAuthorityTests(unittest.TestCase):

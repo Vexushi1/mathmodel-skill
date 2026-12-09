@@ -1,8 +1,4 @@
-"""User-facing resume regressions using synthetic, hash-only route evidence.
-
-No numerical code is executed here; workbook bytes only qualify routing fixtures.
-Native numerical and workbook validation are covered by the execution smoke tests.
-"""
+"""Resume actual current results; historical records remain read-only diagnostics."""
 from __future__ import annotations
 
 import hashlib
@@ -19,6 +15,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from project_snapshot import _solver_observations
 import stage_code
 from resolve_runtime import resolve_runtime
+from resolve_workflow import resolve_workflow
+from tests.current_receipt_fixture import instantiate_stage, deliver_stage, load_state, save_state
+from tests.test_project_backend_migrate import make_unselected_project, make_current_accepted_project
+from tests.solver_backend_mixed_smoke import python_primary
+from semantic_identity import inspect_question_semantics, question_sections
 from sync_project import synchronize
 from tests import test_solver_backends as solver_fixtures
 from tests.test_sync_project import framework_text, write_state
@@ -63,38 +64,29 @@ def legacy_primary_project(root: Path, *, analysis_backend: str | None = None):
 
 
 def canonical_primary_project(root: Path, backend: str, *, accepted: bool = True):
-    directory = root / "问题一求解"
-    directory.mkdir()
-    fixture = solver_fixtures.SolverBackendTests()
-    fixture.root = root
-    config = fixture.config(backend)
-    code = fixture.source(config)
-    fingerprint = stage_code.stage_code_fingerprint(root, code)
-    workbook = directory / "问题一求解结果.xlsx"
-    workbook.write_bytes(b"synthetic hash-only route evidence; not a numerical workbook")
-    hashes = {"primary_code": fingerprint["entry_sha256"],
-              "solution_workbook": hashlib.sha256(workbook.read_bytes()).hexdigest()}
-    entry = structured_question()
-    entry.update(classification={"objective": "optimization", "structures": []},
-                 status="solved" if accepted else "designed",
-                 code=code.relative_to(root).as_posix(),
-                 primary_code_sha256=hashes["primary_code"],
-                 primary_execution_status="accepted" if accepted else "pending",
-                 result_quality_status="passed" if accepted else "pending",
-                 result_analysis_status="pending", analysis_execution_status="pending",
-                 solution_workbook=workbook.relative_to(root).as_posix() if accepted else None,
-                 artifact_hashes=hashes, validated_artifact_hashes=dict(hashes) if accepted else {},
-                 data_hash=config["data_sha256"],
-                 solver_execution={"primary": {"bundle_sha256": fingerprint["bundle_sha256"],
-                                               **({"validated_bundle_sha256": fingerprint["bundle_sha256"]}
-                                                  if accepted else {})}})
-    write_project(root, state_question=entry, framework_text=framework(identity()))
-    path = root / "state/project_state.yaml"
-    state = yaml.safe_load(path.read_text(encoding="utf-8"))
-    state["execution"] = {"solver_backend": backend,
-                          "solver_backend_selection_reason": "Synthetic whole-problem review"}
-    path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    return entry
+    if accepted:
+        if backend != "python":
+            raise ValueError("Accepted native MATLAB cases use the actual native smoke artifacts")
+        state = make_current_accepted_project(root)
+    else:
+        state = make_unselected_project(root)
+        state["project"]["current_phase"] = "solve_validate"
+        state["execution"].update(solver_backend=backend, solver_backend_selection_reason="Synthetic whole-project routing fixture")
+        state["data"]["sources"][0]["name"] = "model"
+        entry = state["subproblems"]["Q1"]
+        inspected = inspect_question_semantics(question_sections((root / "模型论文框架.md").read_text(encoding="utf-8"))["Q1"], "Q1")
+        entry.update(structured_question(inspected["identity"]))
+        entry.update(semantic_text_hash=inspected["semantic_text_hash"], validated_semantic_revision=entry["semantic_revision"])
+        entry["capabilities"].update(has_explicit_constraints=False, requires_feasibility_check=False, requires_equilibrium_residual=True)
+        save_state(root, state)
+        extension = ".py" if backend == "python" else ".m"
+        filename = "问题一求解.py" if backend == "python" else "q1_solver.m"
+        code, _, _ = instantiate_stage(root, ROOT / "templates/code/current" / ("q1_solver" + extension), "问题一求解/" + filename)
+        deliver_stage(root, code)
+        state = load_state(root)
+    state["subproblems"]["Q1"].update(result_analysis_requirement_reason="检查系数变化对标量解的影响", analysis_methods=["参数敏感性"])
+    save_state(root, state)
+    return state["subproblems"]["Q1"]
 
 
 class SolverBackendRuntimeResumeTests(unittest.TestCase):
@@ -109,21 +101,24 @@ class SolverBackendRuntimeResumeTests(unittest.TestCase):
         self.assertEqual(plan["solver_backend"]["stage"], "primary")
         self.assertEqual(plan["assurance"]["status"], "pass")
 
-    def test_full_workflow_resumes_current_matlab_primary_into_matlab_analysis(self):
+    def test_full_workflow_resumes_real_primary_and_keeps_matlab_plan_stage(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            canonical_primary_project(root, "matlab")
+            canonical_primary_project(root, "python")
             before = (root / "state/project_state.yaml").read_bytes()
             plan = resolve_runtime("full_workflow", project_root=root, question="Q1")
             self.assertEqual(before, (root / "state/project_state.yaml").read_bytes())
         self.assertIn("modules/03_result_analysis.md", plan["modules"])
         self.assertNotIn("modules/03_solve_validate.md", plan["modules"])
         self.assertEqual(plan["solver_backend"]["stage"], "analysis")
-        self.assertEqual(plan["solver_backend"]["resolved"], "matlab")
+        self.assertEqual(plan["solver_backend"]["resolved"], "python")
         self.assertEqual(plan["assurance"]["status"], "pass")
-        self.assertIn("templates/code/matlab/q1_analysis.m", plan["templates"])
-        self.assertNotIn("templates/code/matlab/q1_solver.m", plan["templates"])
-        self.assertNotIn("templates/code/starter/README.md", plan["templates"])
+        self.assertIn("templates/code/current/q1_analysis.py", plan["templates"])
+        native_plan = resolve_workflow("result_analysis", solver_backend="matlab",
+            available_artifacts=["locked_model_spec", "accepted_solution_workbook"])
+        self.assertIn("templates/code/current/q1_analysis.m", native_plan["templates"])
+        self.assertNotIn("templates/code/current/q1_solver.m", native_plan["templates"])
+        self.assertNotIn("templates/code/current/q1_analysis.py", native_plan["templates"])
         for interface in (plan["pre_delivery_gates"], plan["reading_plan"]["tool_interfaces"]):
             self.assertIn("stage_code", string_values(interface))
         self.assertFalse({"python_code", "stage_python_code"} & string_values(plan))
@@ -160,38 +155,31 @@ class SolverBackendRuntimeResumeTests(unittest.TestCase):
 
             assert_waits_for(write_state_and_resolve(), "accepted_solution_workbook")
 
-            directory = root / "问题二求解"
-            directory.mkdir()
-            code = directory / "问题二求解.py"
-            code.write_text((root / q1["code"]).read_text(encoding="utf-8").replace(
-                "问题一", "问题二"), encoding="utf-8")
-            workbook = directory / "问题二求解结果.xlsx"
-            workbook.write_bytes(b"Q2 synthetic hash-only route evidence")
-            fingerprint = stage_code.stage_code_fingerprint(root, code)
-            hashes = {"primary_code": fingerprint["entry_sha256"],
-                      "solution_workbook": hashlib.sha256(workbook.read_bytes()).hexdigest()}
-
-            payload = dict(identity(), question="Q2")
-            question_framework = framework(payload).replace("Q1", "Q2").replace("第一问", "第二问")
+            payload = inspect_question_semantics(question_sections(
+                (root / "模型论文框架.md").read_text(encoding="utf-8"))["Q1"], "Q1")["identity"]
+            payload["question"] = "Q2"
+            payload["dependencies"] = [{"question": "Q1", "kind": "result"}]
+            payload["data_scope"].append({"id": "D2", "source": q1["solution_workbook"], "role": "Q1解作为右端项"})
+            payload["objective"] = {"kind": "solve", "expression": "a*x=Q1.solution"}
+            payload["constraints"] = [{"id": "C1", "expression": "a*x=Q1.solution"}]
+            question_framework = ("### Q2：第二问\n#### 当前模型口径\n<!-- HSK_SEMANTIC_IDENTITY_BEGIN Q2 -->\n```yaml\n"
+                + yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+                + "```\n<!-- HSK_SEMANTIC_IDENTITY_END Q2 -->\n#### 结果摘要\n维护样例待求解。\n")
             framework_path = root / "模型论文框架.md"
-            framework_path.write_text(
-                framework_path.read_text(encoding="utf-8") + "\n" + question_framework.split("\n", 2)[2],
-                encoding="utf-8",
-            )
+            framework_path.write_text(framework_path.read_text(encoding="utf-8") + "\n" + question_framework, encoding="utf-8")
             semantic = inspect_question_semantics(question_sections(question_framework)["Q2"], "Q2")
-            q2.update(structured_question(), classification=q1["classification"], status="solved",
-                      code=code.relative_to(root).as_posix(), data_hash=q1["data_hash"],
-                      primary_code_sha256=hashes["primary_code"], primary_execution_status="accepted",
-                      solution_workbook=workbook.relative_to(root).as_posix(), result_quality_status="passed",
-                      artifact_hashes=hashes, validated_artifact_hashes=dict(hashes),
-                      result_analysis_status="pending", analysis_execution_status="pending",
-                      result_analysis_requirement_reason="Need a parameter sensitivity assessment",
-                      analysis_methods=["parameter_sensitivity"],
-                      solver_execution={"primary": {"bundle_sha256": fingerprint["bundle_sha256"],
-                                                    "validated_bundle_sha256": fingerprint["bundle_sha256"]}})
-            q2["semantic_text_hash"] = semantic["semantic_text_hash"]
-            for field in ("semantic_identity_hash", "validated_semantic_identity_hash", "approved_semantic_identity_hash"):
-                q2[field] = semantic["semantic_identity_hash"]
+            q2.update(model_challenge_status="passed", human_model_approval_status="approved",
+                semantic_revision=1, validated_semantic_revision=1, approved_semantic_revision=1,
+                semantic_identity_schema_version="1.0.0", semantic_text_hash=semantic["semantic_text_hash"],
+                semantic_identity_hash=semantic["semantic_identity_hash"],
+                validated_semantic_identity_hash=semantic["semantic_identity_hash"],
+                approved_semantic_identity_hash=semantic["semantic_identity_hash"],
+                capabilities={"requires_equilibrium_residual": True})
+            save_state(root, state)
+            python_primary(root, "问题二", True)
+            state = load_state(root)
+            q1, q2 = state["subproblems"]["Q1"], state["subproblems"]["Q2"]
+            q2.update(result_analysis_requirement_reason="Need a parameter sensitivity assessment", analysis_methods=["parameter_sensitivity"])
 
             assert_waits_for(write_state_and_resolve(), "validated_results")
             q2["result_analysis_status"] = "not_required"
@@ -243,8 +231,8 @@ class SolverBackendRuntimeResumeTests(unittest.TestCase):
                 self.assertEqual(plan["assurance"]["status"], "review_required")
                 self.assertTrue(any("requested backend matlab conflicts" in issue for issue in
                                     plan["assurance"]["context"]["conflicts"]))
-                self.assertIn("templates/code/starter/README.md", plan["templates"])
-                self.assertNotIn("templates/code/matlab/q1_analysis.m", plan["templates"])
+                self.assertIn("templates/code/current/q1_analysis.py", plan["templates"])
+                self.assertNotIn("templates/code/current/q1_analysis.m", plan["templates"])
 
     def test_mixed_legacy_analysis_is_diagnostic_only(self):
         with tempfile.TemporaryDirectory() as temp:

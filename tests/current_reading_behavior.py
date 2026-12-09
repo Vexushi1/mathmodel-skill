@@ -2,12 +2,20 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import base64
+import csv
 from copy import deepcopy
+from decimal import Decimal
+from io import BytesIO, StringIO
 import json
+import math
 from pathlib import Path
 import subprocess
+import sys
 
 import yaml
+import openpyxl
 
 from g1a_current_behavior import LOADER, REFERENCE, STATE_SCHEMA, VerifiedCheckout, read_coverage, sha256
 from shared_template_expectations import (
@@ -17,6 +25,9 @@ from shared_template_expectations import (
 )
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from validate_model_approval import validate_question
 
 
 MODEL_SYNC_HEADINGS = ["## 把模型和结果写入框架", "## 修订模型并更新依赖"]
@@ -125,6 +136,202 @@ def checked_metrics(record, checkout, reading):
 STYLE_ONLY_CASES = {"style_current", "style_unscoped", "style_figure_drift", "style_no_approval"}
 
 
+def workbook_tables(raw):
+    book = openpyxl.load_workbook(BytesIO(raw), read_only=True, data_only=False)
+    try:
+        result = {}
+        for sheet in book:
+            rows = []
+            for cells in sheet.iter_rows():
+                if any(cell.data_type in {"f", "e"} for cell in cells):
+                    raise ValueError("reading fixture contains a formula or Excel error")
+                rows.append([cell.value for cell in cells])
+            result[sheet.title] = rows
+        return result
+    finally:
+        book.close()
+
+
+def source_config(raw):
+    configs = [ast.literal_eval(node.value) for node in ast.parse(raw.decode("utf-8")).body
+               if isinstance(node, ast.Assign) and any(isinstance(name, ast.Name) and name.id == "RUN_CONFIG"
+                                                        for name in node.targets)]
+    if len(configs) != 1 or not isinstance(configs[0], dict):
+        raise ValueError("reading fixture requires one literal RUN_CONFIG")
+    return configs[0]
+
+
+def binary_result_check(tables, stage, costs):
+    """Use separability of the binary objective, independently of the enumerator."""
+    decision = [int(value < 0) for value in costs]
+    optimum = sum((min(value, 0) for value in costs), Decimal(0))
+
+    def number(value):
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError("fixture result must retain a finite numeric cell")
+        return Decimal(str(value))
+
+    if stage == "primary":
+        metrics = tables["核心指标"]
+        choices = tables["决策变量明细"]
+        if (metrics[0] != ["指标", "数值", "单位"] or len(metrics) != 2
+                or metrics[1][0] != "目标函数值" or metrics[1][2] != "CNY"
+                or number(metrics[1][1]) != optimum
+                or choices != [["变量", "取值", "单位"], *[[f"x_{i}", value, "1"] for i, value in enumerate(decision)]]):
+            raise ValueError("binary optimum, decision, unit or precision differs from actual inputs")
+    else:
+        header, *rows = tables["参数敏感性"]
+        if len(rows) != 3:
+            raise ValueError("binary fixture requires all three cost scales")
+        for row, factor in zip(rows, (Decimal("0.8"), Decimal("1"), Decimal("1.2"))):
+            if (number(row[header.index("变化值")]) != factor
+                    or number(row[header.index("结果指标")]) != optimum * factor
+                    or row[header.index("检验ID")] != "SENS-Q1-COST"):
+                raise ValueError("sensitivity value, scale, precision or experiment ID differs")
+        stability_header, *stability = tables["结论稳定性汇总"]
+        if len(stability) != 1 or stability[0][stability_header.index("是否保持")] is not True:
+            raise ValueError("positive cost scaling must preserve the binary decision")
+
+
+def checked_project_materials(record, checkout):
+    fixture = next(case[3] for case in CASES if case[0] == record["id"])
+    material = record.get("project_evidence")
+    if not fixture:
+        if material is not None:
+            raise ValueError("stateless case contains undeclared project evidence")
+        return None
+    if material["validation"] != {"primary": [], "analysis": []}:
+        raise ValueError("original checkout did not qualify both actual seed workbooks")
+    files = {name: base64.b64decode(value, validate=True) for name, value in material["files"].items()}
+    accepted = {name: base64.b64decode(value, validate=True) for name, value in material["accepted_workbooks"].items()}
+    state = yaml.load(files["state/project_state.yaml"], Loader=LOADER)
+    seed = yaml.load(base64.b64decode(material["accepted_state"], validate=True), Loader=LOADER)
+    entry, original = state["subproblems"]["Q1"], seed["subproblems"]["Q1"]
+    if set(material["accepted_inputs"]) != {row["path"] for row in seed["data"]["sources"]}:
+        raise ValueError("accepted input inventory differs from qualified State")
+    for name, value in material["accepted_inputs"].items():
+        if files[name] != base64.b64decode(value, validate=True):
+            raise ValueError("captured input differs from qualified original input")
+    inputs = list(csv.DictReader(StringIO(files["data.csv"].decode("utf-8"))))
+    if not inputs or any(set(row) != {"x", "y"} for row in inputs):
+        raise ValueError("binary fixture input fields differ")
+    costs = [Decimal(row["y"]) for row in inputs]
+    if any(not value.is_finite() for value in costs):
+        raise ValueError("binary fixture has a nonfinite cost")
+    current = "templates/code/current/stage_run.py" in checkout.blobs
+    version = "2.0.0" if current else "1.1.0"
+    if state["project"].get("evidence_format") != ("2.0.0" if current else None):
+        raise ValueError("project format differs from the observed checkout")
+    business = {"inputs": inputs, "stages": {}}
+    identities = {"project_format": state["project"].get("evidence_format"),
+                  "state_sha256": sha256(files["state/project_state.yaml"]), "stages": {}}
+    digests = {}
+    for stage, layer, source_field, code_field in (
+        ("primary", "solution_workbook", "code", "primary_code_sha256"),
+        ("analysis", "result_analysis_workbook", "result_analysis_code", "analysis_code_sha256"),
+    ):
+        path, code = entry[layer], entry[source_field]
+        tables = workbook_tables(accepted[path])
+        receipt = dict(tables.pop("运行配置")[1:])
+        config = source_config(files[code])
+        digest = sha256(accepted[path])
+        if (original[layer] != path or original[source_field] != code
+                or receipt["run_receipt_version"] != version or config["run_receipt_protocol_version"] != version
+                or receipt["code_sha256"] != sha256(files[code]) or entry[code_field] != receipt["code_sha256"]
+                or original["validated_artifact_hashes"][layer] != digest
+                or entry["validated_artifact_hashes"][layer] != digest
+                or original["solver_execution"][stage]["validated_bundle_sha256"] != receipt["code_bundle_sha256"]):
+            raise ValueError(f"{stage}: captured source/receipt differs from qualified State")
+        for dependency in config["code_dependencies"]:
+            if sha256(files[dependency["path"]]) != dependency["sha256"]:
+                raise ValueError("source dependency differs from captured bytes")
+        binary_result_check(tables, stage, costs)
+        semantic = sha256(json.dumps(tables, ensure_ascii=False, sort_keys=True, allow_nan=False).encode())
+        digests[path] = {"accepted": digest, "actual": sha256(files[path]), "semantic": semantic}
+        identity_keys = {"run_receipt_version", "run_id", "elapsed_seconds", "code_sha256", "code_bundle_sha256",
+                         "data_sha256", "primary_workbook_sha256", "input_members"}
+        identities["stages"][stage] = {"workbook_sha256": digest, "workbook_bytes": len(accepted[path]),
+                                      "receipt": {key: receipt[key] for key in identity_keys if key in receipt}}
+        for key in ("primary_quality_protocol_version", "ordinary_experiment_protocol_version"):
+            if key in config and (current or config[key] != "1.0.0"):
+                raise ValueError("unexpected overlay format in reading fixture")
+            config.pop(key, None)
+            receipt.pop(key, None)
+        for key in identity_keys:
+            receipt.pop(key, None)
+        for key in ("run_receipt_protocol_version", "data_paths", "data_sha256", "input_roles",
+                    "code_dependencies", "primary_workbook_sha256"):
+            config.pop(key, None)
+        business["stages"][stage] = {"config": config, "receipt": receipt, "tables": tables}
+    return files, state, digests, business, identities
+
+
+def check_project_qualification(row, state):
+    if row.get("status") != "verified":
+        return
+    artifact = row.get("artifact")
+    statuses = {
+        "accepted_solution_workbook": ("primary_execution_status", "result_quality_status"),
+        "accepted_result_analysis_workbook": ("analysis_execution_status", "result_analysis_status"),
+    }
+    if artifact == "locked_model_spec" or artifact in statuses:
+        entry = state["subproblems"][row["scope"]]
+        if artifact == "locked_model_spec":
+            if (validate_question(row["scope"], entry)
+                    or row["expected_sha256"] != entry["semantic_identity_hash"]
+                    or row["actual_sha256"] != entry["semantic_identity_hash"]):
+                raise ValueError("verified model qualification conflicts with captured State approval")
+        elif tuple(entry.get(field) for field in statuses[artifact]) != ("accepted", "passed"):
+            raise ValueError("verified workbook qualification conflicts with captured State status")
+
+
+def check_project_rows(record, checkout, plan, reading):
+    material = checked_project_materials(record, checkout)
+    if material is None:
+        return None, None
+    files, state, workbooks, business, identity = material
+    snapshot = reading["project_snapshot"]
+    if (snapshot["path"] != "state/project_state.yaml" or snapshot["present"] is not True
+            or snapshot["sha256"] != identity["state_sha256"]
+            or snapshot["state_generation"] != state["project"]["state_generation"]):
+        raise ValueError("project snapshot differs from captured State bytes")
+    snapshot["sha256"] = "<verified-project-state>"
+    identity["planned_representation_bytes"] = 0
+    for group in ("read_now", "conditional"):
+        for row in reading[group]:
+            if row["origin"] != "project":
+                continue
+            raw = files[row["path"]]
+            if row["sha256"] != sha256(raw):
+                raise ValueError("project reading hash differs from captured source bytes")
+            row["ranges"] = read_coverage(row, raw)
+            original = next(item for item in record["plan"]["reading_plan"][group]
+                            if item["origin"] == "project" and item["path"] == row["path"])
+            lines = raw.splitlines(keepends=True)
+            planned = sum(len(line) for start, end in original["ranges"] for line in lines[start - 1:end])
+            if row.pop("source_bytes") != len(raw) or row.pop("planned_bytes") != planned:
+                raise ValueError("project read byte count differs from actual ranges")
+            if row["path"] == "state/project_state.yaml":
+                row["sha256"] = "<verified-project-state>"
+                if group == "read_now":
+                    identity["planned_representation_bytes"] += planned
+    for rows in (plan["assurance"]["artifact_assurance"]["evidence"], reading["project_sources"]):
+        for row in rows:
+            check_project_qualification(row, state)
+            if row.get("artifact") not in {"accepted_solution_workbook", "accepted_result_analysis_workbook"}:
+                continue
+            field = row["artifact"].removeprefix("accepted_")
+            if row["scope"] != "Q1" or row["path"] != state["subproblems"]["Q1"][field]:
+                raise ValueError("artifact evidence names a different question or source")
+            observed = workbooks[row["path"]]
+            if row["expected_sha256"] != observed["accepted"] or row["actual_sha256"] != observed["actual"]:
+                raise ValueError("artifact evidence hash differs from captured State/workbook")
+            row["expected_sha256"] = observed["semantic"]
+            if observed["actual"] == observed["accepted"]:
+                row["actual_sha256"] = observed["semantic"]
+    return business, identity
+
+
 def check_startup(case_id, plan, checkout):
     if case_id in STYLE_ONLY_CASES and checkout.commit != REFERENCE:
         expected = {"event": "visual_only_edit", "profile": "scoped", "reading": "current_action_text",
@@ -151,6 +358,7 @@ def checked_behavior(record, checkout, other):
         del fp["sha256"]
         fp["sources"] = paths
     metrics = checked_metrics(record, checkout, reading)
+    project, project_identity = check_project_rows(record, checkout, plan, reading)
     for group in ("read_now", "conditional"):
         for row in reading[group]:
             if row["origin"] == "skill":
@@ -163,7 +371,7 @@ def checked_behavior(record, checkout, other):
     if navigation is not None:
         remove_verified_hash(navigation, "source_sha256", navigation["path"], checkout)
         check_skill_row(navigation["authority"], checkout, other)
-    return plan, reading, metrics
+    return plan, reading, metrics, project, project_identity
 
 
 def project_sync_expected_reading(reference, candidate):
@@ -227,8 +435,8 @@ def expect_writing_entry(projections, reference, candidate):
 def compare_case(first, second, baseline, candidate):
     result = {"id": first["id"]}
     try:
-        a, ar, am = checked_behavior(first, baseline, candidate)
-        b, br, bm = checked_behavior(second, candidate, baseline)
+        a, ar, am, ap, ai = checked_behavior(first, baseline, candidate)
+        b, br, bm, bp, bi = checked_behavior(second, candidate, baseline)
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
             projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],
@@ -285,13 +493,16 @@ def compare_case(first, second, baseline, candidate):
         result["skill_versions"] = dict(zip(("baseline", "candidate"), versions))
         result["resolver_differences"] = release_differences(a, b, "version", *versions)
         result["reading_differences"] = differences(ar, br)
+        result["project_evidence_differences"] = differences(ap, bp)
+        result["execution_identity"] = {"baseline": ai, "candidate": bi, "differences": differences(ai, bi),
+                                        "representation_bytes_are_reading_savings": False}
         result["authority_version_differences"] = authority_differences(
             first["authority_versions"], second["authority_versions"], baseline, candidate)
         result["metrics"] = {key: {"baseline": am[key], "candidate": bm[key], "delta": bm[key] - am[key]}
                              for key in am}
         result["pass"] = not any(result[k] for k in ("resolver_differences", "reading_differences",
-                                                      "authority_version_differences"))
-    except (ValueError, KeyError, TypeError, IndexError) as exc:
+                                                      "authority_version_differences", "project_evidence_differences"))
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         result.update({"pass": False, "invalid_observation": str(exc)})
     return result
 
@@ -324,7 +535,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     write_json(output / "p2-baseline-plans.json", before)
     write_json(output / "p2-candidate-plans.json", after)
-    drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py",
+    drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py", "reading_numeric_fixture.py",
                "g1a_current_behavior.py", "shared_template_expectations.py")
     report = {"schema_version": 1, "baseline": first, "candidate": second,
               "drivers_sha256": {name: sha256(Path(__file__).with_name(name).read_bytes()) for name in drivers},

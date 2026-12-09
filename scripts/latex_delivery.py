@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import yaml
+import project_transaction as PROJECT_TX
 
 from prepare_cumcm_class import is_audited_cumcm_class
 
@@ -224,13 +226,33 @@ def _resolve_graphic(root: Path, token: str, directories: Iterable[Path]) -> Pat
 
 def _v5_lexical(path: Path) -> Path:
     """Normalize spelling without following a symlink or Windows junction."""
-    return Path(os.path.abspath(path))
+    lexical = Path(os.path.abspath(path))
+    if os.name == "nt":
+        from stage_code import _expand_windows_short_path
+
+        lexical = _expand_windows_short_path(lexical)
+    return lexical
+
+
+def _v5_has_link_component(path: Path) -> bool:
+    path = Path.cwd() / path
+    for component in (path, *path.parents):
+        try:
+            metadata = component.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(metadata.st_mode) or (
+            getattr(metadata, "st_reparse_tag", 0)
+            == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+        ):
+            return True
+    return False
 
 
 def _v5_no_alias(path: Path, label: str) -> Path:
     lexical = _v5_lexical(path)
     actual = lexical.resolve(strict=True)
-    if lexical != actual:
+    if _v5_has_link_component(path) or lexical != actual:
         raise ValueError(f"v5 {label} uses a symbolic-link/junction alias: {path}")
     return actual
 
@@ -500,11 +522,12 @@ def _v5_recorded_input_snapshot(
                 issues.append("recorder 的工作目录不属于当前 LaTeX 工程；请重编译")
         elif line.startswith("INPUT "):
             raw = Path(line[6:].strip().strip('"'))
-            lexical = _v5_lexical(raw if raw.is_absolute() else cwd / raw)
+            supplied = raw if raw.is_absolute() else cwd / raw
+            lexical = _v5_lexical(supplied)
             path = lexical.resolve()
             if path.is_relative_to(project):
-                if lexical != path:
-                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {lexical}")
+                if _v5_has_link_component(supplied) or lexical != path:
+                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {supplied}")
                 if (path in outputs and (
                     path.suffix.lower() in GENERATED_INPUT_SUFFIXES
                     or path == main.with_suffix(".run.xml")
@@ -688,7 +711,63 @@ def _project_root_for_main(main: Path) -> Path:
         if ((candidate / "state/project_state.yaml").is_file()
                 and resolved.is_relative_to(candidate / "final_latex")):
             return candidate
-    return resolved.parent.parent
+    return resolved.parent.parent if resolved.parent.name == "final_latex" else resolved.parent
+
+
+def require_latex_working_directory(project: Path, main: Path) -> None:
+    """Bind the compiler's working directory to its actual main source."""
+    try:
+        directory = _v5_no_alias(Path(project), "LaTeX working directory")
+        source = _v5_no_alias(Path(main), "main source")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    if source.parent != directory:
+        raise PROJECT_TX.ProjectFormatError("LaTeX主文件与编译目录不一致")
+
+
+def require_latex_output_path(path: Path, label: str) -> Path:
+    """Check an output path before creating or replacing its file."""
+    try:
+        if _v5_has_link_component(path):
+            raise ValueError(f"{label}目标不能使用符号链接或junction")
+        lexical = _v5_lexical(path)
+        destination = lexical.resolve()
+        if lexical != destination:
+            raise ValueError(f"{label}目标路径存在别名")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    return destination
+
+
+def _require_report_destination(root: Path, report_path: Path, label: str) -> None:
+    destination = require_latex_output_path(report_path, label)
+    for directory in (destination.parent, *destination.parent.parents):
+        if directory == root:
+            if any(destination == root / relative for relative in (
+                *PROJECT_TX.PROJECT_MARKER_PATHS, PROJECT_TX.LOCK_RELATIVE_PATH,
+            )):
+                raise PROJECT_TX.ProjectFormatError(f"{label}不能覆盖项目治理文件")
+            return
+        if any(os.path.lexists(directory / relative) for relative in PROJECT_TX.PROJECT_MARKER_PATHS):
+            raise PROJECT_TX.ProjectFormatError(f"{label}目标属于另一个项目")
+
+
+def require_paper_write(
+    main: Path, *, template_smoke: bool = False,
+    working_directory: Path | None = None, report_path: Path | None = None,
+    report_label: str = "审计报告",
+) -> None:
+    main = Path(main)
+    require_latex_working_directory(working_directory if working_directory is not None else main.parent, main)
+    root = _project_root_for_main(main)
+    if template_smoke:
+        PROJECT_TX.require_template_workspace(root)
+    else:
+        PROJECT_TX.require_current_project(root)
+    if report_path is not None:
+        _require_report_destination(root, Path(report_path), report_label)
+    if not template_smoke:
+        PROJECT_TX._check_recovery_identity(root)
 
 
 def _claim_policy(project: Path) -> Mapping[str, Any] | None:
@@ -866,6 +945,9 @@ def write_compile_report(
     attestation_mode: str = "formal",
     bib_path: Path | None = None,
 ) -> dict[str, Any]:
+    require_paper_write(main, template_smoke=attestation_mode == "template_smoke",
+                        working_directory=project, report_path=project / "compile_report.yaml",
+                        report_label="编译报告")
     project = project.resolve()
     main = main.resolve()
     pdf = project / f"{main.stem}.pdf"

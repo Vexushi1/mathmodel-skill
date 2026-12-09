@@ -29,6 +29,8 @@ class SolverBackendSourceClosureTests(unittest.TestCase):
         # initialization. Register a synthetic Q1 without approval/results:
         # M3 must not mistake absent registration for a source-closure defect.
         self.write("state/project_state.yaml", yaml.safe_dump({
+            "project": {"evidence_format": "2.0.0"},
+            "data": {"sources": [{"name": "model", "path": "input.json"}]},
             "preprocessing": {"decision": "not_needed"},
             "subproblems": {"Q1": {"depends_on": []}},
         }))
@@ -45,15 +47,13 @@ class SolverBackendSourceClosureTests(unittest.TestCase):
         state["execution"] = {"solver_backend": backend,
                               "solver_backend_selection_reason": "Synthetic whole-project source-closure fixture"}
         state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-        from artifact_fingerprint import combined_hash
         data = self.root / "input.json"
         if not data.exists():
             data.write_text("{}", encoding="utf-8")
         config = {"stage": "primary", "problem_name": "问题一", "solver_backend": backend,
-                  "data_paths": ["input.json"], "data_sha256": combined_hash([data], self.root), "solver": "direct",
+                  "input_roles": [{"role": "model", "kind": "raw", "format": "bytes"}], "solver": "direct",
                   "random_seed": 2026, "tolerance": 1e-8, "iteration_or_time_limit": "direct",
-                  "expected_workbook": "问题一求解结果.xlsx", "run_receipt_protocol_version": "1.1.0",
-                  "primary_quality_protocol_version": "1.0.0",
+                  "expected_workbook": "问题一求解/问题一求解结果.xlsx", "run_receipt_protocol_version": "2.0.0",
                   "code_dependencies": [{"path": path.relative_to(self.root).as_posix(),
                                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
                                         for path in dependencies]}
@@ -280,15 +280,15 @@ class SolverBackendSourceClosureTests(unittest.TestCase):
         for operation in ("RUN_CONFIG |= {'tolerance': 0.5}", "del RUN_CONFIG", "del RUN_CONFIG, unrelated"):
             for prefix in ("", "def change():\n    global RUN_CONFIG\n    "):
                 with self.subTest(operation=operation, nested=bool(prefix)):
-                    text = "RUN_CONFIG = {'run_receipt_protocol_version': '1.1.0', 'tolerance': 1e-8}\n" + prefix + operation + "\n"
+                    text = "RUN_CONFIG = {'run_receipt_protocol_version': '2.0.0', 'tolerance': 1e-8}\n" + prefix + operation + "\n"
                     with self.assertRaisesRegex(ValueError, "RUN_CONFIG禁止"):
                         CONFIG.parse_embedded_config(text, messages=CONFIG.DELIVERY_MESSAGES)
 
     def test_read_only_config_and_old_protocol_keep_existing_semantics(self):
-        text = "RUN_CONFIG = {'run_receipt_protocol_version': '1.1.0', 'tolerance': 1e-8}\nvalue = RUN_CONFIG['tolerance']\n"
+        text = "RUN_CONFIG = {'run_receipt_protocol_version': '2.0.0', 'tolerance': 1e-8}\nvalue = RUN_CONFIG['tolerance']\n"
         self.assertEqual(CONFIG.parse_embedded_config(text, messages=CONFIG.DELIVERY_MESSAGES)[1]["tolerance"], 1e-8)
         for operation in ("RUN_CONFIG |= {'tolerance': 0.5}", "del RUN_CONFIG"):
-            legacy = text.replace("1.1.0", "1.0.0") + operation + "\n"
+            legacy = text.replace("2.0.0", "1.0.0") + operation + "\n"
             self.assertEqual(CONFIG.parse_embedded_config(legacy, messages=CONFIG.DELIVERY_MESSAGES)[1]["tolerance"], 1e-8)
 
 

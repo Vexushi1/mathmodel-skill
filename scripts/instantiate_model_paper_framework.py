@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import yaml
+import project_transaction as PROJECT_TX
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_CONTRACT = ROOT / "core" / "output_contract.yaml"
@@ -254,11 +255,17 @@ def transition(
     )
 
 
-def _write_or_print(text: str, output: Path | None) -> None:
+def _write_or_print(text: str, output: Path | None, *, template_smoke: bool = False) -> None:
     if output is None:
         print(text, end="")
         return
     output = output.resolve()
+    if template_smoke:
+        PROJECT_TX.require_template_workspace(output.parent)
+        if output.name == PROJECT_TX.FRAMEWORK_RELATIVE_PATH:
+            raise FrameworkInstantiationError("项目框架请使用 initialize_project 初始化")
+    else:
+        PROJECT_TX.require_current_project(output.parent)
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = output.with_name(output.name + ".tmp")
     temp.write_text(text, encoding="utf-8")
@@ -273,10 +280,12 @@ def main() -> int:
     create = sub.add_parser("new", help="project the canonical superset to a new compact/full scaffold")
     create.add_argument("--mode", choices=sorted(VALID_MODES), default=None)
     create.add_argument("--output", type=Path)
+    create.add_argument("--template-smoke", action="store_true", help="export an independent template check")
 
     expand = sub.add_parser("expand", help="losslessly expand an existing compact framework to full")
     expand.add_argument("source", type=Path)
     expand.add_argument("--output", type=Path)
+    expand.add_argument("--template-smoke", action="store_true", help="export an independent template check")
 
     check = sub.add_parser("check", help="report current mode and deterministic validation issues")
     check.add_argument("source", type=Path)
@@ -285,18 +294,18 @@ def main() -> int:
     try:
         if args.command == "new":
             text = instantiate(args.mode, contract_path=args.contract)
-            _write_or_print(text, args.output)
+            _write_or_print(text, args.output, template_smoke=args.template_smoke)
         elif args.command == "expand":
             source = args.source.read_text(encoding="utf-8")
             text = transition(source, "full", contract_path=args.contract)
-            _write_or_print(text, args.output)
+            _write_or_print(text, args.output, template_smoke=args.template_smoke)
         else:
             source = args.source.read_text(encoding="utf-8")
             mode = infer_mode(source)
             issues = validate_projection(source, mode)
             print(yaml.safe_dump({"mode": mode, "issues": issues}, allow_unicode=True, sort_keys=False), end="")
             return 1 if issues else 0
-    except (FrameworkInstantiationError, FileNotFoundError, OSError) as exc:
+    except (FrameworkInstantiationError, FileNotFoundError, OSError, PROJECT_TX.ProjectTransactionError) as exc:
         print(f"framework instantiation failed: {exc}", file=sys.stderr)
         return 2
     return 0

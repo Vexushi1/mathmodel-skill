@@ -363,12 +363,10 @@ def validate_primary_numerical_evidence(
     try:
         quality_headers, quality_rows = _sheet_records(book, "主结果质量门")
         if not quality_headers:
-            return False, ["缺少主结果质量门工作表"], {"mode": "invalid", "strict": False}
+            return False, ["缺少主结果质量门工作表"], {"mode": "invalid", "strict": True}
 
         if "Verification ID" in quality_headers:
             _check_verification_id_caches(book["主结果质量门"], quality_headers.index("Verification ID") + 1)
-        marker_present = any(_verification_id(row) for row in quality_rows)
-        strict = approved_specification is not None or bool(force_strict) or marker_present
 
         protocol_map = contract.get("capability_protocols") or {}
         active_capabilities = sorted(
@@ -376,37 +374,17 @@ def validate_primary_numerical_evidence(
             if enabled and capability in protocol_map
         )
 
-        # Legacy v7.13 read compatibility: preserve old Boolean-gate admission while
-        # still detecting contradictions in residual sheets that already exist.
-        if not strict:
-            for sheet, value_column in (
-                ("约束违反检查", "违反量"),
-                ("均衡残差", "残差"),
-                ("守恒残差", "残差"),
-            ):
-                headers, records = _sheet_records(book, sheet)
-                if headers:
-                    _, row_issues = _row_residual_metric(sheet, headers, records, value_column)
-                    issues.extend(row_issues)
-            report = {
-                "mode": "legacy_read",
-                "strict": False,
-                "active_capabilities": active_capabilities,
-                "checked_verification_ids": [],
-            }
-            return not issues, list(dict.fromkeys(issues)), report
-
-        strict_contract = contract.get("strict_v714_trace") or {}
+        strict_contract = contract.get("quality_trace") or {}
         specification = contract.get("primary_quality_specification") or {}
         id_pattern = str(specification.get("id_pattern", r"^PQ-Q[1-9][0-9]*-[0-9]{2,}$"))
         threshold_sources = {str(item) for item in specification.get("threshold_sources", [])}
-        required_columns = [str(item) for item in strict_contract.get("required_columns_when_active", [])]
+        required_columns = [str(item) for item in strict_contract.get("required_columns", [])]
         issues.extend(_require_columns("主结果质量门", quality_headers, required_columns))
         if not quality_rows:
             issues.append("主结果质量门至少需要一行严格Verification证据")
         if issues:
             return False, list(dict.fromkeys(issues)), {
-                "mode": "v7.14_strict", "strict": True, "active_capabilities": active_capabilities,
+                "mode": "quality_trace", "strict": True, "active_capabilities": active_capabilities,
             }
 
         allowed_relations = {str(item) for item in strict_contract.get("allowed_relations", [])}
@@ -567,7 +545,7 @@ def validate_primary_numerical_evidence(
             issues.append(f"主结果质量门未追溯启用capability的证据工作表: {sheet}")
 
         report = {
-            "mode": "v7.14_strict",
+            "mode": "quality_trace",
             "strict": True,
             "active_capabilities": active_capabilities,
             "required_evidence_sheets": sorted(required_sheets),
@@ -577,7 +555,7 @@ def validate_primary_numerical_evidence(
         }
         return not issues, list(dict.fromkeys(issues)), report
     except ValueError as exc:
-        return False, [str(exc)], {"mode": "invalid", "strict": bool(force_strict)}
+        return False, [str(exc)], {"mode": "invalid", "strict": True}
     finally:
         book.close()
 

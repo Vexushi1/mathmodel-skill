@@ -1516,6 +1516,8 @@ def synchronize(
                                            or not re.fullmatch(r"Q[1-9][0-9]*", mechanism_question)):
         raise ValueError("mechanism_question must be a canonical Q number with an explicit mechanism_spec")
     root = Path(project_root).resolve()
+    if write:
+        PROJECT_TX.require_current_project(root)
     state_path = root / "state/project_state.yaml"
     framework_path = root / "模型论文框架.md"
     state_snapshot = RUNTIME_ASSURANCE.ProjectStateSnapshot.capture(root)
@@ -2233,7 +2235,7 @@ def synchronize(
                 validators=[_validate_staged_sync, CONFORMANCE.skill_validator(conformance_read_set)],
             )
         else:
-            PROJECT_TX.atomic_write_text(root / "sync_report.yaml", report_text)
+            raise PROJECT_TX.ProjectFormatError("同步写入需要当前项目 State")
     elif not write:
         state_snapshot.assert_current()
     return report

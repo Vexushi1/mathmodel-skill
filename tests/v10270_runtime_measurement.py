@@ -214,10 +214,10 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
-    # Pin D1/H receipts and paper policy with the three D2 robustness alias locations retired.
+    # Pin D1/H paper policy, D2 retired artifact aliases and required current project format.
     approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
         "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
-        "87acaf42aebce58c216045b7e80a740e6ce674c9c189548edb3c591d4aeeacd3",  # D2 State 8.17.0
+        "49943ebb45dd934659dfc0b21cab6eeeee6f8a2d212b3af3cff639c877d2c85c",  # D2 State 8.17.0
     )
     results = []
     coverage_cache = {}
@@ -462,6 +462,16 @@ def _consume_c2(fixture_module, names):
     return rows, setup_seconds, consumption_seconds
 
 
+def _endpoint_state_base(base, schema):
+    value = deepcopy(base)
+    project = schema["properties"]["project"]
+    if "evidence_format" in project["required"]:
+        if project["properties"]["evidence_format"] != {"const": "2.0.0"}:
+            raise ValueError("Unexpected current project format")
+        value["project"]["evidence_format"] = "2.0.0"
+    return value
+
+
 def _state_consumer_worker(root):
     """Run only in the isolated subprocess, importing this endpoint's consumers."""
     from decimal import Decimal
@@ -490,22 +500,27 @@ def _state_consumer_worker(root):
     validators = {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
                   for name in ("claim_derivation", "claim_evidence")}
     full = Draft202012Validator(schema)
+    endpoint_base = _endpoint_state_base(payload["state_base"], schema)
 
     def state(record):
-        value = deepcopy(payload["state_base"])
+        value = deepcopy(endpoint_base)
         value["paper_framework"]["claim_evidence"] = record
         return value
 
     started = perf_counter()
     Draft202012Validator.check_schema(schema)
-    base_valid = full.is_valid(payload["state_base"])
+    base_valid = full.is_valid(endpoint_base)
     shapes = []
     for case in payload["shapes"]:
         record = _consumer_record(template, case)
         value = state(record)
         before = digest(_json_bytes({"node": case["node"], "state": value}))
+        business_state = deepcopy(payload["state_base"])
+        business_state["paper_framework"]["claim_evidence"] = record
         shapes.append({"id": case["id"], "local_valid": validators["claim_derivation"].is_valid(case["node"]),
-                       "state_valid": full.is_valid(value), "input_sha256": before,
+                       "state_valid": full.is_valid(value),
+                       "input_sha256": digest(_json_bytes({"node": case["node"], "state": business_state})),
+                       "endpoint_state_sha256": digest(_json_bytes(value)),
                        "input_unchanged": before == digest(_json_bytes({"node": case["node"], "state": value}))})
     timings["schema_validation_seconds"] = perf_counter() - started
     timings.update(b1_validation_seconds=0.0, b1_evaluation_seconds=0.0)
@@ -553,6 +568,7 @@ def _state_consumer_worker(root):
         "schema_bytes": len(schema_raw), "input_sha256": digest(raw_input),
         "input_after_sha256": digest(_json_bytes(payload)), "modules": modules,
         "base_state_valid": base_valid, "base_state_sha256": digest(_json_bytes(payload["state_base"])),
+        "endpoint_state_base_sha256": digest(_json_bytes(endpoint_base)),
         "fixture_record_sha256": digest(_json_bytes(template)),
         "shapes": shapes, "b1": b1, "c2": c2_rows, "timings": timings,
     }
@@ -648,6 +664,9 @@ def _check_state_consumers(checkout, payload, raw_input, report):
     _require(report["base_state_valid"] is True and
              report["base_state_sha256"] == digest(_json_bytes(payload["state_base"])),
              "shared State base is invalid or differs")
+    _require(report["endpoint_state_base_sha256"] == digest(_json_bytes(
+        _endpoint_state_base(payload["state_base"], yaml.safe_load(schema)))),
+        "endpoint project format differs")
     modules = report["modules"]
     required = {"tests.test_claim_graph": "tests/test_claim_graph.py",
                 "tests.claim_fixture": "tests/claim_fixture.py", "claim_evidence": "scripts/claim_evidence.py",
@@ -726,7 +745,9 @@ def _check_state_consumers(checkout, payload, raw_input, report):
         _check_c2_sources(checkout, row)
     _require(all(type(value) in (int, float) and 0 <= value < float("inf")
                  for value in report["timings"].values()), "invalid consumer timing")
-    return {**{key: report[key] for key in ("base_state_valid", "base_state_sha256", "fixture_record_sha256", "shapes", "b1")},
+    return {**{key: report[key] for key in ("base_state_valid", "base_state_sha256", "fixture_record_sha256", "b1")},
+            "shapes": [{key: value for key, value in row.items() if key != "endpoint_state_sha256"}
+                       for row in report["shapes"]],
             "c2": [{key: value for key, value in row["report"].items()
                     if key not in {"observed_sources", "selected_snapshots"}} for row in report["c2"]]}
 

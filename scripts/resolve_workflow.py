@@ -43,9 +43,9 @@ def code_artifact_projection(value: Any, aliases: dict[str, str]) -> Any:
     return value
 
 
-def add_solver_resources(plan: dict[str, Any], backends: Iterable[str], *, current=False) -> None:
+def add_solver_resources(plan: dict[str, Any], backends: Iterable[str]) -> None:
     contract = load_yaml(EXECUTION_PATH).get("solver_backends", {})
-    resources = contract.get("current_templates" if current else "template_resources", {})
+    resources = contract.get("template_resources", {})
     stages = [stage for stage, module in (
         ("primary", "modules/03_solve_validate.md"),
         ("analysis", "modules/03_result_analysis.md"),

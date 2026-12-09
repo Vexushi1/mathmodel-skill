@@ -276,7 +276,7 @@ def _project_result_prerequisites(
 
 
 def _question_receipt_target(
-    root: Path, question: str, entry: dict[str, Any]
+    root: Path, question: str, entry: dict[str, Any], returned_workbook: str | Path | None = None,
 ) -> tuple[str | None, list[str]]:
     numeral = STAGE_CODE.question_name(question).removeprefix("问题")
     output = load_yaml(ROOT / "core/output_contract.yaml")["per_question"]
@@ -289,21 +289,33 @@ def _question_receipt_target(
         stage: f"{folder.rstrip('/')}/{pattern.replace('{中文序号}', numeral)}"
         for stage, pattern in patterns.items()
     }
-    pending = {
-        stage: path for stage, path in paths.items()
-        if entry.get(f"{stage}_execution_status") == "awaiting_user_execution"
-    }
-    candidates = [
-        path for path in (pending or paths).values()
-        if STAGE_CODE._relative_path(root, path).is_file()
-    ]
-    return (candidates[0] if len(candidates) == 1 else None,
-            candidates or list((pending or paths).values()))
+    if returned_workbook is not None:
+        supplied = Path(returned_workbook)
+        relative = supplied.relative_to(root).as_posix() if supplied.is_absolute() else supplied.as_posix()
+        candidate = STAGE_CODE._relative_path(root, relative)
+        if not candidate.is_file():
+            raise ValueError(f"returned workbook is missing: {relative}")
+        parts = Path(relative).parts
+        if parts[:1] == ("_candidates",):
+            if (len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", parts[1])
+                    or candidate.name not in {Path(path).name for path in paths.values()}):
+                raise ValueError("returned candidate does not belong to this question")
+        elif relative not in paths.values():
+            raise ValueError("returned workbook does not belong to this question")
+        elif any(entry.get(f"{stage}_execution_status") == "awaiting_user_execution" for stage in paths):
+            raise ValueError("new execution requires its returned candidate")
+        return relative, [relative]
+    if any(entry.get(f"{stage}_execution_status") == "awaiting_user_execution" for stage in paths):
+        return None, ["--returned-workbook _candidates/<run-id>/<标准工作簿名>.xlsx"]
+    accepted = [path for stage, path in paths.items()
+                if entry.get(f"{stage}_execution_status") == "accepted"
+                and STAGE_CODE._relative_path(root, path).is_file()]
+    return (accepted[0] if len(accepted) == 1 else None, accepted or list(paths.values()))
 
 
 def _scope_gate_commands(
     plan: dict[str, Any], root: Path, state: dict[str, Any], question: str,
-    backend: str | None,
+    backend: str | None, returned_workbook: str | Path | None = None,
 ) -> list[str]:
     """Bind gate commands while retaining the router's ordered gate list."""
     outputs = set(plan["module_terminal_outputs"])
@@ -351,7 +363,7 @@ def _scope_gate_commands(
             target = "<returned_workbook>"
             if known:
                 try:
-                    path, candidates = _question_receipt_target(root, question, entry)
+                    path, candidates = _question_receipt_target(root, question, entry, returned_workbook)
                     if path:
                         target = path
                     else:
@@ -537,7 +549,10 @@ def resolve_runtime(
     startup_event: str | None = None,
     candidate_startup_event: str | None = None,
     source_commit: str | None = None,
+    returned_workbook: str | Path | None = None,
 ) -> dict[str, Any]:
+    if returned_workbook is not None and (not project_root or not question):
+        raise ValueError("--returned-workbook requires --project-root and --question")
     bootstrap = load_yaml(BOOTSTRAP_PATH)
     router = load_yaml(ROUTER_PATH)
     manifest = load_yaml(MANIFEST_PATH)
@@ -709,8 +724,7 @@ def resolve_runtime(
         field_provenance["solver_backend"] = solver_context["source"]
         if solver_context["selection_complete"]:
             plan["missing_prerequisites"] = [value for value in plan["missing_prerequisites"] if value != "solver_backend_selection"]
-            add_solver_resources(plan, [effective_backend], current=bool(state_snapshot and
-                                 (state_snapshot.payload().get("project") or {}).get("evidence_format") == "2.0.0"))
+            add_solver_resources(plan, [effective_backend])
         elif solver_context["scope"] == "stateless" and effective_backend in {"python", "matlab"}:
             # Explicit generic planning may show a template without claiming a project selection.
             add_solver_resources(plan, [effective_backend])
@@ -832,7 +846,7 @@ def resolve_runtime(
     if question and state_snapshot is not None:
         selected_backend = effective_backend if solver_context and solver_context["selection_complete"] else None
         context_conflicts = _unique([*context_conflicts, *_scope_gate_commands(
-            plan, state_snapshot.root, state_snapshot.payload(), question, selected_backend,
+            plan, state_snapshot.root, state_snapshot.payload(), question, selected_backend, returned_workbook,
         )])
     dependency_diagnostics = {}
     if (state_snapshot is not None and actual_stage and hydration.get("loaded")
@@ -935,6 +949,7 @@ def main() -> int:
     )
     parser.add_argument("--project-root")
     parser.add_argument("--question")
+    parser.add_argument("--returned-workbook", help="actual returned candidate or accepted workbook for this question")
     parser.add_argument("--solver-backend", choices=["auto", "python", "matlab"])
     parser.add_argument("--startup-event", help="event from bootstrap.startup_contract.events")
     parser.add_argument("--candidate-startup-event", help=argparse.SUPPRESS)
@@ -953,7 +968,7 @@ def main() -> int:
             available_artifacts=args.available_artifacts,
             preprocessing_decision=args.preprocessing_decision,
             project_root=args.project_root,
-            question=args.question,
+            question=args.question, returned_workbook=args.returned_workbook,
             solver_backend=args.solver_backend,
             startup_event=args.startup_event, candidate_startup_event=args.candidate_startup_event,
             source_commit=args.source_commit,

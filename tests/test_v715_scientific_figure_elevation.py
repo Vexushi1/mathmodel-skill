@@ -24,18 +24,16 @@ class TestV715ScientificFigureElevation(unittest.TestCase):
             text = (starter_dir / name).read_text(encoding="utf-8")
             self.assertIn("Primary Evidence Capture", text, name)
         readme = (starter_dir / "README.md").read_text(encoding="utf-8")
-        primary, analysis = readme.split("## 单独运行深化分析", 1)
-        for cue in ("PQS", "状态、约束、轨迹或残差", "停止证据", "validate_answer_tables"):
+        primary, analysis = readme.split("主结果验收后", 1)
+        for cue in ("当前数值示例", "code_dependencies", "决策、状态、残差、轨迹及必答表",
+                    "并列时保留全部时刻", "状态与原因", "实际值、判据、阈值来源和证据表", "停止事实"):
             self.assertIn(cue, primary)
-        self.assertIn("主工作簿验收后冻结主入口及依赖", analysis)
-        decisions = [line for line in analysis.splitlines() if line.startswith("- ")]
-        self.assertEqual(len(decisions), 2)
-        self.assertIn("`not_required`", decisions[0])
-        self.assertIn("result_analysis_requirement_reason", decisions[0])
-        self.assertNotIn("结果深化分析.py", decisions[0])
-        for cue in ("`required`", "问题一结果深化分析.py", "沿用项目数值后端", "primary_workbook_sha256"):
-            self.assertIn(cue, decisions[1])
-        self.assertIn("参数敏感性", analysis)
+        for cue in ("modules/03_result_analysis.md", "需要深化时另交付", "问题一结果深化分析.py",
+                    "绑定主簿路径和摘要", "检验 ID 与判据", "实际观测和主张处置"):
+            self.assertIn(cue, analysis)
+        contract = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
+        for cue in ("not_required", "result_analysis_requirement_reason", "冻结主求解入口和源码依赖"):
+            self.assertIn(cue, contract)
         self.assertIn("modules/04_figure_evidence.md", readme)
 
     def test_core_allows_simple_figures_and_requires_real_complementary_evidence(self):

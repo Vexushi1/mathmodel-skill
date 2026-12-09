@@ -17,7 +17,7 @@ import execution_provenance as EXECUTION_PROVENANCE
 import analysis_comparison_gate as COMPARISON
 from analysis_prerequisites import accepted_analysis_workbook_matches
 import plot_backend as PLOT_BACKEND
-from stage_inputs import observe_inputs
+from stage_inputs import auxiliary_identity_issues, observe_inputs
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
@@ -361,22 +361,22 @@ def scoped_figure_files(
     return sorted(figures, key=lambda path: path.as_posix()), sorted(set(issues))
 
 
-def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
+def _snapshot_ordinary_plan(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], source: bytes,
                             schema: Mapping[str, Any]) -> list[dict[str, Any]] | None:
     """Recover commitments for a candidate workbook without granting it accepted status."""
     if entry.get("result_analysis_status") == "not_required" or entry.get("analysis_execution_status") not in {
         "code_delivered", "awaiting_user_execution", "workbook_received", "accepted", "rejected", "redo_required",
     }:
         return None
-    from execution_protocol import ORDINARY_ROWS, ORDINARY_VERSION
+    from execution_protocol import ORDINARY_ROWS
     from validate_user_execution import configuration_map, delivered_stage_config, ordinary_experiment_issues
 
     methods = entry.get("analysis_methods") or ()
     active = WORKBOOK_VALIDATION.required_ordinary_sheets(schema["result_analysis_workbook"], methods)
-    config, source_issues = delivered_stage_config(root, {}, entry, "analysis")
+    config, source_issues = delivered_stage_config(root, state, entry, "analysis")
     receipt, receipt_issues = configuration_map(source)
     if not (active
-            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS, ORDINARY_VERSION))):
+            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS,))):
         return None
 
     issues = source_issues + receipt_issues + ordinary_experiment_issues(
@@ -392,18 +392,24 @@ def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
 
 
 def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: Mapping[str, Any], *,
-                       project_root: Path | None = None) -> list[str]:
+                       project_root: Path | None = None,
+                       state: Mapping[str, Any] | None = None) -> list[str]:
     objective, structures, problem_types, capabilities = _classification(entry)
     try:
         source: Path | bytes = path
         ordinary_experiments = None
+        state_snapshot = None
         require_ordinary_method_coverage = True
         if kind == "result_analysis" and project_root is not None:
             source = path.read_bytes()
             require_ordinary_method_coverage = not accepted_analysis_workbook_matches(
                 project_root, entry, path, workbook_sha256=hashlib.sha256(source).hexdigest())
             if require_ordinary_method_coverage:
-                ordinary_experiments = _snapshot_ordinary_plan(project_root, entry, source, schema)
+                if state is None:
+                    from runtime_assurance import ProjectStateSnapshot
+                    state_snapshot = ProjectStateSnapshot.capture(project_root)
+                    state = state_snapshot.payload()
+                ordinary_experiments = _snapshot_ordinary_plan(project_root, state, entry, source, schema)
         WORKBOOK_VALIDATION.validate_workbook_file(
             source, kind, schema=schema, problem_types=problem_types,
             capabilities=capabilities, objective=objective, structures=structures,
@@ -413,6 +419,8 @@ def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: 
             require_ordinary_method_coverage=require_ordinary_method_coverage,
             ordinary_experiments=ordinary_experiments,
         )
+        if state_snapshot is not None:
+            state_snapshot.assert_current()
     except Exception as exc:  # noqa: BLE001
         return [f"{path.name}: {exc}"]
     return []
@@ -689,12 +697,14 @@ def _snapshot_question(
         if code is None or (stage == "analysis" and analysis_not_required):
             continue
         if not STAGE_CODE.requires_bundle_binding(root, entry, stage, project_backend=project_backend):
-            continue  # Historical 1.0 observations retain the global data policy.
+            continue
         if stage == "primary":
             data_hash = None  # Invalid modern inputs must not fall back to raw scans.
         try:
             _, config = STAGE_CODE.parse_stage_config(code)
             observation = observe_inputs(root, config, state or {})
+            selection = (entry.get("solver_execution") or {}).get(stage) or {}
+            observation["issues"].extend(auxiliary_identity_issues(observation, selection))
             implementations.setdefault(stage, {})["inputs"] = observation
             input_issues.extend(f"{stage}: {issue}" for issue in observation["issues"])
             if stage == "primary":
@@ -813,7 +823,7 @@ def _snapshot_question(
     if solution and solution.is_file():
         issues.extend(_validate_workbook(solution, "solution", schema, entry))
     if analysis_workbook and analysis_workbook.is_file():
-        issues.extend(_validate_workbook(analysis_workbook, "result_analysis", schema, entry, project_root=root))
+        issues.extend(_validate_workbook(analysis_workbook, "result_analysis", schema, entry, project_root=root, state=state))
 
     quality_exists = bool(solution and _has_sheets(solution, {"主结果质量门"}))
     analysis_report_exists = analysis_not_required or bool(analysis_workbook and _has_sheets(

@@ -27,8 +27,8 @@ class CurrentPaperEvidenceTests(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.tearDown)
         policy = fixture.state['paper_framework']['claim_consumption_policy']
-        policy['protocol_version'] = '2.0.0'
-        del policy['mode']
+        self.assertEqual(policy['protocol_version'], '2.0.0')
+        self.assertNotIn('mode', policy)
         fixture.save_projection()
         return fixture, policy
 

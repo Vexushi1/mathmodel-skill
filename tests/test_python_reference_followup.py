@@ -24,6 +24,7 @@ import stage_code as STAGE
 import validate_code_delivery as DELIVERY
 import validate_user_execution as RECEIPT
 import solver_backend_mixed_smoke as REAL
+from tests.current_receipt_fixture import promote_stage
 
 
 class PythonReferenceFollowupTests(unittest.TestCase):
@@ -68,40 +69,48 @@ class PythonReferenceFollowupTests(unittest.TestCase):
     def test_actual_old_workbooks_are_rejected_without_rebinding(self):
         for acquisition in ('importlib.import_module', 'importlib.__getattribute__("import_module")'):
             with self.subTest(acquisition=acquisition), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
+                root = Path(temporary).resolve()
                 (root / "input.json").write_text('{"coefficient":2,"right_hand_side":6}', encoding="utf-8")
                 REAL.python_primary(root, "问题一", False)
                 code = root / "问题一求解/问题一求解.py"
-                text = code.read_text(encoding="utf-8").replace("import hashlib\n", "import hashlib\nimport importlib\n", 1)
+                text = code.read_text(encoding="utf-8")
+                self.assertEqual(text.count("import json\n"), 1)
+                text = text.replace("import json\n", "import json\nimport importlib\n", 1)
                 needle = "    solution = right_hand_side / coefficient"
                 self.assertIn(needle, text)
                 text = text.replace(needle, '    load = ' + acquisition + '\n    right_hand_side *= load("helper").FACTOR\n' + needle, 1)
                 code.write_text(text, encoding="utf-8")
                 helper = code.parent / "helper.py"
                 helper.write_text("FACTOR = 1.0\n", encoding="utf-8")
-                REAL.register(root, "问题一", code, "python", ["input.json"])
-                first = json.loads(subprocess.check_output([sys.executable, "-B", str(code)], cwd=root, text=True))
+                # Reproduce the historical source-gate defect for this negative
+                # case; the current unpatched gates below must reject it.
+                with patch.object(STAGE, "dependency_reference_issues", return_value=[]):
+                    REAL.register(root, "问题一", code, "python", ["input.json"])
+                command = [sys.executable, "-B", str(code), "--input", f"model={root / 'input.json'}"]
+                first = json.loads(subprocess.check_output(command, cwd=root, text=True))
                 self.assertEqual(first["answer"], 3.0)
                 # Numerical execution and workbook are real. Only emulate the
                 # old source gate while constructing its historical provenance.
                 with patch.object(STAGE, "dependency_reference_issues", return_value=[]):
-                    REAL.accept(root, "问题一", "python", 3)
+                    issues, workbook, _ = promote_stage(root, root / first["candidate"])
+                self.assertEqual(issues, [])
                 state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
                 before = deepcopy(state)
-                workbook = code.parent / "问题一求解结果.xlsx"
                 original = workbook.read_bytes()
+                original_state = (root / "state/project_state.yaml").read_bytes()
                 self.assertTrue(DELIVERY.validate_script(root, code)[0])
                 self.assertTrue(RECEIPT.validate_one(root, workbook, state, False))
                 self.assertEqual(state, before)
                 self.assertTrue(RECEIPT.validate_one(root, workbook, state, True))
                 self.assertEqual(state, before)
+                self.assertEqual((root / "state/project_state.yaml").read_bytes(), original_state)
                 _, config = STAGE.parse_stage_config(code)
                 self.assertTrue(STAGE.dependency_reference_issues(root, code, config))
                 helper.write_text("FACTOR = 2.0\n", encoding="utf-8")
-                second = json.loads(subprocess.check_output([sys.executable, "-B", str(code)], cwd=root, text=True))
+                second = json.loads(subprocess.check_output(command, cwd=root, text=True))
                 self.assertEqual(second["answer"], 6.0)
                 self.assertEqual(first["code_sha256"], second["code_sha256"])
-                workbook.write_bytes(original)
+                self.assertEqual(workbook.read_bytes(), original)
                 self.assertTrue(RECEIPT.validate_one(root, workbook, state, False))
                 self.assertTrue(STAGE.validate_stage_binding(
                     root, state["subproblems"]["Q1"], "primary", require_validated=True,

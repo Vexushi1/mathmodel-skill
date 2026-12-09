@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import sys
+
+sys.dont_write_bytecode = True
+
+from functools import partial
 import logging
 import random
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal, Mapping, Sequence
@@ -12,13 +18,11 @@ import pandas as pd
 # Use the actual sibling in a package; do not mask its dependency errors.
 if __package__:
     from .result_io import (
-        find_project_root, load_workbook_schema, validate_answer_sheet_names, validate_answer_tables,
-        workbook_paths, write_workbook,
+        load_workbook_schema, validate_answer_sheet_names, validate_answer_tables, write_workbook,
     )
 else:  # Explicit historical flat-module imports.
     from result_io import (
-        find_project_root, load_workbook_schema, validate_answer_sheet_names, validate_answer_tables,
-        workbook_paths, write_workbook,
+        load_workbook_schema, validate_answer_sheet_names, validate_answer_tables, write_workbook,
     )
 
 VALID_OBJECTIVES = {"explanation", "inference", "prediction", "evaluation", "optimization", "simulation"}
@@ -130,17 +134,17 @@ QualityHook = Callable[[ModelContext, pd.DataFrame | None], pd.DataFrame]
 ResultAnalysisHook = Callable[[PrimarySolveResult], ResultAnalysisResult | dict[str, pd.DataFrame]]
 
 
-def build_config(script_path: Path) -> PipelineConfig:
-    project_root = find_project_root(script_path)
+def build_config(run) -> PipelineConfig:
+    project_root = run.root
     return PipelineConfig(
         project_root=project_root,
         framework_path=project_root / "模型论文框架.md",
         framework_section="### Q1：__QUESTION_NAME__",
-        problem_name="问题一",
+        problem_name=run.config["problem_name"],
         objective="optimization",
         structures=(),
         capabilities={name: False for name in REQUIRED_CAPABILITIES},
-        random_seed=2026,
+        random_seed=run.config["random_seed"],
     )
 
 
@@ -315,26 +319,35 @@ def build_solution_tables(
     return tables
 
 
-def _normalize_analysis_result(
-    value: ResultAnalysisResult | dict[str, pd.DataFrame],
-) -> ResultAnalysisResult:
-    if isinstance(value, ResultAnalysisResult):
-        result = value
-    elif isinstance(value, dict):
-        methods: tuple[str, ...] = ()
-        design = value.get("分析设计")
-        if isinstance(design, pd.DataFrame) and "方法" in design.columns:
-            methods = tuple(dict.fromkeys(str(item) for item in design["方法"] if str(item).strip()))
-        result = ResultAnalysisResult(tables=value, status="passed", methods=methods)
-    else:
-        raise TypeError("analysis_hook 必须返回 ResultAnalysisResult 或工作表字典")
-    result.validate()
-    return result
+def _current_receipt(run, actual: pd.DataFrame) -> pd.DataFrame:
+    if not isinstance(actual, pd.DataFrame) or not {"项目", "值"} <= set(actual.columns):
+        raise ValueError("运行配置须返回本次实际停止原因、次数和求解器版本")
+    if actual["项目"].duplicated().any():
+        raise ValueError("运行配置不能重复声明同一运行事实")
+    facts = dict(actual[["项目", "值"]].itertuples(index=False, name=None))
+    required = {"actual_stop_reason", "repetitions_or_scenarios", "solver_version"}
+    if required - facts.keys():
+        raise ValueError(f"运行配置缺少本次运行事实: {sorted(required - facts.keys())}")
+    if facts.keys() - required:
+        raise ValueError(f"运行配置仅接收三项实际运行事实，多余字段: {sorted(facts.keys() - required)}")
+    rows = run.receipt(count=facts["repetitions_or_scenarios"], reason=facts["actual_stop_reason"],
+                       solver_version=facts["solver_version"])
+    return pd.DataFrame(rows[1:], columns=rows[0])
+
+
+def _serialize_solution(tables, *, config: PipelineConfig) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        output = Path(folder) / (config.problem_name + "求解结果.xlsx")
+        write_workbook(output, tables, workbook_kind="solution", objective=config.objective,
+                       structures=config.structures, capabilities=config.capabilities,
+                       require_quality_passed=False)
+        return output.read_bytes()
 
 
 def run_primary_pipeline(
     config: PipelineConfig,
     *,
+    run,
     load_data_hook: LoadDataHook,
     preprocess_hook: PreprocessHook,
     build_features_hook: BuildFeaturesHook,
@@ -342,9 +355,15 @@ def run_primary_pipeline(
     constraint_hook: ConstraintHook,
     quality_hook: QualityHook,
     answer_sheets: Sequence[str] = (),
-    input_snapshot=None,
 ) -> PrimarySolveResult:
-    """主求解数学骨架：只写工作簿，失败证据先落盘；不登记项目验收或框架。"""
+    """实算主结果和质量证据，由当前运行发布候选工作簿。"""
+    from stage_run import require_candidate_context
+
+    if (run.config["stage"] != "primary" or run.config["problem_name"] != config.problem_name
+            or run.root != Path(config.project_root).resolve()
+            or run.config["random_seed"] != config.random_seed):
+        raise ValueError("PipelineConfig 必须与当前主求解运行一致")
+    require_candidate_context(run.root)
     config.validate()
     answers = validate_answer_sheet_names(answer_sheets)
     logger = setup_logger()
@@ -353,7 +372,8 @@ def run_primary_pipeline(
     raw = load_data_hook(config, audit)
     clean = preprocess_hook(raw, config, audit)
     features = build_features_hook(clean, config)
-    solution = solve_hook(features, config)
+    solution = dict(solve_hook(features, config))
+    solution["运行配置"] = _current_receipt(run, solution.get("运行配置"))
     context = ModelContext(config=config, raw_data=raw, clean_data=clean, features=features, solution=solution)
     constraints = constraint_hook(solution, config)
     quality_report = quality_hook(context, constraints)
@@ -362,18 +382,7 @@ def run_primary_pipeline(
     if missing and not failures:
         raise ValueError(f"缺少必答结果表: {missing}")
     validate_answer_tables(tables, tuple(name for name in answers if name in tables))
-    solution_path, _ = workbook_paths(config.project_root, config.problem_name)
-    if input_snapshot is not None:
-        input_snapshot.verify_current()
-    write_workbook(
-        solution_path,
-        tables,
-        workbook_kind="solution",
-        objective=config.objective,
-        structures=config.structures,
-        capabilities=config.capabilities,
-        require_quality_passed=False,
-    )
+    solution_path = run.write(tables, serializer=partial(_serialize_solution, config=config))
     primary = PrimarySolveResult(context, solution_path, quality_report, constraints)
     if failures:
         missing_note = f"；缺少必答结果表: {missing}" if missing else ""
@@ -381,7 +390,7 @@ def run_primary_pipeline(
             f"主结果质量门未通过；失败证据已写入 {solution_path.as_posix()}，禁止进入结果深化分析: {failures}"
             f"{missing_note}"
         )
-    logger.info("主工作簿已生成且本地质量检查通过，仍需独立回执验收: %s", solution_path.as_posix())
+    logger.info("主求解候选已生成: %s", solution_path.as_posix())
     return primary
 
 
@@ -390,34 +399,8 @@ def run_result_analysis_pipeline(
     *,
     analysis_hook: ResultAnalysisHook,
 ) -> Path:
-    """历史内存分析适配；只写分析簿，不是当前独立03B入口或验收证明。
-
-    新03B应读取已验收主工作簿并声明自己的运行配置及回执。
-    failed/redo_required保留失败证据并抛错；项目失效由控制面登记。
-    """
-    assert_primary_quality(primary.quality_report)
-    result = _normalize_analysis_result(analysis_hook(primary))
-    _, analysis_path = workbook_paths(
-        primary.context.config.project_root,
-        primary.context.config.problem_name,
-    )
-    config = primary.context.config
-    write_workbook(
-        analysis_path,
-        result.tables,
-        workbook_kind="result_analysis",
-        objective=config.objective,
-        structures=config.structures,
-        capabilities=config.capabilities,
-    )
-    if result.status == "failed":
-        raise RuntimeError(f"结果深化分析未通过；证据已写入 {analysis_path.as_posix()}: {result.reason}")
-    if result.status == "redo_required":
-        raise RuntimeError(
-            f"结果深化分析要求回退到 {result.restart_phase}；证据已写入 {analysis_path.as_posix()}，"
-            f"需由验收控制面登记回退与失效: {result.reason}"
-        )
-    return analysis_path
+    """Retired in-memory entry: require the independent current analysis stage."""
+    raise RuntimeError("内存分析入口已退役；请用当前独立分析入口读取已验主簿并返回候选")
 
 
 def run_pipeline(*args: Any, **kwargs: Any) -> tuple[Path, Path]:
@@ -430,16 +413,7 @@ def run_pipeline(*args: Any, **kwargs: Any) -> tuple[Path, Path]:
 
 
 def main() -> None:
-    config = build_config(Path(__file__))
-    run_primary_pipeline(
-        config,
-        load_data_hook=load_data,
-        preprocess_hook=preprocess_data,
-        build_features_hook=build_features,
-        solve_hook=solve_model,
-        constraint_hook=check_constraints,
-        quality_hook=evaluate_primary_quality,
-    )
+    raise RuntimeError("请从标准阶段目录运行已配置 StageRun 的主求解入口")
 
 
 if __name__ == "__main__":

@@ -23,12 +23,14 @@ RECEIPT = load_module("p5b_validate_user_execution", ROOT / "scripts" / "validat
 
 
 class P5bRunReceiptTests(unittest.TestCase):
-    def delivered(self, *, version: str | None = "1.0.0") -> dict:
+    def delivered(self, *, version: str | None = "2.0.0") -> dict:
         config = {
             "stage": "analysis",
             "problem_name": "问题一",
-            "data_paths": ["data.csv"],
-            "data_sha256": "a" * 64,
+            "solver_backend": "python",
+            "code_dependencies": [],
+            "input_roles": [{"role": "model", "kind": "raw", "format": "bytes"}],
+            "primary_workbook_sha256": "b" * 64,
             "solver": "BDF",
             "random_seed": 2026,
             "tolerance": 1e-8,
@@ -39,11 +41,14 @@ class P5bRunReceiptTests(unittest.TestCase):
             config["run_receipt_protocol_version"] = version
         return config
 
-    def receipt(self, *, version: str | None = "1.0.0") -> dict:
+    def receipt(self, *, version: str | None = "2.0.0") -> dict:
         receipt = {
             "stage": "analysis",
             "problem_name": "问题一",
             "data_sha256": "a" * 64,
+            "code_bundle_sha256": "c" * 64,
+            "primary_workbook_sha256": "b" * 64,
+            "solver_backend": "python",
             "solver": "BDF",
             "random_seed": 2026,
             "tolerance": 1e-8,
@@ -56,7 +61,8 @@ class P5bRunReceiptTests(unittest.TestCase):
     def write_script(self, root: Path, protocol: str | None) -> Path:
         (root / "state").mkdir(exist_ok=True)
         (root / "state/project_state.yaml").write_text(yaml.safe_dump({
-            "project": {"current_phase": "solve_validate"},
+            "project": {"evidence_format": "2.0.0", "current_phase": "solve_validate"},
+            "data": {"sources": [{"name": "model", "path": "data.csv"}]},
             "execution": {"solver_backend": "python", "solver_backend_selection_reason": "全题审视"},
             "preprocessing": {"decision": "not_needed"},
             "subproblems": {"Q1": {"status": "designed"}},
@@ -67,23 +73,19 @@ class P5bRunReceiptTests(unittest.TestCase):
         config = {
             "stage": "primary",
             "problem_name": "问题一",
-            "data_paths": ["data.csv"],
-            "data_sha256": "a" * 64,
+            "solver_backend": "python",
+            "code_dependencies": [],
+            "input_roles": [{"role": "model", "kind": "raw", "format": "bytes"}],
             "solver": "BDF",
             "random_seed": 2026,
             "tolerance": 1e-8,
             "iteration_or_time_limit": "full",
             "expected_workbook": "问题一求解/问题一求解结果.xlsx",
-            "primary_quality_protocol_version": "1.0.0",
         }
-        from artifact_fingerprint import combined_hash
         data = root / "data.csv"
         data.write_text("x,y\n1,2\n", encoding="utf-8")
-        config["data_sha256"] = combined_hash([data], root)
         if protocol is not None:
             config["run_receipt_protocol_version"] = protocol
-        if protocol == "1.1.0":
-            config.update(solver_backend="python", code_dependencies=[])
         script.write_text(
             "RUN_CONFIG = " + repr(config)
             + "\n\ndef main():\n    return 0\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n",
@@ -91,7 +93,7 @@ class P5bRunReceiptTests(unittest.TestCase):
         )
         return script
 
-    def test_v1_handshake_and_echo_pass(self):
+    def test_current_handshake_and_echo_pass(self):
         self.assertEqual(
             RECEIPT.validate_run_receipt_binding(self.receipt(), self.delivered()),
             [],
@@ -101,25 +103,26 @@ class P5bRunReceiptTests(unittest.TestCase):
         issues = RECEIPT.validate_run_receipt_binding(
             self.receipt(version=None), self.delivered()
         )
-        self.assertTrue(any("不得通过省略版本标记" in item for item in issues))
+        self.assertIn("run_receipt_version 必须为 2.0.0", issues)
 
     def test_declared_unknown_receipt_version_fails_closed(self):
         issues = RECEIPT.validate_run_receipt_binding(
             self.receipt(version="99.0.0"), self.delivered(version=None)
         )
-        self.assertTrue(any("run_receipt_version不受支持" in item for item in issues))
+        self.assertIn("run_receipt_version 必须为 2.0.0", issues)
 
-    def test_p5a_transitional_unversioned_pair_remains_read_compatible(self):
-        self.assertEqual(
-            RECEIPT.validate_run_receipt_binding(
-                self.receipt(version=None), self.delivered(version=None)
-            ),
-            [],
-        )
+    def test_retired_pairs_cannot_receive_current_acceptance(self):
+        for version in (None, "1.0.0", "1.1.0"):
+            with self.subTest(version=version):
+                issues = RECEIPT.validate_run_receipt_binding(
+                    self.receipt(version=version), self.delivered(version=version)
+                )
+                self.assertIn("run_receipt_version 必须为 2.0.0", issues)
+                self.assertIn("run_receipt_protocol_version 必须为 2.0.0", issues)
 
     def test_versioned_receipt_requires_delivered_code_binding(self):
         issues = RECEIPT.validate_run_receipt_binding(self.receipt(), None)
-        self.assertTrue(any("必须能静态绑定已交付阶段代码" in item for item in issues))
+        self.assertIn("RUN_RECEIPT 缺少已交付阶段代码", issues)
 
     def test_echo_mismatch_is_rejected(self):
         receipt = self.receipt()
@@ -136,31 +139,34 @@ class P5bRunReceiptTests(unittest.TestCase):
             [],
         )
 
-    def test_code_delivery_requires_current_marker_while_transitional_pair_stays_read_only(self):
+    def test_code_delivery_accepts_current_and_rejects_retired_markers_without_writes(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            current = self.write_script(root, "1.1.0")
+            root = Path(temp).resolve()
+            current = self.write_script(root, "2.0.0")
             issues, _ = CODE.validate_script(root, current, "primary")
             self.assertEqual(issues, [])
-            current.unlink()
-            transitional = self.write_script(root, None)
-            issues, _ = CODE.validate_script(root, transitional, "primary")
-            self.assertTrue(any("项目后端" in item for item in issues), issues)
-            self.assertEqual(RECEIPT.validate_run_receipt_binding(
-                self.receipt(version=None), self.delivered(version=None)), [])
+            for version in (None, "1.0.0", "1.1.0"):
+                with self.subTest(version=version):
+                    retired = self.write_script(root, version)
+                    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+                    issues, _ = CODE.validate_script(root, retired, "primary")
+                    self.assertIn("run_receipt_protocol_version 必须为 2.0.0", issues)
+                    self.assertEqual(
+                        {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}, before
+                    )
 
     def test_code_delivery_rejects_unknown_protocol_marker(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             script = self.write_script(root, "99.0.0")
             issues, _ = CODE.validate_script(root, script, "primary")
-            self.assertTrue(any("run_receipt_protocol_version不支持当前阶段: 99.0.0" in item for item in issues), issues)
+            self.assertIn("run_receipt_protocol_version 必须为 2.0.0", issues)
 
     def test_current_return_requires_the_same_delivered_version(self):
         issues = RECEIPT.validate_run_receipt_binding(
             self.receipt(version="2.0.0"), self.delivered(version=None)
         )
-        self.assertTrue(any("run_receipt_version与已交付代码run_receipt_protocol_version不一致" in item for item in issues), issues)
+        self.assertIn("run_receipt_protocol_version 必须为 2.0.0", issues)
 
 
 if __name__ == "__main__":

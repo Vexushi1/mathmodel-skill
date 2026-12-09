@@ -1,4 +1,8 @@
 """Solve a*x=b and verify the equation residual at the returned solution."""
+import sys
+
+sys.dont_write_bytecode = True
+
 import json
 import math
 import platform
@@ -18,8 +22,14 @@ RUN_CONFIG = {
 def main():
     config = RUN_CONFIG
     run = StageRun(__file__, config)
-    row = json.loads(run.inputs.values["model"])
+    model = run.inputs.values["model"]
+    if isinstance(model, bytes):
+        row = json.loads(model)
+    else:
+        row, = model.to_dict("records")
     coefficient, rhs = row["coefficient"], row["right_hand_side"]
+    if "constraints" in run.inputs.values:
+        rhs += json.loads(run.inputs.values["constraints"])["right_hand_side_offset"]
     if not coefficient or not all(type(v) in (int, float) and math.isfinite(v) for v in (coefficient, rhs)):
         raise ValueError("Use finite a and b with nonzero a")
     solution = rhs / coefficient

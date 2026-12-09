@@ -28,13 +28,13 @@ class CandidateTransactionTests(unittest.TestCase):
                 target.write_bytes(b"previous")
             state_path = root / tx.STATE_RELATIVE_PATH
             state_path.parent.mkdir()
-            state_path.write_text("project: {state_generation: 0}\n", encoding="utf-8")
+            state_path.write_text("project:\n  state_generation: 0\n  evidence_format: 2.0.0\n", encoding="utf-8")
             self.assertNotIn(source, discover(root))
             original_state = state_path.read_bytes()
             previous_digest = tx.sha256_file(target) if existing else None
             read_set = {tx.STATE_RELATIVE_PATH: tx.sha256_file(state_path),
                         source.relative_to(root).as_posix(): tx.sha256_file(source), relative: previous_digest}
-            next_state = {"project": {}, "accepted_digest": tx.sha256_file(source)}
+            next_state = {"project": {"evidence_format": "2.0.0"}, "accepted_digest": tx.sha256_file(source)}
 
             def interrupted(point):
                 if point == f"after_replace:{relative}":

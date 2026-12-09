@@ -143,14 +143,25 @@ class FigureBindingsSchemaTests(unittest.TestCase):
         self.assertTrue(state_validator._validate_claim_consumption_policy(state))
         self.assertFalse(self.validator.is_valid(state["claim_consumption_policy"]))
 
-    def test_project_state_accepts_identity_before_image_exists(self):
+    def test_current_project_declares_figure_before_file_exists_and_keeps_repair_binding(self):
         state = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
-        state["paper_framework"].update(framework())
-        state["paper_framework"]["claim_consumption_policy"]["figure_bindings"][0][
-            "image_path"] = "问题一求解/当前图.pdf"
+        paper = framework()
+        policy = paper['claim_consumption_policy']
+        policy.update(protocol_version='2.0.0',
+                      paper_source={'format': 'latex', 'entrypoint': 'final_latex/main.tex'})
+        policy.pop('mode')
+        binding = policy['figure_bindings'][0]
+        binding['carrier_locator'] = {'kind': 'latex_label', 'value': binding.pop('latex_label')}
+        binding['source_bindings'] = [
+            {'source_id': 'baseline', 'sheet': 'measurements', 'required_headers': ['value']}]
+        binding['image_path'] = '问题一求解/当前图.pdf'
+        paper['paper_fragments'][0]['source_file'] = 'final_latex/main.tex'
+        state["paper_framework"].update(paper)
         self.assertEqual(state_validator.validate_state_payload(state, project_root=ROOT), [])
         state["paper_framework"]["paper_fragments"][0]["status"] = "stale"
-        self.assertTrue(any("requires a current fragment" in issue for issue in
+        self.assertEqual(state_validator.validate_state_payload(state, project_root=ROOT), [])
+        binding['fragment_id'] = 'paper.missing'
+        self.assertTrue(any("unknown paper fragment" in issue for issue in
                             state_validator.validate_state_payload(state, project_root=ROOT)))
 
     def test_1_4_keeps_stale_figure_identity_binding_for_repair(self):

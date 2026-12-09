@@ -22,7 +22,8 @@ import project_transaction as TX
 class ProjectTransactionTests(unittest.TestCase):
     def make_project(self, root: Path, generation: int | None = 0) -> dict:
         (root / "state").mkdir(parents=True, exist_ok=True)
-        project = {"competition": "test", "problem": "A", "current_phase": "model_design"}
+        project = {"competition": "test", "problem": "A", "current_phase": "model_design",
+                   "evidence_format": "2.0.0"}
         if generation is not None:
             project["state_generation"] = generation
         state = {"project": project, "subproblems": {}}
@@ -101,7 +102,7 @@ class ProjectTransactionTests(unittest.TestCase):
             self.assertEqual(list(root.rglob("*.stage")), [])
             self.assertEqual(list(root.rglob("*.bak")), [])
 
-    def test_missing_generation_is_legacy_zero_and_first_write_persists_one(self):
+    def test_current_project_missing_generation_is_zero_and_first_write_persists_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state = self.make_project(root, generation=None)

@@ -1,10 +1,11 @@
-"""Submission success must bind the bytes consumed even without B2 enabled."""
+"""Current submission success binds every consumed project and authority input."""
 from __future__ import annotations
 
 from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,18 @@ from tests.test_audit_package_completeness import (
 )
 import project_transaction
 import submission_requirements
+
+
+def copy_observed_authority(root, destination):
+    from claim_consumption import formal_paper_gate
+
+    gate = formal_paper_gate(root)
+    if gate["status"] != "passed":
+        raise AssertionError(gate["issues"])
+    for relative in {*gate["observed_sources"]["skill"], "core/compile_profiles.yaml"}:
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, target)
 
 
 class SubmissionPackageReadSetTests(unittest.TestCase):
@@ -57,7 +70,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         return archive(root, files=files or [root / state["artifacts"]["compiled_pdf"]],
                        kind="official", metadata=metadata)
 
-    def test_stable_b2_off_input_passes_without_writes(self):
+    def test_stable_current_input_passes_without_writes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             complete_project(root)
@@ -68,7 +81,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed", report["issues"])
             self.assertEqual({path: path.read_bytes() for path in paths}, before)
 
-    def test_b2_off_rejects_archived_payload_changed_before_finish(self):
+    def test_current_package_rejects_archived_payload_changed_before_finish(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             complete_project(root)
@@ -110,6 +123,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as authority:
             root, skill = Path(temp), Path(authority)
             complete_project(root)
+            copy_observed_authority(root, skill)
             profile_path = profile(skill, ["final_latex/main.pdf"])
             package = self.official_archive(root, profile_path)
             original = profile_path.read_bytes()
@@ -207,8 +221,8 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as authority:
             root, skill = Path(temp), Path(authority)
             complete_project(root)
+            copy_observed_authority(root, skill)
             contract = skill / "core/output_contract.yaml"
-            contract.parent.mkdir()
             original = submission_requirements.OUTPUT_CONTRACT.read_bytes()
             contract.write_bytes(original)
             with patch.object(submission_requirements, "OUTPUT_CONTRACT", contract):
@@ -237,7 +251,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
                     self.assertEqual(len(mutations), 1, "authority mutation hook must execute")
             self.assert_read_conflict(report, "core/output_contract.yaml")
 
-    def test_b2_off_observes_consumed_compile_report_inputs(self):
+    def test_current_package_observes_consumed_compile_report_inputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)

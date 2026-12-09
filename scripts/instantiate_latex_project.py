@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import project_transaction as PROJECT_TX
 
 from prepare_cumcm_class import patch_cumcm_class
 from resolve_workflow import COMPETITION_PATH, ROOT, competition_profile, load_yaml, paper_template
@@ -30,13 +31,17 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def instantiate(destination: Path, *, competition=None, edition=None, language=None, appendix=False) -> dict:
+def instantiate(destination: Path, *, competition=None, edition=None, language=None, appendix=False,
+                template_smoke=False) -> dict:
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink():
         raise ValueError(f"destination already exists: {destination}")
+    if template_smoke:
+        PROJECT_TX.require_template_workspace(destination.parent)
+        payload = {}
+    else:
+        payload = PROJECT_TX.require_current_project(destination.parent)
     profiles = load_yaml(COMPETITION_PATH)
-    state = destination.parent / "state/project_state.yaml"
-    payload = load_yaml(state) if state.is_file() else {}
     if not isinstance(payload, dict) or not isinstance(payload.get("project", {}), dict):
         raise ValueError("project State must contain a mapping of project facts")
     record = payload.get("project", {})
@@ -125,10 +130,11 @@ def main():
     parser.add_argument("--edition")
     parser.add_argument("--language", choices=["en", "zh-CN"])
     parser.add_argument("--appendix", action="store_true")
+    parser.add_argument("--template-smoke", action="store_true", help="create an independent template check")
     args = parser.parse_args()
     try:
         print(json.dumps(instantiate(**vars(args)), ensure_ascii=False, indent=2))
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, PROJECT_TX.ProjectTransactionError) as error:
         parser.exit(2, f"{error}\n")
 
 

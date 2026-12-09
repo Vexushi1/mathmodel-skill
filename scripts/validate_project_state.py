@@ -1205,9 +1205,10 @@ def validate_state_payload(
         if status in SOLVED_STATUSES:
             if quality_status != "passed":
                 issues.append(f"{name}.result_quality_status must be passed when status is {status}")
-            if summary_status != "current":
+            summary_pending = status in {"solved", "analyzed"} and state.get("artifacts_stale") is True and summary_status == "stale"
+            if not summary_pending and summary_status != "current":
                 issues.append(f"{name}.result_summary_status must be current when status is {status}")
-            if not str(state.get("result_summary_anchor", "")).strip():
+            if not summary_pending and not str(state.get("result_summary_anchor", "")).strip():
                 issues.append(f"{name}.result_summary_anchor is required when status is {status}")
             if not _artifact_exists(project_root, state.get("solution_workbook")):
                 issues.append(f"{name}.solution_workbook must exist when status is {status}")

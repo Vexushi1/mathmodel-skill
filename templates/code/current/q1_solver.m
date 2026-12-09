@@ -4,7 +4,7 @@ entrypoint = string(mfilename('fullpath')) + ".m";
 stage = hsk_stage_run(entrypoint, RUN_CONFIG, bindings);
 rng(RUN_CONFIG.random_seed, 'twister');
 started = tic;
-input = jsondecode(native2unicode(stage.inputs.model(:).','UTF-8'));
+input = model_input(stage.inputs);
 validateattributes(input.coefficient, {'numeric'}, {'real','finite','scalar','nonzero'});
 validateattributes(input.right_hand_side, {'numeric'}, {'real','finite','scalar'});
 assert(strcmp(RUN_CONFIG.solver, 'mldivide') && strcmp(RUN_CONFIG.iteration_or_time_limit, 'direct'), ...
@@ -37,4 +37,22 @@ sheets(end + 1, :) = {'均衡残差',residual_detail};
 sheets(end + 1, :) = {'状态明细',{'记录键','状态','数值','单位'; '0001','解',solution,'无量纲'}};
 stage.finish(sheets);
 workbook = stage.output;
+end
+
+function input = model_input(inputs)
+if istable(inputs.model)
+    assert(height(inputs.model) == 1,'HSK:ModelInput','Expected one model-input row.');
+    input = table2struct(inputs.model);
+else
+    input = jsondecode(native2unicode(inputs.model(:).','UTF-8'));
+end
+if isfield(inputs,'upstream')
+    row = string(inputs.upstream{:,1}) == "解";
+    assert(nnz(row) == 1,'HSK:ModelInput','Expected one upstream solution.');
+    input.right_hand_side = inputs.upstream{row,2};
+end
+if isfield(inputs,'constraints')
+    auxiliary = jsondecode(native2unicode(inputs.constraints(:).','UTF-8'));
+    input.right_hand_side = input.right_hand_side + auxiliary.right_hand_side_offset;
+end
 end

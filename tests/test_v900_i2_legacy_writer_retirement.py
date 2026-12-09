@@ -63,12 +63,13 @@ pending
 class PhaseII2LegacyWriterRetirementBehaviorTests(unittest.TestCase):
     def test_mixed_project_blocks_entire_semantic_write_transaction(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             (root / "state").mkdir()
             state_path = root / "state/project_state.yaml"
             state = {
                 "semantic_governance_version": "1.0.0",
                 "project": {
+                    "evidence_format": "2.0.0",
                     "competition": "test",
                     "problem": "A",
                     "current_phase": "model_design",

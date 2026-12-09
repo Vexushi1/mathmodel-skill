@@ -29,8 +29,8 @@ import validate_model_paper_framework as framework_validator
 import validate_project_state as state_validator
 from instantiate_model_paper_framework import instantiate
 from solver_backend_mixed_smoke import python_primary
-from test_project_backend_migration_preview import synthetic_python_analysis
-from test_solver_backend_end_to_end import save_state
+from test_project_backend_migration_preview import python_analysis
+from tests.current_receipt_fixture import save_state
 
 
 REASON = "Reviewed whole-project numerical implementation requirements"
@@ -98,55 +98,36 @@ def make_unselected_project(root: Path) -> dict:
     return state
 
 
-def make_historical_accepted_project(root: Path) -> dict:
-    """Retain real 1.1 source/receipt bytes in a complete former stage-choice state."""
-    original = make_unselected_project(root)
-    current = deepcopy(original)
-    current["execution"].update(
-        solver_backend="python", solver_backend_selection_reason="Synthetic source execution"
-    )
-    save_state(root, current)
-    python_primary(root, "问题一", False)
-    executed = load_state(root)["subproblems"]["Q1"]
-    entry = original["subproblems"]["Q1"]
-    complete_capabilities = deepcopy(entry["capabilities"])
-    complete_capabilities.update(has_explicit_constraints=False,
-                                 requires_feasibility_check=False,
+def make_current_accepted_project(root: Path) -> dict:
+    """Run and accept the explicitly approved scalar fixture in a current project."""
+    state = make_unselected_project(root)
+    state["execution"].update(solver_backend="python", solver_backend_selection_reason=REASON)
+    state["project"]["current_phase"] = "solve_validate"
+    entry = state["subproblems"]["Q1"]
+    entry["capabilities"].update(has_explicit_constraints=False, requires_feasibility_check=False,
                                  requires_equilibrium_residual=True)
-    entry.update(executed)
-    entry["capabilities"] = complete_capabilities
-    entry.update(status="solved", result_summary_status="current", result_summary_anchor=SECTION)
-    entry["solver_execution"]["primary"].update(
-        backend="python", selection_reason="Historical v9 per-stage choice"
-    )
+    inspected = semantic_identity.inspect_question_semantics(
+        semantic_identity.question_sections((root / "模型论文框架.md").read_text(encoding="utf-8"))["Q1"], "Q1")
+    assert inspected["mode"] == "semantic_identity_v1"
+    identity = inspected["semantic_identity_hash"]
+    entry.update(human_model_approval_status="approved", approved_semantic_revision=entry["semantic_revision"],
+                 semantic_identity_schema_version="1.0.0", semantic_text_hash=inspected["semantic_text_hash"],
+                 semantic_identity_hash=identity, validated_semantic_identity_hash=identity,
+                 approved_semantic_identity_hash=identity)
+    assert approval.validate_question("Q1", entry) == []
+    save_state(root, state)
+    python_primary(root, "问题一", False)
+    state = load_state(root)
+    entry = state["subproblems"]["Q1"]
     section_hash = state_validator._framework_section_hash(root / "模型论文框架.md", SECTION)
     entry["artifact_hashes"].update(primary_code=entry["primary_code_sha256"], framework=section_hash)
     entry["validated_artifact_hashes"]["framework"] = section_hash
-    inspected = semantic_identity.inspect_question_semantics(
-        semantic_identity.question_sections((root / "模型论文框架.md").read_text(encoding="utf-8"))["Q1"], "Q1",
-    )
-    assert inspected["mode"] == "semantic_identity_v1"
-    identity = inspected["semantic_identity_hash"]
-    entry.update(
-        human_model_approval_status="approved", approved_semantic_revision=entry["semantic_revision"],
-        semantic_identity_schema_version="1.0.0", semantic_text_hash=inspected["semantic_text_hash"],
-        semantic_identity_hash=identity, validated_semantic_identity_hash=identity,
-        approved_semantic_identity_hash=identity,
-    )
-    assert approval.validate_question("Q1", entry) == []
-    save_state(root, original)
-    # Legacy stage selectors are intentionally read-only; the same bytes and
-    # complete records become current-Schema valid after canonical root selection.
-    canonical = deepcopy(original)
-    canonical["execution"].update(solver_backend="python", solver_backend_selection_reason=REASON)
-    canonical_stage = canonical["subproblems"]["Q1"]["solver_execution"]["primary"]
-    canonical_stage.pop("backend")
-    canonical_stage.pop("selection_reason")
-    assert state_validator.validate_state_payload(canonical, project_root=root) == []
+    save_state(root, state)
+    assert state_validator.validate_state_payload(state, project_root=root) == []
     for target in ("python", "matlab"):
         report = backend.preview_migration(root, target_backend=target, reason=REASON)
         assert report["status"] == "ready_for_review", report["issues"]
-    return original
+    return state
 
 
 def preview(root: Path, target: str, *, reason: str = REASON) -> dict:
@@ -170,7 +151,7 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        self.root = Path(self.tmp.name).resolve() / "project"
         self.state = make_unselected_project(self.root)
 
     def test_unselected_fixture_is_current_schema_and_framework_valid(self):
@@ -194,16 +175,16 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
         self.assertFalse(report["execution_authorized"])
 
     def test_explicit_api_commit_archives_raw_state_and_publishes_report_reference(self):
-        make_historical_accepted_project(self.root)
-        report = preview(self.root, "python")
+        make_current_accepted_project(self.root)
+        report = preview(self.root, "matlab")
         old_state = (self.root / transaction.STATE_RELATIVE_PATH).read_bytes()
         old_framework = (self.root / "模型论文框架.md").read_bytes()
         old_input = (self.root / "input.json").read_bytes()
         result = backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
         self.assertEqual(result["status"], "committed")
         saved = load_state(self.root)
-        self.assertEqual(saved["project"]["state_generation"], 1)
-        self.assertEqual(saved["execution"]["solver_backend"], "python")
+        self.assertEqual(saved["project"]["state_generation"], report["state_snapshot"]["state_generation"] + 1)
+        self.assertEqual(saved["execution"]["solver_backend"], "matlab")
         self.assertEqual(state_validator.validate_state_payload(saved, project_root=self.root), [])
         ref = saved["execution"]["backend_migration_history"][-1]
         self.assertEqual(result["archive"], {key: ref[key] for key in ("manifest", "sha256")})
@@ -217,8 +198,8 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
         self.assertFalse(result["execution_authorized"])
 
     def test_unconfirmed_or_mismatched_digest_cannot_write(self):
-        make_historical_accepted_project(self.root)
-        report = preview(self.root, "python")
+        make_current_accepted_project(self.root)
+        report = preview(self.root, "matlab")
         before = project_files(self.root)
         for change in ({"confirm_migration": False},
                        {"confirmed_preview_sha256": "0" * 64},
@@ -232,10 +213,10 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
                 self.assertEqual(project_files(self.root), before)
 
     def test_target_or_reason_change_cannot_reuse_confirmation(self):
-        make_historical_accepted_project(self.root)
-        report = preview(self.root, "python")
+        make_current_accepted_project(self.root)
+        report = preview(self.root, "matlab")
         before = project_files(self.root)
-        for change in ({"target_backend": "matlab"}, {"reason": "Different rationale"}):
+        for change in ({"target_backend": "python"}, {"reason": "Different rationale"}):
             with self.subTest(change=change):
                 kwargs = confirmed_kwargs(report)
                 kwargs.update(change)
@@ -244,8 +225,8 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
                 self.assertEqual(project_files(self.root), before)
 
     def test_same_generation_raw_state_rewrite_requires_new_preview(self):
-        make_historical_accepted_project(self.root)
-        report = preview(self.root, "python")
+        make_current_accepted_project(self.root)
+        report = preview(self.root, "matlab")
         path = self.root / transaction.STATE_RELATIVE_PATH
         path.write_bytes(path.read_bytes() + b"\n# changed bytes at generation zero\n")
         before = project_files(self.root)
@@ -254,10 +235,10 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
         self.assertEqual(project_files(self.root), before)
 
     def test_cli_preview_requires_separate_confirmation_for_write(self):
-        make_historical_accepted_project(self.root)
+        make_current_accepted_project(self.root)
         script = ROOT / "scripts/project_solver_backend.py"
         args = [sys.executable, str(script), "inspect", "--project-root", str(self.root),
-                "--migration-target", "python", "--reason", REASON]
+                "--migration-target", "matlab", "--reason", REASON]
         before = project_files(self.root)
         read = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", check=False)
         self.assertEqual(read.returncode, 0, read.stderr)
@@ -265,8 +246,8 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
         self.assertEqual(report["status"], "ready_for_review")
         self.assertEqual(project_files(self.root), before)
         command = [sys.executable, str(script), "migrate", "--project-root", str(self.root),
-                   "--target-backend", "python", "--reason", REASON,
-                   "--expected-generation", "0", "--expected-state-sha256", report["state_snapshot"]["sha256"],
+                   "--target-backend", "matlab", "--reason", REASON,
+                   "--expected-generation", str(report["state_snapshot"]["state_generation"]), "--expected-state-sha256", report["state_snapshot"]["sha256"],
                    "--confirmed-preview-sha256", report["preview_sha256"],
                    "--confirmed-effects-sha256", report["effects_sha256"],
                    "--migration-id", report["migration_id"]]
@@ -294,12 +275,12 @@ class CompleteMigrationFixtureTests(unittest.TestCase):
         self.assertFalse((self.root / "state/backend_history").exists())
 
 
-class HistoricalAcceptedMigrationTests(unittest.TestCase):
+class CurrentAcceptedMigrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.base_tmp = tempfile.TemporaryDirectory()
         cls.base = Path(cls.base_tmp.name) / "base"
-        make_historical_accepted_project(cls.base)
+        make_current_accepted_project(cls.base)
 
     @classmethod
     def tearDownClass(cls):
@@ -308,17 +289,18 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        self.root = Path(self.tmp.name).resolve() / "project"
         shutil.copytree(self.base, self.root)
 
-    def test_same_language_keeps_rechecked_accepted_source_and_workbook(self):
+    def test_reason_revision_keeps_rechecked_accepted_source_and_workbook(self):
         report = preview(self.root, "python")
         self.assertEqual(report["stages"][0]["action"], "retain_candidate")
         before = load_state(self.root)["subproblems"]["Q1"]
         source = before["code"]
         workbook = before["solution_workbook"]
         original = {relative: (self.root / relative).read_bytes() for relative in (source, workbook)}
-        backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
+        backend.select_project_backend(self.root, backend="python", reason="Reviewed same-backend reason",
+                                       expected_generation=report["state_snapshot"]["state_generation"])
         saved = load_state(self.root)
         entry = saved["subproblems"]["Q1"]
         self.assertEqual(entry["primary_execution_status"], "accepted")
@@ -349,7 +331,7 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         self.assertEqual(project_files(self.root), before)
         self.assertFalse((self.root / transaction.JOURNAL_RELATIVE_PATH).exists())
 
-    def test_legacy_missing_framework_hash_remains_previewable(self):
+    def test_preview_observes_framework_even_without_a_cached_hash(self):
         state = load_state(self.root)
         state["paper_framework"].pop("sha256")
         save_state(self.root, state)
@@ -358,7 +340,33 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         self.assertEqual(report["status"], "ready_for_review", report["issues"])
         self.assertEqual(project_files(self.root), before)
 
-    def test_unapproved_delivered_source_cannot_become_current_by_migration(self):
+    def retire_without_granting(self, state):
+        entry = state["subproblems"]["Q1"]
+        approval_fields = {field: deepcopy(value) for field, value in entry.items()
+                           if field.startswith(("semantic_", "validated_semantic_", "approved_semantic_"))
+                           or field == "human_model_approval_status"}
+        save_state(self.root, state)
+        report = preview(self.root, "matlab")
+        result = backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
+        saved = load_state(self.root)["subproblems"]["Q1"]
+        self.assertFalse(result["execution_authorized"])
+        self.assertEqual(saved["primary_execution_status"], "pending")
+        for field in ("code", "solution_workbook", "result_analysis_code", "result_analysis_workbook"):
+            self.assertNotIn(field, saved)
+        for field, value in approval_fields.items():
+            self.assertEqual(saved.get(field), value, field)
+        self.assertNotIn("validated_bundle_sha256", saved.get("solver_execution", {}).get("primary", {}))
+        self.assertNotIn("solution_workbook", saved.get("validated_artifact_hashes", {}))
+        return saved
+
+    def test_same_backend_migrate_requires_select_without_writing(self):
+        report = preview(self.root, "python")
+        before = project_files(self.root)
+        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "select"):
+            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
+        self.assertEqual(project_files(self.root), before)
+
+    def test_unapproved_delivered_source_is_retired_without_approval(self):
         state = load_state(self.root)
         entry = state["subproblems"]["Q1"]
         entry.pop("solution_workbook")
@@ -370,53 +378,35 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
                      human_model_approval_status="pending")
         entry.pop("approved_semantic_revision", None)
         entry.pop("approved_semantic_identity_hash", None)
-        save_state(self.root, state)
-        report = preview(self.root, "python")
-        self.assertEqual(report["stages"][0]["action"], "retain_candidate")
-        before = project_files(self.root)
-        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "Model Approval"):
-            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
-        self.assertEqual(project_files(self.root), before)
+        saved = self.retire_without_granting(state)
+        self.assertEqual(saved["human_model_approval_status"], "pending")
 
-    def test_accepted_source_with_revoked_approval_cannot_be_retained(self):
+    def test_retirement_preserves_revoked_approval(self):
         state = load_state(self.root)
         state["subproblems"]["Q1"]["human_model_approval_status"] = "pending"
-        save_state(self.root, state)
-        report = preview(self.root, "python")
-        self.assertEqual(report["stages"][0]["action"], "retain_candidate")
-        before = project_files(self.root)
-        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "Model Approval"):
-            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
-        self.assertEqual(project_files(self.root), before)
+        saved = self.retire_without_granting(state)
+        self.assertEqual(saved["human_model_approval_status"], "pending")
 
-    def test_retention_requires_the_last_validated_semantic_revision(self):
+    def test_retirement_does_not_revalidate_a_changed_semantic_revision(self):
         state = load_state(self.root)
         entry = state["subproblems"]["Q1"]
         entry.update(validated_semantic_revision=1, semantic_revision=2, approved_semantic_revision=2)
-        save_state(self.root, state)
-        report = preview(self.root, "python")
-        self.assertEqual(report["stages"][0]["action"], "retain_candidate")
-        before = project_files(self.root)
-        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "validated_semantic_revision"):
-            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
-        self.assertEqual(project_files(self.root), before)
+        saved = self.retire_without_granting(state)
+        self.assertEqual(saved["validated_semantic_revision"], 1)
+        self.assertEqual(saved["semantic_revision"], 2)
 
-    def test_state_only_approved_hash_does_not_replace_framework_sib(self):
+    def test_retirement_does_not_repair_state_only_approved_hash(self):
         state = load_state(self.root)
         entry = state["subproblems"]["Q1"]
         fake = hashlib.sha256(b"state-only identity unrelated to current Q1 framework").hexdigest()
         entry.update(semantic_identity_hash=fake, validated_semantic_identity_hash=fake,
                      approved_semantic_identity_hash=fake)
         self.assertEqual(approval.validate_question("Q1", entry), [])
-        save_state(self.root, state)
-        report = preview(self.root, "python")
-        before = project_files(self.root)
-        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "framework SIB"):
-            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
-        self.assertEqual(project_files(self.root), before)
+        saved = self.retire_without_granting(state)
+        self.assertEqual(saved["approved_semantic_identity_hash"], fake)
 
-    def test_retained_analysis_without_necessity_plan_is_blocked(self):
-        synthetic_python_analysis(self.root)
+    def test_retirement_does_not_reinstate_a_missing_analysis_plan(self):
+        python_analysis(self.root)
         state = load_state(self.root)
         entry = state["subproblems"]["Q1"]
         entry.pop("result_analysis_workbook", None)
@@ -427,14 +417,9 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
                      result_analysis_status="pending")
         entry.pop("result_analysis_requirement_reason", None)
         entry["analysis_methods"] = []
-        save_state(self.root, state)
-        report = preview(self.root, "python")
-        analysis = next(row for row in report["stages"] if row["stage"] == "analysis")
-        self.assertEqual(analysis["action"], "retain_candidate")
-        before = project_files(self.root)
-        with self.assertRaisesRegex(backend.ProjectBackendMigrationError, "Analysis Necessity Gate"):
-            backend.migrate_project_backend(self.root, **confirmed_kwargs(report))
-        self.assertEqual(project_files(self.root), before)
+        saved = self.retire_without_granting(state)
+        self.assertNotIn("result_analysis_requirement_reason", saved)
+        self.assertEqual(saved["analysis_methods"], [])
 
     def test_cross_language_retires_bindings_but_keeps_original_bytes(self):
         report = preview(self.root, "matlab")
@@ -462,7 +447,7 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
                          "after_replace:state/project_state.yaml", "after_replace:report"):
             with self.subTest(boundary=boundary):
                 with tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory) / "project"
+                    root = Path(directory).resolve() / "project"
                     shutil.copytree(self.base, root)
                     report = preview(root, "matlab")
                     if boundary == "after_replace:report":
@@ -490,7 +475,7 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
                     self.assertIn(recovered["status"], ("rolled_forward", "committed_cleanup"))
                     self.assertFalse(journal.exists())
                     saved = load_state(root)
-                    self.assertEqual(saved["project"]["state_generation"], 1)
+                    self.assertEqual(saved["project"]["state_generation"], report["state_snapshot"]["state_generation"] + 1)
                     self.assertEqual(saved["execution"]["solver_backend"], "matlab")
                     self.assertEqual(state_validator.validate_state_payload(saved, project_root=root), [])
                     ref = saved["execution"]["backend_migration_history"][-1]
@@ -518,14 +503,14 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         self.assertEqual((manifest.parent / "files" / transaction.STATE_RELATIVE_PATH).read_bytes(), old_state)
 
     def test_corrupt_previous_history_blocks_a_second_migration(self):
-        first_preview = preview(self.root, "python")
+        first_preview = preview(self.root, "matlab")
         backend.migrate_project_backend(self.root, **confirmed_kwargs(first_preview))
         saved = load_state(self.root)
         old_reference = saved["execution"]["backend_migration_history"][-1]
-        second_preview = preview(self.root, "matlab")
+        second_preview = preview(self.root, "python")
         old_member = (self.root / old_reference["manifest"]).parent / "files" / transaction.STATE_RELATIVE_PATH
         old_member.write_bytes(b"corrupt original state")
-        blocked = backend.preview_migration(self.root, target_backend="matlab", reason=REASON)
+        blocked = backend.preview_migration(self.root, target_backend="python", reason=REASON)
         self.assertEqual(blocked["status"], "blocked")
         self.assertTrue(any("archived content changed" in item for item in blocked["issues"]))
         old_state = (self.root / transaction.STATE_RELATIVE_PATH).read_bytes()
@@ -538,7 +523,7 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         self.assertFalse((self.root / transaction.JOURNAL_RELATIVE_PATH).exists())
 
     def test_select_reason_revision_rechecks_every_old_archive_member(self):
-        first_preview = preview(self.root, "python")
+        first_preview = preview(self.root, "matlab")
         backend.migrate_project_backend(self.root, **confirmed_kwargs(first_preview))
         saved = load_state(self.root)
         old_reference = saved["execution"]["backend_migration_history"][-1]
@@ -548,19 +533,19 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
                   (self.root / "模型论文框架.md").read_bytes())
         with self.assertRaisesRegex(backend.ProjectBackendSelectionError, "archive"):
             backend.select_project_backend(
-                self.root, backend="python", reason="Reviewed numerical policy again",
-                expected_generation=1,
+                self.root, backend="matlab", reason="Reviewed numerical policy again",
+                expected_generation=saved["project"]["state_generation"],
             )
         self.assertEqual(((self.root / transaction.STATE_RELATIVE_PATH).read_bytes(),
                           (self.root / "模型论文框架.md").read_bytes()), before)
         self.assertFalse((self.root / transaction.JOURNAL_RELATIVE_PATH).exists())
 
     def test_old_archive_extra_file_after_new_archive_blocks_commit(self):
-        first_preview = preview(self.root, "python")
+        first_preview = preview(self.root, "matlab")
         backend.migrate_project_backend(self.root, **confirmed_kwargs(first_preview))
         old_reference = load_state(self.root)["execution"]["backend_migration_history"][-1]
         old_extra = (self.root / old_reference["manifest"]).parent / "unlisted.txt"
-        second_preview = preview(self.root, "matlab")
+        second_preview = preview(self.root, "python")
         before = ((self.root / transaction.STATE_RELATIVE_PATH).read_bytes(),
                   (self.root / "模型论文框架.md").read_bytes())
         original_prepare = transaction.prepare_history_archive
@@ -580,11 +565,11 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         self.assertFalse((self.root / transaction.JOURNAL_RELATIVE_PATH).exists())
 
     def test_prepared_recovery_rejects_new_member_in_previous_history(self):
-        first_preview = preview(self.root, "python")
+        first_preview = preview(self.root, "matlab")
         backend.migrate_project_backend(self.root, **confirmed_kwargs(first_preview))
         old_reference = load_state(self.root)["execution"]["backend_migration_history"][-1]
         old_extra = (self.root / old_reference["manifest"]).parent / "unlisted.txt"
-        second_preview = preview(self.root, "matlab")
+        second_preview = preview(self.root, "python")
 
         def crash(point):
             if point == "after_journal_prepared":
@@ -600,13 +585,13 @@ class HistoricalAcceptedMigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(transaction.TransactionRecoveryError, "archive"):
             transaction.recover_project_transaction(self.root)
         self.assertTrue(journal.is_file())
-        self.assertEqual(load_state(self.root)["project"]["state_generation"], 1)
+        self.assertEqual(load_state(self.root)["project"]["state_generation"], second_preview["state_snapshot"]["state_generation"])
         old_extra.unlink()
         recovered = transaction.recover_project_transaction(self.root)
         self.assertEqual(recovered["status"], "rolled_forward")
         saved = load_state(self.root)
-        self.assertEqual(saved["project"]["state_generation"], 2)
-        self.assertEqual(saved["execution"]["solver_backend"], "matlab")
+        self.assertEqual(saved["project"]["state_generation"], second_preview["state_snapshot"]["state_generation"] + 1)
+        self.assertEqual(saved["execution"]["solver_backend"], "python")
         for reference in saved["execution"]["backend_migration_history"]:
             transaction.verify_history_archive(
                 self.root, {key: reference[key] for key in ("manifest", "sha256")},

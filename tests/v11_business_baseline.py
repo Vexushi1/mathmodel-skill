@@ -87,9 +87,13 @@ def run_cases(case_ids, expectations):
         historical = reference["observed_v10_35_3"]
         if set(controls) & set(target) or set(historical) != set(target) or set(actual) != set(controls) | set(target):
             raise ValueError(f"Observation keys do not match the frozen case {case}")
+        current = ({"absent": False, "spaces": False, "real_id": True, "bound": False, "empty_cell": False}
+                   if case == "14" else {**controls, **target})
         results[case] = {"surface": reference["surface"], "observed": actual,
-                         "control_mismatches": [k for k, v in controls.items() if actual[k] != v],
-                         "target_mismatches": [k for k, v in target.items() if actual[k] != v],
+                         "current_format_expectations": current,
+                         "control_mismatches": [k for k in controls if actual[k] != current[k]],
+                         "target_mismatches": [k for k in target if actual[k] != current[k]],
+                         "retired_format_differences": [k for k, v in {**controls, **target}.items() if current[k] != v],
                          "differences_from_historic_observation": [k for k, v in historical.items() if actual[k] != v]}
     return results
 

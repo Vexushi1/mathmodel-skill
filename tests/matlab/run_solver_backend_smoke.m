@@ -20,38 +20,54 @@ previousPath = path;
 cleanup = onCleanup(@() path(previousPath));
 addpath(folder,projectRoot,fullfile(repo,"templates","matlab"));
 primary = fullfile(folder,"问题一求解结果.xlsx");
+if preprocessed, bindings = struct('model',preprocessingBook);
+else, bindings = struct('model',fullfile(projectRoot,"input.json")); end
+clear q1_solver q1_analysis hsk_stage_run hsk_read_roles
 if stage == "primary"
     diagnostics = checkcode(fullfile(folder,"q1_solver.m"),'-id','-cyc');
-    workbook = q1_solver();
+    workbook = q1_solver(bindings);
     negative = strings(0, 1);
     typeProbe = "not_run_for_preprocessing";
     answerProbe = "not_run_for_preprocessing";
     readerArtifactProbe = "not_run_for_preprocessing";
+    producerContextProbe = "not_run_for_preprocessing";
+    producerContextCases = strings(0,1);
     if ~preprocessed
-        negative = run_negative_cases(projectRoot, primary);
+        negative = run_negative_cases(projectRoot, workbook);
         typeProbe = run_type_probe(projectRoot);
         native_hash_probe(projectRoot);
         answerProbe = run_answer_probe(projectRoot);
         readerArtifactProbe = run_reader_artifact_probe(projectRoot);
+        producerContextCases = run_producer_context_probe(projectRoot);
+        producerContextProbe = "current_offline_and_first_write_rejections_passed";
     end
 else
     diagnostics = checkcode(fullfile(folder,"q1_analysis.m"),'-id','-cyc');
     before = fileread_bytes(primary);
-    workbook = q1_analysis();
+    workbook = q1_analysis(bindings);
     assert(isequal(before,fileread_bytes(primary)), 'Analysis changed the primary workbook.');
     negative = strings(0, 1);
     typeProbe = "not_run_for_analysis";
     answerProbe = "not_run_for_analysis";
     readerArtifactProbe = "not_run_for_analysis";
+    producerContextProbe = "not_run_for_analysis";
+    producerContextCases = strings(0,1);
 end
-books = hsk_read_result_workbooks(folder);
-assert(books.solution == primary, 'The original reader selected another primary workbook.');
-raw = readcell(primary,'Sheet','核心指标');
+if stage == "analysis"
+    books = hsk_read_result_workbooks(folder);
+    assert(books.solution == primary, 'The reader selected another accepted primary workbook.');
+    headerBook = primary;
+else
+    assert(~isfile(primary),'A numerical producer wrote the formal workbook before promotion.');
+    headerBook = workbook;
+end
+raw = readcell(headerBook,'Sheet','核心指标');
 assert(isequal(string(raw(1,:)),["指标","数值"]), 'Native headers changed.');
 report = struct('stage',stage,'matlab_release',version('-release'),'matlab_version',version, ...
     'workbook',workbook,'actual_matlab_execution',true,'code_analyzer',diagnostics, ...
     'negative_cases',negative,'type_probe',typeProbe,'answer_delivery_probe',answerProbe, ...
-    'reader_artifact_probe',readerArtifactProbe,'status','passed');
+    'reader_artifact_probe',readerArtifactProbe,'producer_context_probe',producerContextProbe, ...
+    'producer_context_cases',producerContextCases,'status','passed');
 if preprocessed
     assert(isequal(preprocessingBytes,fileread_bytes(preprocessingBook)), 'Solver changed the preprocessing workbook.');
     report.preprocessing_workbook_unchanged = true;
@@ -68,6 +84,59 @@ fid = fopen(fullfile(projectRoot,stage + "_matlab_report.json"),'w','n','UTF-8')
 assert(fid >= 0, 'Cannot write smoke report.');
 reportCleanup = onCleanup(@() fclose(fid));
 fwrite(fid,jsonencode(report),'char');
+end
+
+function completed = run_producer_context_probe(projectRoot)
+cases = jsondecode(fileread(fullfile(projectRoot,"context-cases.json")));
+completed = strings(numel(cases),1);
+previousPath = path;
+cleanup = onCleanup(@() path(previousPath));
+for k = 1:numel(cases)
+    item = cases(k);
+    folder = fullfile(projectRoot,string(item.directory));
+    project = fullfile(projectRoot,string(item.project));
+    before = reader_snapshot(fullfile(projectRoot,"context-cases"));
+    addpath(folder);
+    clear q1_solver hsk_stage_run hsk_read_roles
+    caught = false;
+    try
+        candidate = q1_solver(struct('model',fullfile(projectRoot,string(item.model))));
+    catch failure
+        caught = true;
+        assert(~item.allowed && string(failure.identifier) == string(item.expected_identifier), ...
+            'Wrong first-write rejection for %s: %s',item.name,failure.message);
+    end
+    if item.allowed
+        assert(~caught && isfile(candidate),'A supported current/offline producer failed.');
+        assert(startsWith(candidate,fullfile(project,"_candidates") + filesep), 'Candidate escaped its stage root.');
+        raw = readcell(candidate,'Sheet','核心指标');
+        assert(raw{find(string(raw(:,1)) == "解"),2} == 3,'A context probe changed the actual solve.');
+        if item.repeat
+            first = candidate; original = fileread_bytes(first);
+            modelPath = fullfile(projectRoot,string(item.model));
+            inputBytes = fileread_bytes(modelPath);
+            candidate = q1_solver(struct('model',modelPath));
+            assert(candidate ~= first && isequal(original,fileread_bytes(first)), 'A replay replaced an earlier candidate.');
+            assert(isequal(inputBytes,fileread_bytes(modelPath)), 'A replay changed the raw same-named attachment.');
+        end
+    else
+        assert(caught,'An unsupported project context was accepted.');
+        after = reader_snapshot(fullfile(projectRoot,"context-cases"));
+        if item.state_changes_after_start
+            statePath = fullfile(project,"state","project_state.yaml");
+            index = find(before.paths == statePath);
+            assert(isscalar(index),'Missing initial State in the publish-time probe.');
+            expected = uint8(sprintf('project:\n  evidence_format: 1.0.0\n')).';
+            assert(isequal(after.bytes{index},expected),'Unexpected State mutation in the fixture.');
+            before.bytes{index} = expected;
+        end
+        assert(isequal(before,after),'A rejected producer changed files or directories.');
+        assert(~isfolder(fullfile(project,"_candidates")), 'A rejected producer created a candidate folder.');
+    end
+    rmpath(folder);
+    completed(k) = string(item.name);
+end
+clear q1_solver hsk_stage_run hsk_read_roles
 end
 
 function result = run_answer_probe(projectRoot)
@@ -103,12 +172,13 @@ folder = fullfile(projectRoot,"问题一求解");
 previousPath = path;
 cleanup = onCleanup(@() path(previousPath));
 addpath(folder);
-clear q1_solver
+clear q1_solver hsk_stage_run hsk_read_roles
 actual = string(which("q1_solver"));
 expected = fullfile(folder,"q1_solver.m");
 assert(actual == expected || (ispc && strcmpi(actual, expected)), 'Primary fixture source is shadowed.');
-workbook = q1_solver();
-clear q1_solver
+workbook = q1_solver(struct('model',fullfile(projectRoot,"input.json")));
+assert(~isfile(fullfile(folder,"问题一求解结果.xlsx")), 'A producer bypassed candidate promotion.');
+clear q1_solver hsk_stage_run hsk_read_roles
 end
 
 function bytes = fileread_bytes(filename)
@@ -119,8 +189,8 @@ bytes = fread(fid,Inf,'*uint8');
 end
 
 function completed = run_negative_cases(projectRoot, primary)
-cases = ["input_hash","missing_input","nonfinite_result"];
-identifiers = ["HSK:InputHash","HSK:Read","HSK:Cell"];
+cases = ["input_drift","missing_input","nonfinite_result"];
+identifiers = ["HSK:InputDrift","HSK:Read","HSK:Cell"];
 completed = strings(0, 1);
 originalPath = path;
 cleanup = onCleanup(@() path(originalPath));
@@ -130,10 +200,10 @@ for index = 1:numel(cases)
     copyfile(primary,target);
     before = fileread_bytes(target);
     addpath(folder);
-    clear q1_solver
+    clear q1_solver hsk_stage_run hsk_read_roles
     caught = false;
     try
-        q1_solver();
+        q1_solver(struct('model',fullfile(fileparts(folder),"input.json")));
     catch failure
         caught = true;
         assert(string(failure.identifier) == identifiers(index), 'Unexpected negative-case failure: %s',failure.message);
@@ -144,7 +214,7 @@ for index = 1:numel(cases)
     rmpath(folder);
     completed(end + 1, 1) = cases(index); %#ok<AGROW>
 end
-clear q1_solver
+clear q1_solver hsk_stage_run hsk_read_roles
 end
 
 function result = run_type_probe(projectRoot)
