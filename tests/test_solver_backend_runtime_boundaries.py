@@ -80,7 +80,7 @@ class ReturnedWorkbookPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "returned workbook 中文"
             book, state = self.fixture(root)
-            for workbook in (book, book.relative_to(root)):
+            for workbook in (book, book.relative_to(root.resolve())):
                 result = self.run_cli(root, workbook, write=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             entry = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))["subproblems"]["Q1"]
@@ -98,7 +98,7 @@ class ReturnedWorkbookPathTests(unittest.TestCase):
             if buffer.value == str(root):
                 self.skipTest("The filesystem has no distinct 8.3 alias")
             short_root = Path(buffer.value)
-            short_book = short_root / book.relative_to(root)
+            short_book = short_root / book.relative_to(root.resolve())
             for project in (root, short_root):
                 for write in (False, True):
                     with self.subTest(project=project, write=write):

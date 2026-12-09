@@ -558,7 +558,7 @@ class SolverBackendTests(unittest.TestCase):
         candidate = run_preprocessing(self.root)
         issues, pre, state = promote_stage(self.root, candidate)
         self.assertEqual(issues, [])
-        relative = pre.relative_to(self.root).as_posix()
+        relative = pre.relative_to(self.root.resolve()).as_posix()
         for backend in ("python", "matlab"):
             for stage in ("primary", "analysis"):
                 with self.subTest(backend=backend, stage=stage):

@@ -39,4 +39,4 @@ candidate = run.write(tables, serializer=serialize_workbook)
 
 求解钩子返回 `核心指标`、本题结果表和 `运行配置(项目, 值)`。运行配置仅记录本次实际的 `actual_stop_reason`、`repetitions_or_scenarios`、`solver_version` 三项；管线用 `StageRun` 补齐运行身份、源码、输入和求解设置。质量行记录实际值、判据、阈值来源及证据表。保留并列值、未触发事件、状态明细和适用的停止证据。
 
-主质量失败时保存可形成的候选证据并报错。返回候选后，按[结果交接](../../../core/user_execution_contract.yaml)验收和晋升，再同步 State 与框架。需要深化时按 [03B](../../../modules/03_result_analysis.md)交付独立分析入口，读取已验主簿并返回分析候选；绘图按 [04](../../../modules/04_figure_evidence.md)读取所需证据。
+主质量失败时保存可形成的候选证据并报错。按[结果交接](../../../core/user_execution_contract.yaml)验收候选，晋升到 `问题一求解/问题一求解结果.xlsx` 后同步 State 与框架。按 [03B](../../../modules/03_result_analysis.md)判定需要结果深化分析时，另交付 `问题一求解/问题一结果深化分析.py`，读取已验主簿并返回分析候选。绘图按 [04](../../../modules/04_figure_evidence.md)取所需证据。
