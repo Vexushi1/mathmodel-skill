@@ -2,8 +2,8 @@
   "schema_version": 1,
   "registry": {
     "path": "core/rule_corpus_sources.yaml",
-    "git_blob_sha1": "e2095e665d1e5dba31762bbe6410f8e87a35198c",
-    "sha256": "1de7cc72d79df05915c370080bf2e2a5d055cab1b5fda15ccc3197da36e758cc"
+    "git_blob_sha1": "579d88610966e4ec3aaaf67bb854a4f8b7866d86",
+    "sha256": "e5a77141ad025130d13f78bbe57a06cd834a3f2284832b9f8e9aaf8449f94295"
   },
   "offsets": "zero-based half-open raw UTF-8 bytes; original file line numbers are one-based",
   "volumes": [
