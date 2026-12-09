@@ -383,6 +383,7 @@
 - `tests/plot_render_smoke.py`
 - `tests/plot_v11_baseline_smoke.py`
 - `tests/presentation_reading_observation.py`
+- `tests/production_latex_fixture.py`
 - `tests/reading_numeric_fixture.py`
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_observer.py`
