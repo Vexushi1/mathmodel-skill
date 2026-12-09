@@ -309,6 +309,7 @@
 - `.github/maintenance/core-skill-dedup-plan.md`
 - `.github/maintenance/v12-batch-a-baseline.md`
 - `.github/maintenance/v12-batch-c-reading.md`
+- `.github/maintenance/v12-batch-d1h-evidence.md`
 - `.github/maintenance/v12_reading_baseline.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
