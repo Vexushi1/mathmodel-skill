@@ -1496,7 +1496,12 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     path = _workbook_path(root, path)
     path = PROJECT_TX._guarded_path(root, path.relative_to(root).as_posix())
     official = _candidate_destination(root, path)
-    _reject_retired_workbook_config(root, ProjectStateSnapshot.capture(root).payload(), official)
+    if write:
+        state_path = PROJECT_TX._guarded_path(root, PROJECT_TX.STATE_RELATIVE_PATH)
+        preflight = ProjectStateSnapshot(root, state_path.read_bytes())
+    else:
+        preflight = ProjectStateSnapshot.capture(root)
+    _reject_retired_workbook_config(root, preflight.payload(), official)
     if write:
         PROJECT_TX.recover_project_transaction(root)
     snapshot = ProjectStateSnapshot.capture(root)
