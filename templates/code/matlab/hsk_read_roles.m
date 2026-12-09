@@ -96,7 +96,7 @@ closeFile = onCleanup(@() fclose(f));
 assert(fwrite(f,raw,'uint8') == numel(raw), 'Incomplete input snapshot.');
 clear closeFile;
 if fmt == "xlsx"
-    opts = detectImportOptions(p,'Sheet',rule.sheet,'VariableNamingRule','preserve','UseExcel',false);
+    opts = detectImportOptions(p,'Sheet',rule.sheet,'VariableNamingRule','preserve');
 else
     opts = detectImportOptions(p,'Delimiter',',','Encoding','UTF-8','VariableNamingRule','preserve');
 end

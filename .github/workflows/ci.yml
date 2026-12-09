@@ -528,6 +528,27 @@ jobs:
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'current-receipt'
           python tests/current_receipt_smoke.py verify $project
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/current_receipt_smoke.py prepare-analysis $project
+      - name: Run current MATLAB sensitivity analysis and typed table reader
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            project = fullfile(string(getenv("HSK_MATLAB_SOLVER_OUTPUT")), "current-receipt");
+            addpath(fullfile(project, "问题一求解"));
+            q1_analysis(struct("model", fullfile(project, "model.json")));
+            roles = jsondecode(fileread(fullfile(project, "table-role.json")));
+            observations = struct();
+            for name = ["base", "restyled", "changed"]
+                [~, identity, guard] = hsk_read_roles(roles, struct("samples", fullfile(project, name + ".xlsx")));
+                guard();
+                observations.(name) = identity;
+            end
+            writelines(string(jsonencode(observations)), fullfile(project, "native-table-reads.json"), Encoding="UTF-8");
+      - name: Verify current MATLAB analysis and cross-check table values
+        run: |
+          $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'current-receipt'
+          python tests/current_receipt_smoke.py verify-analysis $project
       - name: Assert nonempty Windows MATLAB evidence
         run: |
           $root = $env:HSK_MATLAB_SOLVER_OUTPUT
@@ -550,7 +571,10 @@ jobs:
             'conformance-a2/b1_smoke_report.json',
             'analysis-comparisons/comparison_smoke_report.json',
             'analysis-comparisons/问题一求解/问题一求解结果.xlsx',
-            'analysis-comparisons/问题一求解/问题一结果深化分析.xlsx'
+            'analysis-comparisons/问题一求解/问题一结果深化分析.xlsx',
+            'current-receipt/问题一求解/问题一求解结果.xlsx',
+            'current-receipt/问题一求解/问题一结果深化分析.xlsx',
+            'current-receipt/native-table-reads.json'
           )
           foreach ($relative in $required) {
             $path = Join-Path $root $relative

@@ -145,6 +145,8 @@ class TestActionsRuntimeModernization(unittest.TestCase):
             "Deliver current role-bound MATLAB solver",
             "Run the current MATLAB producer against the declared input",
             "Verify and promote the native workbook",
+            "Run current MATLAB sensitivity analysis and typed table reader",
+            "Verify current MATLAB analysis and cross-check table values",
             "Assert nonempty Windows MATLAB evidence",
             "Upload actual MATLAB execution evidence",
         )
@@ -158,6 +160,7 @@ class TestActionsRuntimeModernization(unittest.TestCase):
             "Run native MATLAB Q2 consuming accepted MATLAB Q1 workbook",
             "Run native primary from accepted preprocessing XLSX", "Run native analysis from accepted preprocessing XLSX",
             "Run the current MATLAB producer against the declared input",
+            "Run current MATLAB sensitivity analysis and typed table reader",
         })
         launcher = next(step["run"] for step in steps if step.get("name") == required[0])
         self.assertIn("/dist/bin/win64/run-matlab-command.exe", launcher)
