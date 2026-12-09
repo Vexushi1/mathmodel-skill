@@ -235,8 +235,7 @@ class FullReadingOutputLifecycleTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         outputs = {key: self.root / getattr(self.generator, key).relative_to(ROOT) for key in
-                   ("BOOTSTRAP", "SKILL_INDEX", "TEMPLATE_INDEX", "LEGACY_SKILL_INDEX",
-                    "LEGACY_TEMPLATE_INDEX", "MANIFEST")}
+                   ("BOOTSTRAP", "SKILL_INDEX", "TEMPLATE_INDEX", "MANIFEST")}
         outputs["BOOTSTRAP"].parent.mkdir()
         outputs["BOOTSTRAP"].write_text("skill_version: 10.35.3\n", encoding="utf-8")
         patched_paths = patch.multiple(self.generator, ROOT=self.root, **outputs)
@@ -272,6 +271,9 @@ class FullReadingOutputLifecycleTests(unittest.TestCase):
         for index in (self.generator.SKILL_INDEX, self.generator.MANIFEST):
             self.assertNotIn("core/full_reading/volumes/002.md", index.read_text(encoding="utf-8"))
         self.assertEqual(self.run_generator("--check"), 0)
+
+        self.assertEqual({p.name for p in self.root.iterdir() if p.is_file()},
+                         {"SKILL_FILE_INDEX.md", "TEMPLATE_INDEX.md", "MANIFEST.sha256"})
 
     def test_exact_returned_bytes_and_unowned_paths(self):
         self.assertEqual(self.run_generator(), 0)

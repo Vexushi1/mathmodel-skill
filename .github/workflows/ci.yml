@@ -1078,8 +1078,6 @@ jobs:
           path: |
             SKILL_FILE_INDEX.md
             TEMPLATE_INDEX.md
-            HSK_SKILL_FILE_INDEX_V622.md
-            HSK_TEMPLATE_INDEX_V622.md
             MANIFEST.sha256
             core/stage_reading_guide.md
             core/full_reading
@@ -1090,8 +1088,6 @@ jobs:
           git diff --exit-code -- \
             SKILL_FILE_INDEX.md \
             TEMPLATE_INDEX.md \
-            HSK_SKILL_FILE_INDEX_V622.md \
-            HSK_TEMPLATE_INDEX_V622.md \
             MANIFEST.sha256 \
             core/stage_reading_guide.md \
             core/full_reading \

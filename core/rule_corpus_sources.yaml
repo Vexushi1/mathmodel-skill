@@ -199,14 +199,7 @@ excluded:
   - THIRD_PARTY_NOTICES.md
   - requirements-dev.txt
   - requirements-plot-python.txt
-  compatibility_pointer:
-  - HSK_RUNTIME_ROUTER_V622.md
-  - PROJECT_INSTRUCTIONS_HSK_V622.md
-  - templates/figure/mechanism_placeholder.md
-  - templates/figure/per_question_mechanism_plan.md
   generated_navigation:
-  - HSK_SKILL_FILE_INDEX_V622.md
-  - HSK_TEMPLATE_INDEX_V622.md
   - MANIFEST.sha256
   - SKILL_FILE_INDEX.md
   - TEMPLATE_INDEX.md

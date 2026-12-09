@@ -1,4 +1,3 @@
-import importlib.util
 import sys
 import unittest
 from pathlib import Path
@@ -6,34 +5,11 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-POINTERS = {
-    "PROJECT_INSTRUCTIONS_HSK_V622.md": "PROJECT_INSTRUCTIONS.md",
-    "HSK_RUNTIME_ROUTER_V622.md": "RUNTIME_ROUTER.md",
-    "HSK_SKILL_FILE_INDEX_V622.md": "SKILL_FILE_INDEX.md",
-    "HSK_TEMPLATE_INDEX_V622.md": "TEMPLATE_INDEX.md",
-}
-
-
-def load_resolver():
-    spec = importlib.util.spec_from_file_location("resolve_workflow_v741", ROOT / "scripts/resolve_workflow.py")
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+sys.path.insert(0, str(ROOT / "scripts"))
+import resolve_workflow as resolver
 
 
 class TestV741SkillClosureHygiene(unittest.TestCase):
-    def test_compatibility_pointers_remain_read_only_and_outside_active_index(self):
-        active_index = (ROOT / "SKILL_FILE_INDEX.md").read_text(encoding="utf-8")
-        manifest = (ROOT / "MANIFEST.sha256").read_text(encoding="utf-8")
-        for legacy, target in POINTERS.items():
-            text = (ROOT / legacy).read_text(encoding="utf-8")
-            self.assertIn("Compatibility Pointer", text)
-            self.assertIn(target, text)
-            self.assertNotIn(f"`{legacy}`", active_index)
-            self.assertFalse(any(line.endswith(f"  {legacy}") for line in manifest.splitlines()))
-
     def test_default_router_stays_minimal(self):
         router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_text(encoding="utf-8"))
         self.assertEqual(router["default_load"], ["core/hsk_core_policy.md"])
@@ -58,7 +34,6 @@ class TestV741SkillClosureHygiene(unittest.TestCase):
         self.assertIn("支撑正文主结论的关键证明接在使用位置", text)
 
     def test_resolver_respects_prerequisites_and_resolves_when_artifacts_exist(self):
-        resolver = load_resolver()
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))
         available = set(manifest["external_artifacts"]) | set(manifest["artifact_catalog"])
         for gate in manifest.get("utility_gates", {}).values():

@@ -22,8 +22,6 @@ OUTPUTS = {
     "BOOTSTRAP": "core/bootstrap.yaml",
     "SKILL_INDEX": "SKILL_FILE_INDEX.md",
     "TEMPLATE_INDEX": "TEMPLATE_INDEX.md",
-    "LEGACY_SKILL_INDEX": "HSK_SKILL_FILE_INDEX_V622.md",
-    "LEGACY_TEMPLATE_INDEX": "HSK_TEMPLATE_INDEX_V622.md",
     "MANIFEST": "MANIFEST.sha256",
 }
 
@@ -83,7 +81,8 @@ class CaseMemoryGeneratedTests(unittest.TestCase):
         payloads = self.module.generated_payloads()
         self.assertFalse((self.root / CASE_INDEX).exists())
         self.assertEqual(snapshot(self.root), before)
-        self.assertEqual(len(payloads), 6)
+        self.assertEqual(set(payloads), {self.module.SKILL_INDEX, self.module.TEMPLATE_INDEX,
+                                         self.module.MANIFEST, self.root / CASE_INDEX})
         self.assertIn(f"`{CASE_INDEX.as_posix()}`", payloads[self.module.SKILL_INDEX])
         digest = hashlib.sha256(payloads[self.root / CASE_INDEX].encode("utf-8")).hexdigest()
         self.assertIn(f"{digest}  {CASE_INDEX.as_posix()}\n", payloads[self.module.MANIFEST])
@@ -144,7 +143,7 @@ class CaseMemoryGeneratedTests(unittest.TestCase):
         payloads = self.module.generated_payloads()
         self.assertIn(self.root / CASE_INDEX, payloads)
 
-    def test_old_root_without_case_pointer_keeps_original_five_outputs(self):
+    def test_root_without_case_corpus_generates_only_indexes_and_manifest(self):
         before = snapshot(self.root)
         payloads = self.module.generated_payloads()
         self.assertEqual(set(payloads), {self.root / relative
@@ -176,8 +175,6 @@ module.ROOT = root
 for name, relative in {
     'BOOTSTRAP': 'core/bootstrap.yaml', 'SKILL_INDEX': 'SKILL_FILE_INDEX.md',
     'TEMPLATE_INDEX': 'TEMPLATE_INDEX.md', 'MANIFEST': 'MANIFEST.sha256',
-    'LEGACY_SKILL_INDEX': 'HSK_SKILL_FILE_INDEX_V622.md',
-    'LEGACY_TEMPLATE_INDEX': 'HSK_TEMPLATE_INDEX_V622.md',
 }.items():
     setattr(module, name, root / relative)
 assert root / 'knowledge/case_memory/index.json' in module.generated_payloads()

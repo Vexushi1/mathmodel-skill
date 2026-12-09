@@ -260,10 +260,8 @@
 - `templates/figure/mechanism_contract.md`
 - `templates/figure/mechanism_drawio_patterns.md`
 - `templates/figure/mechanism_drawio_spec.yaml`
-- `templates/figure/mechanism_placeholder.md`
 - `templates/figure/mechanism_practical_check.md`
 - `templates/figure/mechanism_qa.md`
-- `templates/figure/per_question_mechanism_plan.md`
 - `templates/figure/result_figure_contract.md`
 - `templates/figure/result_figure_qa.md`
 - `templates/latex/cumcm/cumcmthesis/cumcmthesis.cls`
@@ -323,6 +321,7 @@
 - `.github/maintenance/v12-batch-a-baseline.md`
 - `.github/maintenance/v12-batch-c-reading.md`
 - `.github/maintenance/v12-batch-d1h-evidence.md`
+- `.github/maintenance/v12-batch-d2-retirement.md`
 - `.github/maintenance/v12_reading_baseline.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
