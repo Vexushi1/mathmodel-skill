@@ -144,7 +144,7 @@ class SolverBackendTests(unittest.TestCase):
                 current.parent.mkdir(exist_ok=True)
                 current.write_text("x=2\n")
                 selected = STAGE.resolve_stage_code(self.root, "Q1", stage)
-                self.assertEqual(selected.path, current)
+                self.assertEqual(selected.path, current.resolve())
                 self.assertEqual(path.read_text(), "x=1\n")
 
     def test_planned_entry_rejects_retired_registration_before_code_exists(self):
@@ -156,7 +156,7 @@ class SolverBackendTests(unittest.TestCase):
                 STAGE.planned_stage_code_path(self.root, "Q1", "primary", "python", entry=entry)
         self.assertEqual(set(self.root.rglob("*")), before)
         self.assertEqual(STAGE.planned_stage_code_path(self.root, "Q1", "primary", "python", entry={}),
-                         self.root / "问题一求解/问题一求解.py")
+                         (self.root / "问题一求解/问题一求解.py").resolve())
 
     def test_accepted_analysis_binding_rejects_retired_directory_aliases(self):
         paths = ("问题一求解/问题一结果深化分析.xlsx",

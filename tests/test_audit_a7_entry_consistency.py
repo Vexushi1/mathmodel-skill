@@ -222,7 +222,7 @@ text_metric = tables("solution")
 text_metric["核心指标"][0]["数值"] = "fixture"
 cases.append(("solution", text_metric, {}, False))
 analysis = tables("result_analysis")
-cases.append(("robustness", analysis, {}, True))
+cases.append(("robustness", analysis, {}, False))
 extra = copy.deepcopy(analysis); extra["unknown"] = [{"x": 1}]
 cases.append(("result_analysis", extra, {}, False))
 empty = copy.deepcopy(analysis); empty.pop("参数敏感性")

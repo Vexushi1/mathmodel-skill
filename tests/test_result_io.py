@@ -483,9 +483,9 @@ class TestResultIO(unittest.TestCase):
             old.mkdir(parents=True)
             source = old / "input.txt"
             source.write_text("raw input", encoding="utf-8")
-            self.assertEqual(MOD.find_project_root(source), old)
+            self.assertEqual(MOD.find_project_root(source), old.resolve())
             (root / "模型论文框架.md").write_text("# 项目", encoding="utf-8")
-            self.assertEqual(MOD.find_project_root(source), root)
+            self.assertEqual(MOD.find_project_root(source), root.resolve())
 
     def test_retired_directory_alias_cannot_write_to_a_current_directory(self):
         with tempfile.TemporaryDirectory() as directory:
