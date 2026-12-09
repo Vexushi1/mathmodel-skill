@@ -126,6 +126,8 @@ def observe(repo, project, metadata, condition):
         raise ValueError("missing reasoning contract in the writing stage")
     return {"commit": commit, "tree": git(repo, "rev-parse", "HEAD^{tree}"), "condition": condition,
             "modules": modules, "materials": materials, "sources": sources, "tool_seconds": tool_seconds,
+            "assurance": {"status": plan["assurance"]["status"], "conflicts": plan["assurance"]["context"]["conflicts"]},
+            "reading_profile": {key: plan["reading_plan"][key] for key in ("profile", "status", "reasons")},
             "observation_seconds": perf_counter() - start,
             "returned_bytes": {origin: sum(r["returned_bytes"] for r in sources if r["origin"] == origin)
                                for origin in ("skill", "project")},
@@ -141,7 +143,7 @@ def fallback_rows(observation):
 
 def business_materials(materials):
     shared = {row["role"]: row["sha256"] for row in materials["files"]
-              if row["role"] in {"input", "framework", "body"}}
+              if row["role"] in {"input", "framework", "body", "entrypoint"}}
     return {"files": shared, **{key: materials[key] for key in (
         "facts", "workbook_cells", "task_code_executed", "synthetic_fixture")}}
 

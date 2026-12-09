@@ -469,7 +469,7 @@ jobs:
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'same-backend'
           python tests/solver_backend_mixed_smoke.py verify --project $project
-      - name: Prepare accepted preprocessing 1.0 fixture and deliver MATLAB 1.1 primary
+      - name: Prepare accepted preprocessing and deliver native primary code
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'preprocessed'
           python tests/test_solver_backend_end_to_end.py prepare-preprocessed --project $project
@@ -499,7 +499,7 @@ jobs:
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'hash-casing'
           python tests/solver_backend_hash_smoke.py --project $project --matlab-command $env:HSK_MATLAB_CI_COMMAND
-      - name: Verify native auxiliary-input receipt 1.2 without changing preprocessing identity
+      - name: Verify native auxiliary input without changing preprocessing identity
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'auxiliary-inputs'
           python tests/audit_auxiliary_smoke.py --project $project --backend matlab --matlab-command $env:HSK_MATLAB_CI_COMMAND
@@ -883,30 +883,7 @@ jobs:
         shell: bash
         run: |
           project="$RUNNER_TEMP/hsk-formal-project"
-          mkdir -p "$project/final_latex"
-          cat > "$project/模型论文框架.md" <<'EOF'
-          # 模型论文框架
-
-          当前文件仅用于 CI 验证正式 LaTeX 审计、编译与哈希证明链。
-          EOF
-          cat > "$project/final_latex/main.tex" <<'EOF'
-          \documentclass[withoutpreface]{cumcmthesis}
-          \let\supercite\relax
-          \usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
-          \addbibresource{references.bib}
-          \begin{document}
-          \section{CI Attestation}
-          This synthetic CUMCM paper validates the formal HSK LaTeX delivery path. Its only citation uses the current bibliography interface~\cite{ci}, and the generated PDF is bound to the audited source and compile profile.
-          \printbibliography
-          \end{document}
-          EOF
-          cat > "$project/final_latex/references.bib" <<'EOF'
-          @book{ci,
-            author = {HSK CI},
-            title = {Formal Delivery Attestation Fixture},
-            year = {2026}
-          }
-          EOF
+          python -m tests.production_latex_fixture "$project"
           echo "HSK_FORMAL_PROJECT=$project" >> "$GITHUB_ENV"
       - name: Run formal audit and profile-bound compilation
         run: python scripts/render_paper.py "$HSK_FORMAL_PROJECT/final_latex" --profile cumcm --main main.tex
@@ -927,9 +904,12 @@ jobs:
           report = yaml.safe_load((project / "compile_report.yaml").read_text(encoding="utf-8"))
           main_text = (project / "main.tex").read_text(encoding="utf-8")
           assert "\\documentclass[withoutpreface]{cumcmthesis}" in main_text, main_text
+          assert audit["audit_schema_version"] == "2.0.0", audit
           assert audit["status"] == "passed", audit
           assert audit["mode"] == "formal", audit
-          assert report["report_schema_version"] == "4.0.0", report
+          assert audit["claim_figure_gate"]["status"] == "passed", audit
+          assert audit["claim_figure_gate"]["policy_protocol_version"] == "2.0.0", audit
+          assert report["report_schema_version"] == "5.0.0", report
           assert report["status"] == "passed", report
           assert report["attestation_mode"] == "formal", report
           assert report["profile"] == "cumcm", report
@@ -949,70 +929,35 @@ jobs:
         run: |
           set -euo pipefail
           long_project="$RUNNER_TEMP/hsk-long-core-proof"
-          mkdir -p "$long_project/final_latex/config"
-          cp templates/latex/cumcm/hsk/config/preamble.tex "$long_project/final_latex/config/preamble.tex"
-          cat > "$long_project/模型论文框架.md" <<'EOF'
-          # 模型论文框架
-
-          该文件仅用于 CI 验证长核心证明仍留在正文、可正常跨页，并保持命题/公式引用编号可解析。
-          EOF
-          cat > "$long_project/final_latex/references.bib" <<'EOF'
-          @book{proofci,
-            author = {HSK CI},
-            title = {Long Core Proof Rendering Fixture},
-            year = {2026}
-          }
-          EOF
-          cat > "$long_project/final_latex/main.tex" <<'EOF'
-          \documentclass[withoutpreface]{cumcmthesis}
-          \input{config/preamble}
-          \begin{document}
-          \section{长核心证明渲染验证}
-
-          \begin{hskproposition}{长核心证明的正文可分页性}
-          \label{prop:long-core-proof}
-          若每一步推理都保持当前定义域与可行性条件，则完整核心证明应保留在正文，并允许跨页连续展开。
-          \end{hskproposition}
-
-          \begin{hskproof}
-          下面保留一组连续的必要推理单元，用于验证较长核心证明不依赖命题框整体同页，也不会因为篇幅而迁移到附录。
-
-          \newcount\proofstep
-          \proofstep=1
-          \loop
-          第 \the\proofstep 步保留一个独立的必要推理单元：由前一步关系和当前定义域条件，可知对应中间量仍满足可行性要求，因此下一步变换仍具有合法输入。该段只用于形成足够长的正文证明，以真实验证普通正文流中的分页能力。
-          \par\medskip
-          \advance\proofstep by1
-          \ifnum\proofstep<55
-          \repeat
-
-          最后一项关系写为
-          \begin{equation}
-              z=x+1.
-              \label{eq:long-proof-final}
-          \end{equation}
-          因而完整证明在保留全部必要推理后得到最终关系，命题得证。
-          \end{hskproof}
-
-          命题~\ref{prop:long-core-proof} 的完整证明已经在正文跨页展开，最终关系见式~\eqref{eq:long-proof-final}。
-          该维护夹具的参考文献接口见文献~\cite{proofci}。
-          \printbibliography
-          \end{document}
-          EOF
+          python -m tests.production_latex_fixture "$long_project" --long-proof
           echo "HSK_LONG_PROOF_PROJECT=$long_project" >> "$GITHUB_ENV"
           python scripts/render_paper.py "$long_project/final_latex" --profile cumcm --main main.tex
           LONG_PROJECT="$long_project" python - <<'PY'
           import os
           import re
+          import sys
           from pathlib import Path
 
           import yaml
 
+          sys.path.insert(0, str(Path.cwd() / "scripts"))
+          import latex_delivery
+
           project = Path(os.environ["LONG_PROJECT"]) / "final_latex"
           audit = yaml.safe_load((project / "latex_audit_report.yaml").read_text(encoding="utf-8"))
           report = yaml.safe_load((project / "compile_report.yaml").read_text(encoding="utf-8"))
+          assert audit["audit_schema_version"] == "2.0.0", audit
           assert audit["status"] == "passed", audit
+          assert audit["mode"] == "formal", audit
+          assert audit["claim_figure_gate"]["status"] == "passed", audit
+          assert audit["claim_figure_gate"]["policy_protocol_version"] == "2.0.0", audit
+          assert report["report_schema_version"] == "5.0.0", report
           assert report["status"] == "passed", report
+          assert report["attestation_mode"] == "formal", report
+          issues = latex_delivery.verify_compile_report(
+              project=project, main=project / "main.tex", pdf=project / "main.pdf", report=report,
+          )
+          assert issues == [], issues
 
           aux = (project / "main.aux").read_text(encoding="utf-8", errors="ignore")
           log = (project / "main.log").read_text(encoding="utf-8", errors="ignore")

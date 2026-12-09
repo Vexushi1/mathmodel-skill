@@ -38,12 +38,13 @@ class TestStarterTemplates(unittest.TestCase):
                 self.assertNotIn(token, text, f"{filename}: {token}")
 
     def test_importing_starters_does_not_create_outputs(self):
-        code_root = str(ROOT / "templates/code")
-        added = code_root not in sys.path
+        import_paths = [str(ROOT / path) for path in (
+            "templates/code", "templates/code/current", "templates/code/hsk_pipeline")]
+        added = [path for path in import_paths if path not in sys.path]
         previous = sys.dont_write_bytecode
         sys.dont_write_bytecode = True
-        if added:
-            sys.path.insert(0, code_root)
+        for path in added:
+            sys.path.insert(0, path)
         try:
             before = {path.name for path in STARTER_DIR.glob("*.py")}
             for filename in STARTERS:
@@ -53,8 +54,8 @@ class TestStarterTemplates(unittest.TestCase):
             self.assertFalse((STARTER_DIR / "结果数据表").exists())
         finally:
             sys.dont_write_bytecode = previous
-            if added:
-                sys.path.remove(code_root)
+            for path in added:
+                sys.path.remove(path)
 
     def test_pipeline_exports_primary_only_and_retires_combined_api(self):
         init_text = (PIPELINE_DIR / "__init__.py").read_text(encoding="utf-8")

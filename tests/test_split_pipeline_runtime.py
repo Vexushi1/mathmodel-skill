@@ -1,9 +1,12 @@
 import os
+from hashlib import sha256
+import json
+import platform
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pandas as pd
 import yaml
@@ -12,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PIPELINE_ROOT = ROOT / "templates" / "code"
 if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
+sys.path.insert(0, str(PIPELINE_ROOT / "current"))
+sys.path.insert(0, str(PIPELINE_ROOT / "hsk_pipeline"))
+
+from stage_run import StageRun
 
 from hsk_pipeline import (  # noqa: E402
     PipelineConfig,
@@ -20,7 +27,7 @@ from hsk_pipeline import (  # noqa: E402
     run_primary_pipeline,
 )
 from hsk_pipeline.result_io import read_workbook_tables, validate_answer_tables, write_workbook  # noqa: E402
-# Explicit historical in-memory adapter, not the current package-level 03B API.
+# The removed in-memory writer rejects before calling mathematical hooks.
 from hsk_pipeline.main_pipeline import AuditLog, build_solution_tables, run_result_analysis_pipeline  # noqa: E402
 
 
@@ -29,8 +36,13 @@ def framework_text() -> str:
 
 
 def config(root: Path) -> PipelineConfig:
+    root = root.resolve()
     framework = root / "模型论文框架.md"
     framework.write_text(framework_text(), encoding="utf-8")
+    state = root / "state/project_state.yaml"
+    state.parent.mkdir(exist_ok=True)
+    if not state.exists():
+        state.write_text("project:\n  evidence_format: 2.0.0\n", encoding="utf-8")
     return PipelineConfig(
         project_root=root,
         framework_path=framework,
@@ -42,8 +54,39 @@ def config(root: Path) -> PipelineConfig:
     )
 
 
+def run_files(root: Path, observations=None):
+    """Concrete inputs and source identity for in-process pipeline I/O tests."""
+    root = root.resolve()
+    directory = root / "问题一求解"
+    directory.mkdir(exist_ok=True)
+    code = directory / "问题一求解.py"
+    code.write_text("# In-process mathematical pipeline fixture\n", encoding="utf-8")
+    observations = pd.DataFrame({"x": [1.0]}) if observations is None else observations
+    source = root / "observations.csv"
+    observations.to_csv(source, index=False)
+    roles = [{"role": "observations", "kind": "raw", "format": "csv", "fields": [
+        {"name": str(column), "type": "number" if pd.api.types.is_numeric_dtype(observations[column]) else "text",
+         "unit": "1"} for column in observations.columns], "keys": []}]
+    run_config = {"stage": "primary", "problem_name": "问题一", "solver_backend": "python",
+                  "solver": "observed_rows", "random_seed": 2026, "tolerance": 0,
+                  "iteration_or_time_limit": "all_rows", "expected_workbook": "问题一求解/问题一求解结果.xlsx",
+                  "run_receipt_protocol_version": "2.0.0", "code_dependencies": [], "input_roles": roles}
+    return code, run_config, {"observations": source}
+
+
+def current_run(root: Path, observations=None):
+    return StageRun(*run_files(root, observations))
+
+
+def only_candidate(root: Path) -> Path:
+    candidates = list(root.glob("_candidates/*/*.xlsx"))
+    if len(candidates) != 1:
+        raise AssertionError(f"Expected one candidate, got {candidates}")
+    return candidates[0]
+
+
 def load_data(cfg, audit):
-    return {"原始数据": pd.DataFrame({"x": [1.0]})}
+    return {"observations": pd.read_csv(cfg.project_root / "observations.csv")}
 
 
 def preprocess(raw, cfg, audit):
@@ -51,17 +94,19 @@ def preprocess(raw, cfg, audit):
 
 
 def build_features(clean, cfg):
-    return {"x": 1.0}
+    frame = clean["observations"]
+    return {"x": frame["x"].sum(), "count": len(frame)}
 
 
-def run_config(stage):
-    return pd.DataFrame({"项目": ["execution_owner", "execution_profile", "stage"], "值": ["user", "full_fidelity", stage]})
+def run_config(stage, count=1):
+    return pd.DataFrame({"项目": ["actual_stop_reason", "repetitions_or_scenarios", "solver_version"],
+                         "值": ["all_rows_processed", count, platform.python_version()]})
 
 
 def solve(features, cfg):
     return {
-        "运行配置": run_config("primary"),
-        "核心指标": pd.DataFrame({"指标": ["目标值"], "数值": [1.0]}),
+        "运行配置": run_config("primary", features.get("count", 0)),
+        "核心指标": pd.DataFrame({"指标": ["目标值"], "数值": [features.get("x", 0)]}),
         "推荐方案": pd.DataFrame({"方案": ["A"]}),
     }
 
@@ -90,7 +135,7 @@ def solve_stations(features, cfg):
                        "状态": "未触发" if triggered.empty else "已触发",
                        "原因": "未达到阈值10" if triggered.empty else "首次达到阈值10"})
     return {
-        "运行配置": run_config("primary"),
+        "运行配置": run_config("primary", len(observations)),
         "核心指标": pd.DataFrame({"指标": ["观测总量"], "数值": [observations["观测值"].sum()]}),
         "推荐方案": pd.DataFrame({"方案": ["保留各站全部并列峰值"]}),
         "站点峰值": peaks,
@@ -137,9 +182,11 @@ def quality_row(name, passed, evidence):
 
 class TestSplitPipelineRuntime(unittest.TestCase):
     def run_stations(self, root, *, ties=False, mutate=None, answer_sheets=("站点峰值", "站点事件")):
+        cfg = config(root)
+        run = current_run(root, station_observations(ties))
         def load(cfg, audit):
             audit.record("Info", "缺失时刻", "未触发事件的时刻为空；必答峰值时刻缺失由质量门报告", "按事件状态记录")
-            return {"观测": station_observations(ties)}
+            return {"观测": run.inputs.values["observations"]}
 
         def solver(features, cfg):
             result = solve_stations(features, cfg)
@@ -148,7 +195,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             return result
 
         return run_primary_pipeline(
-            config(root), load_data_hook=load, preprocess_hook=preprocess,
+            cfg, run=run, load_data_hook=load, preprocess_hook=preprocess,
             build_features_hook=lambda clean, cfg: clean, solve_hook=solver,
             constraint_hook=constraints, quality_hook=station_quality, answer_sheets=answer_sheets,
         )
@@ -164,6 +211,15 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             self.assertEqual(actual, [("A", 9, 2), ("B", 7, 4)])
             self.assertEqual(tables["核心指标"].loc[0, "数值"], 26)
             self.assertEqual(tables["执行停止证据"].loc[0, "数值"], 6)
+            receipt = dict(tables["运行配置"].itertuples(index=False, name=None))
+            self.assertEqual(receipt["run_receipt_version"], "2.0.0")
+            self.assertEqual(receipt["repetitions_or_scenarios"], 6)
+            self.assertEqual(receipt["actual_stop_reason"], "all_rows_processed")
+            self.assertEqual(receipt["solver_version"], platform.python_version())
+            member, = json.loads(receipt["input_members"])
+            self.assertEqual(member["byte_sha256"], sha256((root / "observations.csv").read_bytes()).hexdigest())
+            self.assertEqual(primary.solution_path.parent.parent, root.resolve() / "_candidates")
+            self.assertFalse((root / "问题一求解/问题一求解结果.xlsx").exists())
             events = tables["站点事件"]
             self.assertEqual(list(events["站点"]), ["A", "B"])
             self.assertTrue(events["事件时刻"].isna().all())
@@ -201,7 +257,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
                 root = Path(temp)
                 with self.assertRaisesRegex(RuntimeError, "失败证据已写入"):
                     self.run_stations(root, mutate=mutation)
-                tables = read_workbook_tables(root / "问题一求解/问题一求解结果.xlsx")
+                tables = read_workbook_tables(only_candidate(root))
                 self.assertFalse(bool(tables["主结果质量门"].loc[0, "是否通过"]))
                 self.assertEqual(len(tables["站点峰值"]), 2)
 
@@ -219,7 +275,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             root = Path(temp)
             with self.assertRaisesRegex(RuntimeError, "失败证据已写入.*缺少必答结果表.*站点峰值"):
                 self.run_stations(root, mutate=lambda result: result.pop("站点峰值"))
-            tables = read_workbook_tables(root / "问题一求解/问题一求解结果.xlsx")
+            tables = read_workbook_tables(only_candidate(root))
             self.assertNotIn("站点峰值", tables)
             self.assertIn("站点事件", tables)
             self.assertEqual(tables["执行停止证据"].loc[0, "数值"], 6)
@@ -280,6 +336,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
 
                 result = run_primary_pipeline(
                     cfg,
+                    run=current_run(root),
                     load_data_hook=load_data,
                     preprocess_hook=preprocess,
                     build_features_hook=build_features,
@@ -290,7 +347,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
                 )
                 tables = read_workbook_tables(result.solution_path)
                 self.assertEqual(float(tables["核心指标"].loc[0, "数值"]), 1.0)
-                self.assertEqual(result.solution_path, root / "问题一求解/问题一求解结果.xlsx")
+                self.assertEqual(result.solution_path.parent.parent, root.resolve() / "_candidates")
                 if framework_bytes is not None:
                     self.assertEqual(cfg.framework_path.read_bytes(), framework_bytes)
                 else:
@@ -307,6 +364,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "失败证据已写入"):
                 run_primary_pipeline(
                     cfg,
+                    run=current_run(root),
                     load_data_hook=load_data,
                     preprocess_hook=preprocess,
                     build_features_hook=build_features,
@@ -314,19 +372,19 @@ class TestSplitPipelineRuntime(unittest.TestCase):
                     constraint_hook=constraints,
                     quality_hook=quality,
                 )
-            workbook = root / "问题一求解/问题一求解结果.xlsx"
+            workbook = only_candidate(root)
             self.assertTrue(workbook.is_file())
             quality_table = read_workbook_tables(workbook)["主结果质量门"]
             self.assertFalse(bool(quality_table.loc[0, "是否通过"]))
 
-    def test_redo_required_persists_analysis_without_mutating_state(self):
+    def test_redo_math_result_is_retained_but_legacy_writer_rejects(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             cfg = config(root)
             state_dir = root / "state"
-            state_dir.mkdir()
+            state_dir.mkdir(exist_ok=True)
             state = {
-                "project": {"current_phase": "result_analysis"},
+                "project": {"evidence_format": "2.0.0", "current_phase": "result_analysis"},
                 "subproblems": {
                     "Q1": {
                         "status": "solved",
@@ -355,6 +413,7 @@ class TestSplitPipelineRuntime(unittest.TestCase):
 
             primary = run_primary_pipeline(
                 cfg,
+                run=current_run(root),
                 load_data_hook=load_data,
                 preprocess_hook=preprocess,
                 build_features_hook=build_features,
@@ -401,18 +460,22 @@ class TestSplitPipelineRuntime(unittest.TestCase):
                     restart_phase="model_design",
                 )
 
-            with self.assertRaisesRegex(RuntimeError, "回退到 model_design"):
+            result = analyze(primary)
+            result.validate()
+            self.assertEqual(result.restart_phase, "model_design")
+            self.assertFalse(bool(result.tables["结论稳定性汇总"].loc[0, "是否保持"]))
+            self.assertEqual(float(result.tables["结构稳健性"].loc[0, "结果指标"]), 2.0)
+            hook = Mock(return_value=result)
+            candidates = {p: p.read_bytes() for p in root.glob("_candidates/*/*.xlsx")}
+            with self.assertRaisesRegex(RuntimeError, "内存分析入口已退役"):
                 run_result_analysis_pipeline(
                     primary,
-                    analysis_hook=analyze,
+                    analysis_hook=hook,
                 )
             analysis_path = root / "问题一求解/问题一结果深化分析.xlsx"
-            self.assertTrue(analysis_path.is_file())
-            tables_returned = read_workbook_tables(analysis_path)
-            self.assertFalse(bool(tables_returned["结论稳定性汇总"].loc[0, "是否保持"]))
-            self.assertEqual(float(tables_returned["结构稳健性"].loc[0, "结果指标"]), 2.0)
-            # The authorized breaking change removes task-template state ownership.
-            # Control-plane stale propagation is tested in transactional-writer suites.
+            self.assertFalse(analysis_path.exists())
+            hook.assert_not_called()
+            self.assertEqual({p: p.read_bytes() for p in root.glob("_candidates/*/*.xlsx")}, candidates)
             self.assertEqual(state_path.read_bytes(), original_state)
             self.assertEqual(cfg.framework_path.read_bytes(), original_framework)
 

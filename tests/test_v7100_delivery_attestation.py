@@ -63,6 +63,48 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 main, project_root=project, allowed_external_graphics={})["source_bundle_sha256"])
             self.assertEqual(report["framework_sha256"], self.delivery.sha256_file(framework))
 
+    def test_production_manuscripts_bind_real_current_results_before_native_compile(self):
+        import openpyxl
+        from tests.production_latex_fixture import PROOF_PARAGRAPH, prepare
+
+        for long_proof in (False, True):
+            with self.subTest(long_proof=long_proof), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                state = prepare(root, long_proof=long_proof)
+                self.assertEqual(state["project"]["evidence_format"], "2.0.0")
+                workbook = state["subproblems"]["Q1"]["solution_workbook"]
+                book = openpyxl.load_workbook(root / workbook, read_only=True, data_only=True)
+                try:
+                    self.assertEqual(dict(book["核心指标"].values)["解"], 3)
+                finally:
+                    book.close()
+                final = root / "final_latex"
+                main = final / "main.tex"
+                self.render.prepare_profile_files(final, "cumcm")
+                framework = root / "模型论文框架.md"
+                findings = self.audit.audit_project(
+                    main, framework_path=framework, require_framework=True, formal=True,
+                )
+                report = self.audit.write_audit_report(
+                    main_file=main, findings=findings, framework_path=framework, mode="formal",
+                )
+                self.assertEqual(report["status"], "passed", report)
+                self.assertEqual(report["audit_schema_version"], "2.0.0")
+                gate = report["claim_figure_gate"]
+                self.assertEqual(gate["status"], "passed", gate)
+                self.assertEqual(gate["policy_protocol_version"], "2.0.0")
+                self.assertEqual(gate["observed_sources"]["project"][workbook],
+                                 self.delivery.sha256_file(root / workbook))
+                self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(
+                    main, project_root=root, allowed_external_graphics={})["source_bundle_sha256"])
+                text = main.read_text(encoding="utf-8")
+                self.assertIn(r"\cite{proofci}" if long_proof else r"\cite{ci}", text)
+                if long_proof:
+                    self.assertEqual(text.count(PROOF_PARAGRAPH), 54)
+                    for command in (r"\label{prop:long-core-proof}", r"\label{eq:long-proof-final}",
+                                    r"\ref{prop:long-core-proof}", r"\eqref{eq:long-proof-final}"):
+                        self.assertIn(command, text)
+
     def test_audit_attestation_separates_gate_status_from_highest_severity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

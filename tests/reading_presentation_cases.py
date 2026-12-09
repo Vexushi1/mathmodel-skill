@@ -12,9 +12,17 @@ import yaml
 
 PATHS = {
     "state": "state/project_state.yaml", "framework": "模型论文框架.md",
-    "body": "final_latex/sections/06_question1.tex", "input": "input.json",
+    "body": "final_latex/sections/06_question1.tex", "entrypoint": "final_latex/main.tex", "input": "input.json",
     "code": "问题一求解/问题一求解.py", "workbook": "问题一求解/问题一求解结果.xlsx",
 }
+ENTRYPOINT = r"""\documentclass{ctexart}
+\usepackage{amsmath,amssymb,amsthm}
+\newenvironment{hskproposition}[1]{\paragraph{#1}}{}
+\newenvironment{hskproof}{\begin{proof}}{\end{proof}}
+\begin{document}
+\input{sections/06_question1}
+\end{document}
+"""
 REQUESTS = {
     "proof": "只调整第一问已有命题 P1 证明的分页和公式编号。",
     "stepwise": "只统一第一问已有分步算法 A1 的步骤编号和段间距。",
@@ -255,6 +263,33 @@ def _trace(variant, anchor):
     )
 
 
+def _declare_current_paper(state, proof):
+    if state["project"].get("evidence_format") != "2.0.0":
+        return
+    metric, value = ("解", "4") if proof else ("全网峰值", "16")
+    # Declare the existing manuscript and its required numerical consumption.
+    state["paper_framework"].update({
+        "claim_consumption_policy": {
+            "protocol_version": "2.0.0",
+            "paper_source": {"format": "latex", "entrypoint": PATHS["entrypoint"]},
+            "required_consumptions": [{"claim_id": "presentation_result", "fragment_kinds": ["question_model_text"]}],
+            "figure_bindings": [],
+        },
+        "numeric_profile": [{"id": "N1", "metric": metric, "unit": "1", "display_form": "integer", "status": "current"}],
+        "claim_evidence": {
+            "protocol_version": "1.0.0",
+            "sources": [{"id": "result", "question": "Q1", "stage": "primary", "artifact_role": "solution_workbook",
+                "selector": {"sheet": "核心指标", "header_row": 1, "row_key": {"指标": metric},
+                    "expected_cardinality": 1, "value_type": "scalar", "value_column": "数值",
+                    "identity_columns": {"metric": "指标"}, "unit": {"kind": "numeric_profile", "profile_id": "N1"}}}],
+            "derivations": [],
+            "claims": [{"id": "presentation_result", "scope": "Q1", "kind": "computational", "text": f"{metric}为 {value}。",
+                "evidence": [{"ref": "source:result", "relation": "supports"}],
+                "assertion": {"evidence_ref": "source:result", "value": value, "unit": "1"}}],
+        },
+    })
+
+
 def build(repo: Path, root: Path, variant: str, binding) -> dict:
     from artifact_fingerprint import combined_hash, sha256_file
 
@@ -272,6 +307,7 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
         inputs["threshold"] = 8
     paths["input"].write_bytes((json.dumps(inputs, ensure_ascii=False, indent=2) + "\n").encode())
     paths["body"].write_bytes(BODY[variant].encode())
+    paths["entrypoint"].write_bytes(ENTRYPOINT.encode())
     anchor = PATHS["code"] + ("#main" if proof else "#solve")
     locations = ("核心指标!B2:B3、均衡残差!A2:D2、状态明细!A2:D2" if proof else
                  "站点峰值!A2:F5、事件状态!A2:D3、核心指标!B2、执行停止证据!A2:D2")
@@ -328,6 +364,7 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
         fragment["status"] = "current"
     state["project"]["current_phase"] = "writing_latex"
     state["paper_framework"].update(sync_status="current", sha256=sha256_file(paths["framework"]))
+    _declare_current_paper(state, proof)
     paths["state"].write_bytes(yaml.safe_dump(state, allow_unicode=True, sort_keys=False).encode())
     return {"variant": variant, "request": request, "paths": PATHS.copy(),
             "condition": "current_proof_presentation" if proof else "current_algorithm_presentation",
@@ -413,8 +450,17 @@ def observe(root: Path, metadata: dict) -> dict:
     paper, question = state["paper_framework"], state["subproblems"]["Q1"]
     fragment = paper["paper_fragments"][0]
     semantic = inspect_question_semantics(question_sections(texts["framework"])["Q1"], "Q1")
+    claim_check = None
     if state["project"].get("evidence_format") == "2.0.0":
+        from claim_evidence import inspect_project
+        from paper_policy import selected_paper_source
         from stage_inputs import reobserve_accepted_roles
+        if selected_paper_source(state) != ("latex", paths["entrypoint"]):
+            raise ValueError("selected manuscript differs from the observed entrypoint")
+        checked = inspect_project(root)
+        if checked["status"] != "evidence_checked" or checked["errors"]:
+            raise ValueError(f"presentation result declaration failed B1: {checked['errors']}")
+        claim_check = {key: checked[key] for key in ("status", "sources", "claims")}
         observed = reobserve_accepted_roles(root, question["solver_execution"]["primary"]["input_members"], state)
         if observed["issues"]:
             raise ValueError(observed["issues"])
@@ -449,6 +495,7 @@ def observe(root: Path, metadata: dict) -> dict:
                        if proof else ("def solve(payload, scenario):", "if value == peak:", 'value >= payload["threshold"]',
                                       "triggered[0] if triggered else None", "max(sum(row[index]", "times[-1]"))
     if (anchor not in texts["framework"] or "待求解" in texts["framework"] or texts["body"] != BODY[variant]
+            or texts["entrypoint"] != ENTRYPOINT
             or any(token not in texts["code"] for token in expected_source)):
         raise ValueError(f"{variant}: paper, implementation and framework disagree")
     inputs = json.loads(texts["input"])
@@ -484,4 +531,5 @@ def observe(root: Path, metadata: dict) -> dict:
     facts = {"question": "Q1", "fragment": fragment, "presentation": decision, "semantic_identity_hash": semantic["semantic_identity_hash"],
              "proposition": paper["propositions"], "algorithm": algorithm, "inputs": inputs, "code_anchor": anchor}
     return {"files": files, "project_text_bytes": sum(sizes.values()) - sizes["workbook"], "workbook_bytes": sizes["workbook"],
-            "workbook_cells": cells, "facts": facts, "task_code_executed": True, "synthetic_fixture": True}
+            "workbook_cells": cells, "facts": facts, "claim_evidence": claim_check,
+            "task_code_executed": True, "synthetic_fixture": True}

@@ -1096,7 +1096,7 @@ def check_competition_writing_runtime(errors: list[str]) -> None:
 
 def check_templates(errors: list[str]) -> None:
     pipeline = read_text(ROOT / "templates/code/hsk_pipeline/main_pipeline.py")
-    for token in ("def run_primary_pipeline(", "def run_result_analysis_pipeline(", "assert_primary_quality", "主结果质量门", "分析设计", "结论稳定性汇总"):
+    for token in ("def run_primary_pipeline(", "run.write(", "主结果质量门"):
         if token not in pipeline:
             errors.append(f"main pipeline lacks token: {token}")
     reader = read_text(ROOT / "templates/matlab/hsk_read_result_workbooks.m")
