@@ -280,9 +280,8 @@ def _has_stage_binding(entry: Mapping[str, Any], stage: str) -> bool:
     code, digest, workbook = _STAGE_KEYS[stage]
     record = entry.get("solver_execution", {}).get(stage, {})
     layers = ("primary_code", "solution_workbook") if stage == "primary" else (
-        "analysis_code", "result_analysis_workbook", "robustness_workbook")
+        "analysis_code", "result_analysis_workbook")
     return bool(any(entry.get(key) for key in (code, digest, workbook))
-                or (stage == "analysis" and entry.get("robustness_workbook"))
                 or any(record.get(key) for key in ("bundle_sha256", "validated_bundle_sha256"))
                 or any(entry.get(name, {}).get(layer) for name in ("artifact_hashes", "validated_artifact_hashes")
                        for layer in layers))
@@ -351,12 +350,12 @@ def _retirement_candidate(state: Mapping[str, Any], stages: list[dict[str, Any]]
         code, digest, workbook = _STAGE_KEYS[stage]
         fields = [code, digest, workbook]
         layers = ["primary_code", "solution_workbook"] if stage == "primary" else [
-            "analysis_code", "result_analysis_workbook", "robustness_workbook"]
+            "analysis_code", "result_analysis_workbook"]
         if stage == "primary":
             fields += ["data_hash", "validated_data_hash", "model_hash", "validated_model_hash", "result_quality_report"]
             entry.get("validated_artifact_hashes", {}).pop("data", None)
         else:
-            fields += ["robustness_workbook", "result_analysis_report"]
+            fields += ["result_analysis_report"]
         for field in fields:
             entry.pop(field, None)
         for name in ("artifact_hashes", "validated_artifact_hashes"):
@@ -490,7 +489,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
             for st, suffix in (("primary", "求解结果"), ("analysis", "结果深化分析")):
                 standard_workbooks[f"{problem_name}求解/{problem_name}{suffix}.xlsx"] = (q, st)
         for stage, (_, _, wbkey) in _STAGE_KEYS.items():
-            value = entry.get(wbkey) or (entry.get("robustness_workbook") if stage == "analysis" else None)
+            value = entry.get(wbkey)
             if value:
                 if not isinstance(value, str) or value in workbooks:
                     report["issues"].append(f"{q}.{stage}: workbook path is malformed or shared by stages")
@@ -554,7 +553,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
             for stage, (codekey, hashkey, wbkey) in _STAGE_KEYS.items():
                 record = entry.get("solver_execution", {}).get(stage, {})
                 code = entry.get(codekey)
-                workbook = entry.get(wbkey) or (entry.get("robustness_workbook") if stage == "analysis" else None)
+                workbook = entry.get(wbkey)
                 bound = _has_stage_binding(entry, stage)
                 active = stage == "primary" or _analysis_active(entry)
                 row = dict(question=question, stage=stage, active=active, action="planned" if active else "not_activated",

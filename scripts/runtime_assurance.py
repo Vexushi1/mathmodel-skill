@@ -407,7 +407,7 @@ class ProjectStateShapeError(ProjectStateReadError):
         super().__init__("invalid_project_state", detail)
 
 
-def validate_consumed_state_shapes(state: Mapping[str, Any]) -> None:
+def validate_consumed_state_shapes(state: Mapping[str, Any], *, project_root: Path | None = None) -> None:
     preprocessing = state.get("preprocessing")
     if preprocessing is not None and not isinstance(preprocessing, Mapping):
         raise ProjectStateShapeError("preprocessing", "preprocessing must be a mapping")
@@ -421,7 +421,7 @@ def validate_consumed_state_shapes(state: Mapping[str, Any]) -> None:
         if entry.get("stale_layers") is not None and not isinstance(entry["stale_layers"], list):
             raise ProjectStateShapeError(f"{scope}.stale_layers", f"{scope}.stale_layers must be a list")
         try:
-            ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope=scope)
+            ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope=scope, project_root=project_root)
         except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
             raise ProjectStateShapeError(exc.field or scope, str(exc)) from exc
 
@@ -488,7 +488,7 @@ class ProjectStateSnapshot:
             state_generation(state)
         except ProjectTransactionError as exc:
             raise ProjectStateReadError("invalid_project_state", str(exc)) from exc
-        validate_consumed_state_shapes(state)
+        validate_consumed_state_shapes(state, project_root=self.root)
         return state
 
     def assert_current(self, project_root: str | Path | None = None) -> None:
@@ -1173,10 +1173,10 @@ def hydrate_project_context(
 
         requirement_reason = str(item.get("result_analysis_requirement_reason") or "").strip()
         not_required = item.get("result_analysis_status") == "not_required"
-        analysis_hash_layers = ("analysis_code", "result_analysis_workbook", "robustness_workbook")
+        analysis_hash_layers = ("analysis_code", "result_analysis_workbook")
         analysis_identity = (
             any(item.get(field) for field in (
-                "result_analysis_code", "analysis_code_sha256", "result_analysis_workbook", "robustness_workbook",
+                "result_analysis_code", "analysis_code_sha256", "result_analysis_workbook",
             ))
             or bool(selections.get("analysis"))
             or item.get("analysis_execution_status") not in (None, "pending")

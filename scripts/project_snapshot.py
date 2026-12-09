@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import artifact_fingerprint as ARTIFACT_FINGERPRINT
+import artifact_identity as ARTIFACT_IDENTITY
 import stage_code as STAGE_CODE
 import execution_provenance as EXECUTION_PROVENANCE
 import analysis_comparison_gate as COMPARISON
@@ -142,10 +143,7 @@ def _classification(entry: Mapping[str, Any]):
     return objective, structures, problem_types, capabilities if isinstance(capabilities, Mapping) else None
 
 def _question_dir(root: Path, chinese_name: str) -> Path:
-    current = root / f"{chinese_name}求解"
-    if current.is_dir():
-        return current
-    return root / "结果数据表" / chinese_name
+    return root / f"{chinese_name}求解"
 
 def _question_names(root: Path, state: Mapping[str, Any]) -> list[str]:
     names = {chinese_question_name(str(key)) for key in (state.get("subproblems") or {})}
@@ -154,32 +152,7 @@ def _question_names(root: Path, state: Mapping[str, Any]) -> list[str]:
         for path in root.glob("问题*求解")
         if path.is_dir() and QUESTION_RE.fullmatch(path.name.removesuffix("求解"))
     )
-    result_root = root / "结果数据表"
-    if result_root.is_dir():
-        names.update(
-            path.name for path in result_root.iterdir()
-            if path.is_dir() and QUESTION_RE.fullmatch(path.name)
-        )
     return sorted(names, key=lambda value: question_number(value) or 999)
-
-def _stage_code_paths(root: Path, chinese_name: str) -> tuple[Path | None, Path | None, bool]:
-    current_dir = root / f"{chinese_name}求解"
-    primary = current_dir / f"{chinese_name}求解.py"
-    analysis = current_dir / f"{chinese_name}结果深化分析.py"
-    if primary.is_file() or analysis.is_file():
-        legacy_single = primary.is_file() and not analysis.is_file()
-        return primary if primary.is_file() else None, analysis if analysis.is_file() else None, legacy_single
-    legacy_primary = root / f"{chinese_name}求解.py"
-    legacy_analysis = root / f"{chinese_name}结果深化分析.py"
-    return (
-        legacy_primary if legacy_primary.is_file() else None,
-        legacy_analysis if legacy_analysis.is_file() else None,
-        legacy_primary.is_file() and not legacy_analysis.is_file(),
-    )
-
-def _python_files(root: Path, chinese_name: str) -> list[Path]:
-    primary, analysis, _ = _stage_code_paths(root, chinese_name)
-    return [path for path in (primary, analysis) if path is not None]
 
 
 def _solver_observations(
@@ -283,13 +256,6 @@ def _solver_observations(
                 observed[stage] = {"binding_issues": [str(exc)]}
                 issues.append(f"{stage}: {exc}")
     return observed, paths, issues
-
-def _analysis_path(result_dir: Path, chinese_name: str) -> tuple[Path, bool]:
-    current = result_dir / f"{chinese_name}结果深化分析.xlsx"
-    if current.is_file():
-        return current, False
-    legacy = result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx"
-    return (legacy, True) if legacy.is_file() else (current, False)
 
 def _figure_files(result_dir: Path) -> list[Path]:
     directories = [result_dir, result_dir / "图表"]
@@ -619,6 +585,7 @@ def _snapshot_question(
 ) -> dict[str, Any]:
     root = root.resolve()
     key = question_key(chinese_name)
+    ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=key, project_root=root)
     result_dir = _question_dir(root, chinese_name)
     expected_solution = result_dir / f"{chinese_name}求解结果.xlsx"
     expected_analysis = result_dir / f"{chinese_name}结果深化分析.xlsx"
@@ -641,10 +608,9 @@ def _snapshot_question(
 
         solution = registered_workbook("solution_workbook", expected_solution)
         analysis_workbook = registered_workbook("result_analysis_workbook", expected_analysis)
-        legacy_analysis_workbook = False
     else:
         solution = expected_solution
-        analysis_workbook, legacy_analysis_workbook = _analysis_path(result_dir, chinese_name)
+        analysis_workbook = expected_analysis
     provenance_warnings: list[str] = []
     read_only_candidate = (
         current_state
@@ -693,7 +659,6 @@ def _snapshot_question(
     for stage, record in implementations.items():
         provenance_warnings.extend(f"{stage}: {item}" for item in record.get("provenance_warnings", []))
     primary_code, analysis_code = code_paths["primary"], code_paths["analysis"]
-    legacy_single_code = bool(primary_code and primary_code.suffix == ".py" and not analysis_code)
     number = question_number(chinese_name)
     try:
         plot_ref = PLOT_BACKEND.resolve_question_script(root, state or {}, key, chinese_name, number or 0)
@@ -844,16 +809,11 @@ def _snapshot_question(
     if require_analysis and not (analysis_workbook and analysis_workbook.is_file()):
         issues.append("缺少标准结果深化分析工作簿")
     if require_analysis_code and analysis_code is None:
-        if delivery_scope is None and legacy_single_code and not entry.get("analysis_code_sha256"):
-            warnings.append("检测到v6.6.x单脚本项目；只读兼容，重新深化分析时应迁移为独立结果深化分析脚本")
-        else:
-            issues.append("缺少标准结果深化分析脚本")
+        issues.append("缺少标准结果深化分析脚本")
     if solution and solution.is_file():
         issues.extend(_validate_workbook(solution, "solution", schema, entry))
     if analysis_workbook and analysis_workbook.is_file():
         issues.extend(_validate_workbook(analysis_workbook, "result_analysis", schema, entry, project_root=root))
-        if legacy_analysis_workbook:
-            warnings.append("使用旧敏感性与鲁棒性工作簿名；新交付应迁移为结果深化分析工作簿")
 
     quality_exists = bool(solution and _has_sheets(solution, {"主结果质量门"}))
     analysis_report_exists = analysis_not_required or bool(analysis_workbook and _has_sheets(
@@ -880,7 +840,6 @@ def _snapshot_question(
             standard = {
                 f"{chinese_name}求解结果.xlsx",
                 f"{chinese_name}结果深化分析.xlsx",
-                f"{chinese_name}敏感性与鲁棒性结果.xlsx",
             }
             referenced = {Path(item).name for item in workbook_refs}
             if plot_field == "plot_script":
@@ -921,12 +880,13 @@ def _snapshot_question(
         "solver_execution_observed": implementations,
         "project_backend": project_backend,
         "historical_workbooks": [path.relative_to(root).as_posix() for path in (
-            expected_solution, expected_analysis, result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx"
+            expected_solution, expected_analysis, result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}求解结果.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}结果深化分析.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}敏感性与鲁棒性结果.xlsx",
         ) if path.is_file() and path not in (solution, analysis_workbook)],
-        "legacy_single_code": legacy_single_code,
         "solution_workbook": solution.relative_to(root).as_posix() if solution and solution.is_file() else None,
         "result_analysis_workbook": analysis_workbook.relative_to(root).as_posix() if analysis_workbook and analysis_workbook.is_file() else None,
-        "legacy_analysis_workbook": legacy_analysis_workbook,
         "result_quality_report": quality_exists,
         "result_analysis_report": analysis_report_exists,
         "matlab_script": plot.relative_to(root).as_posix()

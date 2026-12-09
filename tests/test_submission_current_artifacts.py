@@ -61,6 +61,9 @@ class SubmissionCurrentArtifactsTests(unittest.TestCase):
                 "问题一求解/问题一结果深化分析.py", "问题一求解/q1_analysis.m",
                 "问题一求解/问题一结果深化分析.xlsx", "问题一结果深化分析.py",
                 "结果数据表/问题一/问题一敏感性与鲁棒性结果.xlsx",
+                "结果数据表/问题一/问题一结果深化分析.xlsx",
+                "结果数据表/问题一/问题一求解结果.xlsx",
+                "结果数据表/问题一/q1_plot.m", "问题一求解.py",
             }
             ordinary = {
                 "附件/嵌套/问题一结果深化分析.xlsx", "附件/q1_analysis.m",
@@ -141,7 +144,7 @@ class SubmissionCurrentArtifactsTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed", report)
 
     def test_contract_named_file_required_as_current_helper_or_input_is_kept(self):
-        for role in ("helper", "input"):
+        for role in ("helper", "input", "retired_name_input"):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 state = complete_project(root, questions=1)
@@ -153,7 +156,8 @@ class SubmissionCurrentArtifactsTests(unittest.TestCase):
                     config["code_dependencies"] = [{"path": relative, "sha256": hashlib.sha256((root / relative).read_bytes()).hexdigest()}]
                     body = "import 问题一结果深化分析"
                 else:
-                    relative = "问题一求解/问题一结果深化分析.xlsx"
+                    relative = ("结果数据表/问题一/问题一敏感性与鲁棒性结果.xlsx"
+                                if role == "retired_name_input" else "问题一求解/问题一结果深化分析.xlsx")
                     write_files(root, [relative])
                     config["data_paths"].append(relative)
                     config["data_sha256"] = artifact_fingerprint.combined_hash(

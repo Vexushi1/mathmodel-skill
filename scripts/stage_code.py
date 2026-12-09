@@ -16,6 +16,7 @@ from typing import Any, Mapping, Sequence
 import yaml
 import run_config_parser
 import python_source_checks
+import artifact_identity as ARTIFACT_IDENTITY
 from execution_protocol import is_source_receipt, auxiliary_config_issues
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -182,7 +183,6 @@ class StageCode:
     problem_name: str
     stage: str
     backend: str
-    legacy: bool = False
 
 
 def question_name(question: str) -> str:
@@ -255,6 +255,10 @@ def resolve_stage_code(root: Path, question: str, stage: str,
     entry = {} if entry is None else entry
     if not isinstance(entry, Mapping):
         raise StageCodeError("阶段状态必须为映射")
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=str(question), project_root=root)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        raise StageCodeError(str(exc)) from exc
     if stage == "preprocessing":
         relative = str(entry.get("code") or "数据预处理/数据预处理.py")
         path = _relative_path(root, relative)
@@ -291,17 +295,16 @@ def resolve_stage_code(root: Path, question: str, stage: str,
     if declared:
         path = _relative_path(root, declared)
         matched = [language for language, item in candidates.items() if item == path]
-        legacy = path == root / names.get("python", "")
-        if not matched and not legacy:
+        if not matched:
             raise StageCodeError(f"状态登记的{stage}入口不符合输出合同: {declared}")
-        actual_backend = matched[0] if matched else "python"
+        actual_backend = matched[0]
         if backend and backend != actual_backend:
             raise StageCodeError("状态后端与登记入口冲突")
         if actual_backend == "matlab" and not backend:
             raise StageCodeError("MATLAB入口必须有显式后端选择")
         if not path.is_file():
             raise StageCodeError(f"已登记阶段入口不存在: {declared}")
-        return StageCode(path, problem, stage, actual_backend, legacy)
+        return StageCode(path, problem, stage, actual_backend)
     if backend:
         if backend not in candidates:
             raise StageCodeError(f"输出合同不支持后端: {backend}")
@@ -317,13 +320,18 @@ def resolve_stage_code(root: Path, question: str, stage: str,
         if language != "python":
             raise StageCodeError("MATLAB求解必须显式确定后端")
         return StageCode(path.resolve(), problem, stage, language)
-    legacy = root / names["python"]
-    return StageCode(legacy, problem, stage, "python", True) if legacy.is_file() else None
+    if (root / names["python"]).is_file():
+        raise StageCodeError("根目录阶段代码已退役；旧项目请使用原固定提交")
+    return None
 
 
 def planned_stage_code_path(root: Path, question: str, stage: str, backend: str | None,
                             *, entry: Mapping[str, Any]) -> Path:
     """Locate an explicit delivery target without treating a filename as delivered."""
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=str(question), project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        raise StageCodeError(str(exc)) from exc
     if stage == "preprocessing":
         relative = "数据预处理/数据预处理.py"
         if entry.get("code") and entry["code"] != relative:
@@ -332,7 +340,7 @@ def planned_stage_code_path(root: Path, question: str, stage: str, backend: str 
     field = "code" if stage == "primary" else "result_analysis_code"
     if entry.get(field):
         bound = resolve_stage_code(root, question, stage, entry=entry, project_backend=backend)
-        if bound is None or bound.legacy:
+        if bound is None:
             raise StageCodeError(f"{question}: active {stage} delivery requires a current stage entrypoint")
         return bound.path
     problem = question_name(question)

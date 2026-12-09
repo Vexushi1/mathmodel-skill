@@ -407,7 +407,6 @@ project_sync:
     default: 不生成独立figure_evidence文件
     project_level_preprocessing: 已验收数据预处理结果.xlsx -> 所选data_process.py或data_process.m -> 预处理证据图 -> 论文caption及正文结论
     per_question: 当前合法数据源/问题X标准工作簿 -> 所选qX_plot.py或qX_plot.m -> 结果图 -> 论文caption及正文结论
-    legacy_read_compatibility: 结果数据表/问题X/figure_evidence.yaml
     mtime_role: 仅作辅助警告
 classification_contract:
   taxonomy: core/task_taxonomy.yaml
@@ -506,9 +505,6 @@ per_question:
   auxiliary_source_contract: core/user_execution_contract.yaml#code_bundle
   no_auxiliary_files_by_default: true
   legacy_compatibility:
-    result_directory: 结果数据表/问题{中文序号}/
-    single_evolving_python: v6.6.x仅问题X求解.py的四文件项目可只读兼容
-    sensitivity_robustness_filename: 问题{中文序号}敏感性与鲁棒性结果.xlsx
     v7_13_primary_without_verification_id: read_only
     mode: read_only
 matlab_figure_contract:
@@ -606,6 +602,5 @@ rules:
 - 代码与结果校验报告仅在聊天或标准输出返回；独立元数据按optional_metadata的显式请求条件生成。
 - LaTeX/PDF与提交包按delivery_attestation核对当前证明链、manifest、产物哈希和适用赛事allowlist；ZIP通过submission_package_validation后才可正式交付。1.5.0选定DOCX载体仅通过DOCX scope机器消费门，submission等待受支持的渲染证明。
 - v7.7框架v0.8使用局部paper fragment stale；v0.7及更早项目保持只读兼容，不强迫历史项目无条件迁移。
-- 旧执行产物按core/user_execution_contract.yaml#legacy_compatibility与per_question.legacy_compatibility读取；重进当前阶段时补齐适用审计、预处理判定和语义字段，重新深化分析使用当前独立入口。
 - Excel工作簿是默认结果交换格式；CSV仅用于明确兼容需求。
 - 工作簿字段、非空和占位表规则按core/workbook_schema.yaml#global_rules执行。

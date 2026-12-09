@@ -131,8 +131,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
             legacy.parent.mkdir(parents=True)
             workbook.replace(legacy)
             issues = RECEIPT.validate_one(root, legacy, state, False)
-            self.assertTrue(any("不得通过省略标记降级" in item for item in issues), issues)
-            self.assertTrue(any("Verification ID" in item for item in issues), issues)
+            self.assertTrue(any("退役" in item or "工作簿必须位于" in item for item in issues), issues)
 
     def test_v714_matching_code_and_workbook_protocol_uses_strict_trace(self):
         with tempfile.TemporaryDirectory() as temp:

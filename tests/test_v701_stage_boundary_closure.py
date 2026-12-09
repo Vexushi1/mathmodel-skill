@@ -217,23 +217,25 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
             issues = receipt.validate_one(root, workbook, state, True)
             self.assertTrue(any("工作簿必须位于" in item for item in issues), issues)
 
-    def test_legacy_result_directory_remains_read_compatible(self):
+    def test_old_result_directory_is_rejected_without_state_or_file_changes(self):
         receipt = load_receipt()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             primary_hash = "c" * 64
             state = state_payload(primary_hash)
-            # Historical compatibility state may retain the delivered-code hash while
-            # no longer retaining the old code path itself. That is the read-only
-            # legacy case; current delivered v7.14 code must never use this bypass.
             state["subproblems"]["Q1"].pop("code", None)
             workbook = root / "结果数据表/问题一/问题一求解结果.xlsx"
             write_workbook(workbook, "primary", "问题一", primary_hash)
             before = yaml.safe_dump(state, allow_unicode=True, sort_keys=False)
-            self.assertEqual(receipt.validate_one(root, workbook, state, False), [])
-            issues = receipt.validate_one(root, workbook, state, True)
-            self.assertTrue(any("历史" in item or "historical" in item for item in issues), issues)
-            self.assertEqual(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), before)
+            files = {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                     for p in root.rglob("*")}
+            for write in (False, True):
+                with self.subTest(write=write):
+                    issues = receipt.validate_one(root, workbook, state, write)
+                    self.assertTrue(any("退役" in item or "工作簿必须位于" in item for item in issues), issues)
+                    self.assertEqual(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), before)
+                    self.assertEqual({p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                                      for p in root.rglob("*")}, files)
 
     def test_resolver_docstring_is_versionless_to_avoid_release_drift(self):
         text = (ROOT / "scripts/resolve_workflow.py").read_text(encoding="utf-8")

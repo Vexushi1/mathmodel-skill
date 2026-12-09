@@ -73,7 +73,8 @@ class CodeDeliveryTransitionContractTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            script = root / "问题一求解.py"
+            script = root / "问题一求解/问题一求解.py"
+            script.parent.mkdir()
             script.write_text("print('placeholder')\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "缺少项目状态"):
                 CODE_DELIVERY.update_state(

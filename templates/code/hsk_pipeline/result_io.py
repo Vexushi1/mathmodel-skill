@@ -21,7 +21,7 @@ else:
 INVALID_SHEET_CHARS = set('[]:*?/\\')
 PROBLEM_PATTERN = re.compile(r"问题[一二三四五六七八九十百]+")
 QUESTION_DIR_PATTERN = re.compile(r"问题[一二三四五六七八九十百]+求解")
-VALID_WORKBOOK_KINDS = {"solution", "result_analysis", "robustness"}
+VALID_WORKBOOK_KINDS = {"solution", "result_analysis"}
 
 # Minimal validation projection of core/workbook_schema.yaml for copied support packages.
 # tests/test_audit_a7_entry_consistency.py compares the consumed fields with that Authority.
@@ -176,10 +176,6 @@ def find_project_root(start: Path) -> Path:
     for candidate in (current, *current.parents):
         if (candidate / "模型论文框架.md").is_file() or (candidate / "state" / "project_state.yaml").is_file():
             return candidate
-        if candidate.name == "结果数据表":
-            return candidate.parent
-        if candidate.parent.name == "结果数据表" and PROBLEM_PATTERN.fullmatch(candidate.name):
-            return candidate.parent.parent
     return start.parent if start.is_file() else current
 
 
@@ -189,10 +185,6 @@ def result_data_dir(project_root: Path, problem_name: str) -> Path:
     path = Path(project_root) / f"{problem_name}求解"
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-def legacy_result_data_dir(project_root: Path, problem_name: str) -> Path:
-    return Path(project_root) / "结果数据表" / problem_name
 
 
 def figure_dir(project_root: Path, problem_name: str) -> Path:
@@ -325,11 +317,21 @@ def validate_workbook_file(
 def _infer_workbook_kind(path: Path) -> str | None:
     if "结果深化分析" in path.name:
         return "result_analysis"
-    if "敏感性与鲁棒性" in path.name:
-        return "robustness"
     if "求解结果" in path.name:
         return "solution"
     return None
+
+
+def _check_output_path(path: Path) -> None:
+    if re.fullmatch(r"问题[一二三四五六七八九十百]+敏感性与鲁棒性结果\.xlsx", path.name, re.IGNORECASE):
+        raise ValueError("旧分析工作簿名已退役；使用问题X结果深化分析.xlsx，旧项目按原固定提交运行")
+    def retired_directory(candidate: Path) -> bool:
+        parts = candidate.parts
+        return any(parent == "结果数据表" and PROBLEM_PATTERN.fullmatch(child)
+                   for parent, child in zip(parts, parts[1:]))
+
+    if retired_directory(path) or retired_directory(path.resolve()):
+        raise ValueError("旧结果数据表目录已退役；使用问题X求解/，旧项目按原固定提交运行")
 
 
 def write_workbook(
@@ -348,6 +350,7 @@ def write_workbook(
     ordinary_experiments: Sequence[Mapping[str, Any]] | None = None,
 ) -> Path:
     path = Path(path)
+    _check_output_path(path)
     kind = workbook_kind or _infer_workbook_kind(path)
     if kind is None and ordinary_experiments is not None:
         kind = "result_analysis"

@@ -133,12 +133,12 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
 def setup_project(root: Path, *, status="designed", phase="model_design", stale=False):
     (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
     write_state(root, status=status, phase=phase, stale=stale)
-    (root / "问题一求解.py").write_text(
+    result = root / "问题一求解"
+    result.mkdir(parents=True, exist_ok=True)
+    (result / "问题一求解.py").write_text(
         "def main():\n    return 1\n\nif __name__ == '__main__':\n    main()\n",
         encoding="utf-8",
     )
-    result = root / "结果数据表/问题一"
-    result.mkdir(parents=True, exist_ok=True)
     write_solution(result / "问题一求解结果.xlsx")
     write_analysis(result / "问题一结果深化分析.xlsx")
     return result

@@ -12,15 +12,12 @@ import pandas as pd
 from openpyxl import load_workbook
 
 VALID_WORKBOOK_KINDS = {"solution", "result_analysis"}
-WORKBOOK_KIND_ALIASES = {"robustness": "result_analysis"}
 
 
 def _normalize_kind(kind: str) -> str:
-    normalized = WORKBOOK_KIND_ALIASES.get(kind, kind)
-    if normalized not in VALID_WORKBOOK_KINDS:
-        allowed = sorted(VALID_WORKBOOK_KINDS | set(WORKBOOK_KIND_ALIASES))
-        raise ValueError(f"workbook_kind 必须为 {allowed}")
-    return normalized
+    if kind not in VALID_WORKBOOK_KINDS:
+        raise ValueError(f"workbook_kind 必须为 {sorted(VALID_WORKBOOK_KINDS)}")
+    return kind
 
 
 def _as_frame(value: Any, *, allow_empty: bool = False, dtype: str | None = None) -> pd.DataFrame:
@@ -761,15 +758,12 @@ def validate_pair(
     schema: Mapping[str, Any],
     require_solution: bool,
     require_result_analysis: bool = False,
-    require_robustness: bool | None = None,
     problem_types: Sequence[str] = (),
     capabilities: Mapping[str, bool] | None = None,
     objective: str | None = None,
     structures: Sequence[str] = (),
     require_quality_passed: bool = True,
 ) -> list[str]:
-    if require_robustness is not None:
-        require_result_analysis = require_robustness
     issues: list[str] = []
     if require_solution and (solution_path is None or not Path(solution_path).is_file()):
         issues.append("缺少标准求解结果工作簿")

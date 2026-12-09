@@ -509,7 +509,7 @@ returned_workbook:
   - P5a过渡RUN_CONFIG未声明协议时，历史工作簿可缺run_receipt_version只读验收；显式声明的版本必须受支持。
   - 静态绑定已交付代码，核对RUN_RECEIPT的stage、problem_name、data_sha256、solver、random_seed、tolerance、iteration_or_time_limit与RUN_CONFIG一致；solver_version、停止原因、运行规模、platform、fallback及no-degradation取真实回执值。
   - preprocessing仅在decision=project_level时验收，工作簿位于数据预处理/数据预处理结果.xlsx。
-  - 主/深化工作簿的实际路径和标准文件名须确定唯一problem_name与stage，并与运行配置一致；当前用问题X求解/中的标准工作簿，旧结果数据表/问题X/只读兼容。
+  - 主/深化工作簿位于问题X求解/；实际路径和标准文件名确定唯一problem_name与stage，并与运行配置一致。
   - preprocessing的code_sha256绑定已交付数据预处理.py；主/深化工作簿分别绑定本阶段入口哈希及适用bundle。
   - data_sha256须与本阶段交付时锁定的数据哈希一致。
   - preprocessing通过预处理质量门，包含方法证据、前后对比、绘图数据索引，以及所选data_process.py/.m所需真实底层数据。
@@ -535,7 +535,6 @@ filenames:
   primary_workbook: 问题X求解/问题X求解结果.xlsx
   analysis_workbook: 问题X求解/问题X结果深化分析.xlsx
   matlab_script: 问题X求解/qX_plot.m
-  legacy_result_directory: 结果数据表/问题X/
   validation_reports: 仅在聊天或标准输出返回，不写入用户项目
 legacy_compatibility:
   p5a_run_config_without_run_receipt_protocol: read_only_supported
@@ -543,7 +542,6 @@ legacy_compatibility:
   v7_13_primary_workbook_without_verification_id: read_only_supported
   v7_2_0_preprocessing_without_decision: read_only_until_redesign
   v7_0_semantic_governance_fields: read_only_until_redesign
-  v6_6_single_evolving_script: read_only
   rule: >-
     P5a过渡RUN_CONFIG及历史回执只读时可缺版本握手；新writer声明适用版本，任一端显式声明后按该受支持协议校验，不静默降级。
     v7.13及更早主工作簿只读时不补Verification ID；重进当前主求解时按v7.14数值质量轨迹生成。

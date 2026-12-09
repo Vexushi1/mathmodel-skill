@@ -16,6 +16,7 @@ import yaml
 import run_config_parser
 import safe_yaml
 import stage_code as STAGE_CODE
+import artifact_identity as ARTIFACT_IDENTITY
 import plot_backend as PLOT_BACKEND
 from stage_inputs import input_files, observe_inputs
 
@@ -479,12 +480,16 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
 def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
                                required_files: Iterable[str] | None = None,
                                observe: Observer | None = None) -> tuple[set[str], list[str]]:
-    """Exclude only contract-bound inactive analysis paths in a current project.
+    """Exclude retired stage paths and inactive analysis paths in a current project.
 
     Legacy backups without a current project-root backend retain broad collection,
     never modern delivery qualification. Current source/input dependencies are kept.
     """
     root = root.resolve()
+    try:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return set(), [str(exc)]
     questions = state.get("subproblems")
     if not questions:
         return set(), []
@@ -519,13 +524,17 @@ def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
             scripts = {name: directory + patterns["result_analysis"].format(**tokens)
                        for name, patterns in per_question["solver_scripts"].items()}
             workbook = directory + per_question["conditional_workbooks"]["result_analysis"]["path"].format(**tokens)
-            legacy = per_question["legacy_compatibility"]
-            old_workbook = legacy["sensitivity_robustness_filename"].format(**tokens)
+            old_workbook = f"{question}敏感性与鲁棒性结果.xlsx"
+            old_directory = f"结果数据表/{question}/"
             old_script = per_question["solver_scripts"]["python"]["result_analysis"].format(**tokens)
             candidates = {workbook, old_script, *scripts.values(), directory + old_workbook,
-                          legacy["result_directory"].format(**tokens) + old_workbook}
+                          old_directory + old_workbook,
+                          old_directory + f"{question}结果深化分析.xlsx",
+                          old_directory + f"{question}求解结果.xlsx",
+                          old_directory + f"q{number}_plot.m",
+                          per_question["solver_scripts"]["python"]["primary"].format(**tokens)}
             candidates.update(str(entry[field]) for field in (
-                "result_analysis_code", "result_analysis_workbook", "robustness_workbook",
+                "result_analysis_code", "result_analysis_workbook",
             ) if entry.get(field))
             current: set[str] = set()
             if entry.get("result_analysis_status") != "not_required":
@@ -545,35 +554,39 @@ def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
     required = {project_path(root, path).relative_to(root).as_posix() for path in required_files}
     protected: set[str] = set()
     if excluded & required:
+        stage_entries = []
+        preprocessing = state.get("preprocessing") or {}
+        if preprocessing.get("decision") == "project_level":
+            stage_entries.append(("preprocessing", "preprocessing", preprocessing))
         for key, entry in questions.items():
             if not isinstance(entry, Mapping):
                 continue
             stages = ["primary"] if entry.get("result_analysis_status") == "not_required" else ["primary", "analysis"]
-            for stage in stages:
-                if not entry.get("code" if stage == "primary" else "result_analysis_code"):
+            stage_entries.extend((key, stage, entry) for stage in stages
+                                 if entry.get("code" if stage == "primary" else "result_analysis_code"))
+        for key, stage, entry in stage_entries:
+            try:
+                code = STAGE_CODE.resolve_stage_code(
+                    root, chinese_question_name(str(key)), stage, entry=entry, project_backend=backend,
+                )
+                if code is None:
                     continue
-                try:
-                    code = STAGE_CODE.resolve_stage_code(
-                        root, chinese_question_name(str(key)), stage, entry=entry, project_backend=backend,
-                    )
-                    if code is None:
-                        continue
-                    _, config = run_config_parser.parse_embedded_config(
-                        _read_bytes(code.path, observe).decode("utf-8-sig"),
-                        messages=run_config_parser.DELIVERY_MESSAGES, backend=code.backend,
-                    )
-                    references = [code.path.relative_to(root).as_posix(),
-                                  *(record["path"] for record in config.get("code_dependencies", []))]
-                    protected.update(STAGE_CODE._relative_path(root, raw).relative_to(root).as_posix()
-                                     for raw in references)
-                    if (state.get("project") or {}).get("evidence_format") == "2.0.0":
-                        actual_inputs = [project_path(root, item) for item in observe_inputs(root, config, state)["paths"]]
-                    else:
-                        actual_inputs = input_files(root, config.get("data_paths"))
-                        if config.get("auxiliary_data_paths"):
-                            actual_inputs.extend(input_files(root, config["auxiliary_data_paths"]))
-                    protected.update(path.relative_to(root).as_posix() for path in actual_inputs)
-                except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
-                    issues.append(f"{key}: 无法保留当前{stage}依赖: {exc}")
+                _, config = run_config_parser.parse_embedded_config(
+                    _read_bytes(code.path, observe).decode("utf-8-sig"),
+                    messages=run_config_parser.DELIVERY_MESSAGES, backend=code.backend,
+                )
+                references = [code.path.relative_to(root).as_posix(),
+                              *(record["path"] for record in config.get("code_dependencies", []))]
+                protected.update(STAGE_CODE._relative_path(root, raw).relative_to(root).as_posix()
+                                 for raw in references)
+                if (state.get("project") or {}).get("evidence_format") == "2.0.0":
+                    actual_inputs = [project_path(root, item) for item in observe_inputs(root, config, state)["paths"]]
+                else:
+                    actual_inputs = input_files(root, config.get("data_paths"))
+                    if config.get("auxiliary_data_paths"):
+                        actual_inputs.extend(input_files(root, config["auxiliary_data_paths"]))
+                protected.update(path.relative_to(root).as_posix() for path in actual_inputs)
+            except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
+                issues.append(f"{key}: 无法保留当前{stage}依赖: {exc}")
     protected.intersection_update(required)
     return excluded - protected, issues

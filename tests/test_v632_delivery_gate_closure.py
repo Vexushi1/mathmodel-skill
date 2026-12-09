@@ -196,7 +196,7 @@ class TestV632DeliveryGateClosure(unittest.TestCase):
     def test_empty_matlab_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            result = root / "结果数据表" / "问题一"
+            result = root / "问题一求解"
             (result / "图表").mkdir(parents=True)
             solution_book(result / "问题一求解结果.xlsx")
             analysis_book(result / "问题一结果深化分析.xlsx")

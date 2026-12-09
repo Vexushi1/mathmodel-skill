@@ -31,7 +31,8 @@ class CurrentRolePackageTests(unittest.TestCase):
             prepare(root, backend="python")
             state_path = root / "state/project_state.yaml"
             primary = receipts.load_yaml(state_path)
-            candidate = run_preprocessing(root)
+            raw_input = "结果数据表/问题一/问题一求解结果.xlsx"
+            candidate = run_preprocessing(root, source_relative=raw_input)
             self.assertEqual(receipts.promote_candidate(root, candidate, write=True), [])
             state = receipts.load_yaml(state_path)
             state.update(execution=primary["execution"], subproblems=primary["subproblems"])
@@ -76,6 +77,18 @@ class CurrentRolePackageTests(unittest.TestCase):
                 manifest = yaml.safe_load(archive.read("submission_manifest.yaml"))
                 self.assertNotIn(".hsk-inputs.local.json", archive.namelist())
                 self.assertFalse(any(p.startswith("_candidates/") for p in archive.namelist()))
+                self.assertEqual(archive.read(raw_input), (root / raw_input).read_bytes())
+            raw_locator, = (r for r in manifest["input_roles"] if r["scope"] == "preprocessing")
+            self.assertEqual(raw_locator["path"], raw_input)
+            subprocess.run([sys.executable, str(dest / "数据预处理/数据预处理.py"),
+                            "--input", raw_locator["role"] + "=" + raw_locator["path"]],
+                           cwd=dest, check=True, capture_output=True)
+            preprocessing_replay, = (dest / "_candidates").glob("*/数据预处理结果.xlsx")
+            book = openpyxl.load_workbook(preprocessing_replay, read_only=True, data_only=True)
+            try:
+                self.assertEqual(book["模型输入"]["C2"].value, 1.25)
+            finally:
+                book.close()
             locator, = (r for r in manifest["input_roles"] if r["scope"] == "Q1/primary")
             self.assertEqual(locator["path"], PREPROCESSED)
             subprocess.run([sys.executable, str(dest / PRIMARY), "--input", locator["role"] + "=" + locator["path"]],

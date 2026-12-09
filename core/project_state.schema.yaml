@@ -637,10 +637,6 @@ $defs:
       analysis_code: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       solution_workbook: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       result_analysis_workbook: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
-      robustness_workbook:
-        description: 旧项目兼容字段
-        type: string
-        pattern: '^[0-9a-fA-F]{64}$'
       matlab_script: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       plot_script: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       figure_bundle: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
@@ -699,7 +695,7 @@ $defs:
       report_sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
   artifact_layer:
     type: string
-    enum: [data, primary_code, analysis_code, solution_workbook, result_analysis_workbook, robustness_workbook, matlab_script, plot_script, figure_bundle, framework]
+    enum: [data, primary_code, analysis_code, solution_workbook, result_analysis_workbook, matlab_script, plot_script, figure_bundle, framework]
   proposition_entry:
     type: object
     additionalProperties: false
@@ -1776,7 +1772,6 @@ properties:
           enum: [pending, code_delivered, awaiting_user_execution, workbook_received, accepted, rejected, redo_required]
         solution_workbook: {type: string}
         result_analysis_workbook: {type: string}
-        robustness_workbook: {type: string, description: 旧项目兼容字段}
         result_quality_report: {type: string}
         result_analysis_report: {type: string}
         matlab_script: {type: string}

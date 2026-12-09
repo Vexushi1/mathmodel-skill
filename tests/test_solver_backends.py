@@ -130,12 +130,54 @@ class SolverBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "冲突"):
             STAGE.resolve_stage_code(self.root, "Q1", "primary", entry=entry)
 
-    def test_legacy_root_python_discovery_remains_readable(self):
-        path = self.root / "问题一求解.py"
-        path.write_text("x=1\n")
-        code = STAGE.resolve_stage_code(self.root, "Q1", "primary")
-        self.assertTrue(code.legacy)
-        self.assertEqual(STAGE.validate_stage_binding(self.root, {"code": path.name}, "primary"), [])
+    def test_root_python_stage_is_rejected_and_current_source_is_selected(self):
+        for stage, name in (("primary", "问题一求解.py"), ("analysis", "问题一结果深化分析.py")):
+            with self.subTest(stage=stage):
+                path = self.root / name
+                path.write_text("x=1\n")
+                with self.assertRaisesRegex(STAGE.StageCodeError, "根目录"):
+                    STAGE.resolve_stage_code(self.root, "Q1", stage)
+                field = "code" if stage == "primary" else "result_analysis_code"
+                with self.assertRaisesRegex(STAGE.StageCodeError, "退役"):
+                    STAGE.resolve_stage_code(self.root, "Q1", stage, entry={field: name})
+                current = self.root / "问题一求解" / name
+                current.parent.mkdir(exist_ok=True)
+                current.write_text("x=2\n")
+                selected = STAGE.resolve_stage_code(self.root, "Q1", stage)
+                self.assertEqual(selected.path, current)
+                self.assertEqual(path.read_text(), "x=1\n")
+
+    def test_planned_entry_rejects_retired_registration_before_code_exists(self):
+        before = set(self.root.rglob("*"))
+        for entry in ({"robustness_workbook": ""},
+                      {"artifact_hashes": {"robustness_workbook": "a" * 64}},
+                      {"solution_workbook": "结果数据表/问题一/问题一求解结果.xlsx"}):
+            with self.subTest(entry=entry), self.assertRaisesRegex(STAGE.StageCodeError, "退役"):
+                STAGE.planned_stage_code_path(self.root, "Q1", "primary", "python", entry=entry)
+        self.assertEqual(set(self.root.rglob("*")), before)
+        self.assertEqual(STAGE.planned_stage_code_path(self.root, "Q1", "primary", "python", entry={}),
+                         self.root / "问题一求解/问题一求解.py")
+
+    def test_accepted_analysis_binding_rejects_retired_directory_aliases(self):
+        paths = ("问题一求解/问题一结果深化分析.xlsx",
+                 "结果数据表/问题一/问题一结果深化分析.xlsx")
+        for relative in paths:
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            book = openpyxl.Workbook()
+            book.active.append(["数值", 27])
+            book.save(path)
+            book.close()
+        (self.root / "附件").mkdir()
+        for relative in (paths[0], paths[1], "附件/../" + paths[1]):
+            workbook = (self.root / relative).resolve()
+            entry = {"analysis_execution_status": "accepted", "result_analysis_status": "passed",
+                     "result_analysis_workbook": relative,
+                     "validated_artifact_hashes": {"result_analysis_workbook":
+                                                   hashlib.sha256(workbook.read_bytes()).hexdigest()}}
+            with self.subTest(relative=relative):
+                self.assertEqual(PREREQUISITES.accepted_analysis_workbook_matches(self.root, entry, workbook),
+                                 relative == paths[0])
 
     def test_fingerprint_is_order_independent_and_uses_raw_bytes(self):
         source = self.source(self.config())

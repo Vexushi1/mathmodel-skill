@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Canonical artifact-identity compatibility helpers for the staged v9 migration."""
+"""Artifact identity containers and current stage-name checks."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
+from pathlib import PurePath, PurePosixPath
+import posixpath
+import re
 from typing import Any
 
 LEGACY_PRIMARY_CODE_KEY = "model"
 PRIMARY_CODE_KEY = "primary_code"
 ANALYSIS_CODE_KEY = "analysis_code"
+ARTIFACT_PATH_FIELDS = (
+    "code", "result_analysis_code", "solution_workbook", "result_analysis_workbook",
+    "matlab_script", "plot_script", "result_analysis_report",
+)
 
 
 class ArtifactIdentityError(ValueError):
@@ -16,6 +23,63 @@ class ArtifactIdentityError(ValueError):
     def __init__(self, detail: str, *, field: str | None = None) -> None:
         self.field = field
         super().__init__(detail)
+
+
+def retired_stage_path_issue(relative: str, *, project_root: str | PurePath | None = None) -> str | None:
+    """Recognize retired output names; callers select artifact paths, never inputs."""
+    if not isinstance(relative, str) or not relative:
+        return None
+    raw = relative.replace("\\", "/")
+    for spelling in (raw, posixpath.normpath(raw)):
+        path = PurePosixPath(spelling)
+        if project_root is not None:
+            try:
+                path = path.relative_to(PurePosixPath(str(project_root).replace("\\", "/")))
+            except ValueError:
+                pass
+        parts = path.parts
+        if not parts:
+            continue
+        if parts[0] == "结果数据表":
+            return f"已退役阶段目录：{relative}；使用问题X求解/"
+        if len(parts) == 1 and re.fullmatch(r"问题[一二三四五六七八九十]+(?:求解|结果深化分析)\.py", parts[0]):
+            return f"已退役根目录数值入口：{relative}；放入问题X求解/"
+        if re.fullmatch(r"问题[一二三四五六七八九十]+敏感性与鲁棒性结果\.xlsx", parts[-1]):
+            return f"已退役工作簿名：{relative}；使用问题X结果深化分析.xlsx"
+    return None
+
+
+def validate_artifact_names(entry: Mapping[str, Any], *, scope: str,
+                            project_root: str | PurePath | None = None) -> None:
+    """Reject retired stage declarations without changing their values."""
+    field = f"{scope}.robustness_workbook"
+    if "robustness_workbook" in entry:
+        raise ArtifactIdentityError(f"{field}已退役；使用result_analysis_workbook", field=field)
+    for container in ("artifact_hashes", "validated_artifact_hashes"):
+        hashes = entry.get(container)
+        if isinstance(hashes, Mapping) and "robustness_workbook" in hashes:
+            field = f"{scope}.{container}.robustness_workbook"
+            raise ArtifactIdentityError(f"{field}已退役；使用result_analysis_workbook", field=field)
+    stale = entry.get("stale_layers")
+    if (isinstance(stale, (Sequence, Set)) and not isinstance(stale, (str, bytes))
+            and "robustness_workbook" in stale):
+        field = f"{scope}.stale_layers"
+        raise ArtifactIdentityError(f"{field}包含已退役层robustness_workbook", field=field)
+    for name in ARTIFACT_PATH_FIELDS:
+        issue = retired_stage_path_issue(entry.get(name), project_root=project_root)
+        if issue:
+            field = f"{scope}.{name}"
+            raise ArtifactIdentityError(f"{field}: {issue}", field=field)
+
+
+def validate_project_artifact_names(state: Mapping[str, Any], *,
+                                    project_root: str | PurePath | None = None) -> None:
+    """Check current artifact declarations independently of project format or recovery."""
+    subproblems = state.get("subproblems")
+    if isinstance(subproblems, Mapping):
+        for question, entry in subproblems.items():
+            if isinstance(entry, Mapping):
+                validate_artifact_names(entry, scope=f"subproblems.{question}", project_root=project_root)
 
 
 def _same_hash(left: Any, right: Any) -> bool:
@@ -30,6 +94,9 @@ def _hash_container(values: Any) -> dict[str, Any]:
     if any(not isinstance(key, str) or value is not None and not isinstance(value, str)
            for key, value in values.items()):
         raise ArtifactIdentityError("must contain string keys and string or null hash values")
+    if "robustness_workbook" in values:
+        raise ArtifactIdentityError("robustness_workbook已退役；使用result_analysis_workbook",
+                                    field="robustness_workbook")
     return dict(values)
 
 
@@ -40,18 +107,23 @@ def _stale_container(values: Any) -> Sequence[str] | Set[str]:
         raise ArtifactIdentityError("must be a sequence or set of layer names")
     if any(not isinstance(item, str) for item in values):
         raise ArtifactIdentityError("must contain string layer names")
+    if "robustness_workbook" in values:
+        raise ArtifactIdentityError("包含已退役层robustness_workbook")
     return values
 
 
-def validate_identity_container_shapes(entry: Mapping[str, Any], *, scope: str) -> None:
-    """Check consumed shapes without interpreting legacy/current alias conflicts."""
+def validate_identity_container_shapes(entry: Mapping[str, Any], *, scope: str,
+                                        project_root: str | PurePath | None = None) -> None:
+    """Check consumed container shapes and stage names; leave model aliases separate."""
     for field, check in (("artifact_hashes", _hash_container),
                          ("validated_artifact_hashes", _hash_container),
                          ("stale_layers", _stale_container)):
         try:
             check(entry.get(field))
         except ArtifactIdentityError as exc:
-            raise ArtifactIdentityError(f"{scope}.{field} {exc}", field=f"{scope}.{field}") from exc
+            location = f"{scope}.{field}" + (f".{exc.field}" if exc.field else "")
+            raise ArtifactIdentityError(f"{scope}.{field} {exc}", field=location) from exc
+    validate_artifact_names(entry, scope=scope, project_root=project_root)
 
 
 def normalize_artifact_hashes(
@@ -90,6 +162,10 @@ def normalize_stale_layers(values: Any) -> list[str]:
 
 def entry_alias_issues(entry: Mapping[str, Any], *, scope: str = "subproblem") -> list[str]:
     """Report contradictory legacy/canonical identities without treating aliases as current."""
+    try:
+        validate_artifact_names(entry, scope=scope)
+    except ArtifactIdentityError as exc:
+        return [str(exc)]
     issues: list[str] = []
     for field, fallback in (
         ("artifact_hashes", entry.get("model_hash")),
@@ -145,6 +221,7 @@ def canonicalize_entry_hashes(entry: dict[str, Any]) -> None:
     ``normalize_stale_layers`` for audit/migration diagnostics, but any active write must
     begin from canonical ``primary_code`` state.
     """
+    validate_artifact_names(entry, scope="subproblem")
     issues = active_alias_issues(entry)
     if issues:
         raise ArtifactIdentityError("active project write requires canonical artifact identity: " + "; ".join(issues))
