@@ -298,6 +298,7 @@ class ModelApprovalSemanticInvalidationTests(unittest.TestCase):
             (root / "state").mkdir()
             state_path = root / "state" / "project_state.yaml"
             state = {
+                "project": {"evidence_format": "2.0.0"},
                 "semantic_governance_version": "1.0.0",
                 "subproblems": {
                     "Q1": {

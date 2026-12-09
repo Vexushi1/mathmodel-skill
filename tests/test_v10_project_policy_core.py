@@ -95,7 +95,7 @@ class ProjectPolicyCoreTests(unittest.TestCase):
             folder.mkdir()
             script = folder / "问题一求解.py"
             config = {"solver_backend": "python", "stage": "primary", "problem_name": "问题一",
-                      "run_receipt_protocol_version": "1.1.0", "code_dependencies": []}
+                      "run_receipt_protocol_version": "2.0.0", "code_dependencies": []}
             script.write_text(f"RUN_CONFIG = {config!r}\n\ndef main():\n    return 0\n", encoding="utf-8")
             entry = {"code": "问题一求解/问题一求解.py",
                      "primary_code_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),

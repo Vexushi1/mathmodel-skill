@@ -755,7 +755,9 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     retired = _retired_script_path_issue(project_root, script)
     if retired:
         raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"script: {retired}", field="script")
-    script.resolve().relative_to(project_root.resolve())
+    project_root = project_root.resolve()
+    script = script.resolve()
+    script.relative_to(project_root)
     retired = ARTIFACT_IDENTITY.retired_stage_path_issue(config.get("expected_workbook"), project_root=project_root.resolve())
     if retired:
         raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"expected_workbook: {retired}", field="expected_workbook")

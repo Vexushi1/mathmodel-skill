@@ -112,7 +112,7 @@ class StageRun:
             code_sha256=self.code_hash, code_bundle_sha256=self.digest([self.code.relative_to(self.root).as_posix()]),
             solver_version=solver_version, actual_stop_reason=reason, repetitions_or_scenarios=count,
             grid_or_time_range="all declared inputs", fallback_used=False, platform=platform.platform())
-        for key in ("primary_quality_protocol_version", "primary_workbook_sha256", "ordinary_experiment_protocol_version", "ordinary_experiments"):
+        for key in ("primary_quality_protocol_version", "primary_workbook_sha256", "ordinary_experiment_protocol_version"):
             if key in config:
                 facts[key] = config[key]
         for key in ("allow_reduced_data", "allow_coarser_grid", "allow_shorter_horizon", "allow_fewer_repetitions", "allow_relaxed_tolerance", "allow_silent_solver_fallback"):
@@ -195,11 +195,17 @@ def execute_stage(repo: Path, root: Path, state: dict, source: str, config: dict
             raise AssertionError(issues)
     else:
         result = subprocess.run([sys.executable, "-B", str(repo / "scripts/validate_user_execution.py"),
-            str(root), "--workbook", str(root / config["expected_workbook"]), "--write"],
+            str(root), "--workbook", str(root / config["expected_workbook"]), "--write", "--strict"],
             capture_output=True, text=True, encoding="utf-8")
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
-    return yaml.safe_load(state_path.read_bytes())
+    accepted = yaml.safe_load(state_path.read_bytes())
+    entry = accepted["subproblems"]["Q1"]
+    status = "primary_execution_status" if stage == "primary" else "analysis_execution_status"
+    quality = "result_quality_status" if stage == "primary" else "result_analysis_status"
+    if entry.get(status) != "accepted" or entry.get(quality) != "passed":
+        raise AssertionError(f"The {stage} reading fixture did not pass its checkout's acceptance")
+    return accepted
 
 
 def bind_binary_project(repo: Path, root: Path, state: dict) -> dict:

@@ -138,18 +138,16 @@ class Sources:
                 commands.append(['python','scripts/validate_code_delivery.py',str(self.root),'--script',entry[field],
                                  '--stage',current,'--write','--strict'])
             if isinstance(entry.get(workbook),str):
-                commands.append(['python','scripts/validate_user_execution.py',str(self.root),'--workbook',entry[workbook],
+                candidate_path=f"_candidates/<run-id>/{Path(entry[workbook]).name}"
+                commands.append(['python','scripts/validate_user_execution.py',str(self.root),'--workbook',candidate_path,
                                  '--write','--strict'])
             steps.append({'question':question,'stage':current,'old_authority_sha256':old.get('authority_sha256'),
                 'current_authority_sha256':candidate.get('authority_sha256'),
                 'current_structure_status':report.get('structure_status','not_assessed'),
                 'observation_issues':report['issues'],'commands':commands,'commands_executed':False,
                 'prerequisites_before_commands': ([
-                    'After primary revalidation, explicitly reassess and record the Analysis Necessity Gate '
-                    'under the existing workflow before analysis delivery. Do not automatically restore its old reason.'
+                    '主结果重新验收后，按现有流程判定本问是否需要深化，并登记本次理由。'
                 ] if current=='analysis' else []),
                 'native_matlab_command_may_be_required':self.state.get('execution',{}).get('solver_backend')=='matlab',
-                'guidance':'Explicitly redeliver and revalidate using the original coordinators in dependency order. '
-                           'Unchanged source/input/workbook may reuse the same original receipt; only those gates decide. '
-                           'Changed execution evidence may require a real rerun. Do not delete policies or refresh old hashes.'})
+                'guidance':'依次重交付。将 <run-id> 换成原候选或本阶段重新运行返回的候选目录，再验收晋升。'})
         return steps

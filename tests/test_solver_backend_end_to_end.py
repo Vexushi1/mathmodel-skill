@@ -50,6 +50,7 @@ def load_module(name: str, relative: str):
 
 def reference_digest(root: Path, paths: list[str]) -> str:
     """Independent protocol reference used to compare MATLAB's byte-level output."""
+    root = Path(root).resolve()
     digest = hashlib.sha256()
     for relative in sorted(paths, key=lambda item: item.encode("utf-8")):
         digest.update(relative.encode("utf-8") + b"\0")
@@ -97,6 +98,7 @@ def verify_r2_answer_workbook(path: Path, scenario: str, *, submission_formats: 
 
 
 def instantiate(root: Path, stage: str, **updates) -> Path:
+    root = Path(root).resolve()
     name = "q1_solver.m" if stage == "primary" else "q1_analysis.m"
     extras = updates.pop("code_dependencies", [])
     code, config, dependencies = instantiate_stage(
@@ -109,12 +111,14 @@ def instantiate(root: Path, stage: str, **updates) -> Path:
 
 
 def stage_state(root: Path, stage: str, code: Path) -> dict:
+    root = Path(root).resolve()
     import stage_code
     config = stage_code.parse_stage_config(code)[1]
     return {"bundle_sha256": stage_code.stage_code_fingerprint(root, code, config["code_dependencies"])["bundle_sha256"]}
 
 
 def prepare_approved_primary_quality(root: Path) -> None:
+    root = Path(root).resolve()
     from tests.test_v900_semantic_identity_binding import framework, identity, structured_question
     from primary_quality_specification import normalize_specification, specification_sha256
 
@@ -152,6 +156,7 @@ def prepare_approved_primary_quality(root: Path) -> None:
 
 
 def prepare_execution_scale(root: Path) -> None:
+    root = Path(root).resolve()
     from execution_scale import normalize_scale_plan, scale_plan_sha256
 
     approved = root / "approved-primary-quality"
@@ -176,6 +181,7 @@ def prepare_execution_scale(root: Path) -> None:
 
 
 def prepare(root: Path) -> None:
+    root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     if (root / QUESTION / "问题一求解结果.xlsx").exists():
         raise ValueError("Use a fresh output directory; existing numerical results are not overwritten by preparation.")
@@ -254,6 +260,7 @@ end
 
 
 def prepare_preprocessed(root: Path) -> None:
+    root = Path(root).resolve()
     from tests.test_solver_backend_preprocessing import MODEL_ROLE, prepare_native_preprocessing
     state, digest = prepare_native_preprocessing(root)
     (root / "synthetic_fixture.json").write_text(json.dumps({
@@ -276,6 +283,7 @@ def prepare_preprocessed(root: Path) -> None:
 
 
 def verify(root: Path, stage: str) -> None:
+    root = Path(root).resolve()
     runtime_report = json.loads((root / f"{stage}_matlab_report.json").read_text(encoding="utf-8"))
     assert runtime_report["actual_matlab_execution"] is True and runtime_report["status"] == "passed"
     assert runtime_report["matlab_release"]
@@ -391,6 +399,7 @@ def verify(root: Path, stage: str) -> None:
 
 
 def verify_approved_primary_quality(root: Path, runtime_report: dict, receipt) -> None:
+    root = Path(root).resolve()
     project = root / "approved-primary-quality"
     workbook = project / QUESTION / "问题一求解结果.xlsx"
     candidate = Path(runtime_report["approved_primary_quality_workbook"]).resolve()
@@ -423,6 +432,7 @@ def verify_approved_primary_quality(root: Path, runtime_report: dict, receipt) -
 
 
 def verify_execution_scale(root: Path, runtime_report: dict, receipt) -> None:
+    root = Path(root).resolve()
     project = root / "execution-scale"
     workbook = project / QUESTION / "问题一求解结果.xlsx"
     candidate = Path(runtime_report["execution_scale_workbook"]).resolve()
@@ -455,6 +465,7 @@ def verify_execution_scale(root: Path, runtime_report: dict, receipt) -> None:
 
 
 def prepare_analysis(root: Path, *, tolerance: float | None = None) -> None:
+    root = Path(root).resolve()
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
     assert entry["primary_execution_status"] == "accepted"
@@ -474,11 +485,13 @@ def prepare_analysis(root: Path, *, tolerance: float | None = None) -> None:
 
 
 def require_synthetic_fixture(root: Path) -> None:
+    root = Path(root).resolve()
     marker = json.loads((root / "synthetic_fixture.json").read_text(encoding="utf-8"))
     assert marker["fixture"] == "solver_backend_native_v1" and marker["purpose"] == "repository_test"
 
 
 def prepare_negative_analysis(root: Path) -> None:
+    root = Path(root).resolve()
     require_synthetic_fixture(root)
     project = root / NEGATIVE_ANALYSIS
     for name in ("synthetic_fixture.json", "input.json", "state/project_state.yaml",
@@ -492,6 +505,7 @@ def prepare_negative_analysis(root: Path) -> None:
 
 
 def run_negative_analysis(root: Path, matlab_command: str) -> None:
+    root = Path(root).resolve()
     project = root / NEGATIVE_ANALYSIS
     require_synthetic_fixture(project)
     folder = project / QUESTION
@@ -513,13 +527,22 @@ def run_negative_analysis(root: Path, matlab_command: str) -> None:
     workbook = candidate
     state = yaml.safe_load((project / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]
+    primary_binding = dict(entry["solver_execution"]["primary"])
+    primary_validated = {key: entry["validated_artifact_hashes"][key]
+                         for key in ("primary_code", "solution_workbook", "data")}
     # The validator distinguishes a completed counterexample from an invalid receipt.
-    receipt = load_module("native_negative_receipt", "scripts/validate_user_execution.py")
     issues, _, state = promote_stage(project, candidate)
     entry = state["subproblems"]["Q1"]
     assert issues == ["存在核心结论未保持"], issues
     assert entry["analysis_execution_status"] == entry["result_analysis_status"] == "redo_required"
-    assert entry["primary_execution_status"] == "accepted"
+    assert entry["primary_execution_status"] == entry["result_quality_status"] == "pending"
+    assert entry["status"] == "designed" and state["project"]["current_phase"] == "solve_validate"
+    assert {key: entry["validated_artifact_hashes"][key] for key in primary_validated} == primary_validated
+    assert entry["solver_execution"]["primary"] == primary_binding
+    assert file_hash(primary) == baseline_hash
+    assert not (folder / "问题一结果深化分析.xlsx").exists()
+    original = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
+    assert original["subproblems"]["Q1"]["primary_execution_status"] == "accepted"
     with workbook.open("rb") as stream:
         book = openpyxl.load_workbook(stream, read_only=True, data_only=True)
         try:
@@ -528,10 +551,10 @@ def run_negative_analysis(root: Path, matlab_command: str) -> None:
             assert type(observed["SENS-Q1-CHANGE"][1]) in (int, float)
         finally:
             book.close()
-    save_state(project, state)
 
 
 def deliver(root: Path, stage: str, matlab_command: str) -> None:
+    root = Path(root).resolve()
     require_synthetic_fixture(root)
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
     entry = state["subproblems"]["Q1"]

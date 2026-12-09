@@ -104,14 +104,14 @@ class TestTooling(unittest.TestCase):
         }
         self.assertEqual(module.validate_framework_text(text, state=state), [])
 
-    def test_framework_validator_rejects_stale_solved_summary(self):
+    def test_framework_validator_rejects_stale_written_summary(self):
         module = load_module("validate_model_paper_framework_stale", ROOT / "scripts/validate_model_paper_framework.py")
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
         state = {
             "paper_framework": {"sync_status": "stale"},
             "subproblems": {
                 "Q1": {
-                    "status": "solved",
+                    "status": "written",
                     "framework_section": "### Q1：__QUESTION_NAME__",
                     "result_summary_status": "stale",
                     "result_summary_anchor": "",
