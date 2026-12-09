@@ -2,8 +2,8 @@
   "schema_version": 1,
   "registry": {
     "path": "core/rule_corpus_sources.yaml",
-    "git_blob_sha1": "e09c7a6f89dd324208fcfe9be33503abf91b9454",
-    "sha256": "28b6816ebe90561916045222a85e31d0e623af05f636658c4bbb8761edb6a58d"
+    "git_blob_sha1": "9178184a671715bcab995779c4b0225ee5952338",
+    "sha256": "f98a5936b53ec784159996dab5e9664094c523d6fcbfcf485ec0cd9687afca65"
   },
   "offsets": "zero-based half-open raw UTF-8 bytes; original file line numbers are one-based",
   "volumes": [
@@ -24,8 +24,8 @@
     },
     {
       "path": "core/full_reading/volumes/004.md",
-      "bytes": 8000,
-      "sha256": "6cfcd490b3ec22b0f8da55db1fe6b1192a2777dd01f8381a90af7d146d13bade"
+      "bytes": 8056,
+      "sha256": "52fb1388825c17baadb431232bf29e5581e3663df9d9994fb6339e462a9372b7"
     },
     {
       "path": "core/full_reading/volumes/005.md",
@@ -39,8 +39,8 @@
     },
     {
       "path": "core/full_reading/volumes/007.md",
-      "bytes": 10879,
-      "sha256": "ad3814d05accfa93937c3c9d636715cb5ed33f76087b5ef6d747aef20c6f66c0"
+      "bytes": 11044,
+      "sha256": "8bc59fe431e2f9c9eff37fefaeaa024c1788ce58945476500566c0b409ae55c5"
     }
   ],
   "sources": [
@@ -180,19 +180,19 @@
       "path": "modules/03_solve_validate.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5491,
-      "sha256": "afc8e17ba8f5aa4584ded2cba5b496a7093f4cc949273492b64a3d8d2026a32f",
-      "git_blob_sha1": "33cbcee405ee9ecf1b2f2d8bb4681cab290a2f84",
+      "bytes": 5547,
+      "sha256": "9e935a66a07ff7fbba1c93be57cd86d283117cb336ce3a2b445b30796186fcd1",
+      "git_blob_sha1": "250d64d80d80ae6e47f85b021394fa0a8663233b",
       "parts": [
         {
           "volume": "core/full_reading/volumes/004.md",
           "start": 0,
-          "end": 5491,
+          "end": 5547,
           "line_start": 1,
           "line_end": 39,
           "volume_start": 106,
-          "volume_end": 5597,
-          "sha256": "afc8e17ba8f5aa4584ded2cba5b496a7093f4cc949273492b64a3d8d2026a32f"
+          "volume_end": 5653,
+          "sha256": "9e935a66a07ff7fbba1c93be57cd86d283117cb336ce3a2b445b30796186fcd1"
         }
       ]
     },
@@ -200,9 +200,9 @@
       "path": "modules/03_result_analysis.md",
       "role": "conditional",
       "aliases": [],
-      "bytes": 7210,
-      "sha256": "69a13ee70ab522031740c823326e7dbaec9b20414dd815ec246880e24cf28652",
-      "git_blob_sha1": "fc16271df1ac2695e9ad0ad54bf1b8326b3a767c",
+      "bytes": 7198,
+      "sha256": "b100ccbb00f7a6b52b5d9436689b9c47e704744c41632d0e9184cecdbe1d685c",
+      "git_blob_sha1": "1c34c2c607f16e6c8d4f221a107c72dd5f5a5abb",
       "parts": [
         {
           "volume": "core/full_reading/volumes/004.md",
@@ -210,8 +210,8 @@
           "end": 1412,
           "line_start": 1,
           "line_end": 15,
-          "volume_start": 5703,
-          "volume_end": 7115,
+          "volume_start": 5759,
+          "volume_end": 7171,
           "sha256": "fd186d304dadafeec7374b7c94b22656032f4f8d0de6b23133720102531b0c12"
         },
         {
@@ -220,8 +220,8 @@
           "end": 3655,
           "line_start": 24,
           "line_end": 32,
-          "volume_start": 7225,
-          "volume_end": 8000,
+          "volume_start": 7281,
+          "volume_end": 8056,
           "sha256": "2ac1ea9a9517cc03e42a7b2678c1e7ba140dee3f376b923343702af9ceb942c5"
         }
       ]
@@ -250,9 +250,9 @@
       "path": "modules/05_writing/paper_writing_protocol.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 24960,
-      "sha256": "50a6fbc2a679e4f32b74bbf76ee3b006af84804640c084b7991693b13795a944",
-      "git_blob_sha1": "9c0caa2cae75780d3bf04ccaab9ba7c6bdc1eca5",
+      "bytes": 25125,
+      "sha256": "6e1b4d0f5161dd3c2517452e8bb33485fc793abf3e877d1761bf930a4435f683",
+      "git_blob_sha1": "847fe35d8fc111071e4bf146953fd1bb71fe12cd",
       "parts": [
         {
           "volume": "core/full_reading/volumes/005.md",
@@ -277,12 +277,12 @@
         {
           "volume": "core/full_reading/volumes/007.md",
           "start": 15875,
-          "end": 24960,
+          "end": 25125,
           "line_start": 113,
           "line_end": 159,
           "volume_start": 144,
-          "volume_end": 9229,
-          "sha256": "1bfd7e8ea39eff90d9d4333c73a1a084ffacdf2c30924e07c1da9494defeb442"
+          "volume_end": 9394,
+          "sha256": "43223eac51904ce1c625f4371d2f85184ddc3ef4f9a50c2410e02aaefe021988"
         }
       ]
     },
@@ -300,8 +300,8 @@
           "end": 1542,
           "line_start": 1,
           "line_end": 15,
-          "volume_start": 9337,
-          "volume_end": 10879,
+          "volume_start": 9502,
+          "volume_end": 11044,
           "sha256": "f65aa63aa700711f2c06bf604a5a2be11727584e5fae40f8eacd4eb01da120a0"
         }
       ]

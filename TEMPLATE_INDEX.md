@@ -4,14 +4,26 @@
 
 本索引仅覆盖活动 Skill；历史文件通过 `legacy/README.md` 追溯。
 
+- `templates/code/current/README.md`
+- `templates/code/current/analysis_comparison.py`
+- `templates/code/current/analysis_comparison_example.m`
+- `templates/code/current/hsk_stage_run.m`
+- `templates/code/current/preprocessing.py`
+- `templates/code/current/q1_analysis.m`
+- `templates/code/current/q1_analysis.py`
+- `templates/code/current/q1_solver.m`
+- `templates/code/current/q1_solver.py`
+- `templates/code/current/stage_run.py`
 - `templates/code/hsk_pipeline/README.md`
 - `templates/code/hsk_pipeline/__init__.py`
 - `templates/code/hsk_pipeline/main_pipeline.py`
 - `templates/code/hsk_pipeline/result_io.py`
+- `templates/code/hsk_pipeline/role_inputs.py`
 - `templates/code/hsk_pipeline/workbook_validation.py`
 - `templates/code/matlab/README.md`
 - `templates/code/matlab/analysis_comparison_example.m`
 - `templates/code/matlab/hsk_comparison_fit.m`
+- `templates/code/matlab/hsk_read_roles.m`
 - `templates/code/matlab/q1_analysis.m`
 - `templates/code/matlab/q1_solver.m`
 - `templates/code/requirements.txt`
