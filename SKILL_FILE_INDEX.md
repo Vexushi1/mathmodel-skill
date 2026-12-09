@@ -413,6 +413,7 @@
 - `tests/test_b2c_runtime_integration.py`
 - `tests/test_b2c_total_acceptance.py`
 - `tests/test_c2_submission_gate_integration.py`
+- `tests/test_candidate_workbook_transaction.py`
 - `tests/test_case_memory.py`
 - `tests/test_case_memory_generated.py`
 - `tests/test_case_memory_retrieval.py`
