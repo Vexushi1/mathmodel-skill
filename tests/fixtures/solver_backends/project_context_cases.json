@@ -1,0 +1,147 @@
+[
+  {
+    "name": "plain",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "quoted_crlf_bom",
+    "allowed": true,
+    "state_text": "﻿# current\r\nproject:\r\n  evidence_format: \"2.0.0\" # current marker\r\n  title: \"A: B\"\r\nsubproblems: {}\r\n"
+  },
+  {
+    "name": "ordinary_values",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: '2.0.0'\n  title: 'training set'\n  notes: >-\n    project:\n      evidence_format: 1.0.0\nsubproblems:\n  Q1:\n    capabilities: {}\n    empty: []\n    title: 'ordinary\n      multiline text'\n"
+  },
+  {
+    "name": "flow_value",
+    "allowed": true,
+    "state_text": "notes: [\n  \"project:\",\n  \"  evidence_format: 1.0.0\"\n]\nproject:\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "missing_marker",
+    "allowed": false,
+    "state_text": "project:\n  title: current\n"
+  },
+  {
+    "name": "old_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 1.4.0\n"
+  },
+  {
+    "name": "unknown_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 9.0.0\n"
+  },
+  {
+    "name": "duplicate_project",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nproject:\n  title: duplicate\n"
+  },
+  {
+    "name": "quoted_project",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n'project':\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "duplicate_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "quoted_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  \"evidence_format\": 1.0.0\n"
+  },
+  {
+    "name": "flow_project",
+    "allowed": false,
+    "state_text": "project: {evidence_format: 2.0.0}\n"
+  },
+  {
+    "name": "flow_root",
+    "allowed": false,
+    "state_text": "{project: {evidence_format: 2.0.0}}\n"
+  },
+  {
+    "name": "alias_project",
+    "allowed": false,
+    "state_text": "template: &current\n  evidence_format: 2.0.0\nproject: *current\n"
+  },
+  {
+    "name": "merged_project",
+    "allowed": false,
+    "state_text": "project:\n  <<: *old\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "tag_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: !!str 2.0.0\n"
+  },
+  {
+    "name": "multiple_documents",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n---\nproject:\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "nested_marker",
+    "allowed": false,
+    "state_text": "project:\n  metadata:\n    evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "block_fake_marker",
+    "allowed": false,
+    "state_text": "notes: |\n  project:\n    evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "quoted_fake_marker",
+    "allowed": false,
+    "state_text": "notes: \"\nproject:\n  evidence_format: 2.0.0\n\"\n"
+  },
+  {
+    "name": "flow_fake_marker",
+    "allowed": false,
+    "state_text": "notes: [\nproject:\n  evidence_format: 2.0.0\n]\n"
+  },
+  {
+    "name": "mixed_indent",
+    "allowed": false,
+    "state_text": "project:\n    evidence_format: 1.0.0\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "unclosed_value",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nnotes: \"unclosed\n"
+  },
+  {
+    "name": "bare_cr",
+    "allowed": false,
+    "state_text": "project:\r  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "tab_indent",
+    "allowed": false,
+    "state_text": "project:\n\tevidence_format: 2.0.0\n"
+  },
+  {
+    "name": "indentless_lists",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  objectives:\n  - explanation\n  - optimization\nrisks:\n- known risk\n"
+  },
+  {
+    "name": "project_as_sequence",
+    "allowed": false,
+    "state_text": "project:\n- evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "marker_as_sequence",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format:\n  - 2.0.0\n"
+  },
+  {
+    "name": "unattached_project_sequence",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  - unbound\n"
+  }
+]

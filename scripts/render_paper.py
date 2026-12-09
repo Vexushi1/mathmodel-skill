@@ -19,7 +19,8 @@ from typing import Any, Mapping
 import yaml
 
 from audit_latex_project import audit_project, discover_tex_graph, flatten_tex, write_audit_report
-from latex_delivery import write_compile_report
+from latex_delivery import require_paper_write, write_compile_report
+from project_transaction import ProjectTransactionError
 from prepare_cumcm_class import patch_cumcm_class
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -211,7 +212,10 @@ def compile_project(
     engine_override: str | None,
     bibliography_override: str | None,
     runs_override: int | None,
+    *,
+    template_smoke: bool = False,
 ) -> list[str]:
+    require_paper_write(main, template_smoke=template_smoke)
     engine = engine_override or str(config.get("engine", "xelatex"))
     bibliography = bibliography_override or str(config.get("bibliography", "none"))
     sequence = [str(step) for step in config.get("sequence", [])]
@@ -250,6 +254,7 @@ def compile_project(
 
 
 def create_audit_attestation(project: Path, main_tex: Path, *, template_smoke: bool) -> Path:
+    require_paper_write(main_tex, template_smoke=template_smoke)
     framework = None if template_smoke else project.parent / "模型论文框架.md"
     if not template_smoke and not framework.is_file():
         raise SystemExit(f"formal LaTeX compile requires current framework: {framework}")
@@ -309,6 +314,10 @@ def main() -> int:
         raise SystemExit("--profile and --competition select different compile profiles")
     profile_name = explicit or legacy_alias
     main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
+    try:
+        require_paper_write(main_tex, template_smoke=args.template_smoke)
+    except ProjectTransactionError as exc:
+        raise SystemExit(str(exc)) from exc
     profile_name = profile_name or infer_profile(main_tex, profiles)
     profile_config = profiles[profile_name]
     validate_profile_identity(main_tex, profile_name, profile_config)
@@ -327,7 +336,8 @@ def main() -> int:
     if args.attest_existing:
         sequence = [str(step) for step in profile_config.get("sequence", [])]
     else:
-        sequence = compile_project(project, main_tex, profile_config, args.engine, bibliography, args.runs)
+        sequence = compile_project(project, main_tex, profile_config, args.engine, bibliography, args.runs,
+                                   template_smoke=args.template_smoke)
 
     report = write_compile_report(
         project=project,

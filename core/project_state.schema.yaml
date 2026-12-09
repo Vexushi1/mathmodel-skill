@@ -1540,7 +1540,7 @@ properties:
   project:
     type: object
     additionalProperties: false
-    required: [competition, problem, current_phase]
+    required: [competition, problem, current_phase, evidence_format]
     properties:
       competition: {type: string, minLength: 1}
       evidence_format: {const: 2.0.0}
@@ -1870,10 +1870,9 @@ properties:
         required: [claim_consumption_policy]
         properties:
           claim_consumption_policy:
-            required: [protocol_version, mode, paper_source]
+            required: [protocol_version, paper_source]
             properties:
-              protocol_version: {const: 1.5.0}
-              mode: {const: enforce_selected_paper_claim_chain}
+              protocol_version: {enum: [1.5.0, 2.0.0]}
               paper_source:
                 required: [format]
                 properties:

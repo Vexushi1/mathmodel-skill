@@ -59,6 +59,7 @@ def build_three_question_project(root: Path) -> tuple[Path, Path]:
         sections.append(section)
 
     state["project"] = {
+        "evidence_format": "2.0.0",
         "competition": "CUMCM",
         "problem": "A",
         "current_phase": "solve_validate",

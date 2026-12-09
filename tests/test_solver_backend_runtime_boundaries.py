@@ -16,6 +16,8 @@ from resolve_runtime import resolve_runtime
 import validate_user_execution as RECEIPT
 from tests import test_solver_backends as fixtures
 from tests.test_solver_backend_runtime_resume import canonical_primary_project, legacy_primary_project
+from tests import test_user_execution_contract as execution
+from tests.current_receipt_fixture import load_state
 
 
 class StageRecoveryTests(unittest.TestCase):
@@ -34,10 +36,10 @@ class StageRecoveryTests(unittest.TestCase):
                         self.assertEqual(plan["solver_backend"]["stage"], "primary")
                         self.assertEqual(plan["solver_backend"]["resolved"], primary)
                         self.assertEqual(plan["assurance"]["status"], "review_required" if requested == analysis else "pass")
-                        expected = "templates/code/matlab/q1_solver.m" if primary == "matlab" else "templates/code/starter/README.md"
+                        expected = "templates/code/current/q1_solver.m" if primary == "matlab" else "templates/code/current/q1_solver.py"
                         self.assertIn(expected, plan["templates"])
                         self.assertIn(expected, {r["path"] for r in plan["reading_plan"]["read_now"]})
-                        self.assertNotIn("templates/code/matlab/q1_analysis.m", plan["templates"])
+                        self.assertNotIn("templates/code/current/q1_analysis.m", plan["templates"])
                         self.assertEqual(before, path.read_bytes())
 
     def test_legacy_primary_recovery_requires_project_migration(self):
@@ -58,22 +60,14 @@ class StageRecoveryTests(unittest.TestCase):
 
 class ReturnedWorkbookPathTests(unittest.TestCase):
     def fixture(self, root):
-        fixture = fixtures.SolverBackendTests()
-        fixture.root = root
-        (root / "问题一求解").mkdir(parents=True)
-        config = fixture.config()
-        source = fixture.source(config)
-        entry = fixture.entry(source, config)
-        state = fixture.state(entry)
-        state["execution"] = {"solver_backend": "python",
-                              "solver_backend_selection_reason": "Synthetic whole-problem review"}
-        selection = state["subproblems"]["Q1"]["solver_execution"]["primary"]
-        selection.pop("backend", None)
-        selection.pop("selection_reason", None)
-        (root / "state/project_state.yaml").write_text(
-            yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-        book = fixture.primary_workbook(source, config, entry["solver_execution"]["primary"]["bundle_sha256"])
-        return book, state
+        root.mkdir(parents=True, exist_ok=True)
+        fixture = execution.UserExecutionContractTests()
+        source = fixture.make_project(root)
+        issues, config = execution.CODE.validate_script(root, source, "primary")
+        self.assertEqual(issues, [])
+        execution.CODE.update_state(root, config, source)
+        book = fixture.make_primary_workbook(root, source)
+        return book, load_state(root)
 
     def run_cli(self, root, workbook, *, write=False):
         command = [sys.executable, str(ROOT / "scripts/validate_user_execution.py"), str(root),
@@ -91,7 +85,8 @@ class ReturnedWorkbookPathTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             entry = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))["subproblems"]["Q1"]
             self.assertEqual(entry["primary_execution_status"], "accepted")
-            self.assertEqual(entry["solution_workbook"], book.relative_to(root).as_posix())
+            self.assertEqual(entry["solution_workbook"], "问题一求解/问题一求解结果.xlsx")
+            self.assertEqual((root / entry["solution_workbook"]).read_bytes(), book.read_bytes())
 
     @unittest.skipUnless(os.name == "nt", "Windows 8.3 path identity")
     def test_windows_short_absolute_workbook_acceptance_and_write(self):
@@ -110,7 +105,7 @@ class ReturnedWorkbookPathTests(unittest.TestCase):
                         result = self.run_cli(project, short_book, write=write)
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                         self.assertNotIn("Traceback", result.stderr)
-            self.assertEqual(RECEIPT.validate_one(root, short_book, deepcopy(state), True), [])
+            self.assertEqual(RECEIPT.promote_candidate(root, short_book, write=True), [])
 
     def test_outside_workbook_is_rejected_without_read_or_state_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -88,14 +88,15 @@ class RetiredArtifactWriteBoundaryTests(unittest.TestCase):
                 fixture = fixtures.UserExecutionContractTests()
                 code = fixture.make_project(root)
                 config = fixture.config("primary", target)
+                config["expected_workbook"] = target
                 fixture.write_code(code, config)
                 issues, _ = fixtures.CODE.validate_script(root, code, "primary")
-                self.assertTrue(any("expected_workbook" in issue and "已退役" in issue for issue in issues), issues)
+                self.assertTrue(any("expected_workbook" in issue for issue in issues), issues)
                 prepare_transaction(root, fixture.read_state(root))
                 for supplied in (config, fixture.config("primary", "问题一求解结果.xlsx")):
                     with self.subTest(supplied=supplied["expected_workbook"]):
                         before = tree_bytes(root)
-                        with self.assertRaisesRegex(artifact_identity.ArtifactIdentityError, "expected_workbook"):
+                        with self.assertRaisesRegex(ValueError, "expected_workbook|实际阶段源码配置"):
                             fixtures.CODE.update_state(root, supplied, code)
                         self.assertEqual(tree_bytes(root), before)
 
@@ -128,14 +129,15 @@ class RetiredArtifactWriteBoundaryTests(unittest.TestCase):
                 retired.parent.mkdir(parents=True)
                 retired.write_bytes(workbook.read_bytes())
                 state = fixture.read_state(root)
+                prepare_transaction(root, state)
                 state["subproblems"]["Q1"]["result_analysis_workbook"] = str(retired)
                 fixture.write_state(root, state)
-                prepare_transaction(root, state)
                 before = tree_bytes(root)
                 if writer == "receipt":
                     result = run_cli("validate_user_execution.py", root, "--workbook", workbook, "--strict", "--write")
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("已退役", result.stdout + result.stderr)
+                    self.assertTrue(any(message in result.stdout + result.stderr
+                                    for message in ("已退役", "recovery_required")), result.stdout + result.stderr)
                 else:
                     with self.assertRaisesRegex(artifact_identity.ArtifactIdentityError, "已退役"):
                         if writer == "loader":
@@ -177,7 +179,8 @@ class RetiredArtifactWriteBoundaryTests(unittest.TestCase):
                         self.assertEqual(state, original)
                     result = run_cli("validate_user_execution.py", root, "--workbook", retired_workbook, "--strict", "--write")
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("已退役", result.stdout + result.stderr)
+                    self.assertTrue(any(message in result.stdout + result.stderr
+                                    for message in ("已退役", "recovery_required")), result.stdout + result.stderr)
                 self.assertEqual(tree_bytes(root), before)
 
     def test_project_root_named_like_a_stage_does_not_qualify_a_root_script(self):
@@ -214,7 +217,8 @@ class RetiredArtifactWriteBoundaryTests(unittest.TestCase):
                 before = tree_bytes(root)
                 result = run_cli("validate_user_execution.py", root, "--workbook", retired, "--strict", "--write")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("已退役", result.stdout + result.stderr)
+                self.assertTrue(any(message in result.stdout + result.stderr
+                                    for message in ("已退役", "recovery_required")), result.stdout + result.stderr)
                 self.assertEqual(tree_bytes(root), before)
 
     def test_direct_receipt_api_keeps_supplied_old_state_unchanged(self):

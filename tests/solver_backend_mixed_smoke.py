@@ -6,32 +6,40 @@ the native MATLAB project; it never substitutes for MATLAB numerical execution.
 from __future__ import annotations
 
 import argparse
-import ast
 from copy import deepcopy
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 
 import openpyxl
 import yaml
 
-from test_solver_backend_end_to_end import (
-    ROOT, QUESTION, CONFIG, file_hash, load_module,
-    reference_digest, save_state, result_io, check_ordinary_experiments,
+ROOT = Path(__file__).resolve().parents[1]
+for path in (ROOT, ROOT / "scripts"):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+from tests.test_solver_backend_end_to_end import (
+    QUESTION, file_hash, load_module, save_state, result_io, check_ordinary_experiments,
 )
+
+from tests.current_receipt_fixture import (deliver_stage, instantiate_stage, load_state, promote_stage, run_python_stage)
+
+MODEL = {"role": "model", "kind": "raw", "format": "bytes"}
+UPSTREAM = {"role": "upstream", "kind": "raw", "format": "xlsx", "sheet": "核心指标", "keys": ["指标"],
+            "fields": [{"name": "指标", "type": "text", "unit": "1"}, {"name": "数值", "type": "number", "unit": "1"}]}
 
 
 def accept(root: Path, question: str, backend: str, expected: float) -> None:
     receipt = load_module("mixed_smoke_receipt", "scripts/validate_user_execution.py")
     state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
-    workbook = root / f"{question}求解" / f"{question}求解结果.xlsx"
-    result_io.validate_workbook_file(workbook, "solution", capabilities={"requires_equilibrium_residual": True})
-    config, issues = receipt.configuration_map(workbook)
+    candidate, = (root / "_candidates").glob(f"*/{question}求解结果.xlsx")
+    result_io.validate_workbook_file(candidate, "solution", capabilities={"requires_equilibrium_residual": True})
+    config, issues = receipt.configuration_map(candidate)
     assert issues == [], issues
-    assert config["solver_backend"] == backend and config["run_receipt_version"] == "1.1.0"
-    issues = receipt.validate_one(root, workbook, state, True)
+    assert config["solver_backend"] == backend and config["run_receipt_version"] == "2.0.0"
+    issues, workbook, state = promote_stage(root, candidate)
     assert issues == [], issues
     book = openpyxl.load_workbook(workbook, data_only=True)
     try:
@@ -43,9 +51,9 @@ def accept(root: Path, question: str, backend: str, expected: float) -> None:
 
 
 def register(root: Path, question: str, code: Path, backend: str, paths: list[str]) -> None:
-    path = root / "state/project_state.yaml"
-    state = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {
-        "project": {"competition": "test", "problem": "synthetic", "current_phase": "solve_validate"},
+    state = load_state(root) if (root / "state/project_state.yaml").exists() else {
+        "project": {"evidence_format": "2.0.0", "competition": "test", "problem": "synthetic", "current_phase": "solve_validate"},
+        "data": {"sources": [{"name": "model", "path": "input.json", "role": "raw input"}], "active_source_mode": "raw"},
         "preprocessing": {"decision": "not_needed", "status": "not_applicable", "quality_status": "not_applicable"},
         "subproblems": {},
     }
@@ -56,36 +64,39 @@ def register(root: Path, question: str, code: Path, backend: str, paths: list[st
     execution.setdefault("solver_backend", backend)
     execution.setdefault("solver_backend_selection_reason", "Whole-project numerical smoke requirements reviewed")
     key = "Q1" if question == "问题一" else "Q2"
-    relative = code.relative_to(root).as_posix()
-    state["subproblems"][key] = {
+    entry = state.setdefault("subproblems", {}).setdefault(key, {})
+    defaults = {
         "status": "designed", "selected_model": "a*x=b", "capabilities": {"requires_equilibrium_residual": True},
-        "code": relative, "primary_code_sha256": file_hash(code), "data_hash": reference_digest(root, paths),
         "result_quality_status": "pending", "result_analysis_status": "pending",
-        "primary_execution_status": "awaiting_user_execution",
-        "solver_execution": {"primary": {"bundle_sha256": reference_digest(root, [relative])}},
     }
+    for field, value in defaults.items():
+        entry.setdefault(field, value)
+    sources = state.setdefault("data", {}).setdefault("sources", [])
+    if not any(row["name"] == "model" for row in sources):
+        sources.append({"name": "model", "path": "input.json", "role": "raw input"})
+    if key == "Q2":
+        if not any(row["name"] == "upstream" for row in sources):
+            sources.append({"name": "upstream", "path": f"{QUESTION}/问题一求解结果.xlsx", "role": "accepted Q1 result"})
     save_state(root, state)
+    deliver_stage(root, code)
 
 
 def python_primary(root: Path, question: str, upstream: bool) -> None:
-    paths = [f"{QUESTION}/问题一求解结果.xlsx"] if upstream else ["input.json"]
-    folder = root / f"{question}求解"
-    folder.mkdir(parents=True, exist_ok=True)
-    config = dict(stage="primary", problem_name=question, solver_backend="python", data_paths=paths,
-                  data_sha256=reference_digest(root, paths), solver="scalar_division", random_seed=2026,
-                  tolerance=1e-10, iteration_or_time_limit="direct", expected_workbook=f"{folder.name}/{question}求解结果.xlsx",
-                  run_receipt_protocol_version="1.1.0", primary_quality_protocol_version="1.0.0",
-                  code_dependencies=[], input_mode="upstream" if upstream else "json")
-    source = (ROOT / "tests/fixtures/solver_backends/python_primary.py").read_text(encoding="utf-8")
-    source = source.replace("RUN_CONFIG = {}", "RUN_CONFIG = " + repr(config), 1)
-    ast.parse(source)
-    code = folder / f"{question}求解.py"
-    code.write_text(source, encoding="utf-8", newline="\n")
-    (root / "requirements.txt").write_text("openpyxl>=3.1\n", encoding="utf-8")
+    config = dict(stage="primary", problem_name=question, solver_backend="python",
+                  input_roles=[MODEL, UPSTREAM] if upstream else [MODEL], solver="scalar_division", random_seed=2026,
+                  tolerance=1e-10, iteration_or_time_limit="direct", expected_workbook=f"{question}求解/{question}求解结果.xlsx",
+                  run_receipt_protocol_version="2.0.0")
+    code, _, _ = instantiate_stage(root, ROOT / "tests/fixtures/solver_backends/python_primary.py",
+        f"{question}求解/{question}求解.py", updates=config)
+    (root / "requirements.txt").write_text("openpyxl>=3.1\npandas>=2.0\n", encoding="utf-8")
+    paths = ["input.json", f"{QUESTION}/问题一求解结果.xlsx"] if upstream else ["input.json"]
     register(root, question, code, "python", paths)
-    process = subprocess.run([sys.executable, str(code)], cwd=root, capture_output=True, text=True, check=True)
-    report = json.loads(process.stdout)
-    assert report["actual_python_execution"] and report["status"] == "passed"
+    bindings = {"model": root / "input.json"}
+    if upstream:
+        bindings["upstream"] = root / QUESTION / "问题一求解结果.xlsx"
+    candidate = run_python_stage(root, code, bindings)
+    report = {"actual_python_execution": True, "status": "passed", "answer": 1.5 if upstream else 3,
+              "candidate": candidate.relative_to(root).as_posix(), "code_sha256": file_hash(code)}
     (root / f"{question}_python_report.json").write_text(json.dumps(report), encoding="utf-8")
     accept(root, question, "python", 1.5 if upstream else 3)
 
@@ -99,17 +110,12 @@ def python_analysis(root: Path) -> None:
     entry.update(result_analysis_requirement_reason="Check the declared coefficient range",
                  analysis_methods=["参数敏感性"])
     save_state(root, state)
-    template = ROOT / "templates/code/starter/q1_analysis.py"
-    source = template.read_text(encoding="utf-8").replace("__DATA_SHA256__", reference_digest(root, ["input.json"]))
-    source = source.replace("__ACCEPTED_PRIMARY_SHA256__", file_hash(primary))
-    code = root / QUESTION / "问题一结果深化分析.py"
-    code.write_text(source, encoding="utf-8", newline="\n")
-    delivery = load_module("same_backend_analysis_delivery", "scripts/validate_code_delivery.py")
-    issues, parsed = delivery.validate_script(root, code, "analysis")
-    assert issues == [], issues
-    delivery.update_state(root, parsed, code)
-    subprocess.run([sys.executable, str(code)], cwd=root, capture_output=True, text=True, check=True)
-    workbook = root / QUESTION / "问题一结果深化分析.xlsx"
+    code, parsed, _ = instantiate_stage(root, ROOT / "templates/code/current/q1_analysis.py",
+        QUESTION + "/问题一结果深化分析.py", updates={"primary_workbook_sha256": file_hash(primary)})
+    deliver_stage(root, code)
+    candidate = run_python_stage(root, code, {"model": root / "input.json"})
+    issues, workbook, state = promote_stage(root, candidate)
+    assert not issues, issues
     result_io.validate_workbook_file(workbook, "result_analysis", analysis_methods=["参数敏感性"],
                                      ordinary_experiments=parsed["ordinary_experiments"])
     book = openpyxl.load_workbook(workbook, read_only=True, data_only=True)
@@ -129,28 +135,13 @@ def python_analysis(root: Path) -> None:
 
 
 def matlab_downstream(root: Path, *, register_code: bool = True) -> Path:
-    source = (ROOT / "templates/code/matlab/q1_solver.m").read_text(encoding="utf-8")
-    source = source.replace("q1_solver()", "q2_solver()", 1)
-    match = CONFIG.search(source)
-    config = json.loads(match.group(1))
-    paths = ["input.json", f"{QUESTION}/问题一求解结果.xlsx"]
-    config.update(problem_name="问题二", data_paths=paths, data_sha256=reference_digest(root, paths),
-                  expected_workbook="问题二求解/问题二求解结果.xlsx")
-    literal = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
-    source = source[:match.start(1)] + literal + source[match.end(1):]
-    needle = "validateattributes(input.coefficient,"
-    native_read = '''upstream = readcell(project_path(root, RUN_CONFIG.data_paths{2}), 'Sheet', '核心指标');
-row = find(string(upstream(:, 1)) == "解");
-assert(isscalar(row), 'HSK:Upstream', 'One upstream accepted solution is required.');
-input.right_hand_side = upstream{row, 2};
-'''
-    source = source.replace(needle, native_read + needle, 1)
-    folder = root / "问题二求解"
-    folder.mkdir(exist_ok=True)
-    code = folder / "q2_solver.m"
+    code, _, _ = instantiate_stage(root, ROOT / "templates/code/current/q1_solver.m", "问题二求解/q2_solver.m",
+        updates={"problem_name": "问题二", "input_roles": [MODEL, UPSTREAM],
+                 "expected_workbook": "问题二求解/问题二求解结果.xlsx"})
+    source = code.read_text(encoding="utf-8").replace("q1_solver(bindings)", "q2_solver(bindings)", 1)
     code.write_text(source, encoding="utf-8", newline="\n")
     if register_code:
-        register(root, "问题二", code, "matlab", paths)
+        register(root, "问题二", code, "matlab", ["input.json", f"{QUESTION}/问题一求解结果.xlsx"])
     return code
 
 
@@ -245,7 +236,7 @@ def verify(project: Path) -> None:
         "Python project: accepted Q1 -> real Q2 = 1.5 and required Q1 analysis = [4,3,2]",
         "MATLAB project: accepted Q1 -> native Q2 = 1.5 and native Q1 analysis = [4,3,2]",
         "Python project rejects opposite MATLAB Q2 delivery and mixed Q2 history even when checking Q1"],
-        "common_receipt_version": "1.1.0", "matlab_release": report["matlab_release"]}), encoding="utf-8")
+        "common_receipt_version": "2.0.0", "matlab_release": report["matlab_release"]}), encoding="utf-8")
 
 
 if __name__ == "__main__":

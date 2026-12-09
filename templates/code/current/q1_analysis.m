@@ -13,7 +13,7 @@ row = find(string(raw(:, keyColumn)) == "解");
 assert(isscalar(row), 'HSK:Primary', 'The accepted primary solution must have one record.');
 baseline = raw{row, valueColumn};
 validateattributes(baseline, {'numeric'}, {'real','finite','scalar'});
-input = jsondecode(native2unicode(stage.inputs.model(:).','UTF-8'));
+input = model_input(stage.inputs);
 validateattributes(input.right_hand_side, {'numeric'}, {'real','finite','scalar'});
 coefficients = input.sensitivity_coefficients(:);
 validateattributes(coefficients, {'numeric'}, {'real','finite','vector','nonzero'});
@@ -38,6 +38,20 @@ if scaleEnabled
 end
 stage.finish(sheets);
 workbook = stage.output;
+end
+
+function input = model_input(inputs)
+if istable(inputs.model)
+    assert(height(inputs.model) == 1,'HSK:ModelInput','Expected one model-input row.');
+    input = table2struct(inputs.model);
+    input.sensitivity_coefficients = jsondecode(char(string(input.sensitivity_coefficients)));
+else
+    input = jsondecode(native2unicode(inputs.model(:).','UTF-8'));
+end
+if isfield(inputs,'constraints')
+    auxiliary = jsondecode(native2unicode(inputs.constraints(:).','UTF-8'));
+    input.right_hand_side = input.right_hand_side + auxiliary.right_hand_side_offset;
+end
 end
 
 function sheets = ordinary_experiment_tables(config, baseCoefficient, baseline, coefficients, values)

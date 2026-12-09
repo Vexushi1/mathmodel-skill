@@ -42,15 +42,7 @@ def _capture_path(root: Path, relative: str, observed: dict[str, str | None]) ->
 
 
 def _dependency_input_paths(root, config, state):
-    if config.get("run_receipt_protocol_version") == "2.0.0":
-        return STAGE_INPUTS.declared_role_paths(root, config, state)
-    # Pin sources even in legacy configs whose validation is still pending.
-    names = []
-    for field in ("data_paths", "auxiliary_data_paths"):
-        paths = config.get(field)
-        if isinstance(paths, list):
-            names.extend(p for p in paths if isinstance(p, str) and p.strip())
-    return names
+    return STAGE_INPUTS.declared_role_paths(root, config, state)
 
 
 def _capture_stage_inputs(
@@ -63,12 +55,10 @@ def _capture_stage_inputs(
     try:
         _, config = STAGE_CODE.parse_stage_config(path)
     except (OSError, ValueError, SyntaxError, TypeError):
-        return  # A malformed legacy/current entry is adjudicated by Runtime Assurance.
+        return  # Runtime Assurance diagnoses a malformed entry.
     if not isinstance(config, Mapping):
         return
-    # code_dependencies use structured {path, sha256} entries, unlike
-    # data_paths and auxiliary_data_paths. Pin their original bytes before
-    # Runtime Assurance qualifies the source bundle; never hash them late.
+    # Pin helper bytes before Runtime Assurance qualifies the source bundle.
     helpers = config.get("code_dependencies") or []
     if not isinstance(helpers, list):
         raise ValueError("upstream code_dependencies must be a list of path/sha256 mappings")
@@ -290,44 +280,15 @@ def inspect(
                         )
             elif kind == "data":
                 preprocessing = state.get("preprocessing") or {}
-                if (config or {}).get("run_receipt_protocol_version") == "2.0.0":
-                    reason = _role_data_edge(root, state, upstream, config, observed)
+                if not isinstance(config, Mapping):
+                    reason = "downstream input roles are missing"
+                else:
+                    from execution_protocol import current_format_issues
+                    format_issues = current_format_issues(config)
+                    reason = "; ".join(format_issues) if format_issues else _role_data_edge(root, state, upstream, config, observed)
                     if (preprocessing.get("decision") == "project_level"
                             and "preprocessing_workbook" not in source(upstream)["verified_artifacts"]):
                         reason = "shared project preprocessing workbook is not accepted/current"
-                elif preprocessing.get("decision") == "project_level":
-                    current_preprocessing = source(upstream)["verified_artifacts"]
-                    if "preprocessing_workbook" not in current_preprocessing:
-                        reason = "shared project preprocessing workbook is not accepted/current"
-                    elif not isinstance(config, Mapping) or (
-                        config.get("data_identity_mode") != "preprocessing_workbook"
-                    ):
-                        reason = "downstream must bind accepted project-level preprocessing workbook"
-                    else:
-                        configured = config.get("data_paths")
-                        workbook = preprocessing.get("workbook") or "数据预处理/数据预处理结果.xlsx"
-                        if not isinstance(configured, list) or configured != [workbook]:
-                            reason = "downstream data_paths does not bind the accepted preprocessing workbook"
-                else:
-                    entry = entries[upstream]
-                    declared = entry.get("data_hash") or entry.get("validated_data_hash")
-                    configured = (config or {}).get("data_paths")
-                    source_rows = (state.get("data") or {}).get("sources") or []
-                    if (not isinstance(configured, list) or not isinstance(declared, str)
-                            or declared.lower() != str((config or {}).get("data_sha256", "")).lower()):
-                        reason = "raw upstream data identity is not bound to downstream input"
-                    else:
-                        raw = {str(row.get("path")): row for row in source_rows
-                               if isinstance(row, Mapping) and row.get("sha256")}
-                        if not configured or any(path not in raw for path in configured):
-                            reason = "raw upstream data paths lack registered source provenance"
-                        else:
-                            for relative in configured:
-                                source_path = (root / relative).resolve()
-                                if (not source_path.is_relative_to(root) or not source_path.is_file()
-                                        or STAGE_INPUTS.sha256_file(source_path) != raw[relative]["sha256"]):
-                                    reason = "registered raw data source changed or is unavailable"
-                                    break
             checked.append({"question": target, "upstream": upstream, "kind": kind,
                             "status": "blocked" if reason else "verified",
                             **({"reason": reason} if reason else {})})

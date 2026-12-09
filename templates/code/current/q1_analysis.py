@@ -1,4 +1,8 @@
 """Solve the frozen sensitivity experiment using the accepted primary workbook."""
+import sys
+
+sys.dont_write_bytecode = True
+
 from io import BytesIO
 import json
 import math
@@ -60,7 +64,10 @@ def model_inputs(snapshot, config):
     grid = [number(value) for value in row["sensitivity_coefficients"]]
     if not coefficient or not grid or 0 in grid or len(grid) != config["iteration_or_time_limit"]:
         raise ValueError("Use all declared nonzero coefficient scenarios and a nonzero baseline coefficient")
-    return coefficient, number(row["right_hand_side"]), grid
+    rhs = number(row["right_hand_side"])
+    if "constraints" in snapshot.values:
+        rhs += number(json.loads(snapshot.values["constraints"])["right_hand_side_offset"])
+    return coefficient, number(rhs), grid
 
 
 def analysis_tables(config, coefficient, baseline, grid, values):

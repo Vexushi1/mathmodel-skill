@@ -9,7 +9,9 @@ import unittest
 import yaml
 import openpyxl
 
-import test_user_execution_contract as fixtures
+from tests import test_user_execution_contract as fixtures
+from tests.current_receipt_fixture import (deliver_stage, instantiate_stage, load_state, promote_stage,
+                                           run_python_stage, save_state)
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = fixtures.CODE
@@ -43,6 +45,7 @@ class AnalysisBoundaryTests(unittest.TestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 fixture, state, code = self.project(root)
+                workbook = fixture.make_analysis_workbook(root, code)
                 entry = state["subproblems"]["Q1"]
                 if case == "pending":
                     entry["primary_execution_status"] = "pending"
@@ -67,9 +70,8 @@ class AnalysisBoundaryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     CODE.update_state(root, config, code)
                 self.assertEqual(fixture.read_state(root), before)
-                workbook = fixture.make_analysis_workbook(root, code)
                 for write in (False, True):
-                    issues = RECEIPT.validate_one(root, workbook, state, write)
+                    issues = RECEIPT.promote_candidate(root, workbook, write=write)
                     self.assertTrue(issues)
                     self.assertEqual(state, before)
 
@@ -82,7 +84,8 @@ class AnalysisBoundaryTests(unittest.TestCase):
                          analysis_code_sha256=hashlib.sha256(code.read_bytes()).hexdigest())
             workbook = fixture.make_analysis_workbook(root, code)
             before = deepcopy(state)
-            self.assertTrue(RECEIPT.validate_one(root, workbook, state, True))
+            fixture.write_state(root, state)
+            self.assertTrue(RECEIPT.promote_candidate(root, workbook, write=True))
             self.assertEqual(state, before)
 
     def test_required_chain_and_figure_only_stale_remain_usable(self):
@@ -92,8 +95,9 @@ class AnalysisBoundaryTests(unittest.TestCase):
             entry = state["subproblems"]["Q1"]
             entry.update(artifacts_stale=True, stale_layers=["figure_bundle"])
             workbook = fixture.make_analysis_workbook(root, code)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, False), [])
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+            fixture.write_state(root, state)
+            self.assertEqual(RECEIPT.promote_candidate(root, workbook, write=False), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             self.assertEqual(entry["analysis_execution_status"], "accepted")
             self.assertEqual(entry["result_analysis_status"], "passed")
 
@@ -116,61 +120,51 @@ class AnalysisBoundaryTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
-    def test_accepted_historical_read_does_not_require_new_gate_reason(self):
+    def test_accepted_analysis_still_requires_its_necessity_reason(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fixture, state, code = self.project(root)
-            workbook = fixture.make_analysis_workbook(root, code)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+            candidate = fixture.make_analysis_workbook(root, code)
+            self.assertEqual(fixture.accept_workbook(root, candidate, state), [])
             entry = state["subproblems"]["Q1"]
+            workbook = root / entry["result_analysis_workbook"]
             entry.pop("result_analysis_requirement_reason")
+            fixture.write_state(root, state)
             before = deepcopy(state)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, False), [])
-            self.assertTrue(RECEIPT.validate_one(root, workbook, state, True))
-            self.assertEqual(state, before)
+            for write in (False, True):
+                self.assertTrue(RECEIPT.validate_one(root, workbook, state, write))
+                self.assertEqual(state, before)
 
     def test_analysis_delivery_cannot_replace_the_primary_data_identity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fixture, state, code = self.project(root)
-            original = state["subproblems"]["Q1"]["data_hash"]
-            code.write_text(code.read_text(encoding="utf-8").replace(original, "b" * 64), encoding="utf-8")
+            (root / "data.csv").write_text("value\n2\n", encoding="utf-8")
             issues, config = CODE.validate_script(root, code, "analysis")
-            self.assertTrue(any("data_sha256" in item for item in issues), issues)
-            with self.assertRaisesRegex(ValueError, "data_sha256"):
+            self.assertTrue(any("输入" in item or "data" in item for item in issues), issues)
+            with self.assertRaises(ValueError):
                 CODE.update_state(root, config, code)
             self.assertEqual(fixture.read_state(root), state)
 
     def test_project_level_preprocessing_must_remain_verified(self):
+        from tests.test_solver_backend_preprocessing import SolverBackendPreprocessingTests, MODEL_ROLE
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            fixture, state, code = self.project(root)
-            preprocessing = root / "preprocessing.xlsx"
-            preprocessing.write_bytes(b"accepted preprocessing")
-            digest = hashlib.sha256(preprocessing.read_bytes()).hexdigest()
-            state["preprocessing"].update(decision="project_level", status="accepted", quality_status="passed",
-                                          workbook="preprocessing.xlsx", workbook_sha256=digest)
-            entry = state["subproblems"]["Q1"]
-            entry.update(data_hash=digest, validated_data_hash=digest)
-            entry["artifact_hashes"]["data"] = digest
-            entry["validated_artifact_hashes"]["data"] = digest
-            # This synthetic accepted source now actually consumes the preprocessing XLSX.
-            primary = root / entry["code"]
-            _, config = CODE.STAGE_CODE.parse_stage_config(primary)
-            config.update(data_paths=["preprocessing.xlsx"], data_sha256=digest,
-                          data_identity_mode="preprocessing_workbook")
-            primary.write_text(f"RUN_CONFIG = {config!r}\n\ndef main():\n    return 0\n", encoding="utf-8")
-            fingerprint = CODE.STAGE_CODE.stage_code_fingerprint(root, primary)
-            entry["primary_code_sha256"] = fingerprint["entry_sha256"]
-            entry["solver_execution"]["primary"] = {
-                "bundle_sha256": fingerprint["bundle_sha256"],
-                "validated_bundle_sha256": fingerprint["bundle_sha256"],
-            }
-            for field in ("artifact_hashes", "validated_artifact_hashes"):
-                entry[field]["primary_code"] = fingerprint["entry_sha256"]
+            pre = SolverBackendPreprocessingTests()
+            pre.prepare_root(root)
+            pre.accept_preprocessing()
+            state = load_state(root)
+            state["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "Current preprocessing consumer"}
+            save_state(root, state)
+            source, _, _ = instantiate_stage(root, ROOT / "templates/code/current/q1_solver.py",
+                "问题一求解/问题一求解.py", updates={"input_roles": [MODEL_ROLE]})
+            deliver_stage(root, source)
+            candidate = run_python_stage(root, source, {"model": pre.official})
+            issues, _, state = promote_stage(root, candidate)
+            self.assertEqual(issues, [])
             helper = CODE.ANALYSIS_PREREQUISITES
             self.assertEqual(helper.primary_issues(root, state, state["subproblems"]["Q1"]), [])
-            preprocessing.write_bytes(b"changed preprocessing")
+            pre.official.write_bytes(pre.official.read_bytes() + b"changed preprocessing")
             self.assertTrue(helper.primary_issues(root, state, state["subproblems"]["Q1"]))
             state["preprocessing"]["status"] = "pending"
             self.assertTrue(helper.primary_issues(root, state, state["subproblems"]["Q1"]))
@@ -184,40 +178,47 @@ class AnalysisBoundaryTests(unittest.TestCase):
                 "data", "primary_code", "solution_workbook", "analysis_code",
                 "result_analysis_workbook", "matlab_script", "figure_bundle", "framework",
             ])
-            primary = root / entry["solution_workbook"]
-            self.assertEqual(RECEIPT.validate_one(root, primary, state, True), [])
+            primary = fixture.make_primary_workbook(root, root / entry["code"])
+            self.assertEqual(fixture.accept_workbook(root, primary, state), [])
             self.assertEqual(set(entry["stale_layers"]), {
                 "analysis_code", "result_analysis_workbook", "matlab_script", "figure_bundle", "framework",
             })
             self.assertEqual(entry["validated_data_hash"], entry["data_hash"])
             self.assertEqual(entry["validated_artifact_hashes"]["data"], entry["data_hash"])
             self.assertEqual(STATE._validate_hashes("Q1", entry, "designed"), [])
+            fixture.primary_workbook_sha = hashlib.sha256((root / entry["solution_workbook"]).read_bytes()).hexdigest()
+            fixture.activate_analysis(root)
+            code = fixture.make_analysis_code(root)
+            deliver_stage(root, code)
+            state = load_state(root)
+            entry = state["subproblems"]["Q1"]
             workbook = fixture.make_analysis_workbook(root, code)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             self.assertEqual(set(entry["stale_layers"]), {"matlab_script", "figure_bundle", "framework"})
             self.assertTrue(entry["artifacts_stale"])
             self.assertEqual(STATE._validate_hashes("Q1", entry, "designed"), [])
 
     def test_changed_primary_receipt_invalidates_gate_analysis_and_result_dependents(self):
+        import shutil
+        from tests.solver_backend_mixed_smoke import python_primary, python_analysis
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            fixture, state, code = self.project(root)
-            workbook = fixture.make_analysis_workbook(root, code)
-            self.assertEqual(RECEIPT.validate_one(root, workbook, state, True), [])
+            shutil.copyfile(ROOT / "tests/fixtures/solver_backends/input.json", root / "input.json")
+            python_primary(root, "问题一", False)
+            python_primary(root, "问题二", True)
+            python_analysis(root)
+            state = load_state(root)
+            state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "result"}]
+            save_state(root, state)
             entry = state["subproblems"]["Q1"]
-            dependent = deepcopy(entry)
-            dependent["depends_on"] = [{"question": "Q1", "kind": "result"}]
-            state["subproblems"]["Q2"] = dependent
-            primary = root / entry["solution_workbook"]
-            code_hash = entry["primary_code_sha256"]
-            self.assertEqual(RECEIPT.validate_one(root, primary, state, True), [])
+            self.assertEqual(RECEIPT.validate_one(root, root / entry["solution_workbook"], state, True), [])
             self.assertIn("result_analysis_requirement_reason", entry)
-            self.assertEqual(dependent["primary_execution_status"], "accepted")
-            book = openpyxl.load_workbook(primary)
-            book["数据审计"]["C2"] = str(book["数据审计"]["C2"].value) + "；本次补充审计复核"
-            book.save(primary)
-            book.close()
-            self.assertEqual(RECEIPT.validate_one(root, primary, state, True), [])
+            self.assertEqual(state["subproblems"]["Q2"]["primary_execution_status"], "accepted")
+            code_hash = entry["primary_code_sha256"]
+            candidate = run_python_stage(root, root / entry["code"], {"model": root / "input.json"})
+            issues, _, saved = promote_stage(root, candidate)
+            self.assertEqual(issues, [])
+            entry, dependent = saved["subproblems"]["Q1"], saved["subproblems"]["Q2"]
             self.assertEqual(entry["primary_code_sha256"], code_hash)
             self.assertEqual(entry["primary_execution_status"], "accepted")
             self.assertEqual(entry["result_analysis_status"], "pending")
@@ -232,40 +233,37 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
 class ConditionalAnalysisStateTests(unittest.TestCase):
     def state(self, root, status):
-        state = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
-        state["execution"].update(solver_backend="python",
-                                  solver_backend_selection_reason="全题维护微例已审视")
+        from tests.test_project_backend_migrate import make_current_accepted_project, SECTION
+        from semantic_identity import inspect_question_semantics, question_sections
+        state = make_current_accepted_project(root)
         entry = state["subproblems"]["Q1"]
-        workbook = root / "primary.xlsx"
-        workbook.write_bytes(b"accepted primary fixture")
-        digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
-        from artifact_fingerprint import combined_hash
-        data = root / "input.csv"
-        data.write_text("x,y\n1,2\n", encoding="utf-8")
-        data_digest = combined_hash([data], root)
-        code = root / "问题一求解/问题一求解.py"
-        code.parent.mkdir()
-        config = {
-            "stage": "primary", "problem_name": "问题一", "solver_backend": "python",
-            "run_receipt_protocol_version": "1.1.0", "code_dependencies": [],
-            "data_paths": ["input.csv"], "data_sha256": data_digest,
-            "solver": "fixture", "random_seed": 2026, "tolerance": 1e-8,
-            "iteration_or_time_limit": "direct", "expected_workbook": "问题一求解/问题一求解结果.xlsx",
-            "primary_quality_protocol_version": "1.0.0",
-        }
-        code.write_text(f"RUN_CONFIG = {config!r}\n\ndef main():\n    return 0\n", encoding="utf-8")
-        code_digest = hashlib.sha256(code.read_bytes()).hexdigest()
-        bundle = CODE.STAGE_CODE.stage_code_fingerprint(root, code)["bundle_sha256"]
-        hashes = {name: digest for name in ("data", "primary_code", "solution_workbook", "framework")}
-        hashes["primary_code"] = code_digest
-        hashes["data"] = data_digest
-        entry.update(data_hash=data_digest, validated_data_hash=data_digest, status=status, primary_execution_status="accepted", result_quality_status="passed",
-                     result_analysis_status="not_required", result_analysis_requirement_reason="Only current-world claims",
-                     code=code.relative_to(root).as_posix(), primary_code_sha256=code_digest,
-                     solver_execution={"primary": {"bundle_sha256": bundle, "validated_bundle_sha256": bundle}},
-                     solution_workbook="primary.xlsx", result_summary_status="current", result_summary_anchor="Q1 result",
-                     capabilities={key: False for key in entry["capabilities"]}, artifact_hashes=hashes, validated_artifact_hashes=dict(hashes),
-                     validation_status="passed", evidence=["Accepted primary"])
+        workbook = root / entry["solution_workbook"]
+        book = openpyxl.load_workbook(workbook, read_only=True, data_only=True)
+        try:
+            values = dict(book["核心指标"].iter_rows(min_row=2, values_only=True))
+            self.assertEqual(values["解"], 3)
+            self.assertEqual(values["绝对方程残差"], 0)
+        finally:
+            book.close()
+        framework = root / "模型论文框架.md"
+        text = framework.read_text(encoding="utf-8")
+        text = text.replace(SECTION, SECTION + "\n\n已核对当前求解工作簿：标量解 x = 3，原方程残差为 0。", 1)
+        framework.write_text(text, encoding="utf-8", newline="\n")
+        inspected = inspect_question_semantics(question_sections(text)["Q1"], "Q1")
+        self.assertEqual(inspected["semantic_identity_hash"], entry["approved_semantic_identity_hash"])
+        entry["semantic_text_hash"] = inspected["semantic_text_hash"]
+        section_hash = STATE._framework_section_hash(framework, SECTION)
+        for field in ("artifact_hashes", "validated_artifact_hashes"):
+            entry[field]["framework"] = section_hash
+        state["paper_framework"]["sha256"] = STATE._sha256_text(framework)
+        # This Schema fixture has a reviewed numerical summary and no declared
+        # figures or alternative-world claims; those future layers are inapplicable.
+        entry.update(status=status, result_analysis_status="not_required",
+                     result_analysis_requirement_reason="Only the exact supplied scalar equation is claimed",
+                     result_summary_status="current", result_summary_anchor=SECTION,
+                     artifacts_stale=False, stale_layers=[], validation_status="passed",
+                     evidence=[entry["solution_workbook"], "模型论文框架.md"])
+        save_state(root, state)
         return state
 
     def test_not_required_allows_later_states_without_analysis_artifacts(self):
@@ -301,7 +299,7 @@ class ConditionalAnalysisStateTests(unittest.TestCase):
                     self.assertIsNone(report["status_updates"]["result_analysis_requirement_reason"])
 
     def test_dependency_transition_clears_old_gate_and_has_valid_stale_coverage(self):
-        from test_v900_state_transitions import state_with_dependency
+        from tests.test_v900_state_transitions import state_with_dependency
         state = state_with_dependency("result")
         for entry in state["subproblems"].values():
             entry.update(result_analysis_requirement_reason="Old decision",

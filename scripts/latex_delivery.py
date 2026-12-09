@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import yaml
+import project_transaction as PROJECT_TX
 
 from prepare_cumcm_class import is_audited_cumcm_class
 
@@ -688,7 +689,15 @@ def _project_root_for_main(main: Path) -> Path:
         if ((candidate / "state/project_state.yaml").is_file()
                 and resolved.is_relative_to(candidate / "final_latex")):
             return candidate
-    return resolved.parent.parent
+    return resolved.parent.parent if resolved.parent.name == "final_latex" else resolved.parent
+
+
+def require_paper_write(main: Path, *, template_smoke: bool = False) -> None:
+    root = _project_root_for_main(main)
+    if template_smoke:
+        PROJECT_TX.require_template_workspace(root)
+    else:
+        PROJECT_TX.require_current_project(root)
 
 
 def _claim_policy(project: Path) -> Mapping[str, Any] | None:
@@ -868,6 +877,7 @@ def write_compile_report(
 ) -> dict[str, Any]:
     project = project.resolve()
     main = main.resolve()
+    require_paper_write(main, template_smoke=attestation_mode == "template_smoke")
     pdf = project / f"{main.stem}.pdf"
     if not pdf.is_file():
         raise FileNotFoundError(pdf)

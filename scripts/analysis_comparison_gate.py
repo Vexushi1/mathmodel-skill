@@ -21,7 +21,7 @@ import model_code_conformance as BOUNDED
 import run_config_parser
 import stage_code
 import state_transitions
-from execution_protocol import current_config, COMPARISON_FIELDS, comparison_config_issues, comparison_receipt_issues, declared_input_paths
+from execution_protocol import COMPARISON_FIELDS, comparison_config_issues, comparison_receipt_issues
 from stage_inputs import input_files
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -376,14 +376,10 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, *, boundar
                 dependency_raw = BOUNDED._read(root, dependency["path"], 2 * 1024 * 1024, observed["project"])
                 if hashlib.sha256(dependency_raw).hexdigest() != str(dependency.get("sha256", "")).lower():
                     raise ValueError("comparison source dependency identity differs from delivered configuration")
-            if current_config(actual_config):
-                from stage_inputs import observe_role_inputs
-                inputs = observe_role_inputs(root, actual_config, state)
-                result["issues"].extend(inputs["issues"])
-                CONFORMANCE.merge_read_sets(observed, inputs["observed_sources"])
-            else:
-                for path in input_files(root, declared_input_paths(actual_config)):
-                    BOUNDED._read(root, path.relative_to(root).as_posix(), 512 * 1024 * 1024, observed["project"])
+            from stage_inputs import observe_inputs
+            inputs = observe_inputs(root, actual_config, state)
+            result["issues"].extend(inputs["issues"])
+            CONFORMANCE.merge_read_sets(observed, inputs["observed_sources"])
         if delivered is None:
             # Prerequisite/design checks need the current plan but not a delivered analysis file.
             plan_result = COMPARISON.inspect_plan(entry, question=question, specs=framework.decode("utf-8"))

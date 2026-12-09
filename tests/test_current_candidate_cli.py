@@ -11,6 +11,7 @@ import openpyxl
 import yaml
 
 from tests.test_current_receipt import run_preprocessing
+from tests.current_receipt_fixture import replace_config
 from submission_requirements import package_role_inputs
 from validate_user_execution import discover
 import project_transaction as tx
@@ -93,8 +94,9 @@ class CurrentCandidateCLITests(unittest.TestCase):
                         self.assertIn(marker, rejected.stdout + rejected.stderr)
                         self.assertEqual(snapshot(), before)
                 state_path.write_bytes(old_state)
-                retired_output = '"结果数据表/问题一/数据预处理结果.xlsx"'.encode()
-                code.write_bytes(source.replace(('"' + official_relative + '"').encode(), retired_output, 1))
+                config = receipts.STAGE_CODE.parse_stage_config(code)[1]
+                config["expected_workbook"] = "结果数据表/问题一/数据预处理结果.xlsx"
+                code.write_text(replace_config(source.decode("utf-8"), config), encoding="utf-8", newline="\n")
                 self.assertNotEqual(code.read_bytes(), source)
                 before = snapshot()
                 rejected = check_candidate(root, candidate)

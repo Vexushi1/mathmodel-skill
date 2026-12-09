@@ -1,4 +1,4 @@
-"""Measure complete CUMCM presentation reads at two commits using the same project files."""
+"""Measure the same CUMCM presentation with each commit's legal execution format."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -139,13 +139,18 @@ def fallback_rows(observation):
             if r["resolution"] == "whole_file_fallback"}
 
 
-def compare_presentations(candidate, output):
-    from reading_plan_cases import build_presentation_project
+def business_materials(materials):
+    shared = {row["role"]: row["sha256"] for row in materials["files"]
+              if row["role"] in {"input", "framework", "body"}}
+    return {"files": shared, **{key: materials[key] for key in (
+        "facts", "workbook_cells", "task_code_executed", "synthetic_fixture")}}
 
+
+def compare_presentations(candidate, output):
     report = {"direct_base": DIRECT_BASE, "candidate": git(candidate, "rev-parse", "HEAD"),
               "drivers_sha256": {name: hashlib.sha256(HERE.with_name(name).read_bytes()).hexdigest()
                                  for name in (HERE.name, "reading_plan_cases.py", "reading_presentation_cases.py",
-                                              "shared_template_expectations.py")}, "cases": []}
+                                              "reading_numeric_fixture.py", "shared_template_expectations.py")}, "cases": []}
     path = output / "presentation-reading-comparison.json"
     with tempfile.TemporaryDirectory(prefix="presentation-") as tmp:
         work = Path(tmp).resolve()
@@ -153,11 +158,16 @@ def compare_presentations(candidate, output):
         git(candidate, "worktree", "add", "--detach", str(baseline), DIRECT_BASE)
         try:
             for variant in ("proof", "stepwise", "pseudocode"):
-                project = work / variant
-                project.mkdir()
-                metadata = build_presentation_project(candidate, project, variant)
                 observations = []
-                for repo, key in ((baseline, "full_condition"), (candidate, "condition")):
+                for repo, key, name in ((baseline, "full_condition", "baseline"), (candidate, "condition", "candidate")):
+                    project = work / variant / name
+                    project.mkdir(parents=True)
+                    prepared = subprocess.run(
+                        [sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--prepare",
+                         str(repo), str(project), variant], capture_output=True, text=True, encoding="utf-8")
+                    if prepared.returncode:
+                        raise RuntimeError(f"{variant}/{name} preparation: {prepared.stderr}")
+                    metadata = json.loads(prepared.stdout)
                     run = subprocess.run(
                         [sys.executable, "-I", "-B", "-X", "utf8", str(HERE), str(repo), str(project),
                          json.dumps(metadata, ensure_ascii=True), metadata[key]],
@@ -169,14 +179,17 @@ def compare_presentations(candidate, output):
                 old, new = observations
                 if old["commit"] != DIRECT_BASE or new["commit"] != report["candidate"]:
                     raise ValueError("presentation evidence uses the wrong revisions")
-                for field in ("materials", "pause_state", "gates", "task_code_execution_allowed"):
+                if business_materials(old["materials"]) != business_materials(new["materials"]):
+                    raise ValueError(f"{variant}: mathematical inputs, presentation or numerical results changed")
+                for field in ("pause_state", "gates", "task_code_execution_allowed"):
                     if old[field] != new[field]:
                         raise ValueError(f"{variant}: {field} changed")
                 saved = old["returned_bytes"]["skill"] - new["returned_bytes"]["skill"]
-                passed = (saved > 0 and new["returned_bytes"]["project"] == old["returned_bytes"]["project"]
-                          and fallback_rows(new) <= fallback_rows(old))
+                passed = saved > 0 and fallback_rows(new) <= fallback_rows(old)
                 report["cases"].append({"id": variant, "baseline": old, "candidate": new,
-                                        "rule_bytes_saved": saved, "pass": passed})
+                                        "rule_bytes_saved": saved,
+                                        "project_format_bytes_delta": new["returned_bytes"]["project"] - old["returned_bytes"]["project"],
+                                        "business_materials_equal": True, "pass": passed})
                 path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         finally:
             git(candidate, "worktree", "remove", str(baseline))
@@ -184,5 +197,11 @@ def compare_presentations(candidate, output):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--prepare":
+        repo, project, variant = sys.argv[2:]
+        sys.path[:0] = [str(Path(repo) / "scripts"), str(HERE.parent)]
+        from reading_plan_cases import build_presentation_project
+        print(json.dumps(build_presentation_project(Path(repo), Path(project), variant), ensure_ascii=True))
+        raise SystemExit(0)
     repo, project, metadata, condition = sys.argv[1:]
     print(json.dumps(observe(Path(repo), Path(project), json.loads(metadata), condition), ensure_ascii=True))

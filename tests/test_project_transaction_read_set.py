@@ -23,7 +23,7 @@ class ReadSetTransactionTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         (self.root / 'state').mkdir()
-        self.state = {'project': {'state_generation': 0, 'current_phase': 'model_design'},
+        self.state = {'project': {'state_generation': 0, 'current_phase': 'model_design', 'evidence_format': '2.0.0'},
                       'subproblems': {}}
         self.path = self.root / TX.STATE_RELATIVE_PATH
         self.path.write_text(yaml.safe_dump(self.state), encoding='utf-8')
@@ -105,11 +105,14 @@ class ReadSetTransactionTests(unittest.TestCase):
             self.commit(expected)
         self.assert_clean()
 
-    def test_absent_state_can_initialize_with_explicit_absence(self):
+    def test_ordinary_commit_cannot_initialize_with_only_candidate_state(self):
         self.path.unlink()
-        result = self.commit({TX.STATE_RELATIVE_PATH: None})
-        self.assertEqual(result['target_generation'], 1)
-        self.assertEqual(yaml.safe_load(self.path.read_text())['project']['state_generation'], 1)
+        before = {path.relative_to(self.root): path.read_bytes() if path.is_file() else None
+                  for path in self.root.rglob('*')}
+        with self.assertRaises(TX.ProjectFormatError):
+            self.commit({TX.STATE_RELATIVE_PATH: None})
+        self.assertEqual(before, {path.relative_to(self.root): path.read_bytes() if path.is_file() else None
+                                  for path in self.root.rglob('*')})
         self.assert_clean()
 
     def test_absent_source_can_remain_absent(self):
@@ -344,7 +347,7 @@ class ReadSetTransactionTests(unittest.TestCase):
         self.assertEqual(yaml.safe_load(self.path.read_text())['project']['state_generation'], 1)
         self.assert_clean()
 
-    def test_unguarded_legacy_call_retains_recovery_semantics(self):
+    def test_unguarded_current_call_retains_v1_recovery_semantics(self):
         def crash(point):
             if point == 'after_journal_prepared':
                 raise RuntimeError('interrupted')

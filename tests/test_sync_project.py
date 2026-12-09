@@ -12,6 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import artifact_fingerprint
 import stage_code
+from tests.current_receipt_fixture import (
+    deliver_stage, file_hash, instantiate_stage, load_state,
+    promote_stage, run_python_stage, save_state,
+)
 
 
 def load_syncer():
@@ -90,7 +94,7 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
     solved = status in {"solved", "analyzed", "validated", "written", "completed"}
     analyzed = status in {"analyzed", "validated", "written", "completed"}
     payload = {
-        "project": {"competition": "测试", "problem": "A", "current_phase": phase},
+        "project": {"competition": "测试", "problem": "A", "current_phase": phase, "evidence_format": "2.0.0"},
         "requirements": {"total": 0, "completed": [], "pending": []},
         "decisions": {},
         "subproblems": {
@@ -128,7 +132,11 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
 
 
 def write_code(path: Path, marker=0):
-    path.write_text(f"def main():\n    return {marker}\n\nif __name__ == '__main__':\n    main()\n", encoding="utf-8")
+    source = path.read_text(encoding="utf-8") if path.exists() else ""
+    if "RUN_CONFIG" in source:
+        path.write_text(source + f"\nSOURCE_MARKER = {marker}\n", encoding="utf-8", newline="\n")
+    else:
+        path.write_text(f"def main():\n    return {marker}\n\nif __name__ == '__main__':\n    main()\n", encoding="utf-8")
 
 
 def setup_project(
@@ -141,66 +149,74 @@ def setup_project(
     include_analysis=True,
     include_analysis_code=True,
 ):
+    root = root.resolve()
     result = root / "问题一求解"
     result.mkdir(parents=True)
     (root / "input.json").write_text("{}", encoding="utf-8")
-    data_hash = artifact_fingerprint.combined_hash([root / "input.json"], root)
-    primary = result / "问题一求解.py"
-    primary_config = {
-        "stage": "primary", "problem_name": "问题一", "solver_backend": "python",
-        "run_receipt_protocol_version": "1.1.0", "data_paths": ["input.json"],
-        "data_sha256": data_hash, "data_identity_mode": "combined", "solver": "fixture",
-        "random_seed": 0, "tolerance": 1e-8, "iteration_or_time_limit": 1,
-        "expected_workbook": "问题一求解/问题一求解结果.xlsx", "code_dependencies": [],
-    }
-    primary.write_text("RUN_CONFIG = " + repr(primary_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-    analysis_code = result / "问题一结果深化分析.py"
-    if include_analysis_code:
-        analysis_config = {**primary_config, "stage": "analysis",
-                           "expected_workbook": "问题一求解/问题一结果深化分析.xlsx"}
-        analysis_code.write_text("RUN_CONFIG = " + repr(analysis_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-    if include_solution:
-        write_solution(result / "问题一求解结果.xlsx", constraint=bool((caps or {}).get("has_explicit_constraints")), out_of_sample=bool((caps or {}).get("requires_out_of_sample_validation")))
-    if include_analysis:
-        write_analysis(result / "问题一结果深化分析.xlsx")
     (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
-    write_state(root, status=status, caps=caps, phase=phase)
-    state_path = root / "state/project_state.yaml"
-    state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
-    entry = state["subproblems"]["Q1"]
+    write_state(root, status="designed", caps=caps, phase="solve_validate")
+    state = load_state(root)
     state["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "Whole-problem fixture"}
-    state["preprocessing"] = {"decision": "not_needed"}
-    state["data"] = {"sources": [{"name": "input", "path": "input.json", "role": "raw"}]}
-    entry["data_hash"] = data_hash
-    entry["validated_data_hash"] = data_hash
-    entry["code"] = "问题一求解/问题一求解.py"
-    primary_fingerprint = stage_code.stage_code_fingerprint(root, primary)
-    entry["primary_code_sha256"] = primary_fingerprint["entry_sha256"]
-    entry["solver_execution"] = {"primary": {"bundle_sha256": primary_fingerprint["bundle_sha256"]}}
-    if status in {"solved", "analyzed", "validated", "written", "completed"}:
-        entry["solver_execution"]["primary"]["validated_bundle_sha256"] = primary_fingerprint["bundle_sha256"]
-        entry["primary_execution_status"] = "accepted"
-        if include_solution:
-            entry["solution_workbook"] = "问题一求解/问题一求解结果.xlsx"
-    else:
-        entry["primary_execution_status"] = "awaiting_user_execution"
-    if include_analysis_code and status in {"analyzed", "validated", "written", "completed"}:
-        analysis_config["primary_workbook_sha256"] = hashlib.sha256(
-            (result / "问题一求解结果.xlsx").read_bytes(),
-        ).hexdigest() if include_solution else "0" * 64
-        analysis_code.write_text("RUN_CONFIG = " + repr(analysis_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-        analysis_fingerprint = stage_code.stage_code_fingerprint(root, analysis_code)
-        entry["result_analysis_code"] = "问题一求解/问题一结果深化分析.py"
-        entry["analysis_code_sha256"] = analysis_fingerprint["entry_sha256"]
-        entry["solver_execution"]["analysis"] = {
-            "bundle_sha256": analysis_fingerprint["bundle_sha256"],
-            "validated_bundle_sha256": analysis_fingerprint["bundle_sha256"],
-        }
-        entry["analysis_execution_status"] = "accepted"
-        entry["result_analysis_requirement_reason"] = "Synthetic algorithm consistency review"
-        if include_analysis:
-            entry["result_analysis_workbook"] = "问题一求解/问题一结果深化分析.xlsx"
-    state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    state["preprocessing"] = {"decision": "not_needed", "status": "not_applicable", "quality_status": "not_applicable"}
+    state["data"] = {"active_source_mode": "raw", "sources": [{"name": "samples", "path": "input.json", "role": "raw"}]}
+    save_state(root, state)
+    template = ROOT / "tests/fixtures/current_control_stage.py"
+    primary, config, _ = instantiate_stage(root, template, "问题一求解/问题一求解.py", updates={
+        "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}],
+    })
+    primary.write_text(primary.read_text(encoding="utf-8").replace(
+        "CONTROL_CAPABILITIES = {}", "CONTROL_CAPABILITIES = " + repr(caps or {})),
+        encoding="utf-8", newline="\n")
+    deliver_stage(root, primary)
+    solved = status in {"solved", "analyzed", "validated", "written", "completed"}
+    analyzed = status in {"analyzed", "validated", "written", "completed"}
+    if solved:
+        candidate = run_python_stage(root, primary, {"samples": "input.json"})
+        issues, _, state = promote_stage(root, candidate)
+        if issues:
+            raise ValueError(issues)
+    elif include_solution:
+        write_solution(result / "问题一求解结果.xlsx", constraint=bool((caps or {}).get("has_explicit_constraints")),
+                       out_of_sample=bool((caps or {}).get("requires_out_of_sample_validation")))
+
+    analysis_code = result / "问题一结果深化分析.py"
+    if include_analysis_code or analyzed:
+        primary_path = result / "问题一求解结果.xlsx"
+        updates = {**config, "stage": "analysis", "expected_workbook": "问题一求解/问题一结果深化分析.xlsx",
+                   "primary_workbook": "问题一求解/问题一求解结果.xlsx",
+                   "primary_workbook_sha256": file_hash(primary_path) if primary_path.is_file() else "0" * 64,
+                   "ordinary_experiments": [{"id": "algorithm-a", "method": "算法一致性",
+                                             "target": "算法是否一致", "claim": "方案A"}]}
+        analysis_code, _, _ = instantiate_stage(root, template, "问题一求解/问题一结果深化分析.py", updates=updates)
+    if analyzed:
+        state = load_state(root)
+        state["subproblems"]["Q1"].update(
+            analysis_methods=["算法一致性"], result_analysis_requirement_reason="Synthetic algorithm consistency review")
+        save_state(root, state)
+        deliver_stage(root, analysis_code)
+        candidate = run_python_stage(root, analysis_code, {"samples": "input.json"})
+        issues, _, state = promote_stage(root, candidate)
+        if issues:
+            raise ValueError(issues)
+    elif include_analysis:
+        write_analysis(result / "问题一结果深化分析.xlsx")
+
+    state = load_state(root)
+    entry = state["subproblems"]["Q1"]
+    state["project"]["current_phase"] = phase
+    if entry.get("artifacts_stale"):
+        state["paper_framework"]["sync_status"] = "stale"
+    entry["status"] = status
+    if solved:
+        entry.update(result_summary_status="current", result_summary_anchor="### Q1")
+    if status in {"validated", "written", "completed"}:
+        entry.update(validation_status="passed", evidence=["evidence"])
+    save_state(root, state)
+    for enabled, path in ((include_solution, result / "问题一求解结果.xlsx"),
+                          (include_analysis, result / "问题一结果深化分析.xlsx"),
+                          (include_analysis_code, analysis_code)):
+        if not enabled:
+            path.unlink(missing_ok=True)
     return result
 
 

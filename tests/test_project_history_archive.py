@@ -28,7 +28,7 @@ class HistoryArchiveTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "state").mkdir()
-        self.state = {"project": {"state_generation": 0, "current_phase": "model_design"}, "subproblems": {}}
+        self.state = {"project": {"state_generation": 0, "current_phase": "model_design", "evidence_format": "2.0.0"}, "subproblems": {}}
         self.state_path = self.root / TX.STATE_RELATIVE_PATH
         self.state_path.write_bytes(("# 原始记录\r\n" + yaml.safe_dump(self.state, allow_unicode=True)).encode("utf-8"))
         self.code = "问题一求解/问题一求解.py"
@@ -351,7 +351,7 @@ class HistoryArchiveTests(unittest.TestCase):
 
     def test_other_generation_archive_cannot_bind_new_transaction(self):
         ref = self.prepare()
-        self.state_path.write_text("project: {state_generation: 1}\n")
+        self.state_path.write_text("project:\n  state_generation: 1\n  evidence_format: 2.0.0\n")
         with self.assertRaises(TX.GenerationConflictError):
             TX.commit_project_state(self.root, self.state, expected_generation=1,
                 expected_file_hashes=self.hashes(*self.expected), preserved_archives=[ref])

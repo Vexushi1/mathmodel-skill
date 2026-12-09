@@ -60,16 +60,16 @@ guard = @verifyCurrent;
     function verifyCurrent()
         for j = 1:numel(members)
             actual = hex(hashBytes(readBytes(bindings.(names{j}), 128*1024^2)));
-            assert(strcmp(actual,members{j}.byte_sha256), '%s changed during execution.', names{j});
+            assert(strcmp(actual,members{j}.byte_sha256), 'HSK:InputDrift', '%s changed during execution.', names{j});
         end
     end
 end
 
 function raw = readBytes(path, limit)
 info = dir(path);
-assert(isscalar(info) && ~info.isdir && info.bytes <= limit, 'Missing or oversized input.');
+assert(isscalar(info) && ~info.isdir && info.bytes <= limit, 'HSK:Read', 'Missing or oversized input.');
 f = fopen(path,'rb');
-assert(f >= 0, 'Cannot open input.');
+assert(f >= 0, 'HSK:Read', 'Cannot open input.');
 cleanup = onCleanup(@() fclose(f));
 raw = fread(f,limit+1,'*uint8');
 assert(numel(raw) <= limit, 'Input exceeds the byte budget.');

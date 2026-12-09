@@ -89,13 +89,13 @@ class SelectProjectBackendTests(unittest.TestCase):
             self.select(generation=0)
         self.assertEqual((self.state_path.read_bytes(), self.framework_path.read_bytes()), before)
 
-    def test_legacy_stage_policy_even_same_backend_requires_migration(self):
+    def test_retired_stage_policy_requires_original_fixed_revision(self):
         self.state["subproblems"]["Q1"]["solver_execution"] = {
             "primary": {"backend": "matlab", "selection_reason": "旧阶段选择"},
         }
         self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
         before = self.state_path.read_bytes(), self.framework_path.read_bytes()
-        with self.assertRaisesRegex(BACKEND.ProjectBackendSelectionError, "migration"):
+        with self.assertRaisesRegex(BACKEND.ProjectBackendSelectionError, "original fixed revision"):
             self.select()
         self.assertEqual((self.state_path.read_bytes(), self.framework_path.read_bytes()), before)
 

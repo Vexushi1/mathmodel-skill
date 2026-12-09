@@ -81,7 +81,7 @@ class TestSchemas(unittest.TestCase):
 
     def test_workbook_schema_has_quality_gate_and_adaptive_analysis(self):
         schema = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(schema["schema_version"], "2.4.0")
+        self.assertEqual(schema["schema_version"], "3.0.0")
         self.assertIn(">=6.3.2", schema["skill_compatibility"])
         self.assertIn("<12.0.0", schema["skill_compatibility"])
         self.assertEqual(schema["classification_contract"]["capabilities_source"], "subproblem.capabilities")
@@ -96,8 +96,8 @@ class TestSchemas(unittest.TestCase):
         self.assertIn("主结果质量门", schema["solution_workbook"]["common_required_sheets"])
         self.assertIn("运行配置", schema["solution_workbook"]["common_required_sheets"])
         quality = schema["solution_workbook"]["common_required_sheets"]["主结果质量门"]
-        self.assertIn("Verification ID", quality["optional_columns"])
-        self.assertIn("阈值来源", quality["optional_columns"])
+        self.assertIn("Verification ID", quality["required_columns"])
+        self.assertIn("阈值来源", quality["required_columns"])
         rules = "\n".join(runtime["rules"])
         self.assertIn("质量门允许记录未通过项", rules)
         self.assertIn("适用的主数值证据复核通过", rules)

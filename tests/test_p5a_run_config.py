@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-import test_user_execution_contract as execution_fixtures
+from tests import test_user_execution_contract as execution_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 FALSE_FLAGS = (
@@ -38,36 +38,32 @@ class P5aRunConfigTests(unittest.TestCase):
         return {
             "stage": "primary",
             "problem_name": "问题一",
-            "data_paths": ["附件1.xlsx"],
-            "data_sha256": "a" * 64,
+            "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}],
             "solver": "test-solver",
             "random_seed": 2026,
             "tolerance": 1e-8,
             "iteration_or_time_limit": "full",
             "expected_workbook": "问题一求解/问题一求解结果.xlsx",
-            "primary_quality_protocol_version": "1.0.0",
             "solver_backend": "python",
-            "run_receipt_protocol_version": "1.1.0",
+            "run_receipt_protocol_version": "2.0.0",
             "code_dependencies": [],
         }
 
     def write_script(self, root: Path, name: str, config: dict, *, extra: str = "") -> Path:
         (root / "state").mkdir(exist_ok=True)
         (root / "state/project_state.yaml").write_text(yaml.safe_dump({
-            "project": {"current_phase": "solve_validate"},
+            "project": {"evidence_format": "2.0.0", "current_phase": "solve_validate"},
             "execution": {"solver_backend": "python", "solver_backend_selection_reason": "全题审视"},
             "preprocessing": {"decision": "not_needed"},
             "subproblems": {"Q1": {"status": "designed"}},
+            "data": {"sources": [{"name": "samples", "path": "附件1.xlsx", "role": "raw"}]},
         }, allow_unicode=True), encoding="utf-8")
         folder = root / "问题一求解"
         folder.mkdir(parents=True, exist_ok=True)
         script = folder / "问题一求解.py"
-        from artifact_fingerprint import combined_hash
         data = root / "附件1.xlsx"
         data.write_bytes(b"synthetic input identity fixture")
         config = dict(config)
-        if config.get("data_sha256") == "a" * 64:
-            config["data_sha256"] = combined_hash([data], root)
         script.write_text(
             f"{name} = {config!r}\n{extra}\n"
             "def main():\n    return 0\n\n"
@@ -88,14 +84,14 @@ class P5aRunConfigTests(unittest.TestCase):
             for flag in FALSE_FLAGS:
                 self.assertNotIn(flag, config)
 
-    def test_canonical_run_config_still_requires_pre_run_data_hash(self):
+    def test_canonical_run_config_requires_explicit_input_roles(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             config = self.run_config()
-            config.pop("data_sha256")
+            config.pop("input_roles")
             script = self.write_script(root, "RUN_CONFIG", config)
             issues, _ = CODE.validate_script(root, script, "primary")
-            self.assertTrue(any("data_sha256" in issue for issue in issues))
+            self.assertTrue(any("input_roles" in issue for issue in issues))
 
     def test_canonical_run_config_rejects_illegal_policy_override(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -158,6 +154,7 @@ class P5aRunConfigTests(unittest.TestCase):
                 state = fixture.read_state(root)
                 self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"],
                                  "awaiting_user_execution")
+                workbook = fixture.make_primary_workbook(root, script)
                 if name != "RUN_CONFIG":
                     script.write_text(script.read_text(encoding="utf-8").replace(
                         "RUN_CONFIG =", f"{name} =", 1), encoding="utf-8")
@@ -168,7 +165,6 @@ class P5aRunConfigTests(unittest.TestCase):
                     entry["solver_execution"]["primary"]["bundle_sha256"] = (
                         CODE.STAGE_CODE.stage_code_fingerprint(root, script)["bundle_sha256"])
                     fixture.write_state(root, state)
-                workbook = fixture.make_primary_workbook(root, script)
                 (root / "state/.project_transaction.lock").unlink(missing_ok=True)
                 before = {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
                           for p in root.rglob("*")}
@@ -246,7 +242,8 @@ class P5aRunConfigTests(unittest.TestCase):
         canonical = set(delivery["canonical_required_config_fields"])
         self.assertFalse(canonical & POLICY_FIELDS)
         self.assertNotIn("solver_version", canonical)
-        self.assertIn("data_sha256", canonical)
+        self.assertIn("input_roles", canonical)
+        self.assertNotIn("data_sha256", canonical)
         self.assertEqual(CODE.CONFIG_NAMES, (delivery["canonical_config_name"],))
 
     def test_pipeline_config_does_not_repeat_execution_policy_fields(self):

@@ -50,7 +50,7 @@ def declare(root: Path, state: dict, stage: str) -> None:
     observed = audit.inspect_project(root,'Q1',stage,inventory=True)
     assert observed['status']=='not_assessed', observed
     # Source mapping is a structural test declaration; not a proof of activation.
-    target = 'result_sheets' if observed['binding']['solver_backend']=='python' else '<module>'
+    target = 'main' if observed['binding']['solver_backend']=='python' else '<module>'
     anchor = next(row for row in observed['source_symbols'] if row['symbol']==target)
     record={'protocol_version':'1.0.0','question':'Q1','stage':stage,**observed['binding'],
             'mappings':[],'reverse_review':[]}
@@ -82,17 +82,21 @@ def run_stage(root: Path, backend: str, stage: str, state: dict, matlab_command=
         require_native=backend=='matlab' and bool(matlab_command), native_report=native)
     assert not issues, issues
     delivery.update_state(root,parsed,code)
-    command=[sys.executable,'-B',str(code)]
+    model = str(root / state['preprocessing']['workbook'])
+    auxiliary = str(root / 'constraints.json')
+    command=[sys.executable,str(code),'--input',f'model={model}','--input',f'constraints={auxiliary}']
     if backend=='matlab':
         assert matlab_command, 'MATLAB native command required'
         directory=str(code.parent).replace("'","''")
-        command=[matlab_command,'-batch',f"cd('{directory}'); {code.stem}();"]
+        model, auxiliary = model.replace("'","''"), auxiliary.replace("'","''")
+        command=[matlab_command,'-batch',f"cd('{directory}'); {code.stem}(struct('model','{model}','constraints','{auxiliary}'));"]
     executed=subprocess.run(command,capture_output=True,text=True,env={**os.environ,'PYTHONUTF8':'1'})
     (root/f'a2_{stage}_native.log').write_text(executed.stdout+executed.stderr,encoding='utf-8')
     assert executed.returncode==0, executed.stdout+executed.stderr
     # Exercise the real coordinator, including transaction read-set and staged validation.
+    candidate, = (root / '_candidates').glob('*/' + Path(config['expected_workbook']).name)
     checked=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/validate_user_execution.py'),str(root),
-        '--workbook',config['expected_workbook'],'--write','--strict'],capture_output=True,text=True,
+        '--workbook',candidate.relative_to(root).as_posix(),'--write','--strict'],capture_output=True,text=True,
         env={**os.environ,'PYTHONUTF8':'1'})
     (root/f'a2_{stage}_receipt.log').write_text(checked.stdout+checked.stderr,encoding='utf-8')
     assert checked.returncode==0, checked.stdout+checked.stderr

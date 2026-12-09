@@ -20,6 +20,9 @@ import stage_code as STAGE
 import validate_code_delivery as CODE
 import validate_user_execution as RECEIPT
 import analysis_prerequisites as PREREQUISITES
+from tests.current_receipt_fixture import (deliver_stage, file_hash, instantiate_stage, load_state,
+                                           promote_stage, replace_config, run_python_stage, save_state)
+from stage_inputs import observe_inputs
 
 
 class SolverBackendTests(unittest.TestCase):
@@ -30,17 +33,14 @@ class SolverBackendTests(unittest.TestCase):
         (self.root / "问题一求解").mkdir()
 
     def config(self, backend="python", stage="primary", **updates):
-        from artifact_fingerprint import combined_hash
         data = self.root / "data.csv"
         if not data.exists():
             data.write_text("value\n10\n", encoding="utf-8")
         result = {"stage": stage, "problem_name": "问题一", "solver_backend": backend,
-                  "data_paths": ["data.csv"], "data_sha256": combined_hash([data], self.root), "solver": "direct",
+                  "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}], "solver": "direct",
                   "random_seed": 2026, "tolerance": 1e-8, "iteration_or_time_limit": "direct",
-                  "expected_workbook": f"问题一{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx",
-                  "run_receipt_protocol_version": "1.1.0", "code_dependencies": []}
-        if stage == "primary":
-            result["primary_quality_protocol_version"] = "1.0.0"
+                  "expected_workbook": f"问题一求解/问题一{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx",
+                  "run_receipt_protocol_version": "2.0.0", "code_dependencies": []}
         result.update(updates)
         return result
 
@@ -68,14 +68,15 @@ class SolverBackendTests(unittest.TestCase):
             record["validated_bundle_sha256"] = fingerprint["bundle_sha256"]
         return {"code" if stage == "primary" else "result_analysis_code": source.relative_to(self.root).as_posix(),
                 "primary_code_sha256" if stage == "primary" else "analysis_code_sha256": fingerprint["entry_sha256"],
-                "solver_execution": {stage: record}, "data_hash": config["data_sha256"], "capabilities": {}}
+                "solver_execution": {stage: record}, "data_hash": observe_inputs(self.root, config, self.state())["semantic_data_sha256"], "capabilities": {}}
 
     def state(self, entry=None, *, backend=None):
         backend = backend or getattr(self, "current_backend", "python")
-        state = {"project": {"current_phase": "solve_validate"}, "preprocessing": {"decision": "not_needed"},
+        state = {"project": {"evidence_format": "2.0.0", "current_phase": "solve_validate"}, "preprocessing": {"decision": "not_needed"},
                  "execution": {"solver_backend": backend,
                                "solver_backend_selection_reason": "全题维护微例已审视"},
-                 "subproblems": {"Q1": entry or {"status": "designed"}}, "data": {}}
+                 "subproblems": {"Q1": entry or {"status": "designed"}},
+                 "data": {"sources": [{"name": "samples", "path": "data.csv", "role": "raw"}]}}
         directory = self.root / "state"
         directory.mkdir(exist_ok=True)
         (directory / "project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
@@ -300,15 +301,13 @@ class SolverBackendTests(unittest.TestCase):
 
     def test_matlab_must_have_new_protocol(self):
         config = self.config("matlab", run_receipt_protocol_version="1.0.0")
-        self.assertTrue(any("1.1.0" in issue for issue in CODE.validate_script(self.root, self.source(config))[0]))
+        self.assertTrue(any("2.0.0" in issue for issue in CODE.validate_script(self.root, self.source(config))[0]))
 
-    def test_preprocessing_cannot_opt_into_new_bundle_protocol(self):
-        folder = self.root / "数据预处理"
-        folder.mkdir()
-        config = self.config(stage="preprocessing", problem_name="数据预处理", expected_workbook="数据预处理结果.xlsx")
-        path = folder / "数据预处理.py"
-        path.write_text(f"RUN_CONFIG={config!r}\nif __name__ == '__main__':\n    pass\n", encoding="utf-8")
-        self.assertTrue(any("不支持当前阶段" in issue for issue in CODE.validate_script(self.root, path)[0]))
+    def test_current_preprocessing_supports_the_same_bundle_protocol(self):
+        from tests.test_current_receipt import prepare_preprocessing_project, prepare_preprocessing
+        prepare_preprocessing_project(self.root)
+        source, _ = prepare_preprocessing(self.root)
+        self.assertEqual(CODE.validate_script(self.root, source, "preprocessing")[0], [])
 
     def test_config_mutation_and_bundle_self_reference_are_rejected(self):
         config = self.config()
@@ -335,10 +334,11 @@ class SolverBackendTests(unittest.TestCase):
 
     def receipt(self, config, bundle="b" * 64):
         result = {field: config[field] for field in RECEIPT.RUN_RECEIPT_ECHO_FIELDS}
-        result.update(run_receipt_version="1.1.0", solver_backend=config["solver_backend"], code_bundle_sha256=bundle)
+        result.update(run_receipt_version="2.0.0", solver_backend=config["solver_backend"],
+                      code_bundle_sha256=bundle, data_sha256="a" * 64)
         return result
 
-    def test_receipt_11_echo_and_downgrade_checks(self):
+    def test_current_receipt_echo_and_downgrade_checks(self):
         config = self.config("matlab")
         receipt = self.receipt(config)
         self.assertEqual(RECEIPT.validate_run_receipt_binding(receipt, config), [])
@@ -347,16 +347,15 @@ class SolverBackendTests(unittest.TestCase):
                 changed = {**receipt, key: value}
                 self.assertTrue(RECEIPT.validate_run_receipt_binding(changed, config))
 
-    def test_preprocessing_receipt_10_and_old_10_read(self):
-        config = self.config(run_receipt_protocol_version="1.0.0")
-        config.pop("solver_backend")
-        receipt = {field: config[field] for field in RECEIPT.RUN_RECEIPT_ECHO_FIELDS}
-        receipt["run_receipt_version"] = "1.0.0"
-        self.assertEqual(RECEIPT.validate_run_receipt_binding(receipt, config), [])
-        receipt["stage"] = config["stage"] = "preprocessing"
-        self.assertEqual(RECEIPT.validate_run_receipt_binding(receipt, config), [])
-        receipt["run_receipt_version"] = config["run_receipt_protocol_version"] = "1.1.0"
-        self.assertTrue(RECEIPT.validate_run_receipt_binding(receipt, config))
+    def test_old_receipts_never_gain_current_binding(self):
+        for stage in ("primary", "preprocessing"):
+            for version in (None, "1.0.0", "1.1.0"):
+                config = self.config(stage=stage)
+                returned = self.receipt(config)
+                returned["run_receipt_version"] = version
+                self.assertTrue(RECEIPT.validate_run_receipt_binding(returned, config))
+                config["run_receipt_protocol_version"] = version
+                self.assertTrue(RECEIPT.validate_run_receipt_binding(returned, config))
 
     def test_duplicate_receipt_keys_are_rejected(self):
         path = self.root / "duplicate.xlsx"
@@ -398,44 +397,52 @@ class SolverBackendTests(unittest.TestCase):
         book.save(path)
         return path
 
+    def current_primary(self, *, accepted=False):
+        from tests.current_receipt_smoke import deliver_stage as deliver_scalar
+        (self.root / "model.json").write_text('{"coefficient":2,"right_hand_side":6}', encoding="utf-8")
+        state = self.state()
+        state["data"]["sources"] = [{"name": "model", "path": "model.json", "role": "raw"}]
+        save_state(self.root, state)
+        source = deliver_scalar(self.root, "python", "primary")
+        candidate = run_python_stage(self.root, source, {"model": self.root / "model.json"})
+        if accepted:
+            issues, candidate, _ = promote_stage(self.root, candidate)
+            self.assertEqual(issues, [])
+        return source, candidate, load_state(self.root)
+
     def test_receipt_acceptance_sets_only_validated_stage_bundle(self):
-        for backend in ("python", "matlab"):
-            with self.subTest(backend=backend):
-                config = self.config(backend)
-                source = self.source(config)
-                entry = self.entry(source, config)
-                state = self.state(entry)
-                bundle = entry["solver_execution"]["primary"]["bundle_sha256"]
-                workbook = self.primary_workbook(source, config, bundle)
-                self.assertEqual(RECEIPT.validate_one(self.root, workbook, state, True), [])
-                self.assertEqual(entry["primary_execution_status"], "accepted")
-                self.assertEqual(entry["solver_execution"]["primary"]["validated_bundle_sha256"], bundle)
-                self.assertNotIn("analysis", entry["solver_execution"])
+        _, candidate, state = self.current_primary()
+        bundle = state["subproblems"]["Q1"]["solver_execution"]["primary"]["bundle_sha256"]
+        issues, _, state = promote_stage(self.root, candidate)
+        self.assertEqual(issues, [])
+        entry = state["subproblems"]["Q1"]
+        self.assertEqual(entry["primary_execution_status"], "accepted")
+        self.assertEqual(entry["solver_execution"]["primary"]["validated_bundle_sha256"], bundle)
+        self.assertNotIn("analysis", entry["solver_execution"])
 
     def test_wrong_bundle_receipt_does_not_create_validated_identity(self):
-        config = self.config("matlab")
-        source = self.source(config)
-        entry = self.entry(source, config)
-        state = self.state(entry)
-        workbook = self.primary_workbook(source, config, "f" * 64)
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        _, candidate, state = self.current_primary()
+        book = openpyxl.load_workbook(candidate)
+        for key, value in book["运行配置"].iter_rows(min_row=2):
+            if key.value == "code_bundle_sha256":
+                value.value = "f" * 64
+        book.save(candidate)
+        book.close()
+        before = (self.root / "state/project_state.yaml").read_bytes()
+        issues, _, state = promote_stage(self.root, candidate)
         self.assertTrue(any("bundle" in issue for issue in issues))
-        self.assertEqual(entry["primary_execution_status"], "rejected")
-        self.assertNotIn("validated_bundle_sha256", entry["solver_execution"]["primary"])
+        self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
+        self.assertNotIn("validated_bundle_sha256", state["subproblems"]["Q1"]["solver_execution"]["primary"])
 
     def test_accepted_primary_freeze_includes_dependency_changes(self):
-        helper = self.root / "helper.py"
-        helper.write_text("value=1\n")
-        config = self.config(code_dependencies=[{"path": "helper.py", "sha256": hashlib.sha256(helper.read_bytes()).hexdigest()}])
-        source = self.source(config)
-        entry = self.entry(source, config, accepted=True)
-        entry["primary_execution_status"] = "accepted"
-        state = self.state(entry)
+        source, _, state = self.current_primary(accepted=True)
         state["project"]["current_phase"] = "figure_evidence"
-        (self.root / "state/project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-        helper.write_text("value=2\n")
-        config["code_dependencies"][0]["sha256"] = hashlib.sha256(helper.read_bytes()).hexdigest()
-        self.source(config)
+        save_state(self.root, state)
+        config = STAGE.parse_stage_config(source)[1]
+        helper = self.root / config["code_dependencies"][0]["path"]
+        helper.write_text(helper.read_text(encoding="utf-8") + "\nUPDATED_HELPER = True\n", encoding="utf-8")
+        config["code_dependencies"][0]["sha256"] = file_hash(helper)
+        source.write_text(replace_config(source.read_text(encoding="utf-8"), config), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "冻结"):
             CODE.update_state(self.root, config, source)
 
@@ -448,17 +455,14 @@ class SolverBackendTests(unittest.TestCase):
             self.root, entry, "primary", project_backend="python")))
 
     def test_uppercase_bundle_hashes_keep_identical_binding(self):
-        config = self.config()
-        source = self.source(config)
-        entry = self.entry(source, config, accepted=True)
-        selection = entry["solver_execution"]["primary"]
+        _, workbook, state = self.current_primary(accepted=True)
+        entry = state["subproblems"]["Q1"]
         for field in ("bundle_sha256", "validated_bundle_sha256"):
-            selection[field] = selection[field].upper()
+            entry["solver_execution"]["primary"][field] = entry["solver_execution"]["primary"][field].upper()
+        save_state(self.root, state)
         self.assertEqual(STAGE.validate_stage_binding(
             self.root, entry, "primary", require_validated=True, project_backend="python"), [])
-        state = self.state(entry)
-        workbook = self.primary_workbook(source, config, selection["bundle_sha256"].lower())
-        self.assertEqual(RECEIPT.validate_one(self.root, workbook, state, True), [])
+        self.assertEqual(RECEIPT.validate_one(self.root, workbook, state, False), [])
 
     def test_new_python_cannot_become_legacy_by_removing_selection(self):
         config = self.config()
@@ -469,11 +473,11 @@ class SolverBackendTests(unittest.TestCase):
         self.assertTrue(STAGE.validate_stage_binding(self.root, entry, "primary"))
         config["run_receipt_protocol_version"] = "1.0.0"
         self.source(config)
-        self.assertFalse(STAGE.requires_bundle_binding(self.root, entry, "primary"))
+        self.assertTrue(STAGE.requires_bundle_binding(self.root, entry, "primary"))
         source.write_text("value=1\n", encoding="utf-8")
-        self.assertFalse(STAGE.requires_bundle_binding(self.root, entry, "primary"))
+        self.assertTrue(STAGE.requires_bundle_binding(self.root, entry, "primary"))
         for selection in ([], [1], {"primary": []}, {"primary": {"backend": "python"}}):
-            self.assertTrue(STAGE.requires_bundle_binding(self.root, {"solver_execution": selection}, "primary"))
+            self.assertTrue(STAGE.validate_stage_binding(self.root, {"solver_execution": selection}, "primary"))
 
     def test_invalid_selection_payload_returns_issues_not_attribute_error(self):
         for payload in ([], [1], "matlab", {"primary": []}, {"primary": ["matlab"]}, {"primary": "matlab"}, {"primary": {"backend": []}}):
@@ -519,36 +523,31 @@ class SolverBackendTests(unittest.TestCase):
                 CODE.update_state(self.root, config, source)
 
     def test_project_preprocessing_mode_binds_the_one_accepted_workbook(self):
-        pre = self.root / "数据预处理/数据预处理结果.xlsx"
-        pre.parent.mkdir()
-        book = openpyxl.Workbook()
-        book.active.append(["synthetic input"])
-        book.save(pre)
-        digest = hashlib.sha256(pre.read_bytes()).hexdigest()
+        from tests.test_current_receipt import run_preprocessing
+        candidate = run_preprocessing(self.root)
+        issues, pre, state = promote_stage(self.root, candidate)
+        self.assertEqual(issues, [])
         relative = pre.relative_to(self.root).as_posix()
-        state = self.state()
-        state["preprocessing"] = {"decision": "project_level", "status": "accepted", "quality_status": "passed",
-                                  "workbook": relative, "workbook_sha256": digest, "covered_raw_sources": ["raw.csv"]}
-        (self.root / "state/project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
         for backend in ("python", "matlab"):
             for stage in ("primary", "analysis"):
                 with self.subTest(backend=backend, stage=stage):
-                    check = lambda mode, paths, expected=digest: CODE._decision_gate_issues(
-                        self.root, stage, expected, paths, backend=backend, data_identity_mode=mode, modern=True)
-                    self.assertEqual(check("preprocessing_workbook", [relative]), [])
-                    self.assertTrue(check("combined", [relative]))
-                    self.assertTrue(check("preprocessing_workbook", [relative, "raw.csv"]))
-                    self.assertTrue(check("preprocessing_workbook", ["other.xlsx"]))
-                    self.assertTrue(check("preprocessing_workbook", [relative], "f" * 64))
+                    check = lambda paths, preprocessed=True: CODE._decision_gate_issues(
+                        self.root, stage, paths, "", backend, preprocessed, state)
+                    self.assertEqual(check([relative]), [])
+                    self.assertTrue(check([relative], False))
+                    self.assertTrue(check([relative, "称重.csv"]))
+                    self.assertTrue(check(["other.xlsx"]))
+                    state["preprocessing"]["workbook_sha256"] = "f" * 64
+                    self.assertTrue(check([relative]))
+                    state["preprocessing"]["workbook_sha256"] = file_hash(pre)
         pre.write_bytes(pre.read_bytes() + b"modified bytes")
-        self.assertTrue(CODE._decision_gate_issues(self.root, "primary", digest, [relative],
-                                                 data_identity_mode="preprocessing_workbook", modern=True))
+        self.assertTrue(CODE._decision_gate_issues(self.root, "primary", [relative], "", "python", True, state))
 
     def test_preprocessing_identity_mode_is_not_a_raw_data_bypass(self):
         self.state()
         config = self.config(data_identity_mode="preprocessing_workbook")
         source = self.source(config)
-        self.assertTrue(any("只允许" in issue for issue in CODE.validate_script(self.root, source)[0]))
+        self.assertTrue(any("不接受 data_identity_mode" in issue for issue in CODE.validate_script(self.root, source)[0]))
         for value in (None, "raw", [], {}):
             config["data_identity_mode"] = value
             self.assertTrue(any("data_identity_mode" in issue for issue in CODE.validate_script(self.root, self.source(config))[0]))
@@ -638,8 +637,10 @@ class SolverBackendTests(unittest.TestCase):
         self.assertEqual(entry["primary_execution_status"], "awaiting_user_execution")
         self.assertNotIn("validated_bundle_sha256", entry["solver_execution"]["primary"])
         workbook = self.primary_workbook(source, config, expected["bundle_sha256"])
-        self.assertEqual(RECEIPT.validate_one(self.root, workbook, state, True), [])
-        self.assertEqual(entry["primary_execution_status"], "accepted")
+        before = (self.root / "state/project_state.yaml").read_bytes()
+        self.assertTrue(RECEIPT.validate_one(self.root, workbook, state, True))
+        self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
+        self.assertEqual(entry["primary_execution_status"], "awaiting_user_execution")
 
     def test_delivery_automatically_checks_available_native_tool_and_all_helpers(self):
         self.state(backend="matlab")
@@ -777,7 +778,7 @@ class SolverBackendTests(unittest.TestCase):
         receipt.pop("primary_workbook_sha256")
         receipt["run_receipt_version"] = "1.0.0"
         config["run_receipt_protocol_version"] = "1.0.0"
-        self.assertFalse(any("primary_workbook_sha256" in issue for issue in RECEIPT.validate_run_receipt_binding(receipt, config)))
+        self.assertTrue(any("run_receipt_version" in issue for issue in RECEIPT.validate_run_receipt_binding(receipt, config)))
 
 
 if __name__ == "__main__":

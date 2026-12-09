@@ -1,4 +1,4 @@
-version: 3.3.0
+version: 4.0.0
 introduced_in_skill_version: 10.0.0
 skill_compatibility: '>=10.0.0,<12.0.0'
 purpose: 定义用户本地完整数值执行、真实结果交接及显式机器验收。主求解与按需深化分析使用项目已选后端，运行事实写入各自工作簿。
@@ -21,20 +21,13 @@ solver_backends:
   stage_default: {preprocessing: python, primary: inherit_project, analysis: inherit_project}
   selection_time: after_model_structure_and_numerical_requirements_before_model_challenge
   selection_basis: whole_project_foreseeable_numerical_requirements_and_available_environment
-  current_templates:
+  template_resources:
     python:
       primary: [templates/code/current/README.md, templates/code/current/q1_solver.py]
       analysis: [templates/code/current/README.md, templates/code/current/q1_analysis.py]
     matlab:
       primary: [templates/code/current/README.md, templates/code/current/q1_solver.m]
       analysis: [templates/code/current/README.md, templates/code/current/q1_analysis.m]
-  template_resources:
-    python:
-      primary: [templates/code/starter/README.md]
-      analysis: [templates/code/starter/README.md, templates/code/starter/q1_analysis.py]
-    matlab:
-      primary: [templates/code/matlab/README.md, templates/code/matlab/q1_solver.m]
-      analysis: [templates/code/matlab/README.md, templates/code/matlab/q1_analysis.m]
   naming_authority: core/output_contract.yaml#per_question.solver_scripts
   decision_criteria:
   - feasible_explicit_user_choice
@@ -57,7 +50,7 @@ solver_backends:
   - Run each formal MATLAB computation in a fresh -batch process using delivered source, including after source changes. A GUI session or clear/rehash does not rule out locked/cached functions. Entrypoints and helpers must not use mlock.
 code_bundle:
   protocol_version: 1.1.0
-  scope: [primary, analysis]
+  scope: [preprocessing, primary, analysis]
   dependency_field: code_dependencies
   dependency_item_fields: [path, sha256]
   dependency_paths: normalized_project_relative_source_files_only_excluding_entrypoint
@@ -76,7 +69,6 @@ code_bundle:
   - Bind source/data identities before running and recheck before a successful receipt. Changed inputs or cached/shadowed MATLAB functions cannot receive a new successful receipt.
   - Only successful receipt and numerical acceptance update validated_bundle_sha256; delivery and sync neither delete nor refresh it.
   - Source drift triggers code-change invalidation at code/results/submission boundaries. Read-only figure_evidence, writing_docx, writing_latex, ai_cleanup or latex_compile_quality may retain an accepted workbook when its bytes, RUN_RECEIPT bundle, declared inputs and validated semantic identity remain current. This does not validate execution of current source.
-  - Read existing Python under its historical contract. New MATLAB requires the current metadata.
 
 default_mode:
   execution_owner: user
@@ -126,7 +118,7 @@ current_receipt:
   project_generation: {field: project.evidence_format, value: 2.0.0}
   format: {source: RUN_CONFIG.run_receipt_protocol_version, workbook: RUN_RECEIPT.run_receipt_version, value: 2.0.0}
   stages: [preprocessing, primary, analysis]
-  source: [solver_backend, code_dependencies, input_roles, solver, random_seed, tolerance, iteration_or_time_limit]
+  source: [stage, problem_name, solver_backend, code_dependencies, input_roles, solver, random_seed, tolerance, iteration_or_time_limit, expected_workbook]
   actual: [run_id, input_members, code_sha256, code_bundle_sha256, data_sha256, actual_stop_reason]
   candidate: _candidates/<run-id>/<标准工作簿名>.xlsx
   stage_evidence:
@@ -135,37 +127,32 @@ current_receipt:
     scale: 根据源码中冻结的 execution_scale_plan 复算执行数和停止证据。
     ordinary: 从已选 analysis_methods 和交付的 ordinary_experiments 逐项核对实际结果。
     comparison: 从批准范围与冻结对照计划核对参照对象、评价集和真实返回值。
-  acceptance: 验收通过后保存实读成员及读法。已生成工作簿按验收字节复核。
+  acceptance: 通过候选验收后保存实读成员及读法，原子更新正式工作簿与 State。正式工作簿仅复核已验收字节。
+  project_write: 首次写入前检查 State 中唯一的 project.evidence_format。旧版或不明格式按原提交运行；显式升级在副本重建并重新验收。
+  standalone_run: 无 State 的独立运行包可执行。存在 State 时先核对当前格式；缺 State 而已有框架或事务记录时停止。确认标准阶段目录后再读取输入和生成候选。
 code_delivery:
-  data_identity_mode:
-    field: data_identity_mode
-    scope: RUN_CONFIG_for_primary_or_analysis_receipt_1_1_or_1_2
-    values: [combined, preprocessing_workbook]
-    default: combined
-    authority: core/global_preprocessing_contract.yaml
-    rules:
-    - New project_level Python/MATLAB 1.1/1.2 stages select preprocessing_workbook. data_paths contains only the current accepted preprocessing XLSX; data_sha256 is its ordinary file SHA-256.
-    - preprocessing_workbook requires project_level and accepted/passed preprocessing. Apply covered_raw_sources restrictions to configured paths and actual reads.
-    - combined keeps the ordered project-relative input fingerprint for not_needed/question_local; it cannot replace the accepted preprocessing workbook identity.
-    - Project-level preprocessing 1.0 does not accept this field. Legacy 1.0 solver inputs keep their original meaning without it.
+  input_roles:
+    required_fields: [role, kind, format]
+    kinds: [raw, auxiliary, preprocessing_workbook]
+    formats: [bytes, csv, xlsx]
+    table_fields: [fields, keys, rows, format_sensitive]
+    field_definition: 每个 fields 项含 name、type、unit；keys 从所选字段取唯一行键，rows 为含首尾的数据行区间。
+    field_types: [number, integer, text, boolean, date, datetime]
+    xlsx_sheet: 显式指定真实工作表名。
+    distribution: distributable 声明分发许可，acquisition 记录取得方式。
+    binding: 按角色、读取范围、字段类型、单位和行键声明输入；文件位置由运行环境绑定，不写入 RUN_CONFIG。
+    project_level: 基础输入为唯一已验收的 preprocessing_workbook；其他项目使用 raw。
+    actual_identity: RUN_RECEIPT 记录逐角色实读成员和聚合摘要，交付配置不预填数据摘要。
   auxiliary_inputs:
-    introduced_in_receipt: 1.2.0
     scope: primary_or_analysis_with_project_level_preprocessing
-    config_fields: [auxiliary_data_paths, auxiliary_data_sha256]
-    base_identity: keep_unique_accepted_preprocessing_xlsx_and_its_ordinary_sha256
-    auxiliary_identity: existing_artifact_fingerprint_combined_hash
-    receipt_paths_transport: strict_json_string_array_in_existing_workbook_configuration_sheet
+    declaration: input_roles 中 kind=auxiliary
     rules:
-    - Auxiliary inputs require receipt 1.2.0, non-empty paths, SHA-256, preprocessing_workbook mode and accepted/passed project_level preprocessing.
-    - Ordinary stages without auxiliary inputs use 1.1.0; approved_primary_quality and execution_scale select their opt-in versions. Project preprocessing stays 1.0.0. Reject partial fields, wrong stage/mode/version or missing receipt fields.
-    - Use bounded project-relative files. Reject duplicates, hardlink/symlink/case aliases and overlap with base inputs or covered_raw_sources. Keep auxiliary data out of code_dependencies.
-    - Delivered RUN_CONFIG binds paths and digest through the source bundle. RUN_RECEIPT echoes the exact JSON path list and case-insensitive digest; do not copy numerical facts into new state fields.
-    - Qualification, delivery and receipt acceptance read all actual primary/auxiliary bytes; prior sync or matching old state hashes cannot substitute.
-    - Capture input/source identities before execution and recheck before a successful receipt. Each auxiliary input must serve the declared model.
-    - Analysis keeps primary data_sha256 and accepted-primary binding. Stage-specific auxiliary evidence must respect the approved mathematical scope.
-    - Sync observes and invalidates without refreshing identities. Primary auxiliary drift uses data_changed; analysis-only drift uses analysis_inputs_changed and preserves primary results.
-    - Reproduction and migration archives include all declared auxiliary inputs. Report missing files or unsupported reader protocols.
-    - Old tools reject receipt 1.2.0. Downgrading cannot remove auxiliary fields or relabel the run as 1.1.
+    - 每个辅助附件须服务已批准模型；与基础输入或预处理已覆盖原始源重复时拒绝。
+    - 按已验收的输入成员识别覆盖源；当前文件不能补成过去的验收事实。
+    - 核对文件字节与适用的类型化表值；改名和重存保留表值时，仍按角色、范围与内容核验。
+    - 运行前捕获源码和输入，发布候选前重新核对。辅助数据不列为代码依赖。
+    - 主辅助输入变化使相关数值失效；仅分析辅助输入变化保留主结果。
+    - 复现包收齐声明的辅助输入；当前原件缺失时报告具体角色。
   semantic_governance_required: true
   code_quality_contract: core/code_quality_contract.yaml
   preprocessing_script: 数据预处理/数据预处理.py
@@ -195,8 +182,10 @@ code_delivery:
   canonical_required_config_fields:
   - stage
   - problem_name
-  - data_paths
-  - data_sha256
+  - run_receipt_protocol_version
+  - solver_backend
+  - code_dependencies
+  - input_roles
   - solver
   - random_seed
   - tolerance
@@ -224,43 +213,21 @@ code_delivery:
     - Standard keys are ASCII identifiers. Preserve tested null/empty/logical/numeric/string and integer-precision mappings; do not convert field names silently.
     - Decoded values must control actual data scope, RNG, solver options and output.
   run_receipt_protocol:
+    authority: current_receipt.format
     field: run_receipt_protocol_version
-    current_version: 1.0.0
-    current_version_by_stage: {preprocessing: 1.0.0, primary: 1.1.0, analysis: 1.1.0}
-    current_version_when_auxiliary_inputs: 1.2.0
-    supported_versions: [1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0]
-    version_required_config_fields:
-      '1.1.0': [solver_backend]
-      '1.2.0': [solver_backend, data_identity_mode, auxiliary_data_paths, auxiliary_data_sha256]
-      '1.3.0': [solver_backend, primary_quality_protocol_version, primary_quality_spec_sha256]
-      '1.4.0': [solver_backend, execution_scale_plan, execution_scale_plan_sha256]
-    version_stage_required_config_fields:
-      '1.1.0':
-        analysis: [primary_workbook_sha256]
-      '1.2.0':
-        analysis: [primary_workbook_sha256]
-      '1.4.0':
-        analysis: [primary_workbook_sha256]
-    new_writer_required: true
-    p5a_transitional_missing_marker_read_supported: true
-    unknown_version_policy: fail_closed
-    binding: 静态读取已交付RUN_CONFIG并核对阶段代码SHA，回执run_receipt_version须与代码声明一致。1.1及以后按code_bundle绑定实现；1.2绑定辅助输入；单独启用approved_primary_quality用1.3；execution_scale用1.4，可同时绑定该PQS。
-  stage_required_config_fields:
-    primary:
-    - primary_quality_protocol_version
-  primary_quality_protocol_version: 1.0.0
+    current_version: 2.0.0
+    supported_versions: [2.0.0]
+    stage_required_config_fields:
+      analysis: [primary_workbook_sha256]
+    missing_or_unknown_version: rejected
+    binding: 静态核对已交付源码、源码束及回执；所有阶段使用当前格式。
   approved_primary_quality:
     authority: core/numerical_verification_contract.yaml#approved_primary_quality_binding
     activation: current_question_uses_approved_primary_quality_specification
-    run_receipt_version: 1.3.0
-    additional_receipt_versions: [1.4.0]
-    primary_quality_protocol_version: 1.1.0
     digest_field: primary_quality_spec_sha256
-    scope: primary_without_independent_auxiliary_inputs
-    input_echo: PQS receipts 1.3/1.4 echo delivered data_paths as a JSON array and data_identity_mode (combined when omitted in RUN_CONFIG).
-    compatibility: Earlier readers reject 1.3.0. Unbound primary routes keep their existing versions; never relabel receipts.
+    scope: primary
+    binding: 回执与源码绑定同一批准摘要；数值检查逐项核对批准规格。
   execution_scale:
-    opt_in_receipt_version: 1.4.0
     stages: [primary, analysis]
     plan_field: execution_scale_plan
     digest_field: execution_scale_plan_sha256
@@ -274,11 +241,7 @@ code_delivery:
     - Freeze one scale axis in literal RUN_CONFIG. Exact/minimum require a positive integer count; scenarios also declare unique required_scenario_ids. Exact matches the full set; minimum meets the count and includes every listed ID.
     - Count unique IDs with actual responses in the corresponding workbook table, once per ID regardless of metric count. The observed count must equal the positive integer actual_scale_count.
     - Adaptive primary freezes minimum_count, maximum_count and pqs_id. Bind a current approved numeric PQS item to 执行停止证据; check the last step against its metric, unit, relation, threshold and count bounds. Require actual_stop_reason=criterion_met.
-    - RUN_RECEIPT echoes the canonical scale digest, JSON data paths and data identity mode (default combined). repetitions_or_scenarios/grid_or_time_range describe execution; iteration_or_time_limit is a budget.
-    - Receipt 1.4 supports only these profiles and may bind approved_primary_quality. Auxiliary inputs remain on 1.2; analysis comparison remains on 1.1/1.2.
-    - Scale qualification requires a 1.4 reader. Older readers reject 1.4; historical display does not qualify scale.
-  primary_quality_protocol_marker_scope: primary_only
-  primary_quality_protocol_binding: 静态读取已交付主求解代码的RUN_CONFIG，核对代码SHA及主工作簿RUN_RECEIPT。
+    - RUN_RECEIPT echoes the frozen scale digest and actual count. repetitions_or_scenarios/grid_or_time_range describe execution; iteration_or_time_limit is a budget.
   no_placeholder_markers:
   - TODO
   - FIXME
@@ -340,16 +303,14 @@ analysis_necessity_state_mapping:
   required_plan: result_analysis_status不是not_required，且当前result_analysis_requirement_reason与analysis_methods非空；pending不代表激活。
   receipt_activation: required计划还需明确的analysis_execution_status（code_delivered/awaiting_user_execution/workbook_received/accepted/rejected/redo_required）和当前绑定的analysis代码；仅有文件不足。
   primary_prerequisites: 按result_handoff核对主结果；显式CLI另查accepted、quality passed、项目内路径、实际/验收哈希、相关数值stale及适用project_level预处理。
-  data_identity: analysis RUN_CONFIG.data_sha256继承当前主结果data_hash，交付analysis代码不能覆盖它。
+  data_identity: 分析的基础输入角色及语义摘要继承当前主结果；交付分析代码保留主结果数据身份。
   invalidation: 按state_transition_contract清除primary/data/semantic失效及相关依赖后的旧reason，保留方法作为候选。分析代码重交或图形改动不单独清除决定。
   historical_read: 同一accepted且passed分析工作簿只读时不补新reason；新交付或验收仍检查当前前置。
   implementation: scripts/analysis_prerequisites.py
 ordinary_analysis_experiments:
-  protocol_version: 1.0.0
   stage: analysis
   activation: 03B已激活且选择了工作簿Schema登记的普通方法时，新交付与验收都核对逐项计划。
-  config_fields: [ordinary_experiment_protocol_version, ordinary_experiments]
-  receipt_marker: ordinary_experiment_protocol_version
+  config_fields: [ordinary_experiments]
   experiment_fields:
     id: 本问内唯一且运行前冻结的检验标识
     method: 工作簿 Schema 登记的普通方法或别名
@@ -364,13 +325,9 @@ ordinary_analysis_experiments:
     同路径、同摘要的已验收工作簿保留只读资格；新交付与验收使用当前绑定的代码和证据。
     专用比较按 core/model_approval_contract.yaml#analysis_comparison_approval 接续，显式验收使用analysis_comparison；各类检验分别核验。
 analysis_comparison:
-  introduced_in_skill_version: 10.18.0
-  minimum_reader_skill_version: 10.18.0
-  protocol_version: 1.0.0
   activation: 显式机器验收中，当前比较登记、方法、源码标记、回执标记或专用比较表触发本协议。
-  config_fields: [analysis_comparison_protocol_version, analysis_comparison_plan_sha256]
+  config_fields: [analysis_comparison_plan_sha256]
   receipt_transport: existing_运行配置_sheet_only
-  receipt_versions: [1.1.0, 1.2.0]
   stage: analysis_only
   plan_freeze: >-
     Bind current question, approved primary identity, approved comparison scope and canonical
@@ -389,9 +346,6 @@ analysis_comparison:
     Numerical acceptance does not resolve actions. Core-answer/model-validity rejection returns to
     solve_validate/model_design and withholds current validated_results. Missing or failed subruns remain gaps.
   read_set: guarded_code_and_receipt_writes_independent_of_optional_A2_B2_C
-  compatibility: >-
-    Old accepted same-hash analysis keeps its read-only semantics. Ordinary methods do not activate
-    comparison. New comparison declarations require the complete overlay; old readers may not reject it.
   implementation: scripts/analysis_comparison_gate.py
 returned_workbook:
   semantic_governance_required: true
@@ -399,8 +353,7 @@ returned_workbook:
   logical_receipt_name: RUN_RECEIPT
   receipt_transport: 既有运行配置工作表，不新增第二张回执表或独立YAML/JSON
   receipt_version_field: run_receipt_version
-  current_receipt_version: 1.0.0
-  current_receipt_version_by_stage: {preprocessing: 1.0.0, primary: 1.1.0, analysis: 1.1.0}
+  format_authority: current_receipt.format
   required_sheet: 运行配置
   required_columns:
   - 项目
@@ -410,6 +363,11 @@ returned_workbook:
   - execution_profile
   - stage
   - problem_name
+  - run_receipt_version
+  - run_id
+  - solver_backend
+  - code_bundle_sha256
+  - input_members
   - code_sha256
   - data_sha256
   - solver
@@ -431,37 +389,19 @@ returned_workbook:
   versioned_receipt:
     protocol_expectation_field_in_run_config: run_receipt_protocol_version
     actual_version_field: run_receipt_version
-    current_version: 1.0.0
-    current_version_by_stage: {preprocessing: 1.0.0, primary: 1.1.0, analysis: 1.1.0}
-    current_version_when_auxiliary_inputs: 1.2.0
-    supported_versions: [1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0]
-    version_required_fields:
-      '1.1.0': [solver_backend, code_bundle_sha256]
-      '1.2.0': [solver_backend, code_bundle_sha256, data_identity_mode, auxiliary_data_paths, auxiliary_data_sha256]
-      '1.3.0': [solver_backend, code_bundle_sha256, primary_quality_protocol_version, primary_quality_spec_sha256, data_paths, data_identity_mode]
-      '1.4.0': [solver_backend, code_bundle_sha256, execution_scale_plan_sha256, actual_scale_count, data_paths, data_identity_mode]
-    version_stage_required_fields:
-      '1.1.0':
-        analysis: [primary_workbook_sha256]
-      '1.2.0':
-        analysis: [primary_workbook_sha256]
-      '1.4.0':
-        analysis: [primary_workbook_sha256]
+    current_version: 2.0.0
+    supported_versions: [2.0.0]
     analysis_primary_binding:
-      applies_to: {version: 1.1.0, stage: analysis}
-      additional_receipt_versions: [1.2.0, 1.4.0]
+      stage: analysis
       field: primary_workbook_sha256
       format: sha256_hex
       comparison: case_insensitive
       accepted_state_field: subproblems.<question>.validated_artifact_hashes.solution_workbook
-      rule: RUN_CONFIG、RUN_RECEIPT均须有有效摘要，与当前accepted主工作簿一致，否则不交付或验收。旧1.0 analysis不补此项。
-    new_writer_required: true
-    p5a_transitional_missing_version_read_supported: true
-    declared_unknown_version_policy: fail_closed
+      rule: RUN_CONFIG、RUN_RECEIPT均须有有效摘要，与当前accepted主工作簿一致，否则不交付或验收。
+    missing_or_unknown_version: rejected
     echo_fields:
     - stage
     - problem_name
-    - data_sha256
     - solver
     - random_seed
     - tolerance
@@ -481,9 +421,6 @@ returned_workbook:
     - allow_fewer_repetitions
     - allow_relaxed_tolerance
     - allow_silent_solver_fallback
-  stage_required_items:
-    primary_v714_writer:
-    - primary_quality_protocol_version
   preprocessing_required_sheets_when_project_level:
   - 运行配置
   - 数据审计
@@ -500,21 +437,15 @@ returned_workbook:
   - execution_profile必须为full_fidelity。
   - 所有缩减、放宽和静默回退标志必须为false。
   - fallback_used必须为false。
-  - 代码run_receipt_protocol_version须与回执run_receipt_version一致；缺失、冲突或未知版本fail closed，不降级为legacy receipt。下述未声明版本的历史兼容除外。
-  - >-
-    普通新03A/03B用1.1；project_level独立辅助输入用1.2；主求解单独绑定已批准PQS用1.3；启用执行规模的primary/analysis用1.4，可同时绑定主PQS。
-    1.4不合并辅助输入或专用比较，专用比较仍用1.1/1.2。验收对应路径前读齐code_delivery的auxiliary_inputs、approved_primary_quality或execution_scale。
-    现代回执须含solver_backend与code_bundle_sha256，核对配置、角色、实际源码和全部输入。项目级预处理只用1.0；新项目缺字段不能降级为历史Python。
-  - 运行配置项目键唯一，拒绝重复覆盖。旧1.0字段保留原义，历史工作簿不补1.1字段。
-  - P5a过渡RUN_CONFIG未声明协议时，历史工作簿可缺run_receipt_version只读验收；显式声明的版本必须受支持。
-  - 静态绑定已交付代码，核对RUN_RECEIPT的stage、problem_name、data_sha256、solver、random_seed、tolerance、iteration_or_time_limit与RUN_CONFIG一致；solver_version、停止原因、运行规模、platform、fallback及no-degradation取真实回执值。
+  - 源码与工作簿均使用 current_receipt 格式；缺失、旧版、冲突或未知版本均拒绝。
+  - 运行配置项目键唯一。核对阶段、问题、后端、源码束、实读角色与适用的主工作簿身份。
+  - 逐项核对源码中的 solver、random_seed、tolerance 和 iteration_or_time_limit；solver_version、停止原因、实际规模、平台及执行标志取本次运行事实。
   - preprocessing仅在decision=project_level时验收，工作簿位于数据预处理/数据预处理结果.xlsx。
   - 主/深化工作簿位于问题X求解/；实际路径和标准文件名确定唯一problem_name与stage，并与运行配置一致。
   - preprocessing的code_sha256绑定已交付数据预处理.py；主/深化工作簿分别绑定本阶段入口哈希及适用bundle。
-  - data_sha256须与本阶段交付时锁定的数据哈希一致。
+  - data_sha256 与本次实读成员一致，输入语义摘要与交付时锁定的身份一致。
   - preprocessing通过预处理质量门，包含方法证据、前后对比、绘图数据索引，以及所选data_process.py/.m所需真实底层数据。
-  - 当前主求解验收静态读取State登记的已交付代码，核对实际SHA-256与primary_code_sha256，再从唯一RUN_CONFIG读取primary_quality_protocol_version并与回执核对。不得通过省略协议标记或Verification ID降级为legacy质量门。
-  - 主工作簿通过主结果质量门。代码绑定v7.14协议、配置声明primary_quality_protocol_version或质量门含Verification ID时，按core/numerical_verification_contract.yaml独立复核底层数值证据，自报Boolean不能替代。
+  - 主工作簿必须有完整 Verification ID 质量轨迹；按数值合同独立复核底层证据。存在已批准 PQS 时，同时核对其摘要及全部判据。
   - >-
     独立分析交付或验收前，读齐本合同analysis_necessity_state_mapping、ordinary_analysis_experiments、execution_states及 modules/03_result_analysis.md 的处置原文；选用专用比较时补齐analysis_comparison。
     深化工作簿仅在Analysis Necessity Gate=required时生成，在主工作簿accepted后验收。检查分析设计、结论稳定性汇总及每个必需实验的真实证据；敏感性、压力场景、替代方法/结构、多seed/初值和异质性证据由深化提供。
@@ -536,17 +467,9 @@ filenames:
   analysis_workbook: 问题X求解/问题X结果深化分析.xlsx
   matlab_script: 问题X求解/qX_plot.m
   validation_reports: 仅在聊天或标准输出返回，不写入用户项目
-legacy_compatibility:
-  p5a_run_config_without_run_receipt_protocol: read_only_supported
-  legacy_receipt_without_run_receipt_version: read_only_supported
-  v7_13_primary_workbook_without_verification_id: read_only_supported
-  v7_2_0_preprocessing_without_decision: read_only_until_redesign
-  v7_0_semantic_governance_fields: read_only_until_redesign
-  rule: >-
-    P5a过渡RUN_CONFIG及历史回执只读时可缺版本握手；新writer声明适用版本，任一端显式声明后按该受支持协议校验，不静默降级。
-    v7.13及更早主工作簿只读时不补Verification ID；重进当前主求解时按v7.14数值质量轨迹生成。
-    v7.2.0--v7.2.2项目重进设计/预处理/绘图/写作时，保留三态decision并按当前审计与证据规则复核；历史只读不补data_process.m。
-    更早项目重进流程先补preprocessing_decision，仅project_level要求统一预处理；重做深化时按当前后端与阶段合同生成独立入口。
+project_retirement:
+  replay: 旧项目沿原固定提交和运行环境复现。
+  migration: 显式升级在副本重建当前配置、输入角色与运行回执，并重新验收；保留原项目及原提交以便回滚。
 
 implementation_conformance:
   authority: core/model_code_conformance_contract.yaml#activation.integration

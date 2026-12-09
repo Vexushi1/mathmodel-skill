@@ -18,7 +18,8 @@ import safe_yaml
 import stage_code as STAGE_CODE
 import artifact_identity as ARTIFACT_IDENTITY
 import plot_backend as PLOT_BACKEND
-from stage_inputs import input_files, observe_inputs
+from stage_inputs import observe_inputs
+from execution_protocol import current_project, current_format_issues
 
 from project_snapshot import chinese_question_name, data_source_files, question_number
 
@@ -217,19 +218,14 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
     require((state.get("paper_framework") or {}).get("path") or contract["model_paper_framework"]["path"])
     require(pdf_raw)
     require(source_raw)
-    current_format = (state.get("project") or {}).get("evidence_format") == "2.0.0"
+    if not current_project(state):
+        return required, ["State.project.evidence_format must be 2.0.0"]
     restricted = set()
-    if current_format:
-        try:
-            _, included, restricted = package_role_inputs(root, state, observe=observe)
-            required.update(included)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            issues.append(str(exc))
-    elif (state.get("data") or {}).get("sources"):
-        files, _, source_issues, _ = data_source_files(root, state)
-        issues.extend(source_issues)
-        for path in files:
-            require(path)  # Recheck each expanded member's boundary, including symlinks.
+    try:
+        _, included, restricted = package_role_inputs(root, state, observe=observe)
+        required.update(included)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        issues.append(str(exc))
     plot_questions = None
     policy = (state.get("paper_framework") or {}).get("claim_consumption_policy")
     if PAPER.policy_pair(policy) == PAPER.CURRENT:
@@ -351,13 +347,11 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                 )
                 dependency_paths = [STAGE_CODE._relative_path(root, record["path"])
                                     for record in config.get("code_dependencies", [])]
-                if current_format and config.get("run_receipt_protocol_version") != "2.0.0":
-                    raise ValueError("当前项目需要 2.0.0 阶段配置")
-                data_paths = [] if current_format else input_files(root, config.get("data_paths"))
-                if not current_format and config.get("auxiliary_data_paths"):
-                    data_paths.extend(input_files(root, config["auxiliary_data_paths"]))
+                format_issues = current_format_issues(config, state)
+                if format_issues:
+                    raise ValueError("; ".join(format_issues))
                 if observe is not None:
-                    for path in dependency_paths + data_paths:
+                    for path in dependency_paths:
                         _read_bytes(path, observe)
                 issues.extend(f"{key}: {item}" for item in STAGE_CODE.validate_stage_binding(
                     root, entry, stage, require_validated=True, project_backend=project_backend,
@@ -373,12 +367,6 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                             raise ValueError("源码在提交要求检查期间变化: " + record["path"])
                 observation = observe_inputs(root, config, state)
                 issues.extend(f"{key}: {stage}: {item}" for item in observation["issues"])
-                for relative in ([] if current_format else observation["paths"]):
-                    require(relative)
-                    if observe is not None:
-                        _read_bytes(project_path(root, relative), observe)
-                if not current_format and stage == "analysis" and str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
-                    issues.append(f"{key}: analysis data_sha256必须继承主结果data_hash，不得覆盖主数据身份")
             except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
                 issues.append(f"{key}: {exc}")
 
@@ -440,29 +428,28 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
         layout = contract["global_preprocessing"]
         for field, filename in (("code", "python_script"), ("workbook", "workbook")):
             require(preprocessing.get(field) or layout["directory"] + layout[filename])
-        if current_format:
-            try:
-                code = project_path(root, preprocessing["code"])
-                raw = _read_bytes(code, observe)
-                backend = "matlab" if code.suffix.casefold() == ".m" else "python"
-                _, config = run_config_parser.parse_embedded_config(
-                    raw.decode("utf-8-sig"), messages=run_config_parser.DELIVERY_MESSAGES, backend=backend,
-                )
-                fingerprint = STAGE_CODE.stage_code_fingerprint(root, code, config["code_dependencies"])
-                if (config.get("run_receipt_protocol_version") != "2.0.0"
-                        or hashlib.sha256(raw).hexdigest() != preprocessing.get("code_sha256")
-                        or fingerprint["bundle_sha256"] != preprocessing.get("bundle_sha256")):
-                    raise ValueError("预处理源码与已验收版本不一致")
-                for rec in fingerprint["files"]:
-                    require(rec["path"])
-                    if hashlib.sha256(_read_bytes(project_path(root, rec["path"]), observe)).hexdigest() != rec["sha256"]:
-                        raise ValueError("组包期间预处理依赖发生变化")
-                book = project_path(root, preprocessing["workbook"])
-                if (preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed"
-                        or hashlib.sha256(_read_bytes(book, observe)).hexdigest() != preprocessing.get("workbook_sha256")):
-                    raise ValueError("预处理工作簿与已验收版本不一致")
-            except (OSError, ValueError, KeyError, SyntaxError, TypeError) as exc:
-                issues.append(str(exc))
+        try:
+            code = project_path(root, preprocessing["code"])
+            raw = _read_bytes(code, observe)
+            backend = "matlab" if code.suffix.casefold() == ".m" else "python"
+            _, config = run_config_parser.parse_embedded_config(
+                raw.decode("utf-8-sig"), messages=run_config_parser.DELIVERY_MESSAGES, backend=backend,
+            )
+            fingerprint = STAGE_CODE.stage_code_fingerprint(root, code, config["code_dependencies"])
+            if (config.get("run_receipt_protocol_version") != "2.0.0"
+                    or hashlib.sha256(raw).hexdigest() != preprocessing.get("code_sha256")
+                    or fingerprint["bundle_sha256"] != preprocessing.get("bundle_sha256")):
+                raise ValueError("预处理源码与已验收版本不一致")
+            for rec in fingerprint["files"]:
+                require(rec["path"])
+                if hashlib.sha256(_read_bytes(project_path(root, rec["path"]), observe)).hexdigest() != rec["sha256"]:
+                    raise ValueError("组包期间预处理依赖发生变化")
+            book = project_path(root, preprocessing["workbook"])
+            if (preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed"
+                    or hashlib.sha256(_read_bytes(book, observe)).hexdigest() != preprocessing.get("workbook_sha256")):
+                raise ValueError("预处理工作簿与已验收版本不一致")
+        except (OSError, ValueError, KeyError, SyntaxError, TypeError) as exc:
+            issues.append(str(exc))
         if plot_questions is None or PAPER.has_preprocessing_figure(state):
             plot_report = PLOT_BACKEND.inspect_plotting(state)
             if plot_report["issues"]:
@@ -472,7 +459,7 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                 require(layout["directory"] + layout[role])
     elif preprocessing.get("decision") not in {"not_needed", "question_local"}:
         issues.append("preprocessing.decision尚未明确，无法确认项目级预处理必需集合；请登记当前决策后重新验证")
-    if current_format and (required & restricted or any(private_package_path(p) for p in required)):
+    if required & restricted or any(private_package_path(p) for p in required):
         issues.append("复现包必需文件与分发限制冲突")
     return required, issues
 
@@ -480,11 +467,7 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
 def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
                                required_files: Iterable[str] | None = None,
                                observe: Observer | None = None) -> tuple[set[str], list[str]]:
-    """Exclude retired stage paths and inactive analysis paths in a current project.
-
-    Legacy backups without a current project-root backend retain broad collection,
-    never modern delivery qualification. Current source/input dependencies are kept.
-    """
+    """Exclude inactive stages while keeping current source and input dependencies."""
     root = root.resolve()
     try:
         ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
@@ -495,17 +478,12 @@ def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
         return set(), []
     if not isinstance(questions, Mapping):
         return set(), ["subproblems必须是映射，无法选择当前分析产物"]
-    execution = state.get("execution")
-    if execution is None or (isinstance(execution, Mapping) and not any(
-        field in execution for field in ("solver_backend", "solver_backend_selection_reason")
-    )):
-        return set(), []  # Dedicated legacy backup boundary; requirements still reject formal delivery.
-    if not isinstance(execution, Mapping):
-        return set(), ["execution必须是映射，不能按legacy备份豁免"]
+    if not current_project(state):
+        return set(), ["State.project.evidence_format must be 2.0.0"]
     contract = _read_yaml(OUTPUT_CONTRACT, observe)
     per_question = contract["per_question"]
     try:
-        backend = STAGE_CODE.current_project_backend(state)
+        backend = STAGE_CODE.current_project_backend(state, required=True)
     except STAGE_CODE.StageCodeError as exc:
         return set(), ["项目数值后端: " + str(exc)]
     excluded: set[str] = set()
@@ -579,12 +557,7 @@ def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
                               *(record["path"] for record in config.get("code_dependencies", []))]
                 protected.update(STAGE_CODE._relative_path(root, raw).relative_to(root).as_posix()
                                  for raw in references)
-                if (state.get("project") or {}).get("evidence_format") == "2.0.0":
-                    actual_inputs = [project_path(root, item) for item in observe_inputs(root, config, state)["paths"]]
-                else:
-                    actual_inputs = input_files(root, config.get("data_paths"))
-                    if config.get("auxiliary_data_paths"):
-                        actual_inputs.extend(input_files(root, config["auxiliary_data_paths"]))
+                actual_inputs = [project_path(root, item) for item in observe_inputs(root, config, state)["paths"]]
                 protected.update(path.relative_to(root).as_posix() for path in actual_inputs)
             except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
                 issues.append(f"{key}: 无法保留当前{stage}依赖: {exc}")

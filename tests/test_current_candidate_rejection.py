@@ -1,10 +1,6 @@
 """Exercise negative run evidence through candidate acceptance and the project transaction."""
-import ast
 from pathlib import Path
-import shutil
-import sys
 import tempfile
-import subprocess
 import unittest
 
 import openpyxl
@@ -12,7 +8,10 @@ import yaml
 
 from tests import analysis_comparison_smoke as comparison
 from tests import current_receipt_smoke as ordinary
-from tests.test_solver_backend_end_to_end import file_hash, save_state
+from tests.current_receipt_fixture import (
+    deliver_stage, file_hash, instantiate_stage, replace_config,
+    run_python_stage, save_state,
+)
 import validate_code_delivery as delivery
 import validate_user_execution as receipt
 
@@ -20,42 +19,20 @@ TEMPLATES = ordinary.ROOT / "templates/code"
 
 
 def run_stage(root, code, model):
-    config = delivery.STAGE_CODE.parse_stage_config(code)[1]
-    output = Path(config["expected_workbook"]).name
-    candidates = root / "_candidates"
-    previous = set(candidates.glob(f"*/{output}"))
-    subprocess.run([sys.executable, str(code), "--input", f"model={model}"],
-                   cwd=root, capture_output=True, check=True)
-    new_workbook, = set(candidates.glob(f"*/{output}")) - previous
-    return new_workbook
+    return run_python_stage(root, code, {"model": model})
 
 
 def deliver(root, template, name, **updates):
-    folder = root / "问题一求解"
     helpers = ["current/stage_run.py", "hsk_pipeline/role_inputs.py"]
     if template == "analysis_comparison.py":
         helpers.append("starter/comparison_numerics.py")
-    dependencies = []
-    for source in helpers:
-        path = folder / Path(source).name
-        shutil.copyfile(TEMPLATES / source, path)
-        dependencies.append({"path": path.relative_to(root).as_posix(), "sha256": file_hash(path)})
-    source = (TEMPLATES / "current" / template).read_text(encoding="utf-8")
-    declaration = next(node for node in ast.parse(source).body if isinstance(node, ast.Assign)
-                       and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "RUN_CONFIG")
-    config = ast.literal_eval(declaration.value)
-    config.update(updates, code_dependencies=dependencies)
+    code, config, _ = instantiate_stage(root, TEMPLATES / "current" / template, "问题一求解/" + name,
+                                         updates=updates, helper_sources=[TEMPLATES / path for path in helpers])
     if config["stage"] == "primary":
         for key in ("primary_workbook", "primary_workbook_sha256", "analysis_comparison_plan_sha256"):
             config.pop(key, None)
-    lines = source.splitlines(keepends=True)
-    lines[declaration.lineno - 1:declaration.end_lineno] = [f"RUN_CONFIG = {config!r}\n"]
-    code = folder / name
-    code.write_text("".join(lines), encoding="utf-8")
-    issues, parsed = delivery.validate_script(root, code, config["stage"])
-    if issues:
-        raise ValueError(issues)
-    delivery.update_state(root, parsed, code)
+        code.write_text(replace_config(code.read_text(encoding="utf-8"), config), encoding="utf-8", newline="\n")
+    deliver_stage(root, code)
     return code
 
 

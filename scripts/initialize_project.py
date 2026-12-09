@@ -341,20 +341,6 @@ def _candidate_issues(root: Path, state: Mapping[str, Any], framework: str) -> l
     return issues
 
 
-def _historical_project_outputs(root: Path) -> list[str]:
-    found = []
-    for path in root.iterdir():
-        if path.name in {"final_latex", "draft_docx", "sync_report.yaml"}:
-            found.append(path.name)
-        if path.is_dir() and path.name.startswith("问题") and path.name.endswith("求解"):
-            found.append(path.name)
-    state_dir = root / "state"
-    if state_dir.is_dir():
-        found.extend("state/" + x.name for x in state_dir.iterdir()
-                     if x.name not in {".project_transaction.lock"})
-    return sorted(set(found))
-
-
 def initialize_project(
     project_root: Path,
     spec_file: Path,
@@ -381,9 +367,7 @@ def initialize_project(
         if not state_path.is_file() or not framework_path.is_file():
             raise RecoveryRequired("existing project paths are not regular files")
         try:
-            existing = yaml.safe_load(state_path.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict):
-                raise ValueError("existing State is not a mapping")
+            existing = TX.require_current_project(root)
             existing_issues = _candidate_issues(root, existing, framework_path.read_text(encoding="utf-8"))
             if existing_issues:
                 raise RecoveryRequired("existing project fails validation: " + "; ".join(existing_issues))
@@ -397,7 +381,7 @@ def initialize_project(
             raise RecoveryRequired("existing State/framework cannot be safely resumed") from exc
         return {"status": "already_initialized", "generation": existing["project"]["state_generation"],
                 "questions": list(candidate["subproblems"]), "source_sha256": spec_hash}
-    historical = _historical_project_outputs(root)
+    historical = TX._historical_project_outputs(root)
     if historical:
         raise RecoveryRequired("historical project artifacts require recovery: " + ", ".join(historical))
     if not write:
@@ -411,12 +395,11 @@ def initialize_project(
         if violations:
             raise InitializationError("staged initialization failed: " + "; ".join(violations))
 
-    TX.commit_project_state(
-        root, candidate, expected_generation=0,
+    TX._commit_initial_project_state(
+        root, candidate, framework_text=framework,
         expected_file_hashes={
             STATE_PATH: None, FRAMEWORK_PATH: None, relative: spec_hash,
         },
-        writes_before_state=[(FRAMEWORK_PATH, framework)],
         validators=[staged_validator], failure_hook=failure_hook,
     )
     persisted = yaml.safe_load(state_path.read_text(encoding="utf-8"))

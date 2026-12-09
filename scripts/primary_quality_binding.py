@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from execution_protocol import (
-    current_project, PQS_DIGEST_FIELD, PQS_PROTOCOL_VERSION, PQS_RECEIPT_VERSION,
+    current_project, PQS_DIGEST_FIELD,
     primary_quality_config_issues, primary_quality_receipt_issues,
 )
 from primary_quality_specification import SPECIFICATION_KEY, specification_sha256
@@ -17,12 +17,7 @@ FRAMEWORK_PATH = "模型论文框架.md"
 
 
 def binding_present(config: Mapping[str, Any]) -> bool:
-    return (
-        PQS_DIGEST_FIELD in config
-        or config.get("primary_quality_protocol_version") == PQS_PROTOCOL_VERSION
-        or config.get("run_receipt_protocol_version") == PQS_RECEIPT_VERSION
-        or config.get("run_receipt_version") == PQS_RECEIPT_VERSION
-    )
+    return PQS_DIGEST_FIELD in config
 
 
 def inspect_gate(

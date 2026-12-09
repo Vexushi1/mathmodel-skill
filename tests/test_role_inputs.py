@@ -99,7 +99,8 @@ class RoleInputTests(unittest.TestCase):
     def test_aux_covered_source_and_accepted_artifact(self):
         old = self.read()
         self.state["preprocessing"] = {"decision": "project_level", "status": "accepted", "quality_status": "passed",
-                                       "input_members": old["trusted_members"], "workbook": "accepted.xlsx",
+                                       "input_members": old["trusted_members"], "covered_raw_sources": [self.path.name],
+                                       "workbook": "accepted.xlsx",
                                        "workbook_sha256": sha256(b"accepted").hexdigest()}
         generated = self.root / "accepted.xlsx"
         generated.write_bytes(b"accepted")
@@ -114,6 +115,19 @@ class RoleInputTests(unittest.TestCase):
         config = dict(self.config, input_roles=roles)
         self.assertIn("repeats", " ".join(inputs.observe_inputs(self.root, config, self.state)["issues"]))
         aux.write_bytes(b"actual independent weather")
+        self.assertEqual(inputs.observe_inputs(self.root, config, self.state)["issues"], [])
+        self.state["preprocessing"]["covered_raw_sources"].append(aux.name)
+        with self.assertRaisesRegex(ValueError, "verified preprocessing"):
+            inputs.observe_inputs(self.root, config, self.state)
+        self.state["preprocessing"]["covered_raw_sources"].pop()
+        # Even altered bytes at a covered source path cannot become an auxiliary.
+        self.state["data"]["sources"][-1]["path"] = self.path.name
+        self.path.write_bytes(b"changed raw data")
+        self.assertIn("repeats", " ".join(inputs.observe_inputs(self.root, config, self.state)["issues"]))
+        relocated = self.root / "raw-renamed.xlsx"
+        self.path.rename(relocated)
+        self.state["data"]["sources"][0]["path"] = relocated.name
+        self.state["data"]["sources"][-1]["path"] = aux.name
         self.assertEqual(inputs.observe_inputs(self.root, config, self.state)["issues"], [])
         generated.write_bytes(b"repacked artifact")
         self.assertIn("workbook bytes", " ".join(inputs.observe_inputs(self.root, config, self.state)["issues"]))

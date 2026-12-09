@@ -18,7 +18,8 @@ from audit_paper_prose import (
 )
 from claim_consumption import formal_figure_gate, formal_text_gate
 from claim_tex import _active_command, _mask_nonprose
-from latex_delivery import formal_assembly_issues, sha256_file, source_bundle_snapshot
+from latex_delivery import formal_assembly_issues, require_paper_write, sha256_file, source_bundle_snapshot
+from project_transaction import ProjectTransactionError
 
 INCLUDE_RE = re.compile(r"\\(?:input|include)\s*\{([^{}]+)\}")
 FORBIDDEN_CHILD_RE = re.compile(r"\\documentclass|\\begin\s*\{document\}|\\end\s*\{document\}")
@@ -494,6 +495,7 @@ def write_audit_report(
 ) -> dict[str, object]:
     """Persist an audit attestation, including a failed report for invalid source graphs."""
     main_file = main_file.resolve()
+    require_paper_write(main_file, template_smoke=mode == "template_smoke")
     project = main_file.parent.resolve()
     findings = [item for item in findings if mode == "formal" or item.code != "latex_formal_assembly_incomplete"]
     if mode == "formal" and not any(item.code == "latex_formal_assembly_incomplete" for item in findings):
@@ -561,6 +563,12 @@ def main() -> int:
     parser.add_argument("--strict", action="store_true", help="Return exit code 1 for blocking or review_required findings")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
+
+    if args.report is not None or args.write_report:
+        try:
+            require_paper_write(args.tex, template_smoke=args.mode == "template_smoke")
+        except ProjectTransactionError as exc:
+            raise SystemExit(str(exc)) from exc
 
     if not args.tex.is_file():
         raise SystemExit(f"LaTeX main file not found: {args.tex}")

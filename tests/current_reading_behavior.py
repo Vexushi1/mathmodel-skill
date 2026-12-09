@@ -324,7 +324,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     write_json(output / "p2-baseline-plans.json", before)
     write_json(output / "p2-candidate-plans.json", after)
-    drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py",
+    drivers = ("current_reading_behavior.py", "reading_plan_observer.py", "reading_plan_cases.py", "reading_numeric_fixture.py",
                "g1a_current_behavior.py", "shared_template_expectations.py")
     report = {"schema_version": 1, "baseline": first, "candidate": second,
               "drivers_sha256": {name: sha256(Path(__file__).with_name(name).read_bytes()) for name in drivers},

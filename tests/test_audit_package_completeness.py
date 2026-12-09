@@ -14,8 +14,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import artifact_fingerprint
-import stage_code
+import plot_backend
+from tests.current_package_fixture import compile_fixture, complete_project
 from project_transaction import JOURNAL_RELATIVE_PATH, LOCK_RELATIVE_PATH, _project_lock
 
 
@@ -36,87 +36,16 @@ def save_state(root, state):
     (root / "state/project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
 
 
-def complete_project(root, *, analysis="not_required", preprocessing=False, questions=2,
-                     preprocessing_workbook="数据预处理/数据预处理结果.xlsx"):
-    state = {"project": {"competition": "DEMO"}, "subproblems": {},
-             "artifacts": {"compiled_pdf": "final_latex/main.pdf", "latex_source": "final_latex/main.tex"},
-             "execution": {"solver_backend": "python", "solver_backend_selection_reason":
-                           "Synthetic whole-project packaging requirements reviewed"},
-             "preprocessing": {"decision": "project_level" if preprocessing else "not_needed"}}
-    names = ["模型论文框架.md", "final_latex/main.pdf", "final_latex/main.tex", "附件/附件1.xlsx"]
-    for index, chinese in enumerate(("一", "二")[:questions], 1):
-        directory = f"问题{chinese}求解"
-        entry = {"code": f"{directory}/问题{chinese}求解.py",
-                 "solution_workbook": f"{directory}/问题{chinese}求解结果.xlsx",
-                 "matlab_script": f"{directory}/q{index}_plot.m",
-                 "result_analysis_status": analysis}
-        names.extend(entry[field] for field in ("code", "solution_workbook", "matlab_script"))
-        if analysis == "not_required":
-            entry["result_analysis_requirement_reason"] = "当前结论不需要额外世界证据"
-        elif analysis == "passed":
-            entry["result_analysis_code"] = f"{directory}/问题{chinese}结果深化分析.py"
-            entry["result_analysis_workbook"] = f"{directory}/问题{chinese}结果深化分析.xlsx"
-            names.extend([entry["result_analysis_code"], entry["result_analysis_workbook"]])
-        state["subproblems"][f"Q{index}"] = entry
-    if preprocessing:
-        names.extend(["数据预处理/数据预处理.py", preprocessing_workbook, "数据预处理/data_process.m"])
-    for name in names:
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(("synthetic packaging fixture: " + name).encode())
-    raw = root / "附件/附件1.xlsx"
-    data_path = preprocessing_workbook if preprocessing else "附件/附件1.xlsx"
-    data_hash = (hashlib.sha256((root / data_path).read_bytes()).hexdigest() if preprocessing
-                 else artifact_fingerprint.combined_hash([raw], root))
-    if preprocessing:
-        state["preprocessing"].update({
-            "status": "accepted", "quality_status": "passed", "workbook": preprocessing_workbook,
-            "workbook_sha256": data_hash,
-        })
-    for index, chinese in enumerate(("一", "二")[:questions], 1):
-        entry = state["subproblems"][f"Q{index}"]
-        problem = f"问题{chinese}"
-        workbook = root / entry["solution_workbook"]
-        workbook_hash = hashlib.sha256(workbook.read_bytes()).hexdigest()
-        entry.update(primary_execution_status="accepted", result_quality_status="passed",
-                     data_hash=data_hash, validated_data_hash=data_hash)
-        current = {"data": data_hash, "solution_workbook": workbook_hash}
-        for stage, field, workbook_field in (("primary", "code", "solution_workbook"),
-                                              ("analysis", "result_analysis_code", "result_analysis_workbook")):
-            if field not in entry:
-                continue
-            code = root / entry[field]
-            config = {"stage": stage, "problem_name": problem, "solver_backend": "python",
-                      "run_receipt_protocol_version": "1.1.0", "data_paths": [data_path],
-                      "data_sha256": data_hash,
-                      "data_identity_mode": "preprocessing_workbook" if preprocessing else "combined",
-                      "code_dependencies": [], "expected_workbook": entry[workbook_field]}
-            if stage == "analysis":
-                config["primary_workbook_sha256"] = workbook_hash
-            code.write_text(f"RUN_CONFIG = {config!r}\n\ndef main():\n    return 0\n", encoding="utf-8")
-            identity = stage_code.stage_code_fingerprint(root, code)
-            entry[f"{stage}_code_sha256"] = identity["entry_sha256"]
-            entry.setdefault("solver_execution", {})[stage] = {
-                "bundle_sha256": identity["bundle_sha256"],
-                "validated_bundle_sha256": identity["bundle_sha256"],
-            }
-            current[f"{stage}_code"] = identity["entry_sha256"]
-            if stage == "analysis":
-                entry["analysis_execution_status"] = "accepted"
-                current["result_analysis_workbook"] = hashlib.sha256(
-                    (root / entry["result_analysis_workbook"]).read_bytes()).hexdigest()
-        entry["artifact_hashes"] = dict(current)
-        entry["validated_artifact_hashes"] = dict(current)
-    save_state(root, state)
-    return state
-
-
 def archive(root, *, omit=(), files=None, kind="reproducibility", metadata=None):
     package = root / "submission/fixture.zip"
     package.parent.mkdir(exist_ok=True)
     files = files if files is not None else PACK.reproducibility_files(root, package)
     files = [path for path in files if path.resolve().relative_to(root.resolve()).as_posix() not in omit]
-    manifest = PACK.build_manifest(root, files, kind=kind, metadata=metadata or {})
+    metadata = dict(metadata or {})
+    if kind == "reproducibility":
+        state = yaml.safe_load((root / "state/project_state.yaml").read_bytes())
+        metadata["input_roles"] = PACK.package_role_inputs(root, state)[0]
+    manifest = PACK.build_manifest(root, files, kind=kind, metadata=metadata)
     with zipfile.ZipFile(package, "w") as bundle:
         for path in files:
             bundle.write(path, path.resolve().relative_to(root.resolve()).as_posix())
@@ -133,32 +62,17 @@ def profile(root, patterns):
     return path
 
 
-def compile_fixture(root, state):
-    state["artifacts"]["compile_report"] = "final_latex/compile_report.yaml"
-    save_state(root, state)
-    for name in ("main.fls", "main.log", "unused.fls", "unused.log", "latex_audit_report.yaml", "values.cfg"):
-        (root / "final_latex" / name).write_bytes(name.encode())
-    report = {"report_schema_version": "4.0.0", "main": "main.tex", "status": "passed",
-              "recorder": "main.fls", "recorder_sha256": hashlib.sha256(b"main.fls").hexdigest(),
-              "log": "main.log", "log_sha256": hashlib.sha256(b"main.log").hexdigest(),
-              "latex_audit_report": "latex_audit_report.yaml",
-              "source_files": [{"path": "main.tex"}], "actual_input_files": [{"path": "values.cfg"}]}
-    path = root / state["artifacts"]["compile_report"]
-    path.write_text(yaml.safe_dump(report), encoding="utf-8")
-    return path, report
-
-
 class PackageCompletenessTests(unittest.TestCase):
     def test_persistent_transaction_lock_is_not_packaged_or_deleted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            complete_project(root)
+            complete_project(root, raw_auxiliary="附件/" + Path(LOCK_RELATIVE_PATH).name)
             with _project_lock(root):
                 pass
             lock = root / LOCK_RELATIVE_PATH
             original = lock.read_bytes()
             ordinary = root / '附件' / lock.name
-            ordinary.write_bytes(b'user input with the same basename')
+            self.assertTrue(ordinary.is_file())
             package = archive(root)
             with zipfile.ZipFile(package) as bundle:
                 manifest = yaml.safe_load(bundle.read(VALIDATOR.MANIFEST_NAME))
@@ -169,8 +83,15 @@ class PackageCompletenessTests(unittest.TestCase):
             self.assertEqual(report['status'], 'passed', report['issues'])
             self.assertEqual(lock.read_bytes(), original)
             # A pending journal is not silently omitted or made deliverable.
+            files = PACK.reproducibility_files(root, package)
             (root / JOURNAL_RELATIVE_PATH).write_text('status: prepared\n', encoding='utf-8')
-            pending = archive(root)
+            previous_package = package.read_bytes()
+            with patch.object(sys, "argv", ["hsk_pack_submission.py", str(root), "--mode", "reproducibility",
+                                           "--output", "submission/fixture.zip"]):
+                with self.assertRaisesRegex(ValueError, "recovery|required|transaction"):
+                    PACK.main()
+            self.assertEqual(package.read_bytes(), previous_package)
+            pending = archive(root, files=[*files, root / JOURNAL_RELATIVE_PATH])
             with zipfile.ZipFile(pending) as bundle:
                 self.assertIn(JOURNAL_RELATIVE_PATH, bundle.namelist())
             self.assertEqual(VALIDATOR.validate_package(root, pending)['status'], 'failed')
@@ -219,6 +140,7 @@ class PackageCompletenessTests(unittest.TestCase):
             with self.subTest(disposition=disposition), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 state = complete_project(root)
+                package = archive(root)
                 if disposition == "missing_questions":
                     state.pop("subproblems")
                 elif disposition == "missing_preprocessing":
@@ -228,7 +150,13 @@ class PackageCompletenessTests(unittest.TestCase):
                 else:
                     state["subproblems"]["Q1"]["result_analysis_status"] = "pending"
                 save_state(root, state)
-                self.assertEqual(VALIDATOR.validate_package(root, archive(root))["status"], "failed")
+                with self.assertRaises(SystemExit):
+                    PACK.reproducibility_files(root, package)
+                report = VALIDATOR.validate_package(root, package)
+                self.assertEqual(report["status"], "failed")
+                diagnostic = {"pending": "Analysis Necessity Gate", "reasonless": "not_required缺少",
+                              "missing_questions": "缺少当前subproblems", "missing_preprocessing": "preprocessing.decision"}[disposition]
+                self.assertTrue(any(diagnostic in issue for issue in report["issues"]), report)
 
     def test_explicit_current_paths_are_required_not_same_suffix_substitutes(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -245,7 +173,9 @@ class PackageCompletenessTests(unittest.TestCase):
             self.assertTrue(any(current in issue for issue in report["issues"]), report)
             state["subproblems"]["Q2"]["solution_workbook"] = substitute
             save_state(root, state)
-            report = VALIDATOR.validate_package(root, archive(root))
+            with self.assertRaises(SystemExit):
+                PACK.reproducibility_files(root, root / "submission/fixture.zip")
+            report = VALIDATOR.validate_package(root, root / "submission/fixture.zip")
             self.assertTrue(any("不是当前标准工作簿" in issue for issue in report["issues"]), report)
 
     def test_official_missing_exact_file_is_rejected_by_generator_and_independent_validator(self):
@@ -316,13 +246,17 @@ class PackageCompletenessTests(unittest.TestCase):
             root = Path(temp)
             state = complete_project(root, analysis="passed", preprocessing=True)
             omitted = state["subproblems"]["Q2"]["result_analysis_workbook"]
-            for entry in state["subproblems"].values():
-                entry.pop("matlab_script")
-            state["data"] = {"sources": [{"path": "附件/附件1.xlsx"}]}
-            state["artifacts"]["approved_figures"] = ["figures/正式图.svg"]
-            (root / "figures").mkdir()
+            for number, (question, entry) in enumerate(state["subproblems"].items(), 1):
+                declared = entry.pop("matlab_script")
+                name = "问题" + ("一", "二")[number - 1]
+                inferred = plot_backend.resolve_question_script(root, state, question, name, number)
+                self.assertEqual(inferred.relative, declared)
+                entry["matlab_script"] = declared
+            state["artifacts"]["approved_figures"].append("figures/正式图.svg")
+            (root / "figures").mkdir(exist_ok=True)
             (root / "figures/正式图.svg").write_text("synthetic figure")
             save_state(root, state)
+            compile_fixture(root, state)
             result = VALIDATOR.validate_package(root, archive(root))
             self.assertEqual(result["status"], "passed", result)
             for name in (omitted, "附件/附件1.xlsx", "figures/正式图.svg"):
@@ -337,8 +271,9 @@ class PackageCompletenessTests(unittest.TestCase):
                                      preprocessing_workbook=current)
             entry = state["subproblems"]["Q2"]
             entry.update(result_analysis_status="pending", result_analysis_requirement_reason="planned evidence",
-                         analysis_methods=["declared method"])
+                         analysis_methods=["参数敏感性"])
             save_state(root, state)
+            compile_fixture(root, state)
             result = VALIDATOR.validate_package(root, archive(root))
             self.assertEqual(result["status"], "passed", result)
             for name in (entry["result_analysis_code"], entry["result_analysis_workbook"], current):
@@ -348,25 +283,22 @@ class PackageCompletenessTests(unittest.TestCase):
     def test_directory_data_sources_require_each_real_member_not_a_directory_entry(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            state = complete_project(root)
-            nested = root / "附件/嵌套/第二附件.csv"
-            nested.parent.mkdir()
-            nested.write_text("synthetic input")
-            state["data"] = {"sources": [{"path": "附件"}]}
-            save_state(root, state)
+            state = complete_project(root, raw_auxiliary="附件/嵌套/第二附件.json")
             package = archive(root)
             with zipfile.ZipFile(package) as bundle:
                 self.assertNotIn("附件", bundle.namelist())
                 self.assertNotIn("附件/", bundle.namelist())
             result = VALIDATOR.validate_package(root, package)
             self.assertEqual(result["status"], "passed", result)
-            name = "附件/嵌套/第二附件.csv"
+            name = "附件/嵌套/第二附件.json"
             result = VALIDATOR.validate_package(root, archive(root, omit=[name]))
             self.assertEqual(result["status"], "failed", result)
             self.assertTrue(any(name in item for item in result["issues"]), result)
-            state["data"]["sources"] = [{"path": "不存在的数据目录"}]
+            state["data"]["sources"][1]["path"] = "不存在的数据目录/第二附件.json"
             save_state(root, state)
-            result = VALIDATOR.validate_package(root, archive(root))
+            with self.assertRaises(SystemExit):
+                PACK.reproducibility_files(root, package)
+            result = VALIDATOR.validate_package(root, package)
             self.assertEqual(result["status"], "failed", result)
             self.assertTrue(any("不存在的数据目录" in item for item in result["issues"]), result)
 
@@ -377,6 +309,7 @@ class PackageCompletenessTests(unittest.TestCase):
                 root = Path(temp)
                 state = complete_project(root)
                 path, report = compile_fixture(root, state)
+                package = archive(root)
                 if case == "changed_recorder":
                     (root / "final_latex/main.fls").write_bytes(b"changed")
                 elif case == "wrong_recorder":
@@ -391,7 +324,9 @@ class PackageCompletenessTests(unittest.TestCase):
                     field = "source_files" if case == "outside_source" else "actual_input_files"
                     report[field] = [{"path": "../outside.tex"}]
                 path.write_text(yaml.safe_dump(report), encoding="utf-8")
-                result = VALIDATOR.validate_package(root, archive(root))
+                with self.assertRaises(SystemExit):
+                    PACK.reproducibility_files(root, package)
+                result = VALIDATOR.validate_package(root, package)
                 self.assertEqual(result["status"], "failed", result)
                 self.assertTrue(any("编译" in item for item in result["issues"]), result)
 

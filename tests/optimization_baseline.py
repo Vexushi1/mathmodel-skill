@@ -119,6 +119,11 @@ def build_project(repo: Path, root: Path, mode: str) -> None:
     }
     question["capabilities"] = {"requires_feasibility_check": True}
     helper.write_project(root, state_question=question, framework_text=text)
+    if (repo / "templates/code/current/stage_run.py").is_file():
+        path = root / "state/project_state.yaml"
+        state = yaml.safe_load(path.read_bytes())
+        state.setdefault("project", {})["evidence_format"] = "2.0.0"
+        path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
 def normalize(value: Any, repo: Path, project: Path | None) -> Any:

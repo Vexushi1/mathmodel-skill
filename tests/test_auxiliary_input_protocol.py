@@ -1,4 +1,4 @@
-"""AUD-02: fail-closed receipt 1.2, actual input drift, and downstream closure."""
+"""Actual auxiliary-role identities, input drift and downstream closure."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -29,8 +29,9 @@ from tests.v11_web_app_packet import CATALOG, material_files
 from tests.audit_auxiliary_smoke import prepare_project, deliver_stage, run_smoke
 from tests.test_audit_closure_regressions import project_bytes
 from tests.test_solver_backend_end_to_end import save_state, file_hash
-from tests.test_solver_backend_downstream_identity import package_fixture
 from tests.test_audit_package_completeness import archive, VALIDATOR
+from tests.current_receipt_fixture import run_python_stage, promote_stage
+from project_transaction import ReadSetConflictError
 from submission_requirements import reproducibility_requirements
 
 
@@ -38,18 +39,30 @@ class AuxiliaryInputProtocolTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.state = prepare_project(self.root, "python")
         self.state, self.code, self.config, _ = deliver_stage(self.root, "python", "primary", self.state)
 
-    def observation(self, config=None):
-        return stage_inputs.observe_inputs(self.root, config or self.config, self.state)
+    def observation(self, config=None, state=None):
+        state = state or self.state
+        observed = stage_inputs.observe_inputs(self.root, config or self.config, state)
+        observed["issues"].extend(stage_inputs.auxiliary_identity_issues(
+            observed, state["subproblems"]["Q1"]["solver_execution"]["primary"]))
+        return observed
+
+    def locator_state(self, paths):
+        state = deepcopy(self.state)
+        sources = [row for row in state["data"]["sources"] if row["name"] != "constraints"]
+        sources.extend({"name": name, "path": path} for name, path in paths.items())
+        state["data"]["sources"] = sources
+        return state
 
     def test_base_identity_is_unchanged_and_all_input_paths_are_visible(self):
         row = self.observation()
         self.assertEqual(row["issues"], [])
-        self.assertEqual(row["data_sha256"], self.state["preprocessing"]["workbook_sha256"])
-        self.assertEqual(row["paths"], [*self.config["data_paths"], "constraints.json"])
+        member, = [item for item in row["trusted_members"] if item["kind"] == "preprocessing_workbook"]
+        self.assertEqual(member["byte_sha256"], self.state["preprocessing"]["workbook_sha256"])
+        self.assertEqual(set(row["paths"]), {self.state["preprocessing"]["workbook"], "constraints.json"})
 
     def test_writer_rejects_auxiliary_wrong_stage_or_version_without_mutation(self):
         import validate_code_delivery
@@ -60,21 +73,20 @@ class AuxiliaryInputProtocolTests(unittest.TestCase):
                     validate_code_delivery.update_state(self.root, {**self.config, **updates}, self.code)
                 self.assertEqual(project_bytes(self.root), before)
 
-    def test_unextended_11_keeps_accepted_xlsx_identity(self):
-        config = {key: value for key, value in self.config.items() if key not in protocol.AUXILIARY_FIELDS}
-        config["run_receipt_protocol_version"] = "1.1.0"
-        row = self.observation(config)
-        self.assertEqual(row["issues"], [])
-        self.assertEqual(row["paths"], config["data_paths"])
-        self.assertNotIn("auxiliary_data_sha256", row)
+    def test_no_auxiliary_declaration_keeps_accepted_xlsx_identity(self):
+        config = deepcopy(self.config)
+        config["input_roles"] = [row for row in config["input_roles"] if row["kind"] != "auxiliary"]
+        observed = stage_inputs.observe_inputs(self.root, config, self.state)
+        self.assertEqual(observed["issues"], [])
+        self.assertEqual(observed["paths"], [self.state["preprocessing"]["workbook"]])
+        self.assertNotIn("auxiliary_data_sha256", observed)
 
     def test_unsupported_version_or_partial_fields_fail_closed(self):
-        cases = [{**self.config, "run_receipt_protocol_version": value} for value in ("1.0.0", "1.1.0", "1.3.0")]
-        cases += [{key: value for key, value in self.config.items() if key != field} for field in protocol.AUXILIARY_FIELDS]
-        cases += [{**self.config, "auxiliary_data_paths": value} for value in ([], None, "constraints.json", [None])]
+        cases = [{**self.config, "run_receipt_protocol_version": value} for value in ("1.0.0", "1.1.0", "1.3.0", "1.4.0", "3.0.0", None)]
+        cases += [{**self.config, "input_roles": value} for value in ([], None, "constraints", [{}])]
         cases += [{**self.config, "stage": "preprocessing"}, {**self.config, "data_identity_mode": "combined"}]
         for config in cases:
-            with self.subTest(config=config), self.assertRaises(ValueError):
+            with self.subTest(config=config), self.assertRaises((ValueError, TypeError)):
                 self.observation(config)
 
     def test_auxiliary_mutation_and_deletion_are_not_silently_ignored(self):
@@ -86,30 +98,43 @@ class AuxiliaryInputProtocolTests(unittest.TestCase):
             self.observation()
 
     def test_missing_or_changed_preprocessing_is_also_rejected(self):
-        path = self.root / self.config["data_paths"][0]
-        path.write_bytes(b"changed")
+        path = self.root / self.state["preprocessing"]["workbook"]
+        book = load_workbook(path)
+        book.properties.description = "changed accepted bytes"
+        book.save(path)
+        book.close()
         self.assertTrue(self.observation()["issues"])
         path.unlink()
         with self.assertRaises(ValueError):
             self.observation()
 
     def test_bad_paths_duplicate_base_and_covered_raw_sources_are_rejected(self):
-        candidates = (["../outside.json"], ["/tmp/x"], ["C:/x"], ["./constraints.json"],
-                      ["constraints.json", "constraints.json"], ["CONSTRAINTS.json"],
-                      self.config["data_paths"], ["data/raw.csv"])
-        for paths in candidates:
-            with self.subTest(paths=paths), self.assertRaises(ValueError):
-                self.observation({**self.config, "auxiliary_data_paths": paths})
+        for path in ("../outside.json", "/tmp/x", "C:/x", "./constraints.json", "CONSTRAINTS.json",
+                     self.state["preprocessing"]["workbook"], "data/raw.csv"):
+            with self.subTest(path=path):
+                state = self.locator_state({"constraints": path})
+                try:
+                    observed = self.observation(state=state)
+                except ValueError:
+                    continue
+                self.assertTrue(observed["issues"], observed)
+        config = deepcopy(self.config)
+        config["input_roles"].append(deepcopy(config["input_roles"][-1]))
+        with self.assertRaises(ValueError):
+            self.observation(config)
 
     def test_hardlink_alias_is_not_a_second_input(self):
         alias = self.root / "alias.json"
         os.link(self.root / "constraints.json", alias)
+        config = deepcopy(self.config)
+        config["input_roles"].append({"role": "alias", "kind": "auxiliary", "format": "bytes"})
+        state = self.locator_state({"constraints": "constraints.json", "alias": "alias.json"})
         with self.assertRaises(ValueError):
-            self.observation({**self.config, "auxiliary_data_paths": ["constraints.json", "alias.json"]})
+            self.observation(config, state)
         alias.unlink()
-        os.link(self.root / self.config["data_paths"][0], alias)
+        os.link(self.root / self.state["preprocessing"]["workbook"], alias)
         with self.assertRaises(ValueError):
-            self.observation({**self.config, "auxiliary_data_paths": ["alias.json"]})
+            self.observation(state=self.locator_state({"constraints": "alias.json"}))
 
     def test_symbolic_alias_is_rejected_before_reading(self):
         alias = self.root / "alias.json"
@@ -120,33 +145,38 @@ class AuxiliaryInputProtocolTests(unittest.TestCase):
                 self.skipTest("Windows runner does not grant symlink creation")
             raise
         with self.assertRaises(ValueError):
-            self.observation({**self.config, "auxiliary_data_paths": ["alias.json"]})
+            self.observation(state=self.locator_state({"constraints": "alias.json"}))
 
-    def test_multiple_auxiliaries_use_existing_order_independent_digest(self):
+    def test_multiple_auxiliaries_keep_digest_when_locators_are_reordered(self):
         (self.root / "second.json").write_text('{"right_hand_side_offset":1}', encoding="utf-8")
-        paths = ["second.json", "constraints.json"]
-        digest = combined_hash([self.root / path for path in paths], self.root)
-        config = {**self.config, "auxiliary_data_paths": paths, "auxiliary_data_sha256": digest.upper()}
-        self.assertEqual(self.observation(config)["issues"], [])
-        config["auxiliary_data_paths"] = list(reversed(paths))
-        self.assertEqual(self.observation(config)["auxiliary_data_sha256"], digest)
+        config = deepcopy(self.config)
+        config["input_roles"].append({"role": "second", "kind": "auxiliary", "format": "bytes"})
+        state = self.locator_state({"constraints": "constraints.json", "second": "second.json"})
+        first = stage_inputs.observe_inputs(self.root, config, state)
+        state["data"]["sources"].reverse()
+        second = stage_inputs.observe_inputs(self.root, config, state)
+        self.assertEqual(first["issues"], [])
+        self.assertEqual(first["auxiliary_data_sha256"], second["auxiliary_data_sha256"])
+        self.assertEqual(first["semantic_auxiliary_data_sha256"], second["semantic_auxiliary_data_sha256"])
 
-    def test_receipt_json_pair_binding_and_version_downgrade(self):
+    def test_receipt_role_binding_and_version_downgrade(self):
+        observed = self.observation()
         metadata = {field: self.config[field] for field in receipts.RUN_RECEIPT_ECHO_FIELDS}
-        metadata.update(run_receipt_version="1.2.0", solver_backend="python", code_bundle_sha256="a"*64,
-                        data_identity_mode="preprocessing_workbook", auxiliary_data_paths='["constraints.json"]',
-                        auxiliary_data_sha256=self.config["auxiliary_data_sha256"].upper())
+        metadata.update(run_receipt_version="2.0.0", solver_backend="python", code_bundle_sha256="a"*64,
+                        input_members=json.dumps(observed["input_members"]), data_sha256=observed["data_sha256"],
+                        auxiliary_data_sha256=observed["auxiliary_data_sha256"])
         self.assertEqual(receipts.validate_run_receipt_binding(metadata, self.config), [])
-        variants = [{**metadata, field: value} for field, value in (
-            ("auxiliary_data_paths", "not json"), ("auxiliary_data_paths", '"constraints.json"'),
-            ("auxiliary_data_paths", "[]"), ("auxiliary_data_sha256", "0"*64),
-            ("run_receipt_version", "1.1.0"), ("data_identity_mode", "combined"))]
-        variants += [{key: value for key, value in metadata.items() if key != field} for field in protocol.AUXILIARY_FIELDS]
-        for variant in variants:
-            with self.subTest(variant=variant):
-                self.assertTrue(receipts.validate_run_receipt_binding(variant, self.config))
+        self.assertEqual(protocol.role_receipt_issues(metadata, observed), [])
+        for field, value in (("input_members", "not json"), ("input_members", '"constraints.json"'),
+                             ("input_members", "[]"), ("auxiliary_data_sha256", "0"*64)):
+            with self.subTest(field=field, value=value):
+                self.assertTrue(protocol.role_receipt_issues({**metadata, field: value}, observed))
+        for version in ("1.1.0", "1.2.0", None):
+            self.assertTrue(receipts.validate_run_receipt_binding({**metadata, "run_receipt_version": version}, self.config))
+        for field in ("input_members", "auxiliary_data_sha256"):
+            self.assertTrue(protocol.role_receipt_issues({k:v for k,v in metadata.items() if k != field}, observed))
 
-    def test_12_config_mutation_is_subject_to_modern_parser_guards(self):
+    def test_current_config_mutation_is_subject_to_parser_guards(self):
         self.code.write_text(self.code.read_text(encoding="utf-8") + "\nRUN_CONFIG['tolerance'] = 1\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             stage_code.parse_stage_config(self.code)
@@ -157,34 +187,33 @@ class AuxiliaryInputProtocolTests(unittest.TestCase):
         self.assertTrue(self.observation()["issues"])
         self.assertEqual(project_bytes(self.root), before)
 
-    def test_matlab_12_instantiation_static_checks_and_bundle_work(self):
+    def test_matlab_current_instantiation_static_checks_and_bundle_work(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             state = prepare_project(root, "matlab")
             state, code, config, native = deliver_stage(root, "matlab", "primary", state)
-            self.assertEqual(config["run_receipt_protocol_version"], "1.2.0")
+            self.assertEqual(config["run_receipt_protocol_version"], "2.0.0")
             self.assertEqual(stage_code.validate_stage_binding(root, state["subproblems"]["Q1"], "primary", project_backend="matlab"), [])
-            self.assertNotEqual(native.get("status"), "passed")  # Static test is not native Code Analyzer proof.
+            self.assertNotEqual(native.get("status"), "passed")
+
+    def _run_drift(self, insertion, expected):
+        marker = '    return run.write(tables)'
+        text = self.code.read_text(encoding="utf-8")
+        self.assertEqual(text.count(marker), 1)
+        self.code.write_text(text.replace(marker, insertion + "\n" + marker), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-B", str(self.code), "--input",
+            f"model={self.root / self.state['preprocessing']['workbook']}", "--input",
+            f"constraints={self.root / 'constraints.json'}"], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("SyntaxError", result.stderr)
+        self.assertIn(expected, result.stderr)
+        self.assertFalse(list((self.root / "_candidates").glob("*/问题一求解结果.xlsx")))
 
     def test_native_python_detects_input_change_before_receipt(self):
-        marker = '    assert observe(root, code, config) == identity'
-        text = self.code.read_text(encoding="utf-8")
-        self.code.write_text(text.replace(marker, '    (root / "constraints.json").write_text("{}", encoding="utf-8")\n' + marker), encoding="utf-8")
-        result = subprocess.run([sys.executable, "-B", str(self.code)], capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("SyntaxError", result.stderr)
-        self.assertIn("AssertionError", result.stderr)
-        self.assertFalse((self.root / self.config["expected_workbook"]).exists())
+        self._run_drift('    (run.root / "constraints.json").write_text("{}", encoding="utf-8")', "changed")
 
     def test_native_python_detects_source_change_before_receipt(self):
-        marker = '    assert observe(root, code, config) == identity'
-        text = self.code.read_text(encoding="utf-8")
-        self.code.write_text(text.replace(marker, '    code.write_text(code.read_text(encoding="utf-8") + "\\n# changed", encoding="utf-8")\n' + marker), encoding="utf-8")
-        result = subprocess.run([sys.executable, "-B", str(self.code)], capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("SyntaxError", result.stderr)
-        self.assertIn("AssertionError", result.stderr)
-        self.assertFalse((self.root / self.config["expected_workbook"]).exists())
+        self._run_drift('    run.code.write_text(run.code.read_text(encoding="utf-8") + "\\n# changed", encoding="utf-8")', "Source bundle changed")
 
 
 class AuxiliaryDownstreamTests(unittest.TestCase):
@@ -200,7 +229,7 @@ class AuxiliaryDownstreamTests(unittest.TestCase):
         self.assertTrue(self.smoke["primary_preserved"])
         self.assertTrue(self.smoke["preprocessing_preserved"])
 
-    def test_runtime_qualifies_12_then_rejects_unsynced_auxiliary_drift(self):
+    def test_runtime_qualifies_current_then_rejects_unsynced_auxiliary_drift(self):
         self.assertIn("validated_results", runtime_assurance.hydrate_project_context(self.root)["verified_artifacts"])
         (self.root / "constraints.json").write_text("{}", encoding="utf-8")
         before = project_bytes(self.root)
@@ -212,8 +241,8 @@ class AuxiliaryDownstreamTests(unittest.TestCase):
         old_validated = deepcopy(entry["validated_artifact_hashes"])
         before = deepcopy(self.state)
         (self.root / "constraints.json").unlink()
-        issues = receipts.validate_one(self.root, self.root / entry["solution_workbook"], self.state, True)
-        self.assertTrue(any("验收资料不完整" in issue for issue in issues), issues)
+        issues = receipts.validate_one(self.root, self.root / entry["solution_workbook"], self.state, False)
+        self.assertTrue(any("验收资料不完整" in issue or "input" in issue.lower() or "实际输入" in issue for issue in issues), issues)
         self.assertEqual(self.state, before)
         self.assertEqual(entry["validated_artifact_hashes"], old_validated)
         self.assertNotIn("accepted_solution_workbook", runtime_assurance.hydrate_project_context(self.root)["verified_artifacts"])
@@ -292,17 +321,34 @@ class AuxiliaryDownstreamTests(unittest.TestCase):
                         target.write_bytes(old_bytes + b"\n# changed during quality read\n")
                         return result
                     try:
-                        with patch.object(owner, name, side_effect=changed):
-                            errors = receipts.validate_one(self.root, self.root / entry["solution_workbook" if stage == "primary" else "result_analysis_workbook"], state, True)
-                        self.assertTrue(errors)
-                        self.assertEqual(entry[f"{stage}_execution_status"], "rejected")
+                        with patch.object(owner, name, side_effect=changed), self.assertRaises(ReadSetConflictError):
+                            receipts.validate_one(self.root, self.root / entry["solution_workbook" if stage == "primary" else "result_analysis_workbook"], state, False)
+                        self.assertEqual(entry[f"{stage}_execution_status"], "accepted")
                         self.assertEqual(entry["validated_artifact_hashes"], old_validated)
                     finally:
                         target.write_bytes(old_bytes)
 
     def test_reproducibility_includes_auxiliary_and_rejects_omission(self):
-        package_fixture(self.root, self.state)
+        from tests.current_package_fixture import attach_package_paper, compile_fixture
+        from tests.current_paper_fixture import scalar_approval, scalar_framework, scalar_identity
+
+        entry = self.state["subproblems"]["Q1"]
+        original = {entry[field]: (self.root / entry[field]).read_bytes()
+                    for field in ("solution_workbook", "result_analysis_workbook")}
+        identity = scalar_identity(input_source=self.state["preprocessing"]["workbook"], preprocessing="project_level")
+        identity["objective"]["expression"] = "a*x=b+offset"
+        identity["parameters"].append({"id": "P3", "symbol": "offset", "unit": "1"})
+        identity["data_scope"].append({"id": "D2", "source": "constraints.json", "role": "right-hand-side offset"})
+        entry.update(scalar_approval(identity))
+        (self.root / "模型论文框架.md").write_text(scalar_framework(identity), encoding="utf-8")
+        for holder in (self.state["preprocessing"], *entry["solver_execution"].values()):
+            for member in holder["input_members"]:
+                member["distributable"] = True
+        save_state(self.root, self.state)
+        self.state = attach_package_paper(self.root, 1, value="4")
         (self.root / "数据预处理/data_process.m").write_text("% synthetic package only", encoding="utf-8")
+        compile_fixture(self.root, self.state)
+        self.assertEqual({name: (self.root / name).read_bytes() for name in original}, original)
         required, issues = reproducibility_requirements(self.root, self.state)
         self.assertEqual(issues, [])
         self.assertIn("constraints.json", required)
@@ -323,14 +369,18 @@ class InputIdentityBaselineTests(unittest.TestCase):
         self.raw = self.root / material["path"]
         self.raw.write_bytes(material_files(material)[material["path"]])
 
-    def config(self, paths):
-        return {
-            "stage": "primary",
-            "run_receipt_protocol_version": "1.1.0",
-            "data_identity_mode": "combined",
-            "data_paths": [path.relative_to(self.root).as_posix() for path in paths],
-            "data_sha256": combined_hash(paths, self.root),
-        }
+    def observe(self, roles, *, state=None, preprocessed=False):
+        headers = self.rows(self.raw)[0]
+        policy = {"format": "xlsx", "sheet": "校准试验", "keys": [headers[0]],
+                  "fields": [{"name": name, "type": "number", "unit": "min" if i == 0 else "L"}
+                             for i, name in enumerate(headers)]}
+        config = {"stage": "primary", "run_receipt_protocol_version": "2.0.0",
+                  "input_roles": [dict(policy, role=name, kind="preprocessing_workbook" if preprocessed else "raw")
+                                  for name in sorted(roles)]}
+        state = deepcopy(state or {"project": {"evidence_format": "2.0.0"}})
+        state["data"] = {"sources": [{"name": name, "path": path.relative_to(self.root).as_posix()}
+                                     for name, path in roles.items()]}
+        return stage_inputs.observe_inputs(self.root, config, state)
 
     def variant(self, *, first_litres=60):
         """Repack the frozen workbook with a taller header and an explicitly chosen B2."""
@@ -360,22 +410,28 @@ class InputIdentityBaselineTests(unittest.TestCase):
             workbook.close()
 
     def test_original_attachment_rename_and_move(self):
-        fixed = self.config([self.raw])
+        original = self.observe({"calibration": self.raw})
         original_hash = sha256_file(self.raw)
-        self.assertEqual(stage_inputs.observe_inputs(self.root, fixed, {})["issues"], [])
         for new_path in ["附件1 (1).xlsx", "数据/附件1_校准.xlsx"]:
             with self.subTest(new_path=new_path):
                 moved = self.root / new_path
                 moved.parent.mkdir(exist_ok=True)
                 self.raw.rename(moved)
-                self.assertEqual(sha256_file(moved), original_hash)
-                row = stage_inputs.observe_inputs(self.root, {**fixed, "data_paths": [new_path]}, {})
-                self.assertNotEqual(row["data_sha256"], fixed["data_sha256"])
-                self.assertTrue(any("RUN_CONFIG" in issue for issue in row["issues"]))
-                moved.rename(self.raw)
+                try:
+                    # The table policy is fixed from the same actual header bytes.
+                    original_path = self.raw
+                    self.raw = moved
+                    row = self.observe({"calibration": moved})
+                    self.assertEqual(sha256_file(moved), original_hash)
+                    self.assertEqual(row["issues"], [])
+                    self.assertEqual(row["data_sha256"], original["data_sha256"])
+                    self.assertEqual(row["semantic_data_sha256"], original["semantic_data_sha256"])
+                finally:
+                    self.raw = original_path
+                    moved.rename(self.raw)
 
     def test_original_attachment_resave_and_value_change(self):
-        fixed = self.config([self.raw])
+        original = self.observe({"calibration": self.raw})
         old_rows = self.rows(self.raw)
         self.assertEqual(len(old_rows), 8)
         self.assertEqual({len(row) for row in old_rows}, {2})
@@ -385,30 +441,25 @@ class InputIdentityBaselineTests(unittest.TestCase):
             with self.subTest(first_litres=litres):
                 self.raw.write_bytes(content)
                 self.assertEqual(self.rows(self.raw), (old_rows[0], (0, litres), *old_rows[2:]))
-                row = stage_inputs.observe_inputs(self.root, fixed, {})
-                self.assertNotEqual(row["data_sha256"], fixed["data_sha256"])
-                self.assertTrue(any("RUN_CONFIG" in issue for issue in row["issues"]))
+                row = self.observe({"calibration": self.raw})
+                self.assertNotEqual(row["data_sha256"], original["data_sha256"])
+                self.assertEqual(row["semantic_data_sha256"] == original["semantic_data_sha256"], litres == 60)
 
     def test_enumeration_and_role_assignment_have_distinct_meanings(self):
         other = self.root / "复核.xlsx"
         other.write_bytes(self.variant(first_litres=600))
-        roles = {"校准": self.raw, "复核": other}
-        swapped_roles = {"校准": other, "复核": self.raw}
-        same_values = {"校准": 60, "复核": 600}
-        fixed = self.config(list(roles.values()))
-        cases = (
-            ("原顺序", roles, same_values),
-            ("只改枚举顺序", dict(reversed(roles.items())), same_values),
-            ("交换实际用途", swapped_roles, {"校准": 600, "复核": 60}),
-        )
-        for name, assignment, expected_values in cases:
+        roles = {"calibration": self.raw, "recheck": other}
+        original = self.observe(roles)
+        cases = (("原顺序", roles, {"calibration": 60, "recheck": 600}, True),
+                 ("只改枚举顺序", dict(reversed(roles.items())), {"calibration": 60, "recheck": 600}, True),
+                 ("交换实际用途", {"calibration": other, "recheck": self.raw}, {"calibration": 600, "recheck": 60}, False))
+        for name, assignment, expected_values, same in cases:
             with self.subTest(name=name):
-                by_role = {role: self.rows(path)[1][1] for role, path in assignment.items()}
-                self.assertEqual(by_role, expected_values)
-                declared = [path.name for path in assignment.values()]
-                row = stage_inputs.observe_inputs(self.root, {**fixed, "data_paths": declared}, {})
+                self.assertEqual({role: self.rows(path)[1][1] for role, path in assignment.items()}, expected_values)
+                row = self.observe(assignment)
                 self.assertEqual(row["issues"], [])
-                self.assertEqual(row["data_sha256"], fixed["data_sha256"])
+                self.assertEqual(row["semantic_data_sha256"] == original["semantic_data_sha256"], same)
+                self.assertEqual(row["data_sha256"] == original["data_sha256"], same)
 
     def test_accepted_preprocessing_workbook_requires_identical_bytes(self):
         relative = "数据预处理/数据预处理结果.xlsx"
@@ -416,22 +467,16 @@ class InputIdentityBaselineTests(unittest.TestCase):
         accepted.parent.mkdir()
         accepted.write_bytes(self.raw.read_bytes())
         digest = sha256_file(accepted)
-        state = {"preprocessing": {"decision": "project_level", "status": "accepted",
-                                  "quality_status": "passed", "workbook": relative,
-                                  "workbook_sha256": digest}}
-        config = {**self.config([accepted]), "data_identity_mode": "preprocessing_workbook",
-                  "data_sha256": digest}
-        self.assertEqual(stage_inputs.observe_inputs(self.root, config, state)["issues"], [])
+        state = {"project": {"evidence_format": "2.0.0"},
+                 "preprocessing": {"decision": "project_level", "status": "accepted",
+                                   "quality_status": "passed", "workbook": relative, "workbook_sha256": digest}}
+        original = self.observe({"calibration": accepted}, state=state, preprocessed=True)
+        self.assertEqual(original["issues"], [])
         accepted.write_bytes(self.variant())
         self.assertEqual(self.rows(accepted), self.rows(self.raw))
-        row = stage_inputs.observe_inputs(self.root, config, state)
-        self.assertNotEqual(row["data_sha256"], digest)
-        self.assertTrue(row["issues"])
-        # Even a configuration echoing the new bytes cannot update the accepted State binding.
-        changed = {**config, "data_sha256": sha256_file(accepted)}
-        current = stage_inputs.observe_inputs(self.root, changed, state)
-        self.assertEqual(current["data_sha256"], changed["data_sha256"])
-        self.assertTrue(current["issues"])
+        row = self.observe({"calibration": accepted}, state=state, preprocessed=True)
+        self.assertNotEqual(row["data_sha256"], original["data_sha256"])
+        self.assertTrue(any("preprocessing workbook bytes" in issue for issue in row["issues"]))
         self.assertEqual(state["preprocessing"]["workbook_sha256"], digest)
 
 

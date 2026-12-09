@@ -1,9 +1,4 @@
-"""Evidence-bound migration proposals on isolated maintenance projects.
-
-The primary base really executes the existing a*x=b Python micro-fixture. Analysis
-receipts below are explicitly synthetic reader fixtures, not claimed native runs;
-real MATLAB output is covered by test_solver_backend_end_to_end.verify.
-"""
+"""Evidence-bound migration proposals using actual current Python stage receipts."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -27,8 +22,11 @@ import project_solver_backend as preview
 import project_transaction as transaction
 import stage_code
 import validate_user_execution as receipts
-from solver_backend_mixed_smoke import python_primary as current_python_primary
-from test_solver_backend_end_to_end import CONFIG, file_hash, reference_digest, save_state
+from solver_backend_mixed_smoke import python_primary as current_python_primary, python_analysis as current_python_analysis
+from test_solver_backend_end_to_end import reference_digest
+from tests.current_receipt_fixture import (deliver_stage, file_hash, instantiate_stage, promote_stage,
+                                           replace_config, run_python_stage, save_state)
+from stage_inputs import observe_inputs
 
 
 def files(root):
@@ -40,26 +38,8 @@ def load(root):
 
 
 def python_primary(root, question, upstream):
-    """Run the real micro solver, then preserve its evidence as a v9 history fixture."""
-    state_path = root / transaction.STATE_RELATIVE_PATH
-    if state_path.is_file():
-        current = load(root)
-        current["execution"] = {
-            "solver_backend": "python",
-            "solver_backend_selection_reason": "Temporary current policy for real fixture execution",
-        }
-        for entry in current.get("subproblems", {}).values():
-            for selection in (entry.get("solver_execution") or {}).values():
-                selection.pop("backend", None)
-                selection.pop("selection_reason", None)
-        save_state(root, current)
+    """Execute and accept the actual current scalar stage."""
     current_python_primary(root, question, upstream)
-    historical = load(root)
-    historical.pop("execution", None)
-    for entry in historical["subproblems"].values():
-        for selection in (entry.get("solver_execution") or {}).values():
-            selection.update(backend="python", selection_reason="Historical v9 per-stage selection")
-    save_state(root, historical)
 
 
 def update_receipt(root, relative, updates):
@@ -78,83 +58,39 @@ def update_receipt(root, relative, updates):
 
 
 def matlab_stage(root, question="Q1", stage="analysis"):
-    """Instantiate the actual MATLAB template, never execute or accept it locally."""
+    """Record an unexecuted current MATLAB source for mixed-history diagnosis."""
     state = load(root)
     number = stage_code.question_number(question)
     problem = stage_code.question_name(question)
     filename = f"q{number}_{'solver' if stage == 'primary' else 'analysis'}.m"
-    text = (ROOT / "templates/code/matlab" / ("q1_solver.m" if stage == "primary" else "q1_analysis.m")).read_text(encoding="utf-8")
-    text = text.replace("q1_solver()", f"q{number}_solver()", 1).replace("q1_analysis()", f"q{number}_analysis()", 1)
-    match = CONFIG.search(text)
-    config = json.loads(match.group(1))
-    config.update(problem_name=problem, data_paths=["input.json"], data_sha256=reference_digest(root, ["input.json"]),
-                  expected_workbook=f"{problem}求解/{problem}{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx")
     entry = state["subproblems"].setdefault(question, {"status": "designed", "result_analysis_status": "pending"})
+    updates = {"problem_name": problem,
+               "expected_workbook": f"{problem}求解/{problem}{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx"}
     if stage == "analysis":
-        config["primary_workbook_sha256"] = entry["validated_artifact_hashes"]["solution_workbook"]
-        entry.update(result_analysis_requirement_reason="Synthetic independent sensitivity requirement", analysis_methods=["coefficient"])
-    text = text[:match.start(1)] + json.dumps(config, ensure_ascii=False, separators=(",", ":")) + text[match.end(1):]
+        updates.update(primary_workbook=entry["solution_workbook"],
+                       primary_workbook_sha256=entry["validated_artifact_hashes"]["solution_workbook"])
+        entry.update(result_analysis_requirement_reason="Static independent sensitivity requirement",
+                     analysis_methods=["参数敏感性"])
+    template = ROOT / "templates/code/current" / ("q1_solver.m" if stage == "primary" else "q1_analysis.m")
     relative = f"{problem}求解/{filename}"
-    code = root / relative
-    code.parent.mkdir(exist_ok=True)
-    code.write_text(text, encoding="utf-8")
+    code, config, _ = instantiate_stage(root, template, relative, updates=updates)
+    code.write_text(code.read_text(encoding="utf-8").replace("q1_solver(bindings)", f"q{number}_solver(bindings)", 1)
+                    .replace("q1_analysis(bindings)", f"q{number}_analysis(bindings)", 1), encoding="utf-8", newline="\n")
     codekey, hashkey, _ = preview._STAGE_KEYS[stage]
+    observation = observe_inputs(root, config, state)
+    assert not observation["issues"], observation["issues"]
     entry.update({codekey: relative, hashkey: file_hash(code), f"{stage}_execution_status": "awaiting_user_execution",
-                  "data_hash": config["data_sha256"]})
+                  "data_hash": observation["semantic_data_sha256"]})
     entry.setdefault("solver_execution", {})[stage] = {
-        "backend": "matlab", "selection_reason": "Synthetic static MATLAB fixture", "bundle_sha256": reference_digest(root, [relative])}
+        "backend": "matlab", "selection_reason": "Static MATLAB source under review",
+        "bundle_sha256": stage_code.stage_code_fingerprint(root, code)["bundle_sha256"]}
     save_state(root, state)
     return relative
 
 
-def synthetic_python_analysis(root):
-    state = load(root)
-    entry = state["subproblems"]["Q1"]
-    _, config = stage_code.parse_stage_config(root / entry["code"])
-    config.update(stage="analysis", expected_workbook="问题一求解/问题一结果深化分析.xlsx",
-                  primary_workbook_sha256=file_hash(root / entry["solution_workbook"]))
-    config.pop("primary_quality_protocol_version", None)
-    relative = "问题一求解/问题一结果深化分析.py"
-    code = root / relative
-    code.write_text("# Synthetic static source for receipt reader tests, not a user solver.\nRUN_CONFIG = " + repr(config)
-                    + "\ndef main():\n    return None\n", encoding="utf-8")
-    bundle = reference_digest(root, [relative])
-    entry.update(result_analysis_code=relative, analysis_code_sha256=file_hash(code),
-                 analysis_execution_status="awaiting_user_execution", result_analysis_requirement_reason="Synthetic sensitivity reader",
-                 analysis_methods=["coefficient"])
-    entry["solver_execution"]["analysis"] = {"backend": "python", "selection_reason": "Synthetic reader fixture",
-                                               "bundle_sha256": bundle}
-    rc, issues = receipts.configuration_map(root / entry["solution_workbook"])
-    assert not issues, issues
-    rc.update(stage="analysis", code_sha256=file_hash(code), code_bundle_sha256=bundle,
-              primary_workbook_sha256=config["primary_workbook_sha256"])
-    book = openpyxl.Workbook()
-    book.remove(book.active)
-    for name, rows in {
-        "运行配置": [("项目", "值"), *rc.items()],
-        "分析设计": [("风险来源", "分析问题", "方法", "指标", "通过标准"),
-                     ("coefficient变化", "正解是否保持", "参数敏感性", "solution", "解仍为正")],
-        "结论稳定性汇总": [("核心结论", "分析方法", "稳定范围", "是否保持"),
-                          ("positive", "参数敏感性", "coefficient=1.5至3", True)],
-        "参数敏感性": [("参数", "基准值", "变化值", "结果指标"),
-                       ("coefficient", 2, 1.5, 4), ("coefficient", 2, 2, 3), ("coefficient", 2, 3, 2)],
-    }.items():
-        sheet = book.create_sheet(name)
-        for row in rows:
-            sheet.append(row)
-    wb = root / config["expected_workbook"]
-    book.save(wb)
-    book.close()
-    issues = receipts.validate_one(root, wb, state, False)
-    assert not issues, issues
-    # This is a pre-migration accepted record. Current receipt writes correctly
-    # refuse to grant new acceptance to its historical per-stage selectors.
-    entry.update(analysis_execution_status="accepted", result_analysis_status="passed",
-                 result_analysis_workbook=wb.relative_to(root).as_posix(), status="analyzed")
-    for field in ("artifact_hashes", "validated_artifact_hashes"):
-        entry.setdefault(field, {}).update(analysis_code=file_hash(code), result_analysis_workbook=file_hash(wb))
-    entry["solver_execution"]["analysis"]["validated_bundle_sha256"] = bundle
-    save_state(root, state)
+def python_analysis(root):
+    """Execute and accept current sensitivity evidence."""
+    current_python_analysis(root)
 
 
 class MigrationPreviewTests(unittest.TestCase):
@@ -236,14 +172,14 @@ class MigrationPreviewTests(unittest.TestCase):
 
     def test_independent_mixed_question_is_not_lost_or_majority_voted(self):
         matlab_stage(self.root, "Q3", "primary")
-        report = self.ready()
-        self.assertEqual(report["kind"], "legacy_mixed")
+        report = self.blocked("coexist")
         self.assertIsNone(report["candidate_backend"])
-        self.assertEqual(report["effects"]["retired_stages"], [{"question": "Q3", "stage": "primary"}])
-        self.assertEqual(len(report["stages"]), 4)
+        self.assertTrue(any("Q3.primary" in item for item in report["issues"]))
 
     def test_analysis_only_retirement_keeps_valid_primary(self):
-        matlab_stage(self.root)
+        python_analysis(self.root)
+        self.change(lambda s: s["subproblems"]["Q1"].update(
+            artifacts_stale=True, stale_layers=["analysis_code"]))
         report = self.ready()
         self.assertEqual(report["effects"]["retired_stages"], [{"question": "Q1", "stage": "analysis"}])
         changed = {tuple(row["path"]) for row in report["state_delta"]}
@@ -251,19 +187,19 @@ class MigrationPreviewTests(unittest.TestCase):
         self.assertNotIn(("subproblems", "Q1", "primary_execution_status"), changed)
 
     def test_primary_retirement_captures_analysis_before_gate_reason_is_cleared(self):
-        matlab_stage(self.root)
-        report = self.ready(target="matlab")
-        self.assertEqual({item["stage"] for item in report["effects"]["retired_stages"]}, {"primary", "analysis"})
-        self.assertEqual(report["stages"][1]["action"], "rebuild_dependency")
+        python_analysis(self.root)
+        candidate, effects = self.retire_graph(load(self.root))
+        self.assertEqual({item["stage"] for item in effects["retired_stages"]}, {"primary", "analysis"})
+        self.assertEqual(candidate["subproblems"]["Q1"]["analysis_execution_status"], "pending")
 
     def test_both_same_language_accepted_stages_are_rechecked(self):
-        synthetic_python_analysis(self.root)
+        python_analysis(self.root)
         report = self.ready()
         self.assertEqual([item["evidence_status"] for item in report["stages"]], ["accepted_rechecked"] * 2)
         self.assertEqual(report["effects"]["retired_stages"], [])
 
     def test_not_required_old_analysis_is_unbound_not_activated(self):
-        synthetic_python_analysis(self.root)
+        python_analysis(self.root)
         self.change(lambda s: s["subproblems"]["Q1"].update(result_analysis_status="not_required", result_analysis_requirement_reason="No alternative-world claim"))
         report = self.ready()
         self.assertFalse(report["stages"][1]["active"])
@@ -334,12 +270,12 @@ class MigrationPreviewTests(unittest.TestCase):
     def test_input_byte_drift_hits_actual_input_check(self):
         with (self.root / "input.json").open("a", encoding="utf-8") as handle:
             handle.write(" ")
-        self.blocked("当前实际输入data_sha256")
+        self.blocked("当前输入的角色、读取范围或内容与已验收记录不符")
 
     def test_entry_byte_drift_hits_original_source_binding(self):
         with (self.root / "问题一求解/问题一求解.py").open("a", encoding="utf-8") as handle:
             handle.write("\n# changed after delivery\n")
-        self.blocked("primary入口SHA-256与已交付代码不一致")
+        self.blocked("primary已交付源码当前SHA-256与登记身份不一致")
 
     def test_receipt_backend_conflict_cannot_be_fixed_by_changing_target(self):
         update_receipt(self.root, "问题一求解/问题一求解结果.xlsx", {"solver_backend": "matlab"})
@@ -385,18 +321,14 @@ class MigrationPreviewTests(unittest.TestCase):
         self.blocked("BadZipFile")
 
     def test_canonical_declaration_adapter_is_private_and_not_schema_admission(self):
-        def convert(s):
-            s["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "root choice"}
-            record = s["subproblems"]["Q1"]["solver_execution"]["primary"]
-            record.pop("backend"); record.pop("selection_reason")
-        self.change(convert)
         report = self.ready()
         self.assertEqual(report["kind"], "canonical_declarations")
         self.assertEqual(report["stages"][0]["evidence_status"], "accepted_rechecked")
         self.assertNotIn("backend", load(self.root)["subproblems"]["Q1"]["solver_execution"]["primary"])
 
     def test_canonical_and_stage_selectors_conflict_without_side_effect(self):
-        self.change(lambda s: s.update(execution={"solver_backend": "python", "solver_backend_selection_reason": "root choice"}))
+        self.change(lambda s: s["subproblems"]["Q1"]["solver_execution"]["primary"].update(
+            backend="python", selection_reason="Retired per-stage selection"))
         self.blocked("coexist")
 
     def test_invalid_hash_and_mapping_shapes_block_before_traversal(self):
@@ -421,49 +353,62 @@ class MigrationPreviewTests(unittest.TestCase):
         self.change(lambda s: s["subproblems"]["Q2"].update(depends_on=[{"question": "Q1", "kind": "result"}]))
         self.ready()
 
+    def retire_graph(self, state):
+        contract = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8"))
+        rows = [{"question": question, "stage": stage,
+                 "action": "rebuild_backend" if (question, stage) == ("Q1", "primary") else "retain_candidate"}
+                for question, entry in state["subproblems"].items()
+                for stage in ("primary", "analysis")
+                if preview._has_stage_binding(entry, stage)]
+        original = deepcopy(state)
+        candidate, effects = preview._retirement_candidate(state, rows, "matlab", "Reviewed source replacement", contract)
+        self.assertEqual(state, original)
+        return candidate, effects
+
+    def graph_state(self, *questions):
+        state = load(self.root)
+        for question in questions:
+            state["subproblems"][question] = {
+                "status": "designed", "code": f"{question}/pending.py",
+                "primary_execution_status": "pending", "result_analysis_status": "pending"}
+        return state
+
     def test_typed_numeric_dependents_and_independent_question_are_distinguished(self):
-        matlab_stage(self.root, "Q2", "primary")
-        matlab_stage(self.root, "Q3", "primary")
-        self.change(lambda s: s["subproblems"]["Q2"].update(depends_on=[{"question": "Q1", "kind": "data"}]))
-        report = self.ready(target="matlab")
-        retired = {item["question"] for item in report["effects"]["retired_stages"]}
-        self.assertEqual(retired, {"Q1", "Q2"})
-        q3 = next(row for row in report["stages"] if row["question"] == "Q3" and row["stage"] == "primary")
-        self.assertEqual(q3["action"], "retain_candidate")
+        state = self.graph_state("Q2", "Q3")
+        state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "data"}]
+        candidate, effects = self.retire_graph(state)
+        self.assertEqual({item["question"] for item in effects["retired_stages"]}, {"Q1", "Q2"})
+        self.assertEqual(candidate["subproblems"]["Q3"], state["subproblems"]["Q3"])
 
     def test_model_only_dependency_is_not_numerical_retirement(self):
-        matlab_stage(self.root, "Q2", "primary")
-        self.change(lambda s: s["subproblems"]["Q2"].update(depends_on=[{"question": "Q1", "kind": "model"}]))
-        self.assertEqual(self.ready(target="matlab")["effects"]["retired_stages"], [{"question": "Q1", "stage": "primary"}])
+        state = self.graph_state("Q2")
+        state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "model"}]
+        _, effects = self.retire_graph(state)
+        self.assertEqual(effects["retired_stages"], [{"question": "Q1", "stage": "primary"}])
 
     def test_chained_parameter_data_dependencies_reach_fixed_point(self):
-        matlab_stage(self.root, "Q2", "primary")
-        matlab_stage(self.root, "Q3", "primary")
-        def dependencies(s):
-            s["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "result"}]
-            s["subproblems"]["Q3"]["depends_on"] = [{"question": "Q2", "kind": "parameter"}]
-        self.change(dependencies)
-        self.assertEqual({r["question"] for r in self.ready(target="matlab")["effects"]["retired_stages"]}, {"Q1", "Q2", "Q3"})
+        state = self.graph_state("Q2", "Q3")
+        state["subproblems"]["Q2"]["depends_on"] = [{"question": "Q1", "kind": "result"}]
+        state["subproblems"]["Q3"]["depends_on"] = [{"question": "Q2", "kind": "parameter"}]
+        _, effects = self.retire_graph(state)
+        self.assertEqual({row["question"] for row in effects["retired_stages"]}, {"Q1", "Q2", "Q3"})
 
     def test_cycle_and_diamond_terminate_deterministically(self):
-        for q in ("Q2", "Q3", "Q4"):
-            matlab_stage(self.root, q, "primary")
-        def dependencies(s):
-            graph = {"Q1": ["Q4"], "Q2": ["Q1"], "Q3": ["Q1"], "Q4": ["Q2", "Q3"]}
-            for q, sources in graph.items():
-                s["subproblems"][q]["depends_on"] = [{"question": x, "kind": "parameter"} for x in sources]
-        self.change(dependencies)
-        first = self.ready(target="matlab")
-        self.assertEqual(first, self.ready(target="matlab"))
-        self.assertEqual(len(first["effects"]["retired_stages"]), 4)
-        self.assertTrue(first["effects"]["dependency_cycles"])
+        state = self.graph_state("Q2", "Q3", "Q4")
+        graph = {"Q1": ["Q4"], "Q2": ["Q1"], "Q3": ["Q1"], "Q4": ["Q2", "Q3"]}
+        for question, sources in graph.items():
+            state["subproblems"][question]["depends_on"] = [{"question": source, "kind": "parameter"} for source in sources]
+        first = self.retire_graph(state)
+        self.assertEqual(first, self.retire_graph(state))
+        self.assertEqual(len(first[1]["retired_stages"]), 4)
+        import state_transitions
+        self.assertTrue(state_transitions.dependency_cycles(state["subproblems"]))
 
     def test_legacy_untyped_edge_keeps_conservative_model_review(self):
-        matlab_stage(self.root, "Q2", "primary")
-        self.change(lambda s: s["subproblems"]["Q2"].update(depends_on=["Q1"], human_model_approval_status="approved"))
-        report = self.ready(target="matlab")
-        self.assertTrue(any(row["path"] == ["subproblems", "Q2", "human_model_approval_status"] and row.get("after") == "stale"
-                            for row in report["state_delta"]))
+        state = self.graph_state("Q2")
+        state["subproblems"]["Q2"].update(depends_on=["Q1"], human_model_approval_status="approved")
+        candidate, _ = self.retire_graph(state)
+        self.assertEqual(candidate["subproblems"]["Q2"]["human_model_approval_status"], "stale")
 
     def test_paper_fragment_closure_preserves_unrelated_mechanism(self):
         self.change(lambda s: s.update(paper_framework={"version": "v0.8-project-memory", "paper_fragments": [
@@ -483,7 +428,7 @@ class MigrationPreviewTests(unittest.TestCase):
         contract = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8"))
         candidate, _ = preview._retirement_candidate(state, report["stages"], "matlab", "reason", contract)
         self.assertEqual(state, old)
-        self.assertNotIn("state_generation", candidate["project"])
+        self.assertEqual(candidate["project"]["state_generation"], old["project"]["state_generation"])
         self.assertEqual(candidate["execution"]["solver_backend"], "matlab")
         self.assertEqual(candidate["subproblems"]["Q1"]["primary_execution_status"], "pending")
 
@@ -551,26 +496,22 @@ class MigrationPreviewTests(unittest.TestCase):
         self.assertEqual(self.ready()["stages"][0]["evidence_status"], "accepted_rechecked")
 
     def rebind_reader_fixture(self, *, config_update=None, prefix="", helpers=(), receipt_update=None):
-        """Rebind controlled synthetic reader evidence, not a claimed solver rerun."""
+        """Rerun valid helper changes; leave invalid source changes as counterexamples."""
         state = load(self.root)
         entry = state["subproblems"]["Q1"]
         path = self.root / entry["code"]
         _, config = stage_code.parse_stage_config(path)
-        old = repr(config)
         config.update(config_update or {})
+        config["code_dependencies"] += [{"path": item, "sha256": file_hash(self.root / item)} for item in helpers]
+        source = prefix + replace_config(path.read_text(encoding="utf-8"), config)
+        path.write_text(source, encoding="utf-8", newline="\n")
         if helpers:
-            config["code_dependencies"] = [{"path": item, "sha256": file_hash(self.root / item)} for item in helpers]
-        source = path.read_text(encoding="utf-8")
-        self.assertIn("RUN_CONFIG = " + old, source)
-        path.write_text(prefix + source.replace("RUN_CONFIG = " + old, "RUN_CONFIG = " + repr(config), 1), encoding="utf-8")
-        entry["primary_code_sha256"] = file_hash(path)
-        bundle = reference_digest(self.root, [entry["code"], *helpers])
-        entry["solver_execution"]["primary"].update(bundle_sha256=bundle, validated_bundle_sha256=bundle)
-        update_receipt(self.root, entry["solution_workbook"], {"code_sha256": file_hash(path), "code_bundle_sha256": bundle,
-                                                              **(receipt_update or {})})
-        for name in ("artifact_hashes", "validated_artifact_hashes"):
-            entry.setdefault(name, {}).update(primary_code=file_hash(path), solution_workbook=file_hash(self.root / entry["solution_workbook"]))
-        save_state(self.root, state)
+            deliver_stage(self.root, path)
+            candidate = run_python_stage(self.root, path, {"model": self.root / "input.json"})
+            issues, _, _ = promote_stage(self.root, candidate)
+            self.assertEqual(issues, [])
+        elif receipt_update:
+            update_receipt(self.root, entry["solution_workbook"], receipt_update)
 
     def test_declared_helper_is_part_of_the_bound_read_set(self):
         helper = "问题一求解/helper.py"
@@ -596,19 +537,21 @@ class MigrationPreviewTests(unittest.TestCase):
     def test_undeclared_project_helper_reaches_original_closure_gate(self):
         (self.root / "问题一求解/helper.py").write_text("VALUE = 2\n", encoding="utf-8")
         self.rebind_reader_fixture(prefix="import helper\n")
-        self.blocked("未声明")
+        code = self.root / load(self.root)["subproblems"]["Q1"]["code"]
+        import validate_code_delivery
+        issues, _ = validate_code_delivery.validate_script(self.root, code, "primary")
+        self.assertTrue(any("未声明" in item for item in issues), issues)
+        self.blocked("已交付源码当前SHA-256与登记身份不一致")
 
     def test_modern_metadata_cannot_hide_behind_a_legacy_config_marker(self):
         self.rebind_reader_fixture(config_update={"run_receipt_protocol_version": "1.0.0"})
-        self.blocked("modern binding cannot downgrade")
+        self.blocked("run_receipt_protocol_version")
 
-    def test_genuine_legacy_reader_fixture_requires_rebuild_even_same_language(self):
+    def test_old_receipt_fixture_is_blocked_even_same_language(self):
         self.rebind_reader_fixture(config_update={"run_receipt_protocol_version": "1.0.0"},
                                    receipt_update={"run_receipt_version": "1.0.0"})
         self.change(lambda s: s["subproblems"]["Q1"].pop("solver_execution"))
-        report = self.ready()
-        self.assertEqual(report["stages"][0]["action"], "rebuild_legacy")
-        self.assertNotEqual(report["stages"][0]["evidence_status"], "accepted_rechecked")
+        self.blocked("run_receipt_protocol_version")
 
     def test_config_backend_conflict_cannot_be_normalized_into_target(self):
         self.rebind_reader_fixture(config_update={"solver_backend": "matlab"})
@@ -643,7 +586,7 @@ class MigrationPreviewTests(unittest.TestCase):
         self.blocked("requires an existing project state")
 
     def test_empty_explicit_project_does_not_gain_execution_eligibility(self):
-        save_state(self.root, {"project": {"state_generation": 0}, "subproblems": {}})
+        save_state(self.root, {"project": {"evidence_format": "2.0.0", "state_generation": 0}, "subproblems": {}})
         report = self.ready(target="matlab")
         self.assertIsNone(report["candidate_backend"])
         self.assertEqual(report["stages"], [])

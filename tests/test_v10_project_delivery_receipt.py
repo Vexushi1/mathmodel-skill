@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import redirect_stdout
 from copy import deepcopy
 import io
+import json
 import os
 import shlex
 from pathlib import Path
@@ -32,7 +33,23 @@ import validate_code_delivery as DELIVERY
 import validate_user_execution as RECEIPT
 from tests.test_copied_support_source_closure import instantiate, replace_once, rewrite_config
 from tests.test_solver_backend_end_to_end import prepare as prepare_matlab
-from tests.test_v900_semantic_identity_binding import framework, identity, structured_question
+from tests.test_v900_semantic_identity_binding import framework, identity as generic_identity, structured_question
+from tests.current_receipt_fixture import promote_stage
+
+
+def identity():
+    payload = generic_identity()
+    payload.update(
+        research_object="标量线性方程维护样例",
+        data_scope=[{"id": "D1", "source": "input.json", "role": "模型参数"}],
+        variables=[{"id": "V1", "symbol": "x", "role": "decision", "domain": "real"}],
+        parameters=[{"id": "P1", "symbol": "a", "unit": "1"}, {"id": "P2", "symbol": "b", "unit": "1"}],
+        assumptions=[{"id": "A1", "statement": "a 非零，a 和 b 为有限实数"}],
+        objective={"sense": "minimize", "expression": "(a*x-b)^2"},
+        constraints=[{"id": "C1", "expression": "a*x=b"}],
+        algorithm_semantics={"model_family": "linear_equation", "solver_role": "direct_division"},
+    )
+    return payload
 
 
 class ProjectDeliveryReceiptTests(unittest.TestCase):
@@ -71,12 +88,13 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         environment["PYTHONUTF8"] = "1"
         before = self.state_path.read_bytes()
         result = subprocess.run(
-            [sys.executable, "-B", str(self.code)], cwd=self.root, env=environment,
+            [sys.executable, str(self.code), "--input", f"model={self.root / 'input.json'}"], cwd=self.root, env=environment,
             capture_output=True, encoding="utf-8", timeout=45,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.state_path.read_bytes(), before)
-        self.assertTrue(self.workbook.is_file())
+        self.candidate = self.root / json.loads(result.stdout)["candidate"]
+        self.assertTrue(self.candidate.is_file())
 
     def test_delivery_uses_project_policy_and_records_only_bundle_identity(self):
         state = self.deliver()
@@ -150,11 +168,12 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         self.execute()
         unrelated = self.root / "问题二求解/问题二求解结果.xlsx"
         unrelated.parent.mkdir()
-        unrelated.write_bytes(self.workbook.read_bytes())
-        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1")
+        unrelated.write_bytes(self.candidate.read_bytes())
+        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1",
+                                  returned_workbook=self.candidate)
         self.assertEqual(receipt["assurance"]["status"], "pass", receipt["assurance"]["context"])
         self.assertEqual(shlex.split(receipt["pre_delivery_gates"][1]["command"])[-2:], [
-            "--workbook", self.workbook.relative_to(self.root).as_posix(),
+            "--workbook", self.candidate.relative_to(self.root).as_posix(),
         ])
         self.run_scoped_gates(receipt, ["semantic_governance", "user_execution_receipt"])
         result = self.state()["subproblems"]
@@ -219,8 +238,9 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         self.deliver()
         self.execute()
         state = self.state()
-        self.assertEqual(RECEIPT.validate_one(self.root, self.workbook, state, True), [])
-        self.save(state)
+        issues, _, accepted = promote_stage(self.root, self.candidate)
+        self.assertEqual(issues, [])
+        self.assertEqual(accepted["subproblems"]["Q1"]["primary_execution_status"], "accepted")
 
     def test_missing_upstream_result_is_diagnostic_and_verified_artifact_clears_it(self):
         self.approved_question_scope()
@@ -352,7 +372,7 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         state["preprocessing"].update(decision="project_level", status="pending", quality_status="pending")
         self.save(state)
         before = self.state_path.read_bytes()
-        with self.assertRaisesRegex(ValueError, "必须先验收数据预处理结果"):
+        with self.assertRaisesRegex(ValueError, "preprocessing|预处理"):
             DELIVERY.update_state(self.root, parsed, self.code)
         self.assertEqual(self.state_path.read_bytes(), before)
 
@@ -377,7 +397,8 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         self.deliver()
         self.execute()
         state = self.state()
-        self.assertEqual(RECEIPT.validate_one(self.root, self.workbook, state, True), [])
+        issues, _, state = promote_stage(self.root, self.candidate)
+        self.assertEqual(issues, [])
         entry = state["subproblems"]["Q1"]
         binding = entry["solver_execution"]["primary"]
         self.assertEqual(entry["primary_execution_status"], "accepted")
@@ -394,22 +415,24 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         entry.pop("primary_code_sha256")
         entry["solver_execution"]["primary"].clear()
         before = deepcopy(retired)
-        issues = RECEIPT.validate_one(self.root, self.workbook, retired, True)
-        self.assertTrue(any("历史工作簿" in item for item in issues))
-        self.assertEqual(retired, before)
+        self.save(retired)
+        issues, _, rejected = promote_stage(self.root, self.candidate)
+        self.assertTrue(any("源码" in item or "bundle" in item for item in issues), issues)
+        self.assertEqual(rejected, before)
+        self.save(state)
 
-        book = openpyxl.load_workbook(self.workbook)
+        book = openpyxl.load_workbook(self.candidate)
         try:
             sheet = book["运行配置"]
             row = next(row for row in sheet.iter_rows(min_row=2)
                        if row[0].value == "solver_backend")
             row[1].value = "matlab"
-            book.save(self.workbook)
+            book.save(self.candidate)
         finally:
             book.close()
         before = deepcopy(state)
-        issues = RECEIPT.validate_one(self.root, self.workbook, state, True)
-        self.assertTrue(any("项目后端" in item for item in issues))
+        issues, _, state = promote_stage(self.root, self.candidate)
+        self.assertTrue(any("项目后端" in item for item in issues), issues)
         self.assertEqual(state, before)
 
     def configure_approved_primary_quality(self, additional_items=(), *, residual_unit="1", residual_threshold=0.05):
@@ -429,40 +452,13 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         payload["extensions"] = {"primary_quality_specification": specification}
         self.approved_question_scope(payload)
         digest = specification_sha256(normalize_specification(specification, "Q1"))
-        self.config.update(
-            run_receipt_protocol_version="1.3.0",
-            primary_quality_protocol_version="1.1.0",
-            primary_quality_spec_sha256=digest,
-            tolerance=residual_threshold,
-        )
+        self.config.update(primary_quality_spec_sha256=digest, tolerance=residual_threshold)
         rewrite_config(self.code, self.config)
         source = self.code.read_text(encoding="utf-8")
-        source = replace_once(
-            source, 'receipt = dict(run_receipt_version="1.1.0", primary_quality_protocol_version="1.0.0",',
-            'receipt = dict(run_receipt_version=config["run_receipt_protocol_version"],\n'
-            '                   primary_quality_protocol_version=config["primary_quality_protocol_version"],\n'
-            '                   primary_quality_spec_sha256=config["primary_quality_spec_sha256"],\n'
-            '                   data_paths=json.dumps(config["data_paths"], ensure_ascii=False),\n'
-            '                   data_identity_mode=config.get("data_identity_mode", "combined"),',
-        )
-        source = replace_once(
-            source, '"实际值", "证据工作表", "阈值来源"),',
-            '"实际值", "证据工作表", "阈值来源", "单位"),',
-        )
-        source = replace_once(
-            source, 'residual, "均衡残差", "solver_tolerance")],',
-            f'residual, "均衡残差", "solver_tolerance", {residual_unit!r}),\n'
-            '                    ("PQ-Q1-02", "输出齐备", True, "主输出", "bool_true", True, True,\n'
-            '                     "核心指标", "mathematical_definition", None)],',
-        )
-        source = replace_once(
-            source, '("主体或均衡", "残差", "容差", "是否满足"),',
-            '("主体或均衡", "残差", "容差", "是否满足", "单位"),',
-        )
-        source = replace_once(
-            source, '("a*x=b", residual, config["tolerance"], passed)',
-            f'("a*x=b", residual, config["tolerance"], passed, {residual_unit!r})',
-        )
+        source = replace_once(source, 'residual, "均衡残差", "solver_tolerance", "1")',
+                              f'residual, "均衡残差", "solver_tolerance", {residual_unit!r})')
+        source = replace_once(source, '("a*x=b", residual, config["tolerance"], passed, "1")',
+                              f'("a*x=b", residual, config["tolerance"], passed, {residual_unit!r})')
         self.code.write_text(source, encoding="utf-8", newline="\n")
         return payload
 
@@ -478,7 +474,8 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         (self.root / "模型论文框架.md").write_text(
             framework(payload, prose="说明改写，判据与证据要求相同。"), encoding="utf-8",
         )
-        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1")
+        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1",
+                                  returned_workbook=self.candidate)
         self.run_scoped_gates(receipt, ["semantic_governance", "user_execution_receipt"])
         result = self.state()["subproblems"]["Q1"]
         self.assertEqual(result["primary_execution_status"], "accepted")
@@ -496,7 +493,7 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
     def test_returned_primary_quality_cannot_change_or_drop_approved_criteria(self):
         self.configure_approved_primary_quality()
         self.deliver_and_execute_primary_fixture()
-        original_workbook = self.workbook.read_bytes()
+        original_workbook = self.candidate.read_bytes()
         initial_state = self.state()
         cases = (
             ("threshold", "PQ-Q1-01"), ("relation", "PQ-Q1-01"), ("unit", "PQ-Q1-01"),
@@ -506,8 +503,8 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         try:
             for change, expected in cases:
                 with self.subTest(change=change):
-                    self.workbook.write_bytes(original_workbook)
-                    book = openpyxl.load_workbook(self.workbook)
+                    self.candidate.write_bytes(original_workbook)
+                    book = openpyxl.load_workbook(self.candidate)
                     try:
                         quality = book["主结果质量门"]
                         if change == "threshold":
@@ -533,15 +530,16 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
                                 row[0].row for row in config.iter_rows(min_row=2)
                                 if row[0].value == "primary_quality_spec_sha256"
                             ))
-                        book.save(self.workbook)
+                        book.save(self.candidate)
                     finally:
                         book.close()
                     state = deepcopy(initial_state)
-                    issues = RECEIPT.validate_one(self.root, self.workbook, state, True)
+                    issues, _, current = promote_stage(self.root, self.candidate)
                     self.assertTrue(any(expected in issue for issue in issues), issues)
-                    self.assertNotEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
+                    self.assertEqual(current, state)
+                    self.assertFalse(self.workbook.exists())
         finally:
-            self.workbook.write_bytes(original_workbook)
+            self.candidate.write_bytes(original_workbook)
 
     def test_approved_primary_quality_rejects_old_source_protocol(self):
         self.configure_approved_primary_quality()
@@ -557,7 +555,7 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
     def test_approved_primary_quality_framework_is_in_receipt_transaction_read_set(self):
         self.configure_approved_primary_quality()
         self.deliver_and_execute_primary_fixture()
-        self.assertEqual(RECEIPT.validate_one(self.root, self.workbook, self.state(), False), [])
+        self.assertEqual(RECEIPT.promote_candidate(self.root, self.candidate, write=False), [])
         before = self.state_path.read_bytes()
         framework_path = self.root / "模型论文框架.md"
         commit = RECEIPT.PROJECT_TX.commit_project_state
@@ -566,13 +564,9 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
             framework_path.write_bytes(framework_path.read_bytes() + b"\n")
             return commit(*args, **kwargs)
 
-        with patch.object(RECEIPT.PROJECT_TX, "commit_project_state", side_effect=edit_framework_before_commit), \
-                patch.object(sys, "argv", [
-                    "validate_user_execution.py", str(self.root), "--write", "--strict",
-                    "--workbook", str(self.workbook),
-                ]), redirect_stdout(io.StringIO()):
+        with patch.object(RECEIPT.PROJECT_TX, "commit_project_state", side_effect=edit_framework_before_commit):
             with self.assertRaises(RECEIPT.PROJECT_TX.ReadSetConflictError):
-                RECEIPT.main()
+                RECEIPT.promote_candidate(self.root, self.candidate, write=True)
         self.assertEqual(self.state_path.read_bytes(), before)
 
     def configure_primary_scale(self, plan, table, columns, records):
@@ -581,35 +575,25 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
             else "len({row[0] for row in scale_rows})"
         )
         self.config.update(
-            run_receipt_protocol_version="1.4.0",
             execution_scale_plan=plan,
             execution_scale_plan_sha256=scale_plan_sha256(normalize_scale_plan(plan, "primary")),
         )
         rewrite_config(self.code, self.config)
         source = self.code.read_text(encoding="utf-8")
+        reason = "criterion_met" if plan["axis"] == "iterations" else "direct_solve_completed"
         source = replace_once(
-            source, '    receipt.update({name: False for name in (\n',
+            source, '    receipt = run.receipt(count=1, reason="direct_solve_completed", solver_version=platform.python_version())',
             f"    scale_rows = {records!r}\n"
             f"    actual_count = {count_expr}\n"
-            '    receipt.update(run_receipt_version=config["run_receipt_protocol_version"],\n'
-            '                   execution_scale_plan_sha256=config["execution_scale_plan_sha256"],\n'
-            '                   actual_scale_count=actual_count,\n'
-            '                   data_paths=json.dumps(config["data_paths"], ensure_ascii=False),\n'
-            '                   data_identity_mode=config.get("data_identity_mode", "combined"))\n'
-            + ('    receipt["actual_stop_reason"] = "criterion_met"\n'
-               if plan["axis"] == "iterations" else
-               '    receipt["repetitions_or_scenarios"] = actual_count\n')
-            + '    receipt.update({name: False for name in (\n',
+            f"    receipt = run.receipt(count=actual_count, reason={reason!r}, solver_version=platform.python_version())",
         )
-        source = replace_once(
-            source, "    tables = {name: pd.DataFrame(rows[1:], columns=rows[0]) for name, rows in sheets.items()}\n",
-            f"    sheets[{table!r}] = [{columns!r}, *scale_rows]\n"
-            "    tables = {name: pd.DataFrame(rows[1:], columns=rows[0]) for name, rows in sheets.items()}\n",
-        )
+        source = replace_once(source, "    assert passed\n",
+                              f"    sheets[{table!r}] = [{columns!r}, *scale_rows]\n    assert passed\n")
         self.code.write_text(source, encoding="utf-8", newline="\n")
 
     def assert_current_primary_acceptance(self):
-        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1")
+        receipt = resolve_runtime("returned_workbook_validation", project_root=self.root, question="Q1",
+                                  returned_workbook=self.candidate)
         self.run_scoped_gates(receipt, ["semantic_governance", "user_execution_receipt"])
         self.assertEqual(self.state()["subproblems"]["Q1"]["primary_execution_status"], "accepted")
         self.assertIn("accepted_solution_workbook",
@@ -624,9 +608,9 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
             "重复试验结果", ("重复编号", "指标", "数值"), records,
         )
         self.deliver_and_execute_primary_fixture()
-        issues = RECEIPT.validate_one(self.root, self.workbook, self.state(), False)
+        issues = RECEIPT.promote_candidate(self.root, self.candidate, write=False)
         self.assertTrue(any("100" in issue and "80" in issue for issue in issues), issues)
-        book = openpyxl.load_workbook(self.workbook)
+        book = openpyxl.load_workbook(self.candidate)
         try:
             for key, value in book["运行配置"].iter_rows(min_row=2, max_col=2):
                 if key.value == "actual_scale_count":
@@ -634,11 +618,12 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
                     break
             else:
                 self.fail("fixture did not return actual_scale_count")
-            book.save(self.workbook)
+            book.save(self.candidate)
         finally:
             book.close()
         state = self.state()
-        issues = RECEIPT.validate_one(self.root, self.workbook, state, True)
+        issues, _, current = promote_stage(self.root, self.candidate)
+        self.assertEqual(current, state)
         self.assertTrue(any("actual_scale_count" in issue and "80" in issue for issue in issues), issues)
         self.assertNotEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
 
@@ -662,17 +647,18 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         )
         self.deliver_and_execute_primary_fixture()
         self.assert_current_primary_acceptance()
-        book = openpyxl.load_workbook(self.workbook)
+        book = openpyxl.load_workbook(self.candidate)
         try:
             book["逐场景结果"]["A3"] = "wrong"
-            book.save(self.workbook)
+            book.save(self.candidate)
         finally:
             book.close()
         state = self.state()
-        issues = RECEIPT.validate_one(self.root, self.workbook, state, True)
+        issues, _, current = promote_stage(self.root, self.candidate)
+        self.assertEqual(current, state)
         self.assertTrue(any("stress" in issue for issue in issues), issues)
-        self.assertNotIn("accepted_solution_workbook",
-                         hydrate_project_context(self.root, "Q1")["verified_artifacts"])
+        self.assertIn("accepted_solution_workbook",
+                      hydrate_project_context(self.root, "Q1")["verified_artifacts"])
 
     def test_adaptive_execution_scale_rechecks_observed_checkpoint_at_iteration_eighty(self):
         self.configure_approved_primary_quality(additional_items=({
@@ -697,17 +683,18 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         self.assert_current_primary_acceptance()
 
         # Keep the returned quality summary favorable while altering the actual terminal evidence.
-        book = openpyxl.load_workbook(self.workbook)
+        book = openpyxl.load_workbook(self.candidate)
         try:
             book["执行停止证据"]["C4"] = 0.07
-            book.save(self.workbook)
+            book.save(self.candidate)
         finally:
             book.close()
         state = self.state()
-        issues = RECEIPT.validate_one(self.root, self.workbook, state, True)
+        issues, _, current = promote_stage(self.root, self.candidate)
+        self.assertEqual(current, state)
         self.assertTrue(any("does not satisfy" in issue for issue in issues), issues)
-        self.assertNotIn("accepted_solution_workbook",
-                         hydrate_project_context(self.root, "Q1")["verified_artifacts"])
+        self.assertIn("accepted_solution_workbook",
+                      hydrate_project_context(self.root, "Q1")["verified_artifacts"])
 
     def test_old_state_is_read_only_for_analysis_prerequisites(self):
         state = self.state()

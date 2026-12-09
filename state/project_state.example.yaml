@@ -1,5 +1,6 @@
 semantic_governance_version: 1.0.0
 project:
+  evidence_format: 2.0.0
   competition: CUMCM
   problem: A
   current_phase: model_design

@@ -17,7 +17,7 @@ import execution_provenance as EXECUTION_PROVENANCE
 import analysis_comparison_gate as COMPARISON
 from analysis_prerequisites import accepted_analysis_workbook_matches
 import plot_backend as PLOT_BACKEND
-from stage_inputs import observe_inputs
+from stage_inputs import auxiliary_identity_issues, observe_inputs
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
@@ -368,7 +368,7 @@ def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
         "code_delivered", "awaiting_user_execution", "workbook_received", "accepted", "rejected", "redo_required",
     }:
         return None
-    from execution_protocol import ORDINARY_ROWS, ORDINARY_VERSION
+    from execution_protocol import ORDINARY_ROWS
     from validate_user_execution import configuration_map, delivered_stage_config, ordinary_experiment_issues
 
     methods = entry.get("analysis_methods") or ()
@@ -376,7 +376,7 @@ def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
     config, source_issues = delivered_stage_config(root, {}, entry, "analysis")
     receipt, receipt_issues = configuration_map(source)
     if not (active
-            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS, ORDINARY_VERSION))):
+            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS,))):
         return None
 
     issues = source_issues + receipt_issues + ordinary_experiment_issues(
@@ -689,12 +689,14 @@ def _snapshot_question(
         if code is None or (stage == "analysis" and analysis_not_required):
             continue
         if not STAGE_CODE.requires_bundle_binding(root, entry, stage, project_backend=project_backend):
-            continue  # Historical 1.0 observations retain the global data policy.
+            continue
         if stage == "primary":
             data_hash = None  # Invalid modern inputs must not fall back to raw scans.
         try:
             _, config = STAGE_CODE.parse_stage_config(code)
             observation = observe_inputs(root, config, state or {})
+            selection = (entry.get("solver_execution") or {}).get(stage) or {}
+            observation["issues"].extend(auxiliary_identity_issues(observation, selection))
             implementations.setdefault(stage, {})["inputs"] = observation
             input_issues.extend(f"{stage}: {issue}" for issue in observation["issues"])
             if stage == "primary":

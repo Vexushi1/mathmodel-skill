@@ -393,8 +393,8 @@ def check_versions(errors: list[str]) -> None:
     if f"version: {PACKAGE_VERSION}" not in packaged:
         errors.append("packaged skill version mismatch")
     workbook = load_structured(ROOT / "core/workbook_schema.yaml") or {}
-    if workbook.get("schema_version") != "2.4.0":
-        errors.append("workbook schema version must be 2.4.0")
+    if workbook.get("schema_version") != "3.0.0":
+        errors.append("workbook schema version must be 3.0.0")
     compatibility = str(workbook.get("skill_compatibility", ""))
     if compatibility != ">=6.3.2,<12.0.0":
         errors.append("workbook schema compatibility must cover 6.3.2 through v11")
@@ -468,8 +468,8 @@ def check_bootstrap_and_governance(errors: list[str]) -> None:
         if compatibility != f">={lower},<12.0.0":
             errors.append(f"subordinate contract compatibility must retain its lower bound and cover v11: {relative}")
     execution = load_structured(ROOT / "core/user_execution_contract.yaml") or {}
-    if execution.get("version") != "3.3.0" or execution.get("introduced_in_skill_version") != "10.0.0":
-        errors.append("A2 execution contract must declare its independent 3.3.0 version")
+    if execution.get("version") != "4.0.0":
+        errors.append("A2 execution contract must declare its independent 4.0.0 version")
     if str(execution.get("skill_compatibility")) != ">=10.0.0,<12.0.0":
         errors.append("user execution compatibility must retain its v10 lower bound and cover v11")
 
@@ -896,15 +896,13 @@ def check_contracts(errors: list[str]) -> None:
         errors.append("user execution contract must expose conditional preprocessing_script separately")
     if delivery.get("semantic_governance_required") is not True:
         errors.append("user execution code delivery must require semantic governance")
-    if delivery.get("primary_quality_protocol_version") != "1.0.0":
-        errors.append("v7.14 primary code delivery must bind primary_quality_protocol_version=1.0.0")
-    if "已交付主求解代码" not in str(delivery.get("primary_quality_protocol_binding", "")):
-        errors.append("v7.14 receipt protocol must bind to the actually delivered primary code")
+    if (delivery.get("run_receipt_protocol") or {}).get("supported_versions") != ["2.0.0"]:
+        errors.append("numerical delivery requires the current receipt format")
     forbidden = set(delivery.get("standalone_files_forbidden_by_default") or [])
     if "问题X结果深化分析.py" in forbidden:
         errors.append("analysis script must not be forbidden")
     acceptance_rules = "\n".join((user_execution.get("returned_workbook") or {}).get("acceptance_rules", []))
-    for token in ("实际路径", "标准文件名", "problem_name", "stage", "不得通过省略"):
+    for token in ("实际路径", "标准文件名", "problem_name", "stage", "current_receipt"):
         if token not in acceptance_rules:
             errors.append(f"returned-workbook contract lacks identity/protocol binding token: {token}")
     sync = output.get("project_sync", {})
@@ -959,8 +957,8 @@ def check_contracts(errors: list[str]) -> None:
     if "主结果质量门" not in workbook.get("solution_workbook", {}).get("common_required_sheets", {}):
         errors.append("solution workbook must persist the quality gate")
     quality_spec = workbook.get("solution_workbook", {}).get("common_required_sheets", {}).get("主结果质量门", {}) or {}
-    if not {"Verification ID", "判定关系", "证据工作表", "阈值来源"}.issubset(set(quality_spec.get("optional_columns", []))):
-        errors.append("v7.14 quality gate schema must expose additive strict trace fields")
+    if not {"Verification ID", "判定关系", "证据工作表", "阈值来源"}.issubset(set(quality_spec.get("required_columns", []))):
+        errors.append("primary quality gate schema must require the current trace fields")
     analysis = workbook.get("result_analysis_workbook", {})
     if not {"分析设计", "结论稳定性汇总"}.issubset(analysis.get("common_required_sheets", {})):
         errors.append("result-analysis workbook lacks required plan/report sheets")
@@ -1125,11 +1123,11 @@ def check_templates(errors: list[str]) -> None:
         if kind not in dependency_rules:
             errors.append(f"state transition contract lacks dependency rule: {kind}")
     validator = read_text(ROOT / "scripts/validate_code_delivery.py")
-    for token in ("QUALITY_CONTRACT", "code_quality_findings", "nonblank_lines", "forbidden_import_roots", "stage_code", "result_analysis_code", "unchanged_accepted", "preprocessing", "数据预处理.py", "primary_quality_protocol_version"):
+    for token in ("QUALITY_CONTRACT", "code_quality_findings", "nonblank_lines", "forbidden_import_roots", "stage_code", "result_analysis_code", "unchanged_accepted", "preprocessing", "数据预处理.py", "current_format_issues"):
         if token not in validator:
             errors.append(f"code delivery validator lacks quality/conditional-stage token: {token}")
     receipt = read_text(ROOT / "scripts/validate_user_execution.py")
-    for token in ("workbook_identity", "工作簿文件名对应", "problem_name与工作簿目录/文件名不一致", "预处理质量门", "project_level", "validate_primary_numerical_evidence", "delivered_primary_protocol"):
+    for token in ("workbook_identity", "工作簿文件名对应", "problem_name与工作簿目录/文件名不一致", "预处理质量门", "project_level", "validate_primary_numerical_evidence", "delivered_stage_config"):
         if token not in receipt:
             errors.append(f"returned-workbook validator lacks conditional identity/numerical-binding token: {token}")
     numerical_validator = read_text(ROOT / "scripts/validate_numerical_evidence.py")

@@ -65,9 +65,9 @@ class V714NumericalVerificationTests(unittest.TestCase):
             self.assertIn(token, forbidden)
         pqs = contract["primary_quality_specification"]
         self.assertIn("threshold_source", pqs["required_item_fields"])
-        trace = contract["strict_v714_trace"]
-        self.assertTrue(trace["force_strict_when_delivered_protocol_bound"])
-        self.assertTrue(trace["legacy_when_absent_only_without_current_protocol_binding"])
+        trace = contract["quality_trace"]
+        self.assertEqual(trace["required_for"], "every_primary_workbook")
+        self.assertIn("Verification ID", trace["required_columns"])
 
     def test_feasibility_contradiction_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -476,7 +476,7 @@ class V714NumericalVerificationTests(unittest.TestCase):
             self.assertFalse(passed)
             self.assertTrue(any("不得为负数" in item for item in issues), issues)
 
-    def test_v713_boolean_gate_remains_legacy_read_compatible(self):
+    def test_boolean_only_gate_requires_current_quality_trace(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "legacy.xlsx"
             book = openpyxl.Workbook()
@@ -486,10 +486,11 @@ class V714NumericalVerificationTests(unittest.TestCase):
             quality.append(["完整运行", True, "legacy"])
             book.save(path)
             passed, issues, report = NUMERICAL.validate_primary_numerical_evidence(path, {})
-            self.assertTrue(passed, issues)
-            self.assertEqual(report["mode"], "legacy_read")
+            self.assertFalse(passed)
+            self.assertTrue(any("Verification ID" in issue for issue in issues), issues)
+            self.assertEqual(report["mode"], "quality_trace")
 
-    def test_historical_id_cells_and_explicit_protocol_dispatch(self):
+    def test_missing_or_partial_quality_trace_is_rejected(self):
         for name, include_column, marker, binding, strict in (
             ("absent column", False, None, None, False),
             ("empty cell", True, None, None, False),
@@ -511,9 +512,10 @@ class V714NumericalVerificationTests(unittest.TestCase):
                 book.close()
                 before = path.read_bytes()
                 passed, issues, report = NUMERICAL.validate_primary_numerical_evidence(path, force_strict=binding)
-                self.assertEqual(report["strict"], strict, report)
-                self.assertEqual(report["mode"], "v7.14_strict" if strict else "legacy_read")
-                self.assertEqual(passed, not strict, issues)  # These rows contain only the old Boolean gate.
+                self.assertTrue(report["strict"], report)
+                self.assertEqual(report["mode"], "quality_trace")
+                self.assertFalse(passed, issues)
+                self.assertTrue(any("缺少字段" in issue for issue in issues), issues)
                 self.assertEqual(path.read_bytes(), before)
 
     def test_verification_formula_requires_a_typed_cached_result(self):
@@ -526,11 +528,11 @@ class V714NumericalVerificationTests(unittest.TestCase):
             for label, cell_type, value, mode, passed in (
                 ("uncached default numeric", "n", "", "invalid", False),
                 ("missing even with string type", "str", None, "invalid", False),
-                ("computed empty string", "str", "", "legacy_read", True),
-                ("computed whitespace", "str", "  ", "legacy_read", True),
-                ("cached ID", "str", "PQ-Q1-01", "v7.14_strict", True),
-                ("cached number zero", "n", "0", "v7.14_strict", False),
-                ("cached Boolean false", "b", "0", "v7.14_strict", False),
+                ("computed empty string", "str", "", "quality_trace", False),
+                ("computed whitespace", "str", "  ", "quality_trace", False),
+                ("cached ID", "str", "PQ-Q1-01", "quality_trace", True),
+                ("cached number zero", "n", "0", "quality_trace", False),
+                ("cached Boolean false", "b", "0", "quality_trace", False),
             ):
                 with self.subTest(case=label):
                     # Preserve the actual Excel formula while setting its persisted OOXML result.
@@ -567,7 +569,7 @@ class V714NumericalVerificationTests(unittest.TestCase):
             gate.append(["检查项", "是否通过", "证据", "Verification ID", "非判定列"])
             gate.append(["检查", True, "旧记录", None, "=1+2"])
             book.save(path)
-            self.assertTrue(NUMERICAL.validate_primary_numerical_evidence(path)[0])
+            self.assertFalse(NUMERICAL.validate_primary_numerical_evidence(path)[0])
             gate["D9"] = '=""'
             book.save(path)
             book.close()
@@ -596,7 +598,7 @@ class V714NumericalVerificationTests(unittest.TestCase):
             assurance["contract_dependency_closure"]["contract_dependencies"]["modules/03_solve_validate.md"],
         )
         self.assertIn("validate_primary_numerical_evidence", receipt)
-        self.assertIn("delivered_primary_protocol", receipt)
+        self.assertIn("delivered_stage_config", receipt)
 
     def test_primary_and_analysis_modules_keep_stage_ownership(self):
         solve = (ROOT / "modules/03_solve_validate.md").read_text(encoding="utf-8")

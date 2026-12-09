@@ -1,6 +1,7 @@
 """Three CUMCM writing cases with current paper text, solver source and numerical evidence."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from io import BytesIO
@@ -83,7 +84,9 @@ def _sheets(proof):
             "数据审计": [("等级", "检查项", "信息", "处理方式"), ("info", "有限输入", "已验证", "只读检查")],
             "主结果质量门": [("Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差",
                           "实际值", "证据工作表", "阈值来源"),
-                         ("PQ-Q1-01", "方程残差", True, "原系数回代", "abs<=", 1e-8, 0, "均衡残差", "solver_tolerance")],
+                         ("PQ-Q1-01", "方程残差", True, "原系数回代", "abs<=", 1e-8, 0, "均衡残差", "solver_tolerance"),
+                         ("PQ-Q1-02", "系数范围", True, "核对收敛命题前提", "abs<=", 1e-8, 0, "约束违反检查", "mathematical_definition")],
+            "约束违反检查": [("约束编号", "约束含义", "违反量", "容差", "是否满足"), ("C1", "0<a<2", 0, 1e-8, True)],
             "均衡残差": [("主体或均衡", "残差", "容差", "是否满足"), ("a*x=b", 0, 1e-8, True)],
             "状态明细": [("记录键", "状态", "数值", "单位"), ("0001", "解", 4, "无量纲")],
         }
@@ -92,7 +95,9 @@ def _sheets(proof):
         "核心指标": [("指标", "数值"), ("全网峰值", 16)],
         "数据审计": [("等级", "检查项", "信息", "处理方式"),
                  ("Info", "事件时刻", "未触发事件的时刻缺失", "保留空值、状态与原因")],
-        "主结果质量门": [("检查项", "是否通过", "证据"), ("逐站峰值", True, "每站保留全部并列峰时")],
+        "主结果质量门": [("Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"),
+                     ("PQ-Q1-01", "逐站峰值", True, "每站保留全部并列峰时", ">=", 2, 2, "站点峰值", "mathematical_definition")],
+        "综合评分": [("对象", "综合评分"), ("A", 9), ("B", 7)],
         "站点峰值": [("记录键", "站点", "峰值", "时刻", "单位", "时间单位"),
                  ("ties-A-2", "A", 9, 2, "1", "s"), ("ties-A-6", "A", 9, 6, "1", "s"),
                  ("ties-B-2", "B", 7, 2, "1", "s"), ("ties-B-4", "B", 7, 4, "1", "s")],
@@ -102,20 +107,79 @@ def _sheets(proof):
     }
 
 
-def _write_book(path, proof):
-    from openpyxl import Workbook
+def _execute_primary(repo, root, state, proof):
+    from reading_numeric_fixture import HEADER, execute_stage
 
-    book = Workbook()
+    config = {"stage": "primary", "problem_name": "问题一", "solver_backend": "python",
+              "solver": "direct" if proof else "sample_enumeration", "random_seed": 2026,
+              "tolerance": 1e-8, "iteration_or_time_limit": "direct" if proof else "all four samples",
+              "expected_workbook": PATHS["workbook"]}
+    if proof:
+        program = '''
+def main():
+    config = RUN_CONFIG
+    run = StageRun(__file__, config)
+    inputs = json.loads(run.inputs.values["model"])
+    coefficient, right_hand_side = inputs["coefficient"], inputs["right_hand_side"]
+    assert 0 < coefficient < 2 and all(math.isfinite(v) for v in inputs.values())
+    solution = right_hand_side / coefficient
+    residual = abs(coefficient * solution - right_hand_side)
+    violation = max(0, -coefficient, coefficient - 2)
+    tolerance = config["tolerance"]
+    passed = residual <= tolerance
+    tables = {
+        "运行配置": run.receipt(count=1, reason="direct_solve_completed", solver_version=platform.python_version()),
+        "核心指标": [("指标", "数值"), ("解", solution), ("绝对方程残差", residual)],
+        "数据审计": [("等级", "检查项", "信息", "处理方式"), ("info", "有限输入", "已验证", "只读检查")],
+        "主结果质量门": [("Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"),
+                     ("PQ-Q1-01", "方程残差", passed, "原系数回代", "abs<=", tolerance, residual, "均衡残差", "solver_tolerance"),
+                     ("PQ-Q1-02", "系数范围", violation <= tolerance, "核对收敛命题前提", "abs<=", tolerance, violation, "约束违反检查", "mathematical_definition")],
+        "约束违反检查": [("约束编号", "约束含义", "违反量", "容差", "是否满足"), ("C1", "0<a<2", violation, tolerance, violation <= tolerance)],
+        "均衡残差": [("主体或均衡", "残差", "容差", "是否满足"), ("a*x=b", residual, tolerance, passed)],
+        "状态明细": [("记录键", "状态", "数值", "单位"), ("0001", "解", solution, "无量纲")],
+    }
+    return run.write(tables)
+if __name__ == "__main__":
+    print(main())
+'''
+    else:
+        original = (repo / "tests/fixtures/r2_answer_delivery/python_primary.py").read_text(encoding="utf-8")
+        functions = [ast.get_source_segment(original, node) for node in ast.parse(original).body
+                     if isinstance(node, ast.FunctionDef) and node.name in {"solve", "apply_submission_formats"}]
+        program = "\n\n".join(functions) + '''
+
+def serialize_workbook(tables):
+    book = openpyxl.Workbook()
     book.remove(book.active)
-    for name, rows in _sheets(proof).items():
-        sheet = book.create_sheet(name)
-        for row in rows:
-            sheet.append(row)
-        if name == "站点峰值":
-            for row in sheet.iter_rows(min_row=2):
-                row[2].number_format, row[3].number_format = "0.00", "0.0"
-    book.save(path)
-    book.close()
+    try:
+        for name, rows in tables.items():
+            sheet = book.create_sheet(name)
+            for row in rows:
+                sheet.append(row)
+        apply_submission_formats(book)
+        result = BytesIO()
+        book.save(result)
+        return result.getvalue()
+    finally:
+        book.close()
+
+def main():
+    config = RUN_CONFIG
+    run = StageRun(__file__, config)
+    payload = json.loads(run.inputs.values["model"])
+    tables = solve(payload, "ties")
+    observed_stations = {row[1] for row in tables["站点峰值"][1:]}
+    count = len(observed_stations)
+    required = len(payload["stations"])
+    tables["主结果质量门"] = [("Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"),
+        ("PQ-Q1-01", "逐站峰值", count >= required, "每站保留全部并列峰时", ">=", required, count, "站点峰值", "mathematical_definition")]
+    tables["综合评分"] = [("对象", "综合评分"), *[(station, max(samples)) for station, samples in zip(payload["stations"], payload["cases"]["ties"])]]
+    tables["运行配置"] = run.receipt(count=len(payload["times"]), reason="all_samples_enumerated", solver_version=platform.python_version())
+    return run.write(tables, serializer=serialize_workbook)
+if __name__ == "__main__":
+    print(main())
+'''
+    return execute_stage(repo, root, state, HEADER + program, config, input_relative=PATHS["input"])
 
 
 def _identity(binding, proof):
@@ -201,25 +265,12 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
     fixtures = repo / "tests/fixtures"
     folder = fixtures / ("solver_backends" if proof else "r2_answer_delivery")
-    source = (folder / "python_primary.py").read_text(encoding="utf-8")
     if proof:
         inputs = {"coefficient": 0.5, "right_hand_side": 2, "x0": 1}
     else:
         inputs = json.loads((folder / "input.json").read_text(encoding="utf-8"))
         inputs["threshold"] = 8
     paths["input"].write_bytes((json.dumps(inputs, ensure_ascii=False, indent=2) + "\n").encode())
-    data_hash = combined_hash([paths["input"]], root)
-    config = dict(data_paths=[PATHS["input"]], data_sha256=data_hash, input_mode="direct",
-                  problem_name="问题一", expected_workbook=PATHS["workbook"], stage="primary", solver_backend="python",
-                  run_receipt_protocol_version="1.1.0", primary_quality_protocol_version="1.0.0", code_dependencies=[])
-    if proof:
-        config.update(solver="direct", tolerance=1e-8, iteration_or_time_limit="direct", random_seed=2026)
-        source = source.replace("RUN_CONFIG = {}", f"RUN_CONFIG = {config!r}", 1)
-    else:
-        config.update(solver="enumeration", scenario="ties", tolerance=0, iteration_or_time_limit="all four samples")
-        source = source.replace("\ndef solve(payload, scenario):", f"\nRUN_CONFIG = {config!r}\n\n\ndef solve(payload, scenario):", 1)
-    paths["code"].write_bytes(source.encode())
-    _write_book(paths["workbook"], proof)
     paths["body"].write_bytes(BODY[variant].encode())
     anchor = PATHS["code"] + ("#main" if proof else "#solve")
     locations = ("核心指标!B2:B3、均衡残差!A2:D2、状态明细!A2:D2" if proof else
@@ -240,31 +291,26 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
     framework += (f"\n## 当前写作选择\n本问正文位于 {PATHS['body']}#sec:q1。\n"
                   "\n## 图表证据链\n本问使用结果工作表。\n\n## 待办与缺口\n" + request + "\n")
     if not proof:
-        framework += "\n本例求解入口为 `python 问题一求解/问题一求解.py ties`，对应 " + anchor + "。\n"
+        framework += "\n本例求解入口为 `python 问题一求解/问题一求解.py --input model=input.json`，对应 " + anchor + "。\n"
     paths["framework"].write_bytes(framework.encode())
-    hashes = {"data": data_hash, "primary_code": sha256_file(paths["code"]), "solution_workbook": sha256_file(paths["workbook"])}
-    bundle = combined_hash([paths["code"]], root)
     question = binding.structured_question(identity)
     section = binding.SEMANTIC.question_sections(framework)["Q1"]
     question["semantic_text_hash"] = binding.SEMANTIC.inspect_question_semantics(section, "Q1")["semantic_text_hash"]
-    question.update(code=PATHS["code"], solution_workbook=PATHS["workbook"], data_hash=data_hash,
-                    validated_data_hash=data_hash, primary_code_sha256=hashes["primary_code"], artifacts_stale=False,
-                    status="written", selected_model=identity["research_object"], framework_section="### Q1：第一问",
+    question.update(artifacts_stale=False, stale_layers=[],
+                    status="designed", selected_model=identity["research_object"], framework_section="### Q1：第一问",
                     result_summary_status="current", result_summary_anchor="#### 结果摘要",
                     classification={"objective": "explanation" if proof else "evaluation", "structures": ["temporal"]},
                     capabilities=dict(has_explicit_constraints=proof, requires_feasibility_check=False,
                                       requires_equilibrium_residual=proof, requires_conservation_residual=False,
                                       requires_discretization_check=False, requires_convergence_diagnostic=False),
                     validated_semantic_revision=question["semantic_revision"], depends_on=[], paper_source=PATHS["body"],
-                    primary_execution_status="accepted", result_quality_status="passed", result_analysis_status="not_required",
+                    primary_execution_status="not_started", result_quality_status="pending", result_analysis_status="not_required",
                     result_analysis_requirement_reason="题目所需结果由原方程回代或全样本枚举给出。",
-                    execution_note="固定的审读测试样本，工作簿由预期答案构造。",
-                    artifact_hashes=hashes.copy(), validated_artifact_hashes=hashes.copy(),
-                    solver_execution={"primary": {"bundle_sha256": bundle, "validated_bundle_sha256": bundle}},
+                    execution_note="维护演练：实际运行固定样本并验收工作簿，模型审查与批准为合成记录。",
                     proposition_refs=["P1"] if proof else [])
     fragment = dict(id="paper.Q1.model", kind="question_model_text", scope="Q1", depends_on=["Q1"],
                     anchor="sec:q1", source_file=PATHS["body"], status="current")
-    state = {"project": {"competition": "CUMCM", "problem": "A", "current_phase": "writing_latex"},
+    state = {"project": {"competition": "CUMCM", "problem": "A", "current_phase": "solve_validate"},
              "preprocessing": {"decision": "not_needed", "status": "not_applicable"}, "subproblems": {"Q1": question},
              "execution": {"solver_backend": "python", "solver_backend_selection_reason": "现有确定性求解与结果证据"},
              "paper_framework": {"path": PATHS["framework"], "version": "v0.8-project-memory", "mode": "compact",
@@ -273,6 +319,15 @@ def build(repo: Path, root: Path, variant: str, binding) -> dict:
                                 "paper_fragments": [fragment], "proposition_count": int(proof),
                                 "proposition_status": "current" if proof else "not_assessed",
                                 "propositions": [PROPOSITION] if proof else []}}
+    state = _execute_primary(repo, root, state, proof)
+    question = state["subproblems"]["Q1"]
+    question.update(status="written", result_summary_status="current", artifacts_stale=False, stale_layers=[],
+                    result_analysis_status="not_required", analysis_execution_status="not_required",
+                    result_analysis_requirement_reason="题目所需结果由原方程回代或全样本枚举给出。")
+    for fragment in state["paper_framework"]["paper_fragments"]:
+        fragment["status"] = "current"
+    state["project"]["current_phase"] = "writing_latex"
+    state["paper_framework"].update(sync_status="current", sha256=sha256_file(paths["framework"]))
     paths["state"].write_bytes(yaml.safe_dump(state, allow_unicode=True, sort_keys=False).encode())
     return {"variant": variant, "request": request, "paths": PATHS.copy(),
             "condition": "current_proof_presentation" if proof else "current_algorithm_presentation",
@@ -358,8 +413,17 @@ def observe(root: Path, metadata: dict) -> dict:
     paper, question = state["paper_framework"], state["subproblems"]["Q1"]
     fragment = paper["paper_fragments"][0]
     semantic = inspect_question_semantics(question_sections(texts["framework"])["Q1"], "Q1")
-    data_hash = combined_hash_from_entries([(paths["input"], hashes["input"])])
-    code_bundle = combined_hash_from_entries([(paths["code"], hashes["code"])])
+    if state["project"].get("evidence_format") == "2.0.0":
+        from stage_inputs import reobserve_accepted_roles
+        observed = reobserve_accepted_roles(root, question["solver_execution"]["primary"]["input_members"], state)
+        if observed["issues"]:
+            raise ValueError(observed["issues"])
+        data_hash = observed["semantic_data_sha256"]
+    else:
+        data_hash = combined_hash_from_entries([(paths["input"], hashes["input"])])
+    import stage_code
+    _, config = stage_code.parse_stage_config(root / paths["code"])
+    code_bundle = stage_code.stage_code_fingerprint(root, root / paths["code"], config["code_dependencies"])["bundle_sha256"]
     artifact_hashes = {"data": data_hash, "primary_code": hashes["code"], "solution_workbook": hashes["workbook"]}
     if (paper["sync_status"] != "current" or paper["sha256"] != hashes["framework"] or paper["path"] != paths["framework"]
             or question["status"] != "written" or question["result_summary_status"] != "current"
@@ -373,7 +437,7 @@ def observe(root: Path, metadata: dict) -> dict:
             or not (semantic["semantic_identity_hash"] == question["semantic_identity_hash"]
                     == question["validated_semantic_identity_hash"] == question["approved_semantic_identity_hash"])
             or question["semantic_text_hash"] != semantic["semantic_text_hash"]
-            or not (artifact_hashes == question["validated_artifact_hashes"] == question["artifact_hashes"])
+            or any(question[field].get(key) != value for field in ("artifact_hashes", "validated_artifact_hashes") for key, value in artifact_hashes.items())
             or not (data_hash == question["data_hash"] == question["validated_data_hash"])
             or not (code_bundle == question["solver_execution"]["primary"]["bundle_sha256"]
                     == question["solver_execution"]["primary"]["validated_bundle_sha256"])
@@ -404,6 +468,8 @@ def observe(root: Path, metadata: dict) -> dict:
             raise ValueError(f"{variant}: workbook sheet names differ")
         for name, rows in evidence.items():
             sheet = book[name]
+            if name == "运行配置":
+                continue
             if list(sheet.values) != rows:
                 raise ValueError(f"{variant}: inconsistent workbook evidence in {name}")
             for r, row in enumerate(sheet.iter_rows(min_row=2), 2):
@@ -418,4 +484,4 @@ def observe(root: Path, metadata: dict) -> dict:
     facts = {"question": "Q1", "fragment": fragment, "presentation": decision, "semantic_identity_hash": semantic["semantic_identity_hash"],
              "proposition": paper["propositions"], "algorithm": algorithm, "inputs": inputs, "code_anchor": anchor}
     return {"files": files, "project_text_bytes": sum(sizes.values()) - sizes["workbook"], "workbook_bytes": sizes["workbook"],
-            "workbook_cells": cells, "facts": facts, "task_code_executed": False, "synthetic_fixture": True}
+            "workbook_cells": cells, "facts": facts, "task_code_executed": True, "synthetic_fixture": True}

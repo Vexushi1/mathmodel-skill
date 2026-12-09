@@ -1,9 +1,10 @@
-"""Native synthetic receipt-1.2 smoke, also used by unit tests and MATLAB CI."""
+"""Current auxiliary-role smoke, also used by unit tests and MATLAB CI."""
 from __future__ import annotations
 
 import argparse
 from copy import deepcopy
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -20,52 +21,30 @@ import analysis_prerequisites as prerequisites
 import stage_code
 import validate_code_delivery as delivery
 import validate_user_execution as receipts
-from tests.test_solver_backend_end_to_end import instantiate, file_hash, reference_digest, save_state
-from tests.test_solver_backend_preprocessing import prepare_native_preprocessing
+from tests.current_receipt_fixture import (instantiate_stage as copy_stage, file_hash, promote_stage, save_state)
+from tests.test_solver_backend_preprocessing import MODEL_ROLE, prepare_native_preprocessing
 
 
 def instantiate_stage(root, backend, stage, state):
     entry = state["subproblems"]["Q1"]
-    config = {"stage": stage, "problem_name": "问题一", "solver_backend": backend,
-              "run_receipt_protocol_version": "1.2.0", "data_identity_mode": "preprocessing_workbook",
-              "data_paths": [state["preprocessing"]["workbook"]],
-              "data_sha256": state["preprocessing"]["workbook_sha256"],
-              "auxiliary_data_paths": ["constraints.json"],
-              "auxiliary_data_sha256": reference_digest(root, ["constraints.json"]),
-              "solver": "mldivide" if backend == "matlab" else "direct", "random_seed": 2026,
-              "tolerance": 1e-10, "iteration_or_time_limit": "direct", "code_dependencies": [],
-              "expected_workbook": f"问题一求解/问题一{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx"}
-    if stage == "primary":
-        config["primary_quality_protocol_version"] = "1.0.0"
-    else:
-        config["primary_workbook_sha256"] = file_hash(root / entry["solution_workbook"])
-        config["solver"] = "analytic_parameter_sweep" if backend == "matlab" else "direct"
-        config["iteration_or_time_limit"] = 3 if backend == "matlab" else "direct"
-        if backend == "python":
-            config.update(ordinary_experiment_protocol_version="1.0.0", ordinary_experiments=[
-                {"id": "positive-x", "method": "参数敏感性", "target": "解是否为正", "claim": "解为正值"},
-            ])
+    suffix = "m" if backend == "matlab" else "py"
+    stem = "q1_solver" if stage == "primary" else "q1_analysis"
+    name = stem + ".m" if backend == "matlab" else ("问题一求解.py" if stage == "primary" else "问题一结果深化分析.py")
+    updates = {"input_roles": [MODEL_ROLE, {"role": "constraints", "kind": "auxiliary", "format": "bytes"}]}
+    if stage == "analysis":
+        updates["primary_workbook_sha256"] = file_hash(root / entry["solution_workbook"])
         entry.update(result_analysis_status="pending", analysis_methods=["参数敏感性"],
                      result_analysis_requirement_reason="Synthetic coefficient stress test")
-    if backend == "matlab":
-        code = instantiate(root, stage, **{key: value for key, value in config.items() if key != "stage"})
-        text = code.read_text(encoding="utf-8")
-        # Model-specific synthetic consumer: the attachment materially changes the answer 3 -> 4.
-        marker = "input = read_model_input(root, RUN_CONFIG);"
-        assert marker in text
-        text = text.replace(marker, marker + "\nauxiliary = jsondecode(fileread(project_path(root, RUN_CONFIG.auxiliary_data_paths{1})));\ninput.right_hand_side = input.right_hand_side + auxiliary.right_hand_side_offset;")
-        code.write_text(text, encoding="utf-8")
-    else:
-        code = root / "问题一求解" / ("问题一求解.py" if stage == "primary" else "问题一结果深化分析.py")
-        text = (ROOT / "tests/fixtures/solver_backends/python_auxiliary.py").read_text(encoding="utf-8")
-        code.write_text(text.replace("RUN_CONFIG = {}", f"RUN_CONFIG = {config!r}"), encoding="utf-8")
     save_state(root, state)
+    code, config, _ = copy_stage(root, ROOT / f"templates/code/current/{stem}.{suffix}",
+                                  "问题一求解/" + name, updates=updates)
     return code, config
 
 
 def prepare_project(root, backend):
     state, _ = prepare_native_preprocessing(root)
     (root / "constraints.json").write_text('{"right_hand_side_offset":2}', encoding="utf-8")
+    state["data"]["sources"].append({"name": "constraints", "path": "constraints.json", "role": "auxiliary constraint"})
     state["execution"] = {"solver_backend": backend, "solver_backend_selection_reason": "Synthetic whole-project auxiliary fixture"}
     state["subproblems"]["Q1"].update(selected_model="a*x=b+offset", result_quality_status="pending",
                                         result_analysis_status="pending", capabilities={"requires_equilibrium_residual": True})
@@ -92,20 +71,25 @@ def run_smoke(root, backend, matlab_command=None):
     for stage in ("primary", "analysis"):
         state, code, config, native = deliver_stage(root, backend, stage, state, matlab_command)
         if backend == "python":
-            command = [sys.executable, "-B", str(code)]
+            command = [sys.executable, str(code), "--input", f"model={root / state['preprocessing']['workbook']}",
+                       "--input", f"constraints={root / 'constraints.json'}"]
         else:
             assert matlab_command, "Native MATLAB command required"
             directory = str(code.parent).replace("'", "''")
-            command = [matlab_command, "-batch", f"cd('{directory}'); {code.stem}();"]
+            quote = lambda p: str(p).replace("'", "''")
+            model = quote(root / state["preprocessing"]["workbook"])
+            auxiliary = quote(root / "constraints.json")
+            command = [matlab_command, "-batch", f"cd('{directory}'); {code.stem}(struct('model','{model}','constraints','{auxiliary}'));"]
         result = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "PYTHONUTF8": "1"})
         (root / f"{stage}_native.log").write_text(result.stdout + result.stderr, encoding="utf-8")
         assert result.returncode == 0, result.stdout + result.stderr
-        workbook = root / config["expected_workbook"]
-        errors = receipts.validate_one(root, workbook, state, True)
+        candidate, = (root / "_candidates").glob("*/" + Path(config["expected_workbook"]).name)
+        errors, workbook, state = promote_stage(root, candidate)
         assert errors == [], errors
         metadata, errors = receipts.configuration_map(workbook)
-        assert errors == [] and metadata["run_receipt_version"] == "1.2.0"
-        assert metadata["auxiliary_data_sha256"] == reference_digest(root, ["constraints.json"])
+        assert errors == [] and metadata["run_receipt_version"] == "2.0.0"
+        assert metadata["auxiliary_data_sha256"] == hashlib.sha256(
+            b"constraints\0" + bytes.fromhex(file_hash(root / "constraints.json"))).hexdigest()
         book = openpyxl.load_workbook(workbook, data_only=True)
         try:
             if stage == "primary":

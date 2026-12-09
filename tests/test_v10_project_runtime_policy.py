@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from resolve_runtime import resolve_runtime
 from tests import test_solver_backends as solver_fixtures
-from tests.test_solver_backend_runtime_resume import legacy_primary_project
+from tests.test_solver_backend_runtime_resume import legacy_primary_project, canonical_primary_project
 
 
 def save(root: Path, state: dict) -> bytes:
@@ -25,7 +25,7 @@ def save(root: Path, state: dict) -> bytes:
 
 
 def project(backend: str | None, *, question: str = "Q1") -> dict:
-    state = {"project": {"current_phase": "solve_validate"},
+    state = {"project": {"current_phase": "solve_validate", "evidence_format": "2.0.0"},
              "preprocessing": {"decision": "not_needed"},
              "subproblems": {question: {"status": "designed"}}}
     if backend:
@@ -49,7 +49,7 @@ class ProjectRuntimePolicyTests(unittest.TestCase):
                             for issue in plan["assurance"]["context"]["conflicts"]))
         self.assertIsNone(plan["solver_backend"]["resolved"])
         self.assertFalse(plan["solver_backend"]["selection_complete"])
-        self.assertNotIn("templates/code/matlab/q1_solver.m", plan["templates"])
+        self.assertNotIn("templates/code/current/q1_solver.m", plan["templates"])
 
     def test_only_root_policy_resumes_q3_with_auto_or_omitted_parameter(self):
         for requested in (None, "auto"):
@@ -79,8 +79,8 @@ class ProjectRuntimePolicyTests(unittest.TestCase):
         self.assertEqual(plan["assurance"]["status"], "review_required")
         self.assertTrue(any("requested backend matlab conflicts" in issue
                             for issue in plan["assurance"]["context"]["conflicts"]))
-        self.assertIn("templates/code/starter/README.md", plan["templates"])
-        self.assertNotIn("templates/code/matlab/q1_solver.m", plan["templates"])
+        self.assertIn("templates/code/current/q1_solver.py", plan["templates"])
+        self.assertNotIn("templates/code/current/q1_solver.m", plan["templates"])
 
     def test_unselected_and_historical_projects_do_not_promote_a_request(self):
         for historical in (False, True):
@@ -95,7 +95,7 @@ class ProjectRuntimePolicyTests(unittest.TestCase):
                                        question="Q1", solver_backend="python")
                 self.assertIsNone(plan["solver_backend"]["resolved"])
                 self.assertFalse(plan["solver_backend"]["selection_complete"])
-                self.assertNotIn("templates/code/starter/README.md", plan["templates"])
+                self.assertNotIn("templates/code/current/q1_solver.py", plan["templates"])
                 if historical:
                     self.assertEqual(plan["solver_backend"]["source"], "historical_read_only")
                     self.assertEqual(plan["assurance"]["status"], "review_required")
@@ -106,39 +106,18 @@ class ProjectRuntimePolicyTests(unittest.TestCase):
         self.assertEqual(plan["solver_backend"]["scope"], "stateless")
         self.assertEqual(plan["solver_backend"]["candidate_backend"], "matlab")
         self.assertFalse(plan["solver_backend"]["selection_complete"])
-        self.assertIn("templates/code/matlab/q1_solver.m", plan["templates"])
+        self.assertIn("templates/code/current/q1_solver.m", plan["templates"])
 
     def test_resumed_stage_uses_one_root_backend_for_primary_and_analysis(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "问题一求解").mkdir()
-            fixture = solver_fixtures.SolverBackendTests()
-            fixture.root = root
-            config = fixture.config("matlab")
-            source = fixture.source(config)
-            entry = fixture.entry(source, config, accepted=True)
-            record = entry["solver_execution"]["primary"]
-            record.pop("backend", None)
-            record.pop("selection_reason", None)
-            workbook = root / "问题一求解/问题一求解结果.xlsx"
-            workbook.write_bytes(b"synthetic route evidence, not numerical validation")
-            code_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-            workbook_hash = hashlib.sha256(workbook.read_bytes()).hexdigest()
-            entry.update(primary_execution_status="accepted", result_quality_status="passed",
-                         analysis_execution_status="pending", result_analysis_status="pending",
-                         solution_workbook=workbook.relative_to(root).as_posix(),
-                         artifact_hashes={"primary_code": code_hash, "solution_workbook": workbook_hash},
-                         validated_artifact_hashes={"primary_code": code_hash,
-                                                    "solution_workbook": workbook_hash})
-            state = project("matlab")
-            state["subproblems"]["Q1"] = entry
-            save(root, state)
+            canonical_primary_project(root, "python")
             analysis = resolve_runtime("result_analysis", objective="optimization", project_root=root,
                                        question="Q1", solver_backend="auto")
             self.assertEqual(analysis["solver_backend"]["stage"], "analysis")
-            self.assertEqual(analysis["solver_backend"]["resolved"], "matlab")
-            self.assertIn("templates/code/matlab/q1_analysis.m", analysis["templates"])
-            self.assertNotIn("templates/code/matlab/q1_solver.m", analysis["templates"])
+            self.assertEqual(analysis["solver_backend"]["resolved"], "python")
+            self.assertIn("templates/code/current/q1_analysis.py", analysis["templates"])
+            self.assertNotIn("templates/code/current/q1_solver.py", analysis["templates"])
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             legacy_primary_project(root)
@@ -151,8 +130,8 @@ class ProjectRuntimePolicyTests(unittest.TestCase):
                                       question="Q1", solver_backend="auto")
             self.assertEqual(primary["solver_backend"]["stage"], "primary")
             self.assertEqual(primary["solver_backend"]["resolved"], "python")
-            self.assertIn("templates/code/starter/README.md", primary["templates"])
-            self.assertNotIn("templates/code/matlab/q1_analysis.m", primary["templates"])
+            self.assertIn("templates/code/current/q1_solver.py", primary["templates"])
+            self.assertNotIn("templates/code/current/q1_analysis.m", primary["templates"])
 
 
 if __name__ == "__main__":

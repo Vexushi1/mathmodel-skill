@@ -634,7 +634,7 @@ jobs:
       - name: Assemble the CUMCM starter
         run: |
           python -m pip install -r requirements-dev.txt
-          python scripts/instantiate_latex_project.py .latex-smoke/shared --competition CUMCM --edition 2026
+          python scripts/instantiate_latex_project.py .latex-smoke/shared --template-smoke --competition CUMCM --edition 2026
           test -s .latex-smoke/shared/cumcmthesis.cls
       - name: Compile template
         uses: xu-cheng/latex-action@v4

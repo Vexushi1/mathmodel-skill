@@ -6,8 +6,6 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
-import re
-import shutil
 import subprocess
 import sys
 
@@ -24,7 +22,8 @@ import semantic_identity
 import validate_code_delivery as delivery
 import validate_user_execution as receipts
 from templates.code.hsk_pipeline import result_io
-from tests.test_solver_backend_end_to_end import file_hash, reference_digest, save_state
+from tests.test_solver_backend_end_to_end import reference_digest
+from tests.current_receipt_fixture import (file_hash, instantiate_stage, promote_stage, replace_config, save_state)
 
 QUESTION = "问题一求解"
 PAYLOAD = {"train_t": [0, 1, 2, 3], "train_y": [0, 1, 4, 9],
@@ -66,12 +65,13 @@ def prepare_project(root, backend, payload=PAYLOAD):
     digest = semantic_identity.semantic_identity_hash(identity)
     text = framework(identity)
     (root / "模型论文框架.md").write_text(text, encoding="utf-8")
-    state = {"project": {"competition": "test", "problem": "synthetic_comparison", "current_phase": "solve_validate"},
+    state = {"project": {"evidence_format": "2.0.0", "competition": "test", "problem": "synthetic_comparison", "current_phase": "solve_validate"},
+             "data": {"sources": [{"name": "model", "path": "input.json", "role": "raw input"}], "active_source_mode": "raw"},
              "execution": {"solver_backend": backend, "solver_backend_selection_reason": "Isolated whole-project comparison fixture"},
              "preprocessing": {"decision": "not_needed", "status": "not_applicable", "quality_status": "not_applicable"},
              "paper_framework": {"path": "模型论文框架.md", "sync_status": "current", "paper_fragments": []},
              "subproblems": {"Q1": {"status": "designed", "selected_model": "quadratic least squares", "capabilities": {"requires_equilibrium_residual": True},
-                 "data_hash": reference_digest(root, ["input.json"]), "result_quality_status": "pending", "result_analysis_status": "pending",
+                 "result_quality_status": "pending", "result_analysis_status": "pending",
                  "semantic_identity_schema_version": "1.0.0", "semantic_revision": 1, "validated_semantic_revision": 1, "approved_semantic_revision": 1,
                  "semantic_identity_hash": digest, "validated_semantic_identity_hash": digest, "approved_semantic_identity_hash": digest,
                  "semantic_text_hash": semantic_identity.sha256_text(semantic_identity.semantic_scope(semantic_identity.question_sections(text)["Q1"])),
@@ -161,44 +161,42 @@ def activate_comparison(root, state, backend, payload=PAYLOAD):
 def instantiate(root, backend, stage, state, plan_hash=None, *, config_overrides=None):
     python = backend == "python"
     name = ("问题一求解.py" if stage == "primary" else "问题一结果深化分析.py") if python else ("q1_solver.m" if stage == "primary" else "q1_analysis.m")
-    helper = "comparison_numerics.py" if python else "hsk_comparison_fit.m"
-    folder = "starter" if python else "matlab"
-    shutil.copyfile(ROOT / "templates/code" / folder / helper, root / QUESTION / helper)
-    relative_helper = f"{QUESTION}/{helper}"
-    config = {"stage": stage, "problem_name": "问题一", "solver_backend": backend, "data_paths": ["input.json"],
-              "data_sha256": state["subproblems"]["Q1"]["data_hash"], "solver": "explicit_qr" if stage == "primary" else "explicit_qr_svd_comparison",
-              "random_seed": 2026, "tolerance": 1e-10, "iteration_or_time_limit": "direct", "run_receipt_protocol_version": "1.1.0",
-              "expected_workbook": f"{QUESTION}/问题一{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx",
-              "code_dependencies": [{"path": relative_helper, "sha256": file_hash(root / relative_helper)}]}
-    if stage == "primary":
-        config["primary_quality_protocol_version"] = "1.0.0"
-    else:
-        config.update(primary_workbook=f"{QUESTION}/问题一求解结果.xlsx",
-                      primary_workbook_sha256=file_hash(root / QUESTION / "问题一求解结果.xlsx"))
+    helper = "starter/comparison_numerics.py" if python else "matlab/hsk_comparison_fit.m"
+    helpers = (["current/stage_run.py", "hsk_pipeline/role_inputs.py"] if python
+               else ["current/hsk_stage_run.m", "matlab/hsk_read_roles.m"])
+    helpers.append(helper)
+    config = {"stage": stage, "problem_name": "问题一", "solver_backend": backend,
+              "input_roles": [{"role": "model", "kind": "raw", "format": "bytes"}],
+              "solver": "explicit_qr" if stage == "primary" else "explicit_qr_svd_comparison",
+              "random_seed": 2026, "tolerance": 1e-10, "iteration_or_time_limit": "direct", "run_receipt_protocol_version": "2.0.0",
+              "expected_workbook": f"{QUESTION}/问题一{'求解结果' if stage == 'primary' else '结果深化分析'}.xlsx"}
+    if stage == "analysis":
+        primary = state["subproblems"]["Q1"].get("solution_workbook", f"{QUESTION}/问题一求解结果.xlsx")
+        config.update(primary_workbook=primary, primary_workbook_sha256=file_hash(root / primary))
         if plan_hash is not None:
-            config.update(analysis_comparison_protocol_version="1.0.0", analysis_comparison_plan_sha256=plan_hash)
+            config["analysis_comparison_plan_sha256"] = plan_hash
     if config_overrides:
         config.update(config_overrides)
     source_name = "analysis_comparison.py" if python else "analysis_comparison_example.m"
-    source = (ROOT / "templates/code" / folder / source_name).read_text(encoding="utf-8")
-    if python:
-        source = source.replace("RUN_CONFIG = {}", f"RUN_CONFIG = {config!r}", 1)
-    else:
-        source = source.replace("analysis_comparison_example()", Path(name).stem + "()", 1)
-        literal = json.dumps(config, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
-        source = re.sub(r"RUN_CONFIG = jsondecode\('[^\n]*'\);", lambda match: f"RUN_CONFIG = jsondecode('{literal}');", source, count=1)
-    code = root / QUESTION / name
-    code.write_text(source, encoding="utf-8", newline="\n")
+    template = ROOT / "templates/code/current" / source_name
+    code, _, dependencies = instantiate_stage(root, template, QUESTION + "/" + name,
+        helper_sources=[ROOT / "templates/code" / item for item in helpers])
+    config["code_dependencies"] = dependencies
+    source = code.read_text(encoding="utf-8")
+    if not python:
+        source = source.replace("analysis_comparison_example(bindings)", Path(name).stem + "(bindings)", 1)
+    code.write_text(replace_config(source, config, backend), encoding="utf-8", newline="\n")
     return code, config
 
 
 def execute_stage(root, backend, code, stage, matlab_command, *, expected_error=None):
     if backend == "python":
-        command = [sys.executable, "-B", str(code)]
+        command = [sys.executable, str(code), "--input", f"model={root / 'input.json'}"]
     else:
         assert matlab_command, "An actual fresh MATLAB command is required"
         directory = str(code.parent).replace("'", "''")
-        command = [matlab_command, "-batch", f"cd('{directory}'); {code.stem}(); disp('HSK comparison {stage} completed');"]
+        model = str(root / "input.json").replace("'", "''")
+        command = [matlab_command, "-batch", f"cd('{directory}'); {code.stem}(struct('model','{model}')); disp('HSK comparison {stage} completed');"]
     executed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
     log = executed.stdout + executed.stderr
     (root / f"{stage}_native.log").write_text(log, encoding="utf-8")
@@ -224,7 +222,8 @@ def run_valid_case(root, backend, matlab_command, payload):
         delivery.update_state(root, parsed, code)
         state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
         exit_code = execute_stage(root, backend, code, stage, matlab_command)
-        workbook = root / config["expected_workbook"]
+        candidate, = (root / "_candidates").glob("*/" + Path(config["expected_workbook"]).name)
+        workbook = candidate
         entry = state["subproblems"]["Q1"]
         if stage == "analysis":
             for i, check in enumerate(entry["analysis_comparison"]["checks"], 1):
@@ -237,13 +236,14 @@ def run_valid_case(root, backend, matlab_command, payload):
         result_io.validate_workbook_file(workbook, "solution" if stage == "primary" else "result_analysis",
             capabilities=entry["capabilities"] if stage == "primary" else {}, analysis_methods=entry.get("analysis_methods", []) if stage == "analysis" else [],
             comparison_plan=entry.get("analysis_comparison") if stage == "analysis" else None)
-        errors = receipts.validate_one(root, workbook, state, True)
+        errors, workbook, state = promote_stage(root, candidate)
         assert not errors, errors
+        entry = state["subproblems"]["Q1"]
         execution_key = "primary_execution_status" if stage == "primary" else "analysis_execution_status"
         quality_key = "result_quality_status" if stage == "primary" else "result_analysis_status"
         assert entry[execution_key] == "accepted" and entry[quality_key] == "passed", entry
         metadata, errors = receipts.configuration_map(workbook)
-        assert not errors and metadata["solver_backend"] == backend and metadata["run_receipt_version"] == "1.1.0"
+        assert not errors and metadata["solver_backend"] == backend and metadata["run_receipt_version"] == "2.0.0"
         assert metadata["code_bundle_sha256"] == reference_digest(root, [code.relative_to(root).as_posix(), *[row["path"] for row in config["code_dependencies"]]])
         if stage == "primary":
             primary_bytes = workbook.read_bytes()
@@ -321,25 +321,27 @@ def run_ordinary_case(root, backend, matlab_command=None):
     root.mkdir(parents=True)
     (root / QUESTION).mkdir()
     (root / "input.json").write_text(json.dumps(PAYLOAD), encoding="utf-8")
-    state = {"subproblems": {"Q1": {"data_hash": reference_digest(root, ["input.json"])}}}
+    state = {"subproblems": {"Q1": {}}}
     primary_bytes = None
     for stage in ("primary", "analysis"):
         code, config = instantiate(root, backend, stage, state)
         execute_stage(root, backend, code, stage, matlab_command)
-        workbook = root / config["expected_workbook"]
+        workbook, = (root / "_candidates").glob("*/" + Path(config["expected_workbook"]).name)
         metadata, errors = receipts.configuration_map(workbook)
         assert not errors, errors
         assert metadata["stage"] == stage and metadata["solver_backend"] == backend
-        assert metadata["run_receipt_version"] == "1.1.0"
+        assert metadata["run_receipt_version"] == "2.0.0"
         assert metadata["code_sha256"] == file_hash(code)
         assert metadata["code_bundle_sha256"] == reference_digest(
             root, [code.relative_to(root).as_posix(), *[row["path"] for row in config["code_dependencies"]]])
         assert "analysis_comparison_protocol_version" not in metadata
         assert "analysis_comparison_plan_sha256" not in metadata
         if stage == "primary":
+            primary = workbook
+            state["subproblems"]["Q1"]["solution_workbook"] = workbook.relative_to(root).as_posix()
             primary_bytes = workbook.read_bytes()
         else:
-            assert (root / QUESTION / "问题一求解结果.xlsx").read_bytes() == primary_bytes
+            assert primary.read_bytes() == primary_bytes
     assert not (root / "state/project_state.yaml").exists()
     book = openpyxl.load_workbook(workbook, read_only=True, data_only=True)
     try:
@@ -358,17 +360,16 @@ def run_ordinary_case(root, backend, matlab_command=None):
     original_workbook = workbook.read_bytes()
     rejected = {}
     invalid = {
-        "missing_plan": {"analysis_comparison_protocol_version": "1.0.0"},
-        "missing_version": {"analysis_comparison_plan_sha256": "a" * 64},
-        "unsupported_version": {"analysis_comparison_protocol_version": "2.0.0", "analysis_comparison_plan_sha256": "a" * 64},
-        "invalid_plan": {"analysis_comparison_protocol_version": "1.0.0", "analysis_comparison_plan_sha256": "z" * 64},
+        "retired_marker": {"analysis_comparison_protocol_version": "1.0.0"},
+        "invalid_plan": {"analysis_comparison_plan_sha256": "z" * 64},
+        "empty_plan": {"analysis_comparison_plan_sha256": ""},
     }
     for case, overrides in invalid.items():
         code, _ = instantiate(root, backend, "analysis", state, config_overrides=overrides)
         rejected[case] = execute_stage(root, backend, code, f"analysis_{case}", matlab_command,
-            expected_error="Comparison receipt requires analysis stage, version 1.0.0 and a SHA-256 plan.")
+            expected_error=("Use the current" if case == "retired_marker" else "Use a valid digest for the declared stage"))
         assert workbook.read_bytes() == original_workbook
-        assert (root / QUESTION / "问题一求解结果.xlsx").read_bytes() == primary_bytes
+        assert primary.read_bytes() == primary_bytes
     return {"primary_unchanged": True, "machine_state_created": False, "comparison_extension_emitted": False,
             "quadratic_holdout_prediction": model["主模型数值"], "linear_holdout_prediction": model["对照模型数值"],
             "invalid_extension_rejections": rejected}

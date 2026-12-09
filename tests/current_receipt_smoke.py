@@ -5,8 +5,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
-import shutil
 import sys
 
 import openpyxl
@@ -18,7 +16,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import validate_code_delivery as delivery
 import validate_user_execution as receipt
 from stage_inputs import capture_roles
-from tests.test_solver_backend_end_to_end import check_ordinary_experiments
+from tests.current_receipt_fixture import (
+    check_ordinary_experiments, deliver_stage as register_stage,
+    instantiate_stage, load_state, promote_stage, save_state,
+)
 
 TABLE_ROLE = {
     "role": "samples", "kind": "raw", "format": "xlsx", "sheet": "Samples",
@@ -29,7 +30,7 @@ TABLE_ROLE = {
 }
 
 
-def prepare(root, backend="matlab"):
+def prepare_project(root, backend="matlab"):
     folder = root / "问题一求解"
     folder.mkdir(parents=True)
     (root / "model.json").write_text('{"coefficient":2,"right_hand_side":6,"sensitivity_coefficients":[1.5,2,3]}', encoding="utf-8")
@@ -39,51 +40,32 @@ def prepare(root, backend="matlab"):
              "data": {"active_source_mode": "raw", "sources": [{"name": "model", "path": "model.json"}]},
              "subproblems": {"Q1": {"status": "designed", "capabilities": {}, "selected_model": "a*x=b",
                                      "result_quality_status": "pending", "result_analysis_status": "pending"}}}
-    (root / "state").mkdir()
-    (root / "state/project_state.yaml").write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-    paths = (["current/hsk_stage_run.m", "matlab/hsk_read_roles.m"] if backend == "matlab"
-             else ["current/stage_run.py", "hsk_pipeline/role_inputs.py"])
-    dependencies = []
-    for relative in paths:
-        src = ROOT / "templates/code" / relative
-        helper = folder / src.name
-        shutil.copyfile(src, helper)
-        dependencies.append({"path": helper.relative_to(root).as_posix(),
-                             "sha256": hashlib.sha256(helper.read_bytes()).hexdigest()})
-    deliver_stage(root, backend, "primary", dependencies)
+    save_state(root, state)
+    return state
 
 
-def deliver_stage(root, backend, stage, dependencies, primary_sha=None):
+def prepare(root, backend="matlab"):
+    prepare_project(root, backend)
+    return deliver_stage(root, backend, "primary")
+
+
+def deliver_stage(root, backend, stage, primary_sha=None):
     stem = "q1_solver" if stage == "primary" else "q1_analysis"
     extension = ".m" if backend == "matlab" else ".py"
     template = ROOT / "templates/code/current" / (stem + extension)
     name = template.name if backend == "matlab" else ("问题一求解.py" if stage == "primary" else "问题一结果深化分析.py")
-    code = root / "问题一求解" / name
-    text = template.read_text(encoding="utf-8")
-    if primary_sha is not None:
-        text = text.replace("__ACCEPTED_PRIMARY_SHA256__", primary_sha)
-    if backend == "matlab":
-        config = re.search(r"RUN_CONFIG = jsondecode\('(.*?)'\);", text)
-        spec = json.loads(config[1])
-        spec["code_dependencies"] = dependencies
-        text = text[:config.start(1)] + json.dumps(spec, ensure_ascii=False, separators=(",", ":")) + text[config.end(1):]
-    else:
-        text, count = re.subn(r"""(["']code_dependencies["']:\s*)\[\]""",
-                              lambda match: match[1] + repr(dependencies), text, count=1)
-        assert count == 1
-    code.write_text(text, encoding="utf-8")
-    issues, config = delivery.validate_script(root, code, stage)
-    if issues:
-        raise ValueError(issues)
-    delivery.update_state(root, config, code)
+    updates = {"primary_workbook_sha256": primary_sha} if primary_sha is not None else {}
+    code, _, _ = instantiate_stage(root, template, "问题一求解/" + name, updates=updates)
+    register_stage(root, code)
+    return code
 
 
 def verify(root):
     candidate, = (root / "_candidates").glob("*/问题一求解结果.xlsx")
-    issues = receipt.promote_candidate(root, candidate, write=True)
+    issues, official, _ = promote_stage(root, candidate)
     if issues:
         raise ValueError(issues)
-    with (root / "问题一求解/问题一求解结果.xlsx").open("rb") as handle:
+    with official.open("rb") as handle:
         book = openpyxl.load_workbook(handle, data_only=True)
         try:
             assert dict(book["核心指标"].values)["解"] == 3
@@ -98,13 +80,12 @@ def verify(root):
 
 
 def prepare_analysis(root):
-    state_path = root / "state/project_state.yaml"
-    state = yaml.safe_load(state_path.read_bytes())
+    state = load_state(root)
     q1 = state["subproblems"]["Q1"]
     q1.update(result_analysis_requirement_reason="检验系数变化后解的数值与符号", analysis_methods=["参数敏感性"])
-    state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+    save_state(root, state)
     config = delivery.STAGE_CODE.parse_stage_config(root / q1["code"])[1]
-    deliver_stage(root, config["solver_backend"], "analysis", config["code_dependencies"],
+    deliver_stage(root, config["solver_backend"], "analysis",
                   q1["validated_artifact_hashes"]["solution_workbook"])
     if config["solver_backend"] == "matlab":
         (root / "table-role.json").write_text(json.dumps([TABLE_ROLE]), encoding="utf-8")
@@ -144,13 +125,11 @@ def verify_analysis(root):
     primary = root / state["subproblems"]["Q1"]["solution_workbook"]
     primary_sha = state["subproblems"]["Q1"]["validated_artifact_hashes"]["solution_workbook"]
     candidate, = (root / "_candidates").glob("*/问题一结果深化分析.xlsx")
-    issues = receipt.promote_candidate(root, candidate, write=True)
+    issues, official, saved = promote_stage(root, candidate)
     if issues:
         raise ValueError(issues)
-    saved = yaml.safe_load(path.read_bytes())
     q1 = saved["subproblems"]["Q1"]
     assert q1["analysis_execution_status"] == "accepted" and q1["result_analysis_status"] == "passed"
-    official = root / q1["result_analysis_workbook"]
     assert q1["result_analysis_workbook"] == "问题一求解/问题一结果深化分析.xlsx"
     assert official.read_bytes() == candidate.read_bytes()
     assert q1["validated_artifact_hashes"]["result_analysis_workbook"] == hashlib.sha256(official.read_bytes()).hexdigest()

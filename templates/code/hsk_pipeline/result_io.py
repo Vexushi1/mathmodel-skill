@@ -59,7 +59,7 @@ _FALLBACK_SCHEMA: dict[str, Any] = {
             "运行配置": {"required_columns": ["项目", "值"]},
             "核心指标": {"required_columns": ["指标", "数值"]},
             "数据审计": {"required_columns": ["等级", "检查项", "信息", "处理方式"]},
-            "主结果质量门": {"required_columns": ["检查项", "是否通过", "证据"]},
+            "主结果质量门": {"required_columns": ["Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"]},
         },
         "common_recommended_sheets": {
             "推荐方案": {"required_columns": ["方案"]},

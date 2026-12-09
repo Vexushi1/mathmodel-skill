@@ -1,12 +1,9 @@
-"""T18: real XLSX fixtures crossing Python preprocessing 1.0 into solver 1.1.
-
-These checks exercise static delivery and receipt gates, not MATLAB execution.
-Numerical values and receipts are explicitly synthetic repository fixtures.
-"""
+"""Current Python preprocessing, candidate acceptance and native consumer fixtures."""
 from __future__ import annotations
 
 from copy import deepcopy
 import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -20,8 +17,31 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import validate_code_delivery as CODE
 import validate_user_execution as RECEIPT
-from tests import test_audit_workbook_lifecycle as lifecycle_fixtures
-from tests import test_solver_backends as solver_fixtures
+from tests.current_receipt_fixture import (
+    deliver_stage, instantiate_stage, load_state, promote_stage, replace_config,
+    run_python_stage, save_state, file_hash,
+)
+
+MODEL_ROLE = {"role": "model", "kind": "preprocessing_workbook", "format": "xlsx", "sheet": "模型输入",
+              "fields": [{"name": "coefficient", "type": "number", "unit": "1"},
+                         {"name": "right_hand_side", "type": "number", "unit": "1"},
+                         {"name": "sensitivity_coefficients", "type": "text", "unit": "1"}]}
+
+
+def prepare_model_preprocessing(root):
+    root.mkdir(parents=True, exist_ok=True)
+    raw = root / "data/raw.csv"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text('coefficient,right_hand_side,sensitivity_coefficients\n2,6,"[1.5,2,3]"\n', encoding="utf-8")
+    state = {"project": {"evidence_format": "2.0.0", "current_phase": "data_preprocessing"},
+             "data": {"sources": [{"name": "samples", "path": "data/raw.csv", "role": "raw input"}]},
+             "preprocessing": {"decision": "project_level", "covered_raw_sources": ["data/raw.csv"]},
+             "subproblems": {"Q1": {"status": "designed", "selected_model": "a*x=b", "capabilities": {}}}}
+    save_state(root, state)
+    code, config, _ = instantiate_stage(root, ROOT / "tests/fixtures/solver_backends/python_preprocessing.py",
+                                         "数据预处理/数据预处理.py")
+    deliver_stage(root, code)
+    return code, config, {"samples": raw}
 
 
 class SolverBackendPreprocessingTests(unittest.TestCase):
@@ -31,82 +51,40 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
         self.prepare_root(Path(temporary.name))
 
     def prepare_root(self, root: Path):
-        self.root = root
-        self.root.mkdir(parents=True, exist_ok=True)
-        (self.root / "state").mkdir()
-        (self.root / "问题一求解").mkdir()
-        (self.root / "data").mkdir()
-        raw = self.root / "data/raw.csv"
-        raw.write_text("key,value\nA,1\n", encoding="utf-8")
-        self.raw_hash = hashlib.sha256(raw.read_bytes()).hexdigest()
-        self.solver = solver_fixtures.SolverBackendTests()
-        self.solver.root = self.root
-        self.pre_config = self.solver.config(
-            stage="preprocessing", problem_name="数据预处理", data_paths=["data/raw.csv"],
-            data_sha256=self.raw_hash, expected_workbook="数据预处理结果.xlsx",
-            run_receipt_protocol_version="1.0.0",
-        )
-        for field in ("solver_backend", "code_dependencies"):
-            self.pre_config.pop(field)
-        folder = self.root / "数据预处理"
-        folder.mkdir()
-        self.pre_code = folder / "数据预处理.py"
-        self.write_pre_code()
-        self.pre_workbook = folder / "数据预处理结果.xlsx"
-        self.state = {
-            "project": {"current_phase": "data_preprocessing"},
-            "data": {"version_hashes": {"preprocessing_input": self.raw_hash}},
-            "preprocessing": {
-                "decision": "project_level", "status": "awaiting_user_execution", "quality_status": "pending",
-                "code": self.pre_code.relative_to(self.root).as_posix(),
-                "code_sha256": hashlib.sha256(self.pre_code.read_bytes()).hexdigest(),
-                "covered_raw_sources": ["data/raw.csv"],
-            },
-            "subproblems": {"Q1": {"status": "designed"}},
-        }
-        self.save_state()
-
-    def write_pre_code(self):
-        self.pre_code.write_text(
-            f"RUN_CONFIG = {self.pre_config!r}\ndef main():\n    return 0\n"
-            "if __name__ == '__main__':\n    main()\n", encoding="utf-8",
-        )
+        self.root = root.resolve()
+        self.pre_code, self.pre_config, self.bindings = prepare_model_preprocessing(self.root)
+        self.state = load_state(self.root)
+        self.raw_hash = file_hash(self.bindings["samples"])
+        self.official = self.root / "数据预处理/数据预处理结果.xlsx"
+        self.pre_workbook = self.official
 
     def save_state(self):
-        (self.root / "state/project_state.yaml").write_text(
-            yaml.safe_dump(self.state, allow_unicode=True, sort_keys=False), encoding="utf-8",
-        )
+        save_state(self.root, self.state)
 
-    def preprocessing_workbook(self, version="1.0.0"):
-        fixture = lifecycle_fixtures.WorkbookLifecycleTests()
-        _, receipt = fixture.config_sheets()
-        receipt.update({name: self.pre_config[name] for name in RECEIPT.RUN_RECEIPT_ECHO_FIELDS})
-        receipt.update(run_receipt_version=version, code_sha256=hashlib.sha256(self.pre_code.read_bytes()).hexdigest())
-        sheets = fixture.preprocessing_sheets()
-        sheets["模型输入"] = [
-            ["coefficient", "right_hand_side", "sensitivity_coefficients"],
-            [2, 6, "[1.5,2,3]"],
-        ]
-        sheets["运行配置"] = [["项目", "值"], *receipt.items()]
-        book = openpyxl.Workbook()
-        book.remove(book.active)
-        for name, rows in sheets.items():
-            sheet = book.create_sheet(name)
-            for row in rows:
-                sheet.append(row)
-        book.save(self.pre_workbook)
-        book.close()
+    def preprocessing_workbook(self, version="2.0.0"):
+        self.pre_workbook = run_python_stage(self.root, self.pre_code, self.bindings)
+        if version != "2.0.0":
+            book = openpyxl.load_workbook(self.pre_workbook)
+            try:
+                for row in book["运行配置"]:
+                    if row[0].value == "run_receipt_version":
+                        row[1].value = version
+                book.save(self.pre_workbook)
+            finally:
+                book.close()
+
+    def accept_candidate(self):
+        issues, _, self.state = promote_stage(self.root, self.pre_workbook)
+        return issues
 
     def accept_preprocessing(self):
         self.preprocessing_workbook()
-        self.assertEqual(CODE.validate_script(self.root, self.pre_code, "preprocessing")[0], [])
-        self.assertEqual(RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True), [])
+        self.assertEqual(self.accept_candidate(), [])
         self.assertEqual(self.state["preprocessing"]["status"], "accepted")
         self.assertEqual(self.state["preprocessing"]["quality_status"], "passed")
-        self.assertNotIn("solver_execution", self.state["preprocessing"])
-        self.assertNotIn("bundle_sha256", self.state["preprocessing"])
-        self.save_state()
-        return hashlib.sha256(self.pre_workbook.read_bytes()).hexdigest()
+        self.assertIn("bundle_sha256", self.state["preprocessing"])
+        self.pre_workbook = self.official
+        return file_hash(self.official)
 
     def plot_index_workbook(self, index_rows, source_sheets):
         self.preprocessing_workbook()
@@ -133,7 +111,7 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
             "处理前后对比": [["对象", "指标", "处理前", "处理后"], ["A", "合格", None, False]],
             "分类观测": [["类别"], ["闲置"]],
         })
-        issues = RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True)
+        issues = self.accept_candidate()
         self.assertEqual(issues, [])
         self.assertEqual(self.state["preprocessing"]["status"], "accepted")
         self.assertEqual(self.state["preprocessing"]["workbook_sha256"],
@@ -179,16 +157,16 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
             book.save(self.pre_workbook)
         finally:
             book.close()
-        issues = RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True)
+        issues = self.accept_candidate()
         for index, message in expected:
             with self.subTest(index=index, message=message):
                 self.assertTrue(any(f"第{index}行" in issue and message in issue for issue in issues), issues)
         self.assertFalse(any("（F1）" in issue for issue in issues))
-        self.assertEqual(self.state["preprocessing"]["status"], "rejected")
-        self.assertEqual(self.state["preprocessing"]["quality_status"], "failed")
+        self.assertEqual(self.state["preprocessing"]["status"], "awaiting_user_preprocessing")
+        self.assertEqual(self.state["preprocessing"].get("quality_status", "pending"), "pending")
         self.assertNotIn("workbook_sha256", self.state["preprocessing"])
         self.assertNotIn("workbook", self.state["preprocessing"])
-        self.assertNotIn("active_source_mode", self.state["data"])
+        self.assertEqual(self.state["data"]["active_source_mode"], "raw")
         self.assertEqual(self.state["project"]["current_phase"], "data_preprocessing")
 
     def test_streamed_index_handles_short_rows_and_excel_errors(self):
@@ -212,7 +190,7 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
             source.close()
         streamed.save(self.pre_workbook)
         streamed.close()
-        issues = RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True)
+        issues = self.accept_candidate()
         for label, fact in (("F2", "源工作表"), ("F3", "错误单元格"), ("F4", "底层数据行")):
             self.assertTrue(any(label in issue and fact in issue for issue in issues), issues)
         self.assertFalse(any("（F1）" in issue or "（F5）" in issue for issue in issues), issues)
@@ -222,86 +200,84 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
         digest = self.accept_preprocessing()
         self.plot_index_workbook([["图组", "图作用", "源工作表", "验证字段", "验证字段"],
                                   ["F1", "核对", "底层数据", "值", "对象"]], {})
-        issues = RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True)
+        issues = self.accept_candidate()
         self.assertTrue(any("列名重复" in issue for issue in issues), issues)
-        self.assertEqual(self.state["preprocessing"]["status"], "rejected")
+        self.assertEqual(self.state["preprocessing"]["status"], "accepted")
         self.assertEqual(self.state["preprocessing"]["workbook_sha256"], digest)
+        self.assertEqual(file_hash(self.official), digest)
         self.assertNotEqual(digest, hashlib.sha256(self.pre_workbook.read_bytes()).hexdigest())
 
-    def primary_config(self, digest):
-        self.state["execution"] = {
-            "solver_backend": "matlab",
-            "solver_backend_selection_reason": "全题数值能力与预处理输入已核查",
-        }
+    def primary_code(self, backend="matlab", *, extra="", roles=None):
+        self.state["execution"] = {"solver_backend": backend,
+                                   "solver_backend_selection_reason": "Current accepted preprocessing consumer"}
         self.save_state()
-        return self.solver.config(
-            "matlab", data_paths=[self.pre_workbook.relative_to(self.root).as_posix()], data_sha256=digest,
-            data_identity_mode="preprocessing_workbook",
-        )
+        suffix = "m" if backend == "matlab" else "py"
+        relative = "问题一求解/" + ("q1_solver.m" if backend == "matlab" else "问题一求解.py")
+        code, config, _ = instantiate_stage(self.root, ROOT / f"templates/code/current/q1_solver.{suffix}",
+            relative, updates={"input_roles": roles or [MODEL_ROLE]})
+        if extra:
+            text = code.read_text(encoding="utf-8")
+            marker = "stage = hsk_stage_run(entrypoint, RUN_CONFIG, bindings);"
+            code.write_text(text.replace(marker, marker + "\n" + extra, 1), encoding="utf-8", newline="\n")
+        return code, config
 
-    def test_accepted_preprocessing_10_file_hash_is_inherited_by_matlab_11_receipt(self):
+    def test_accepted_preprocessing_bytes_feed_a_real_current_solve(self):
         digest = self.accept_preprocessing()
         preprocessing = deepcopy(self.state["preprocessing"])
-        config = self.primary_config(digest)
-        code = self.solver.source(config)
-        self.assertEqual(CODE.validate_script(self.root, code, "primary")[0], [])
-        entry = self.solver.entry(code, config)
-        self.state["subproblems"]["Q1"] = entry
-        self.save_state()
-        bundle = entry["solver_execution"]["primary"]["bundle_sha256"]
-        workbook = self.solver.primary_workbook(code, config, bundle)
-        self.assertEqual(RECEIPT.validate_one(self.root, workbook, self.state, True), [])
+        code, _ = self.primary_code("python")
+        deliver_stage(self.root, code)
+        candidate = run_python_stage(self.root, code, {"model": self.official})
+        issues, workbook, state = promote_stage(self.root, candidate)
+        self.assertEqual(issues, [])
+        entry = state["subproblems"]["Q1"]
         self.assertEqual(entry["primary_execution_status"], "accepted")
-        self.assertEqual(entry["validated_data_hash"], digest)
-        self.assertEqual(entry["validated_artifact_hashes"]["data"], digest)
-        self.assertEqual(entry["solver_execution"]["primary"]["validated_bundle_sha256"], bundle)
-        self.assertEqual(self.state["preprocessing"], preprocessing)
+        self.assertEqual(entry["solver_execution"]["primary"]["input_members"][0]["byte_sha256"], digest)
+        self.assertEqual(state["preprocessing"], preprocessing)
+        book = openpyxl.load_workbook(workbook, data_only=True)
+        try:
+            self.assertEqual(dict(book["核心指标"].values)["解"], 3)
+        finally:
+            book.close()
 
-    def test_matlab_cannot_read_covered_raw_source_even_with_correct_workbook_identity(self):
-        digest = self.accept_preprocessing()
-        config = self.primary_config(digest)
+    def test_matlab_cannot_read_covered_raw_source_even_with_accepted_workbook(self):
+        self.accept_preprocessing()
         for reader in ("readcell", "readtable", "readmatrix"):
             with self.subTest(reader=reader):
-                code = self.solver.source(config, f"values = {reader}('data/raw.csv');")
+                code, _ = self.primary_code(extra=f"values = {reader}('data/raw.csv');")
                 issues, _ = CODE.validate_script(self.root, code, "primary")
-                self.assertTrue(any("不得重新读取已覆盖共享原始数据源" in issue for issue in issues), issues)
-        code = self.solver.source(config, "% readcell('data/raw.csv') is only a comment")
+                self.assertTrue(any("不得重读已覆盖原始数据源" in issue for issue in issues), issues)
+        code, _ = self.primary_code(extra="% readcell('data/raw.csv') is only a comment")
         self.assertEqual(CODE.validate_script(self.root, code, "primary")[0], [])
-        config["data_paths"].append("data/raw.csv")
-        issues, _ = CODE.validate_script(self.root, self.solver.source(config), "primary")
-        self.assertTrue(any("已覆盖共享原始数据源" in issue for issue in issues), issues)
+        code, _ = self.primary_code(roles=[MODEL_ROLE, {"role": "raw", "kind": "raw", "format": "bytes"}])
+        self.assertTrue(CODE.validate_script(self.root, code, "primary")[0])
 
-    def test_matlab_cannot_substitute_raw_hash_for_preprocessing_workbook_hash(self):
+    def test_matlab_cannot_consume_changed_accepted_preprocessing_bytes(self):
         digest = self.accept_preprocessing()
         self.assertNotEqual(self.raw_hash, digest)
-        config = self.primary_config(self.raw_hash)
-        issues, _ = CODE.validate_script(self.root, self.solver.source(config), "primary")
-        self.assertTrue(any("data_sha256必须等于已验收" in issue for issue in issues), issues)
+        self.official.write_bytes(self.official.read_bytes() + b"changed")
+        code, _ = self.primary_code()
+        issues, _ = CODE.validate_script(self.root, code, "primary")
+        self.assertTrue(any("预处理" in issue for issue in issues), issues)
 
-    def test_preprocessing_cannot_deliver_or_accept_receipt_11(self):
-        self.pre_config["run_receipt_protocol_version"] = "1.1.0"
-        self.write_pre_code()
-        self.state["preprocessing"]["code_sha256"] = hashlib.sha256(self.pre_code.read_bytes()).hexdigest()
-        self.save_state()
-        self.preprocessing_workbook(version="1.1.0")
-        issues, _ = CODE.validate_script(self.root, self.pre_code, "preprocessing")
-        self.assertTrue(any("不支持当前阶段" in issue for issue in issues), issues)
-        issues = RECEIPT.validate_one(self.root, self.pre_workbook, self.state, True)
-        self.assertTrue(any("版本" in issue or "version" in issue for issue in issues), issues)
-        self.assertEqual(self.state["preprocessing"]["status"], "rejected")
-        self.assertNotIn("solver_execution", self.state["preprocessing"])
+    def test_preprocessing_rejects_each_retired_receipt_before_state_changes(self):
+        for version in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"):
+            with self.subTest(version=version):
+                self.preprocessing_workbook(version)
+                before = (self.root / "state/project_state.yaml").read_bytes()
+                issues = self.accept_candidate()
+                self.assertTrue(any("版本" in issue or "version" in issue for issue in issues), issues)
+                self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
+                self.assertFalse(self.official.exists())
 
 
 def prepare_native_preprocessing(root: Path) -> tuple[dict, str]:
-    """Prepare an accepted synthetic 1.0 XLSX for a subsequent real MATLAB run.
-
-    This helper writes fixture data and verifies the old receipt; it does not run
-    Python preprocessing or MATLAB and makes no numerical execution claim.
-    """
-    fixture = SolverBackendPreprocessingTests()
-    fixture.prepare_root(Path(root))
-    digest = fixture.accept_preprocessing()
-    return deepcopy(fixture.state), digest
+    """Execute and accept the current Python model-input stage for native consumers."""
+    root = Path(root).resolve()
+    code, _, bindings = prepare_model_preprocessing(root)
+    candidate = run_python_stage(root, code, bindings)
+    issues, workbook, state = promote_stage(root, candidate)
+    assert not issues, issues
+    return state, file_hash(workbook)
 
 
 if __name__ == "__main__":

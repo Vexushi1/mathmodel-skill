@@ -31,8 +31,7 @@ def analysis_selector(root: Path, state: dict) -> None:
     if hashlib.sha256(raw).hexdigest() != entry["analysis_code_sha256"]:
         raise ValueError("Synthetic analysis source differs from the delivered digest")
     _, config = parse_embedded_config(raw.decode("utf-8-sig"), backend=stage.backend, messages=DELIVERY_MESSAGES)
-    # The auxiliary Python fixture and current MATLAB starter phrase this test differently.
-    target = {"python": "解是否为正", "matlab": "系数扰动后解是否始终为正"}[stage.backend]
+    target = "系数扰动后解是否始终为正"
     matches = [row["id"] for row in config["ordinary_experiments"] if row["target"] == target
                and row["method"] in {"参数敏感性", "parameter_sensitivity"}]
     if len(matches) != 1:

@@ -264,13 +264,13 @@ class TestP4CompactFramework(unittest.TestCase):
             compact = root / "framework.md"
             expanded = root / "full.md"
             create = subprocess.run(
-                [sys.executable, str(SCRIPT), "new", "--output", str(compact)],
+                [sys.executable, str(SCRIPT), "new", "--output", str(compact), "--template-smoke"],
                 cwd=ROOT, text=True, capture_output=True,
             )
             self.assertEqual(create.returncode, 0, create.stdout + create.stderr)
             self.assertEqual(self.mod.infer_mode(compact.read_text(encoding="utf-8")), "compact")
             transition = subprocess.run(
-                [sys.executable, str(SCRIPT), "expand", str(compact), "--output", str(expanded)],
+                [sys.executable, str(SCRIPT), "expand", str(compact), "--output", str(expanded), "--template-smoke"],
                 cwd=ROOT, text=True, capture_output=True,
             )
             self.assertEqual(transition.returncode, 0, transition.stdout + transition.stderr)

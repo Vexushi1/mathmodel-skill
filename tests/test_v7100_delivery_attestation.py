@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import yaml
 
+from tests.current_paper_fixture import attest_current_paper, prepare_current_paper
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
@@ -48,7 +50,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main = final / "main.tex"
             main.write_text("\\documentclass{article}\n\\begin{document}\n正文。\n\\end{document}\n", encoding="utf-8")
             framework = project / "模型论文框架.md"
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
+            prepare_current_paper(project, main)
             findings = self.audit.audit_project(main, framework_path=framework, require_framework=True)
             report = self.audit.write_audit_report(
                 main_file=main,
@@ -56,15 +58,18 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 framework_path=framework,
                 mode="formal",
             )
-            self.assertEqual(report["audit_schema_version"], "1.0.0")
-            self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"])
+            self.assertEqual(report["audit_schema_version"], "2.0.0")
+            self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(
+                main, project_root=project, allowed_external_graphics={})["source_bundle_sha256"])
             self.assertEqual(report["framework_sha256"], self.delivery.sha256_file(framework))
 
     def test_audit_attestation_separates_gate_status_from_highest_severity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            main = root / "main.tex"
+            main = root / "formal/final_latex/main.tex"
+            main.parent.mkdir(parents=True)
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
+            prepare_current_paper(main.parent.parent, main)
             warning = [self.audit.Finding("warning", "w", "warning-only")]
             formal_warning = self.audit.write_audit_report(main_file=main, findings=warning, mode="formal")
             self.assertEqual(formal_warning["status"], "passed")
@@ -72,18 +77,23 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             review = [self.audit.Finding("review_required", "r", "needs review")]
             formal_review = self.audit.write_audit_report(main_file=main, findings=review, mode="formal")
             self.assertEqual(formal_review["status"], "failed")
-            smoke_review = self.audit.write_audit_report(main_file=main, findings=review, mode="template_smoke")
+            smoke = root / "template/main.tex"
+            smoke.parent.mkdir()
+            smoke.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
+            smoke_review = self.audit.write_audit_report(main_file=smoke, findings=review, mode="template_smoke")
             self.assertEqual(smoke_review["status"], "passed")
             self.assertEqual(smoke_review["highest_severity"], "review_required")
 
     def test_failed_audit_report_is_persisted_for_invalid_source_graph(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            main = root / "main.tex"
+            main = root / "final_latex/main.tex"
+            main.parent.mkdir()
             main.write_text(
                 r"\documentclass{article}\begin{document}\input{sections/missing}\end{document}",
                 encoding="utf-8",
             )
+            prepare_current_paper(root, main)
             findings = self.audit.audit_project(main)
             self.assertTrue(any(item.code == "latex_include_missing" for item in findings), findings)
             report_path = root / "latex_audit_report.yaml"
@@ -105,7 +115,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             final.mkdir()
             main = final / "main.tex"
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
-            (project / "模型论文框架.md").write_text("# 模型论文框架\n", encoding="utf-8")
+            prepare_current_paper(project, main)
             with patch.object(self.render, "audit_project", return_value=[]), patch.object(
                 self.render,
                 "write_audit_report",
@@ -197,19 +207,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             (final / "main.log").write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-            snapshot = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit_report = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": snapshot,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit_report, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.
@@ -251,19 +249,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             (final / "main.log").write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-            snapshot = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit_report = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": snapshot,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit_report, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.
@@ -402,13 +388,14 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             self.assertTrue(any("模型论文框架.md" in item for item in report["issues"]), report)
 
     def test_reproducibility_manifest_detects_stale_packaged_pdf(self):
-        from tests.test_audit_package_completeness import complete_project
+        from tests.test_audit_package_completeness import compile_fixture, complete_project
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            complete_project(root, questions=1)
+            state = complete_project(root, questions=1)
             final = root / "final_latex"
             (final / "main.pdf").write_bytes(b"pdf-v1")
+            compile_fixture(root, state)
             package = root / "package.zip"
             files = self.pack.reproducibility_files(root, package)
             manifest = self.pack.build_manifest(root, files, kind="reproducibility", metadata={
@@ -417,6 +404,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 "rule_verified_at": None,
                 "rule_source": None,
                 "submission_files_allowlist": None,
+                "input_roles": self.pack.package_role_inputs(root, state)[0],
             })
             with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
                 for path in files:

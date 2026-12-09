@@ -69,6 +69,7 @@ def preprocessing(source):
         sample = preprocessing_fixture.SolverBackendPreprocessingTests()
         sample.prepare_root(Path(folder).resolve())
         sample.preprocessing_workbook()
+        candidate = sample.pre_workbook
         book = openpyxl.load_workbook(sample.pre_workbook)
         try:
             index = book["绘图数据索引"]
@@ -84,7 +85,8 @@ def preprocessing(source):
             book.save(sample.pre_workbook)
         finally:
             book.close()
-        issues = execution_fixture.RECEIPT.validate_one(sample.root, sample.pre_workbook, sample.state, True)
+        issues = execution_fixture.RECEIPT.promote_candidate(sample.root, candidate, write=True)
+        sample.state = yaml.safe_load((sample.root / "state/project_state.yaml").read_bytes())
         return not issues and sample.state["preprocessing"]["status"] == "accepted"
 
 
@@ -115,7 +117,7 @@ def primary_receipt(metric=1, *, drop_metrics=False, interval=None):
             book.save(path)
         finally:
             book.close()
-        issues = execution_fixture.RECEIPT.validate_one(root, path, state, True)
+        issues = sample.accept_workbook(root, path, state)
         accepted = question.get("primary_execution_status") == "accepted"
         solved = question.get("status") == "solved"
         recorded = bool(question.get("validated_artifact_hashes", {}).get("solution_workbook"))
@@ -157,10 +159,12 @@ def residual(value, unit):
 
 
 def legacy_id(marker, *, has_column=True, force_strict=None):
-    header, row = ["检查项", "是否通过", "证据"], ["完整性", True, "合成样例"]
+    header = ["检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"]
+    row = ["完整性", True, "合成样例", "bool_true", True, True, "质量证据", "mathematical_definition"]
     if has_column:
         header.append("Verification ID")
         row.append(marker)
     passed, _, _ = validate_primary_numerical_evidence(
-        workbook_bytes({"主结果质量门": [header, row]}), force_strict=force_strict)
+        workbook_bytes({"主结果质量门": [header, row], "质量证据": [["检查项", "数值"], ["完整性", True]]}),
+        force_strict=force_strict)
     return passed

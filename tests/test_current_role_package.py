@@ -10,6 +10,7 @@ import openpyxl
 import yaml
 
 from tests.current_receipt_smoke import prepare
+from tests.current_receipt_fixture import replace_config, run_python_stage
 from tests.test_current_receipt import run_preprocessing
 import validate_code_delivery as delivery
 import validate_user_execution as receipts
@@ -30,31 +31,28 @@ class CurrentRolePackageTests(unittest.TestCase):
             root = base / "原项目"
             prepare(root, backend="python")
             state_path = root / "state/project_state.yaml"
-            primary = receipts.load_yaml(state_path)
             raw_input = "结果数据表/问题一/问题一求解结果.xlsx"
             candidate = run_preprocessing(root, source_relative=raw_input)
             self.assertEqual(receipts.promote_candidate(root, candidate, write=True), [])
             state = receipts.load_yaml(state_path)
-            state.update(execution=primary["execution"], subproblems=primary["subproblems"])
             state["project"]["current_phase"] = "solve_validate"
             save_state(root, state)
 
             # Solve mass_kg * x = mass_g on the independently accepted table.
             program = root / PRIMARY
-            role = {"role": "model", "kind": "preprocessing_workbook", "format": "xlsx", "sheet": "模型输入",
+            role = {"role": "model", "kind": "preprocessing_workbook", "format": "xlsx", "sheet": "模型输入", "rows": [2, 2],
                     "fields": [{"name": "mass_kg", "type": "number", "unit": "kg"},
                                {"name": "mass_g", "type": "number", "unit": "g"}]}
             source = program.read_text(encoding="utf-8")
-            source = source.replace('{"role": "model", "kind": "raw", "format": "bytes"}', repr(role))
-            source = source.replace('json.loads(run.inputs.values["model"])', 'run.inputs.values["model"].iloc[0].to_dict()')
+            config = delivery.STAGE_CODE.parse_stage_config(program)[1]
+            config["input_roles"] = [role]
+            source = replace_config(source, config)
             source = source.replace('row["coefficient"], row["right_hand_side"]', 'row["mass_kg"], row["mass_g"]')
             program.write_text(source, encoding="utf-8")
             issues, config = delivery.validate_script(root, program, "primary")
             self.assertEqual(issues, [])
             delivery.update_state(root, config, program)
-            subprocess.run([sys.executable, str(program), "--input", "model=" + PREPROCESSED],
-                           cwd=root, check=True, capture_output=True)
-            candidate, = (root / "_candidates").glob("*/问题一求解结果.xlsx")
+            candidate = run_python_stage(root, program, {"model": PREPROCESSED})
             self.assertEqual(receipts.promote_candidate(root, candidate, write=True), [])
 
             state = receipts.load_yaml(state_path)

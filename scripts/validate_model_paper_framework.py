@@ -1054,11 +1054,12 @@ def validate_framework_text(
         summary_status = str(subproblem.get("result_summary_status", ""))
         anchor = str(subproblem.get("result_summary_anchor", "")).strip()
         if status in SOLVED_STATUSES:
-            if summary_status != "current":
+            summary_pending = status in {"solved", "analyzed"} and subproblem.get("artifacts_stale") is True and summary_status == "stale"
+            if not summary_pending and summary_status != "current":
                 issues.append(f"{name}.result_summary_status must be current when status is {status}")
-            if not anchor:
+            if not summary_pending and not anchor:
                 issues.append(f"{name}.result_summary_anchor is required when status is {status}")
-            elif anchor not in text:
+            elif anchor and anchor not in text:
                 issues.append(f"{name}.result_summary_anchor is not present in 模型论文框架.md: {anchor}")
         if subproblem.get("artifacts_stale") is True and summary_status == "current":
             issues.append(f"{name}.result_summary_status cannot be current while artifacts_stale is true")
