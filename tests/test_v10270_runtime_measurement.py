@@ -280,7 +280,7 @@ class CurrentG1ATests(unittest.TestCase):
                           if not line.startswith(retired))
 
         def capture(root, content):
-            (root / path).write_text(content, encoding="utf-8")
+            (root / path).write_bytes(content.encode("utf-8"))
             self.commit(root)
             report = self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
             case = report["cases"][0]
