@@ -25,6 +25,50 @@ def check_candidate(root, candidate, *, write=True):
 
 
 class CurrentCandidateCLITests(unittest.TestCase):
+    def test_official_recheck_after_equivalent_resave_preserves_the_run_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            accepted = run_preprocessing(root)
+            self.assertEqual(check_candidate(root, accepted).returncode, 0)
+            official, = discover(root)
+            source = root / "称重.csv"
+            original = source.read_bytes()
+            official_bytes = official.read_bytes()
+            state_file = root / tx.STATE_RELATIVE_PATH
+            state_bytes = state_file.read_bytes()
+            # A separate run read the first copy but has not yet been accepted.
+            subprocess.run([sys.executable, str(root / "数据预处理/数据预处理.py"), "--input", f"samples={source}"],
+                           cwd=root, check=True, capture_output=True)
+            pending, = (p for p in (root / "_candidates").glob("*/*.xlsx") if p != accepted)
+            source.write_bytes(original.replace(b"1250", b"1250.0"))
+            recheck = check_candidate(root, official, write=False)
+            self.assertEqual(recheck.returncode, 0, recheck.stdout + recheck.stderr)
+            self.assertNotEqual(check_candidate(root, pending).returncode, 0)
+            source.write_bytes(original.replace(b"1250", b"1251"))
+            self.assertNotEqual(check_candidate(root, official, write=False).returncode, 0)
+            self.assertEqual(official.read_bytes(), official_bytes)
+            self.assertEqual(state_file.read_bytes(), state_bytes)
+
+    def test_absolute_workbook_accepts_a_root_alias_and_checks_the_member_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "项目"
+            candidate = run_preprocessing(root)
+            (base / "另一入口").mkdir()
+            alias = base / "另一入口" / ".." / root.name
+            supplied = alias / candidate.relative_to(root)
+            result = check_candidate(root, supplied)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            official, = discover(root)
+            state_file = root / tx.STATE_RELATIVE_PATH
+            saved = state_file.read_bytes()
+            result = check_candidate(root, alias / official.relative_to(root), write=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            ambiguous = supplied.parent / ".." / supplied.parent.name / supplied.name
+            self.assertNotEqual(check_candidate(root, ambiguous).returncode, 0)
+            self.assertEqual(state_file.read_bytes(), saved)
+            self.assertEqual(official.read_bytes(), candidate.read_bytes())
+
     def test_publish_reject_and_repeat(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

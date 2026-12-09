@@ -178,7 +178,8 @@ def package_role_inputs(root: Path, state: Mapping[str, Any], *, observe: Observ
                 raw = _read_bytes(project_path(root, path), observe)
                 if hashlib.sha256(raw).hexdigest() != record["byte_sha256"]:
                     raise ValueError(f"{scope}: 组包时输入发生变化")
-            if old.get("distributable") is True:
+            generated_input = member["kind"] == "preprocessing_workbook"
+            if old.get("distributable", generated_input) is True:
                 included.add(path)
             else:
                 how = old.get("acquisition")

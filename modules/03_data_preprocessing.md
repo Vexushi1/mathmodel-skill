@@ -30,7 +30,7 @@
 
 按 `core/user_execution_contract.yaml#result_handoff` 打开实际工作簿。对照批准操作，逐项核对源数据与脚本身份、参数依据、对象键、单位、处理前后记录、误差及质量判据。`绘图数据索引` 的表名与字段要能定位同一条有效观测；数值零和布尔假都是可用记录。
 
-验收通过后，工作簿进入 `数据预处理/数据预处理结果.xlsx`。把数据口径、质量结论和依赖小问回填框架与 State。在 `state.preprocessing.covered_raw_sources` 登记实际被统一表替代的来源，主求解和深化从已验工作簿读取这部分数据。未覆盖的独立辅助附件按执行合同 `code_delivery.auxiliary_inputs` 单独登记并读取。
+验收通过后，工作簿进入 `数据预处理/数据预处理结果.xlsx`。把数据口径、质量结论和依赖小问回填框架与 State。在 `state.preprocessing.covered_raw_sources` 登记实际被统一表替代的来源，主求解和深化从已验工作簿读取这部分数据。按执行合同 `current_receipt.stage_evidence.input_roles` 登记独立辅助附件，核对实际读入的文件。
 
 ## 交接图表和论文
 

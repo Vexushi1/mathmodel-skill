@@ -186,7 +186,7 @@ def differences(a: Any, b: Any, prefix: str = "", *, strict: bool = False) -> li
 def compare_current(before, after, reference_root, source_root):
     """Compare live behavior at two measured endpoints without consulting migration history."""
     from g1a_current_behavior import (
-        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, state_schema_equivalent,
+        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, state_schema_equivalent, yaml_identity,
     )
 
     from shared_template_expectations import (
@@ -213,6 +213,11 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
+    # Pin the complete YAML nodes for the approved D1/H input receipts and paper policy.
+    approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
+        "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
+        "eeae9980f69982768579f312344b637db570f0060d09fd6ae040d05cb2feed7a",  # D1/H State 8.17.0
+    )
     results = []
     coverage_cache = {}
     for old, new in zip(before["cases"], after["cases"]):
@@ -267,13 +272,15 @@ def compare_current(before, after, reference_root, source_root):
             "source_identity_before": old["source_identity"],
             "source_identity_after": new["source_identity"],
         })
-    failures = sum(len(row["behavior_deltas"]) for row in results) + int(schema_changed)
+    failures = sum(len(row["behavior_deltas"]) for row in results) + int(schema_changed and not approved_schema_change)
     return {
         "schema_version": SCHEMA, "method": "current_behavior_against_pinned_reference",
         "status": "blocked" if failures else "pass", "unapproved_delta_count": failures,
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
-        "state_schema_semantics_changed": schema_changed, "cases": results,
+        "state_schema_semantics_changed": schema_changed,
+        "approved_state_schema_change": "8.17.0 input receipts and paper policy" if approved_schema_change else None,
+        "cases": results,
     }
 
 

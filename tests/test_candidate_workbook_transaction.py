@@ -17,7 +17,7 @@ from validate_user_execution import _candidate_destination, discover
 class CandidateTransactionTests(unittest.TestCase):
     def run_interruption(self, *, source_change=False, third_party=False, existing=True):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             source = root / "_candidates/run1/问题一求解结果.xlsx"
             source.parent.mkdir(parents=True)
             source.write_bytes(b"PK\x00\xff\x80new")

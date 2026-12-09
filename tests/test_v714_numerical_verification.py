@@ -602,7 +602,9 @@ class V714NumericalVerificationTests(unittest.TestCase):
         solve = (ROOT / "modules/03_solve_validate.md").read_text(encoding="utf-8")
         analysis = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
         self.assertIn("core/numerical_verification_contract.yaml", solve)
-        self.assertIn("已批准 PQS 绑定", solve)
+        approved_quality = next(line for line in solve.splitlines() if "PQS" in line and "批准" in line)
+        for criterion in ("ID", "批准身份", "指标", "判据", "阈值", "单位", "证据表"):
+            self.assertIn(criterion, approved_quality)
         self.assertIn("验收后的深化分析", solve)
         self.assertIn("core/user_execution_contract.yaml#result_handoff", analysis)
         self.assertIn("required", analysis)

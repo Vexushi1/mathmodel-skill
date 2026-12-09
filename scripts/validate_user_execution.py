@@ -37,7 +37,9 @@ from execution_protocol import (
     comparison_receipt_issues, primary_quality_receipt_issues, ordinary_protocol_issues, ORDINARY_ROWS, ORDINARY_VERSION,
 )
 from execution_scale import inspect_scale_plan, scale_evidence_issues, scale_receipt_issues
-from stage_inputs import InputUnavailableError, input_files, observe_inputs, observe_preprocessing_inputs
+from stage_inputs import (
+    InputUnavailableError, accepted_receipt_observation, input_files, observe_inputs, observe_preprocessing_inputs,
+)
 from artifact_fingerprint import combined_hash, sha256_file
 
 FALSE_FLAGS = (
@@ -299,7 +301,7 @@ def validate_run_receipt_binding(
         issues.append(f"已交付代码run_receipt_protocol_version不受支持: {expected_version}")
     if receipt_version and receipt_version not in allowed_versions:
         issues.append(f"工作簿run_receipt_version不受支持: {receipt_version}")
-    if expected_version and receipt_version != expected_version:
+    if (expected_version or receipt_version == CURRENT_RECEIPT_VERSION) and receipt_version != expected_version:
         issues.append(
             "工作簿run_receipt_version与已交付代码run_receipt_protocol_version不一致；"
             "不得通过省略版本标记降级为legacy receipt"
@@ -936,11 +938,24 @@ def _preserve_observed_drift(root: Path, state: dict[str, Any], key: str, stage:
             STATE_TRANSITIONS.apply_transition(state, event=event, source_question=key, contract=contract)
 
 
+def _workbook_path(root: Path, workbook: Path) -> Path:
+    """Expand a project root alias while preserving the member name for transaction checks."""
+    if not workbook.is_absolute():
+        return root / workbook
+    if workbook.is_relative_to(root):
+        return workbook
+    for parent in reversed(workbook.parents):
+        if parent.resolve() == root:
+            return root / workbook.relative_to(parent)
+    return workbook
+
+
 def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool, *,
                  conformance_read_set: dict | None = None) -> list[str]:
     root = root.resolve()
     if state.get("project", {}).get("evidence_format") == "2.0.0":
         try:
+            workbook = _workbook_path(root, workbook)
             workbook = PROJECT_TX._guarded_path(root, workbook.relative_to(root).as_posix())
         except (ValueError, PROJECT_TX.ProjectTransactionError) as exc:
             return [str(exc)]
@@ -964,7 +979,7 @@ def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool,
 
 def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool, *,
                   conformance_read_set: dict | None = None, official: Path | None = None,
-                  captured: bytes | None = None) -> list[str]:
+                  captured: bytes | None = None, candidate_rejections: list[str] | None = None) -> list[str]:
     if not workbook.is_relative_to(root):
         return ["工作簿路径越出项目根目录"]
     problem, stage, identity_issues = workbook_identity(root, official or workbook)
@@ -1031,6 +1046,7 @@ def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool
             conformance_read_set=conformance_read_set, incomplete_context=incomplete,
             registration_requested=write, execution_observed=execution_observed,
             require_ordinary_method_coverage=require_ordinary_method_coverage,
+            candidate_rejections=candidate_rejections,
         )
     except (FileNotFoundError, PermissionError) as exc:
         if not incomplete:
@@ -1078,7 +1094,7 @@ def _validate_captured_receipt(
     workbook_hash: str, workbook_observed: dict[str, Any], comparison_observed: dict[str, Any],
     conformance_read_set: dict | None, incomplete_context: bool,
     registration_requested: bool, execution_observed: dict[str, Any],
-    require_ordinary_method_coverage: bool,
+    require_ordinary_method_coverage: bool, candidate_rejections: list[str] | None,
 ) -> list[str]:
     entry = {} if stage == "preprocessing" else (state.get("subproblems") or {}).get(key, {})
     conformance = {"enabled": False, "observed_sources": {"project": {}, "skill": {}}}
@@ -1172,17 +1188,22 @@ def _validate_captured_receipt(
             issues.extend(observed["issues"])
             if current_config(delivered):
                 role_observation = observed
-                issues.extend(role_receipt_issues(config, observed))
                 CONFORMANCE.merge_read_sets(execution_observed, observed["observed_sources"])
                 if conformance_read_set is not None:
                     CONFORMANCE.merge_read_sets(conformance_read_set, observed["observed_sources"])
+                receipt_inputs = observed
+                if current_project(state) and not registration_requested:
+                    holder = (state["preprocessing"] if stage == "preprocessing"
+                              else entry.get("solver_execution", {}).get(stage, {}))
+                    receipt_inputs = accepted_receipt_observation(holder.get("input_members"), observed)
+                issues.extend(role_receipt_issues(config, receipt_inputs))
                 if stage == "preprocessing":
                     holder = state.get("preprocessing") or {}
                     fingerprint = STAGE_CODE.stage_code_fingerprint(root, root / holder["code"], delivered.get("code_dependencies", []))
                     if config.get("code_bundle_sha256") != holder.get("bundle_sha256") or fingerprint["bundle_sha256"] != holder.get("bundle_sha256"):
                         issues.append("预处理回执与已交付源码束不一致")
 
-        except (OSError, ValueError, TypeError) as exc:
+        except (OSError, ValueError, TypeError, KeyError) as exc:
             issues.append(f"回执实际输入无法核验: {exc}")
     if stage != "preprocessing":
         binding_issues = STAGE_CODE.validate_stage_binding(
@@ -1354,8 +1375,9 @@ def _validate_captured_receipt(
                 else "rejected"
             )
             entry["result_analysis_status"] = result_status
-            entry["result_analysis_workbook"] = workbook.relative_to(root).as_posix()
-            entry.setdefault("artifact_hashes", {})["result_analysis_workbook"] = accepted_workbook_hash
+            if candidate_rejections is None or (not issues and passed):
+                entry["result_analysis_workbook"] = workbook.relative_to(root).as_posix()
+                entry.setdefault("artifact_hashes", {})["result_analysis_workbook"] = accepted_workbook_hash
             if not issues and passed:
                 validated_hashes = entry.setdefault("validated_artifact_hashes", {})
                 validated_hashes["analysis_code"] = str(entry.get("analysis_code_sha256", "")).lower()
@@ -1374,18 +1396,23 @@ def _validate_captured_receipt(
                         entry["solver_execution"][stage][CONFORMANCE.ACCEPTANCE] = CONFORMANCE.acceptance_binding(
                             conformance["delivery_candidate"], workbook_hash)
             elif result_status == "redo_required":
-                if core_rejections:
-                    for rejection in sorted(core_rejections, key=lambda row: row["event"]):
+                if core_rejections or _uses_structured_rejection_policy(state):
+                    contract_path = Path(SCRIPT_DIR).parent / "core/state_transition_contract.yaml"
+                    raw_contract = contract_path.read_bytes()
+                    if conformance_read_set is not None:
+                        CONFORMANCE.merge_read_sets(conformance_read_set, {"skill": {
+                            "core/state_transition_contract.yaml": hashlib.sha256(raw_contract).hexdigest()}})
+                    contract = yaml.safe_load(raw_contract)
+                    events = {row["event"] for row in core_rejections} or {"analysis_conclusion_rejected"}
+                    for event in sorted(events):
                         STATE_TRANSITIONS.apply_transition(
-                            state, event=rejection["event"], source_question=key,
-                            contract=load_yaml(Path(SCRIPT_DIR).parent / "core/state_transition_contract.yaml"))
-                elif _uses_structured_rejection_policy(state):
-                    STATE_TRANSITIONS.apply_transition(
-                        state,
-                        event="analysis_conclusion_rejected",
-                        source_question=key,
-                        contract=load_yaml(Path(SCRIPT_DIR).parent / "core/state_transition_contract.yaml"),
-                    )
+                            state, event=event, source_question=key, contract=contract)
+                    if candidate_rejections is not None:
+                        candidate_rejections.extend(negative_analysis_issues)
+                        candidate_rejections.extend(
+                            f"对照实验处置 {row['disposition_id']} 否决了"
+                            + ("模型有效性" if row["event"] == "model_validity_rejected" else "核心答案")
+                            for row in core_rejections)
                 else:
                     entry["artifacts_stale"] = True
                     entry["stale_layers"] = [
@@ -1444,6 +1471,7 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     from runtime_assurance import ProjectStateSnapshot
 
     root = root.resolve()
+    path = _workbook_path(root, path)
     path = PROJECT_TX._guarded_path(root, path.relative_to(root).as_posix())
     official = _candidate_destination(root, path)
     if write:
@@ -1469,22 +1497,27 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     if receipt.get("run_id") != path.parent.name or str(receipt.get("run_receipt_version")) != "2.0.0":
         return ["候选运行编号或回执版本与本次晋升不符"]
     verified = deepcopy(state)
+    rejections: list[str] = []
     issues = _validate_one(root, path, verified, True, conformance_read_set=observed,
-                           official=official, captured=raw)
-    if issues:
+                           official=official, captured=raw, candidate_rejections=rejections)
+    if issues and not rejections:
         return issues
-    updated, field, new_hash = _accepted_workbook(verified, problem, stage)
-    if new_hash != hashlib.sha256(raw).hexdigest():
-        return ["工作簿缺少本次验收摘要"]
-    updated[field] = relative
+    writes = []
+    if not rejections:
+        updated, field, new_hash = _accepted_workbook(verified, problem, stage)
+        if new_hash != hashlib.sha256(raw).hexdigest():
+            return ["工作簿缺少本次验收摘要"]
+        updated[field] = relative
+        if new_hash != old_hash or state != verified:
+            writes.append((relative, raw))
     CONFORMANCE.assert_observed(root, observed)
-    if write and (new_hash != old_hash or state != verified):
+    if write and (writes or state != verified):
         PROJECT_TX.commit_project_state(
             root, verified, expected_generation=PROJECT_TX.state_generation(state),
-            expected_file_hashes=observed["project"], writes_before_state=[(relative, raw)],
+            expected_file_hashes=observed["project"], writes_before_state=writes,
             validators=[CONFORMANCE.skill_validator(observed)],
         )
-    return []
+    return rejections
 
 
 def discover(root: Path) -> list[Path]:
@@ -1516,8 +1549,8 @@ def _main() -> int:
     state_path = root / "state" / "project_state.yaml"
     if not state_path.is_file():
         raise SystemExit("缺少state/project_state.yaml")
-    if args.workbook:
-        supplied = args.workbook if args.workbook.is_absolute() else root / args.workbook
+    supplied = _workbook_path(root, args.workbook) if args.workbook else None
+    if supplied is not None:
         if supplied.is_relative_to(root) and supplied.relative_to(root).parts[:1] == ("_candidates",):
             try:
                 issues = promote_candidate(root, supplied, write=args.write)
@@ -1534,10 +1567,7 @@ def _main() -> int:
     from runtime_assurance import validate_consumed_state_shapes
     validate_consumed_state_shapes(candidate)
     a2_present = any(CONFORMANCE.present(entry) for entry in (candidate.get("subproblems") or {}).values())
-    workbooks = (
-        [(args.workbook if args.workbook.is_absolute() else root / args.workbook)]
-        if args.workbook else discover(root)
-    )
+    workbooks = [supplied] if supplied is not None else discover(root)
     comparison_present = any(COMPARISON.present(entry) for entry in (candidate.get("subproblems") or {}).values()) or any(
         path.is_relative_to(root) and COMPARISON.workbook_present(path) for path in workbooks)
     conformance_read_set: dict[str, Any] = {"project": {}, "skill": {}}

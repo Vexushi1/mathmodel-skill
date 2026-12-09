@@ -201,6 +201,22 @@ def observe_role_inputs(root: Path, config: Mapping[str, Any], state: Mapping[st
     return result
 
 
+def accepted_receipt_observation(trusted_members: list, observed: Mapping[str, Any]) -> dict[str, Any]:
+    """Bind the original receipt bytes after verifying today's files under the accepted read policy."""
+    if not isinstance(trusted_members, list) or not trusted_members or not all(isinstance(m, Mapping) for m in trusted_members):
+        raise ValueError("缺少已验收的输入角色记录")
+    if member_digest(trusted_members, semantic=True) != member_digest(observed["trusted_members"], semantic=True):
+        raise ValueError("当前输入的角色、读取范围或内容与已验收记录不符")
+    base = [m for m in trusted_members if m["kind"] != "auxiliary"]
+    auxiliary = [m for m in trusted_members if m["kind"] == "auxiliary"]
+    return {
+        "input_members": [dict(current, byte_sha256=original["byte_sha256"])
+                          for current, original in zip(observed["input_members"], trusted_members)],
+        "data_sha256": member_digest(base),
+        "auxiliary_data_sha256": member_digest(auxiliary) if auxiliary else None,
+    }
+
+
 def reobserve_accepted_roles(root: Path, trusted_members: list, state: Mapping[str, Any], *, stage=None) -> dict[str, Any]:
     if not isinstance(trusted_members, list) or not trusted_members:
         raise ValueError("accepted input members are missing")

@@ -412,7 +412,8 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         expected = {name: str(yaml.safe_load(self.checkout.source(path))[key])
                     for name, (path, key) in sources.items()}
         self.assertEqual(self.original["authority_versions"], expected)
-        for field, value in (("skill", "unregistered"), ("runtime_assurance", None),
+        for field, value in (("skill", "unregistered"), ("project_state", "8.16.0"),
+                             ("runtime_assurance", None),
                              ("case_memory_retrieval", "unregistered")):
             with self.subTest(field=field):
                 candidate = deepcopy(self.original)
@@ -424,6 +425,11 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 result = self.observe(candidate)
                 self.assertFalse(result["pass"], result)
                 self.assertIn(field, result["authority_version_differences"])
+
+        forged = deepcopy(self.original)
+        forged["authority_versions"]["project_state"] = "8.16.0"
+        result = compare_case(forged, forged, self.checkout, self.checkout)
+        self.assertIn("project_state", result["authority_version_differences"])
 
     def test_release_identity_matches_each_checkout(self):
         before = {"version": "1.0.0", "gate": "required"}

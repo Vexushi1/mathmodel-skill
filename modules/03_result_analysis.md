@@ -15,11 +15,11 @@
 
 ## 设计并交付独立实验
 
-冻结主求解入口和源码依赖。按真实主结果建立 `result_analysis_plan`。按 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 继承数据口径。原始附件按需读取，本问局部变换按批准方法复现，项目级数据从已验统一工作簿读取；未覆盖的独立辅助附件按 `code_delivery.auxiliary_inputs` 绑定。读取 `问题X求解结果.xlsx` 及需要的前问工作簿。
+冻结主求解入口和源码依赖。按真实主结果建立 `result_analysis_plan`。按 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 继承数据口径。原始附件按需读取，本问局部变换按批准方法复现，项目级数据从已验统一工作簿读取。独立辅助附件沿用已交付的角色与读法。读取 `问题X求解结果.xlsx` 及需要的前问工作簿。
 
 同一方法可以检验不同主张。例如分别检验“运距变化是否影响成本”和“需求波动是否改变选址”。按 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 给每项实验分配独立检验 ID，在运行前记录方法、分析问题、目标主张、是否必需、判据和预期证据。一个实验可以有多行扰动结果。
 
-按执行合同 `solver_backends`、`code_delivery` 和 `core/output_contract.yaml#per_question.solver_scripts`，用项目选定后端建立独立深化入口。保留原主解，分析配置用唯一可静态读取的 `RUN_CONFIG` 声明 `stage="analysis"`，按当前协议绑定输入、入口和源码。启用 A2 时按 `core/model_code_conformance_contract.yaml#activation.integration` 核对绑定。助手静态检查，用户按 `full_fidelity` 运行，返回同目录的 `问题X结果深化分析.xlsx`。
+按执行合同 `solver_backends`、`code_delivery` 和 `core/output_contract.yaml#per_question.solver_scripts`，用项目选定后端建立独立深化入口。保留原主解，分析配置用唯一可静态读取的 `RUN_CONFIG` 声明 `stage="analysis"`，按当前协议绑定输入、入口和源码。启用 A2 时按 `core/model_code_conformance_contract.yaml#activation.integration` 核对绑定。助手静态检查，用户按 `full_fidelity` 运行，返回 `_candidates/<run-id>/问题X结果深化分析.xlsx`。
 
 ## 比较模型或算法
 

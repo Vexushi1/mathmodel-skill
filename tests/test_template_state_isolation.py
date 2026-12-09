@@ -269,12 +269,19 @@ class TestTemplateStateIsolation(unittest.TestCase):
         self.assertFalse(calls & {"safe_dump", "write_text", "write_bytes"})
 
     def test_five_starters_bind_to_current_primary_signature(self):
+        source = self.root / "实际观测.csv"
+        source.write_text("station,flow\nA,12\n", encoding="utf-8")
         for name in STARTERS:
             with self.subTest(starter=name):
                 module = importlib.import_module(f"starter.{name}")
-                with mock.patch.object(module, "build_config", return_value=self.config), mock.patch.object(module, "run_primary_pipeline", autospec=True) as runner:
+                with (mock.patch.object(module, "build_config", return_value=self.config),
+                      mock.patch.object(sys, "argv", [name, "--input", f"observations={source}"]),
+                      mock.patch.object(module, "run_primary_pipeline", autospec=True) as runner):
                     module.main()
                 runner.assert_called_once()
+                snapshot = runner.call_args.kwargs["input_snapshot"]
+                self.assertEqual(snapshot.values["observations"].iloc[0].tolist(), ["A", "12"])
+                self.assertEqual(runner.call_args.kwargs["load_data_hook"], snapshot.load_tables)
                 inspect.signature(pipeline.run_primary_pipeline).bind(*runner.call_args.args, **runner.call_args.kwargs)
                 self.assertNotIn("framework_sync_hook", runner.call_args.kwargs)
         self.assert_control_unchanged()

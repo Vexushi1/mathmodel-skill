@@ -816,10 +816,12 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     if stage in {"primary", "analysis"}:
         gate_issues = _input_decision_issues(project_root, stage, config, observation,
                                             script.read_text(encoding="utf-8-sig"), project_backend, state)
-        if modern and not current_config(config):
-            gate_issues.extend(observe_inputs(project_root, config, state)["issues"])
         if gate_issues:
             raise ValueError("; ".join(gate_issues))
+        if modern and not current_config(config):
+            input_issues = observe_inputs(project_root, config, state)["issues"]
+            if input_issues:
+                raise ValueError("; ".join(input_issues))
     transition_reports: list[dict[str, Any]] = []
 
     if stage == "preprocessing":
