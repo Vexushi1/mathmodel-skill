@@ -83,6 +83,29 @@ def yaml_identity(raw):
     return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
 
 
+def current_stage_output_identity(row, raw):
+    """Remove only the three retired stage-name keys from the pinned read slice."""
+    read_coverage(row, raw)
+    lines = raw.splitlines(keepends=True)
+    selected = b"".join(line for start, end in row["ranges"] for line in lines[start - 1:end])
+    tree = yaml.compose(selected, Loader=LOADER)
+
+    def child(node, name):
+        if not isinstance(node, yaml.MappingNode):
+            raise ValueError("stage output projection requires a mapping")
+        matches = [value for key, value in node.value if key.value == name]
+        if len(matches) != 1:
+            raise ValueError(f"stage output projection requires one {name}")
+        return matches[0]
+
+    legacy = child(child(tree, "per_question"), "legacy_compatibility")
+    retired = {"result_directory", "single_evolving_python", "sensitivity_robustness_filename"}
+    for name in retired:
+        child(legacy, name)
+    legacy.value = [(key, value) for key, value in legacy.value if key.value not in retired]
+    return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
+
+
 def state_schema_equivalent(reference_raw: bytes, candidate_raw: bytes) -> bool:
     """Compare every Node after expanding only claim_derivation's disjoint op groups."""
     if reference_raw == candidate_raw:
