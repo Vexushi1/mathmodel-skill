@@ -9,7 +9,7 @@ import subprocess
 
 import yaml
 
-from g1a_current_behavior import LOADER, REFERENCE, VerifiedCheckout, read_coverage, sha256
+from g1a_current_behavior import LOADER, REFERENCE, STATE_SCHEMA, VerifiedCheckout, read_coverage, sha256
 from shared_template_expectations import (
     CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS, RUNTIME,
     expected_cumcm_draft, expected_ranges, expected_review_sequence,
@@ -59,6 +59,19 @@ def release_differences(left, right, key, old_version, new_version):
         return [path for path in deltas if path != key]
     if key not in deltas:
         deltas.append(key)
+    return deltas
+
+
+def authority_differences(before, after, baseline, candidate):
+    deltas = release_differences(before, after, "skill", baseline.skill_version, candidate.skill_version)
+    actual = (before.get("project_state"), after.get("project_state"))
+    expected = tuple(yaml.load(checkout.source(STATE_SCHEMA), Loader=LOADER)["version"]
+                     for checkout in (baseline, candidate))
+    if actual != expected:
+        if "project_state" not in deltas:
+            deltas.append("project_state")
+    elif actual == ("8.16.0", "8.17.0"):
+        deltas.remove("project_state")
     return deltas
 
 
@@ -272,8 +285,8 @@ def compare_case(first, second, baseline, candidate):
         result["skill_versions"] = dict(zip(("baseline", "candidate"), versions))
         result["resolver_differences"] = release_differences(a, b, "version", *versions)
         result["reading_differences"] = differences(ar, br)
-        result["authority_version_differences"] = release_differences(
-            first["authority_versions"], second["authority_versions"], "skill", *versions)
+        result["authority_version_differences"] = authority_differences(
+            first["authority_versions"], second["authority_versions"], baseline, candidate)
         result["metrics"] = {key: {"baseline": am[key], "candidate": bm[key], "delta": bm[key] - am[key]}
                              for key in am}
         result["pass"] = not any(result[k] for k in ("resolver_differences", "reading_differences",

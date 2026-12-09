@@ -11,7 +11,7 @@ from execution_provenance import approved_primary_quality_issues
 import stage_code as STAGE_CODE
 import analysis_comparison_gate as COMPARISON
 from stage_inputs import observe_inputs
-from execution_protocol import is_source_receipt, auxiliary_config_issues
+from execution_protocol import current_config, current_project, current_format_issues, is_source_receipt, auxiliary_config_issues
 
 
 def _file_issues(root: Path, path: Any, expected: Any, label: str) -> list[str]:
@@ -87,6 +87,9 @@ def stage_input_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str,
             if STAGE_CODE.requires_bundle_binding(root, entry, stage):
                 raise
             return []  # Explicit historical source-only compatibility.
+        format_issues = current_format_issues(config, state)
+        if format_issues:
+            return format_issues
         if not is_source_receipt(config.get("run_receipt_protocol_version")):
             return auxiliary_config_issues(config)  # Unsupported modern versions are rejected by stage binding.
         observation = observe_inputs(Path(root), config, state)
@@ -95,7 +98,7 @@ def stage_input_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str,
             raw_workbook = entry.get("solution_workbook")
             workbook = (Path(root) / raw_workbook).resolve() if raw_workbook else None
             issues.extend(approved_primary_quality_issues(root, state, entry, config, workbook=workbook))
-        if str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
+        if str(observation.get("semantic_data_sha256", config.get("data_sha256", ""))).lower() != str(entry.get("data_hash", "")).lower():
             issues.append("delivered input identity differs from current primary data_hash")
         return [f"{stage} input: {issue}" for issue in issues]
     except (OSError, ValueError, SyntaxError, TypeError, KeyError) as exc:
@@ -145,7 +148,7 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
             issues.append("project_level预处理必须current且accepted/passed")
         digest = preprocessing.get("workbook_sha256")
         issues.extend(_file_issues(root, preprocessing.get("workbook"), digest, "预处理工作簿"))
-        if not digest or str(entry.get("data_hash", "")).lower() != str(digest).lower():
+        if not digest or (not current_project(state) and str(entry.get("data_hash", "")).lower() != str(digest).lower()):
             issues.append("主结果数据身份必须绑定已验收预处理工作簿")
     issues.extend(stage_input_issues(root, state, entry, "primary", accepted_primary=True))
     issues.extend(CONFORMANCE.read_issues(root, state, entry, "primary"))

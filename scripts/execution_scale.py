@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 from zipfile import BadZipFile
 
+CURRENT_RECEIPT_VERSION = "2.0.0"
 SCALE_RECEIPT_VERSION = "1.4.0"
 SCALE_PLAN_FIELD = "execution_scale_plan"
 SCALE_PLAN_SHA_FIELD = "execution_scale_plan_sha256"
@@ -84,6 +85,7 @@ def scale_plan_sha256(plan: Mapping[str, Any]) -> str:
 def inspect_scale_plan(config: Mapping[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
     active = config.get("run_receipt_protocol_version") == SCALE_RECEIPT_VERSION
     declared = any(field in config for field in (SCALE_PLAN_FIELD, SCALE_PLAN_SHA_FIELD, SCALE_COUNT_FIELD))
+    active = active or (config.get("run_receipt_protocol_version") == CURRENT_RECEIPT_VERSION and declared)
     if not active:
         return None, (["execution scale fields require RUN_RECEIPT 1.4.0"] if declared else [])
     if SCALE_COUNT_FIELD in config:
@@ -126,13 +128,15 @@ def scale_receipt_issues(receipt: Mapping[str, Any], delivered: Mapping[str, Any
     plan, issues = inspect_scale_plan(delivered)
     if plan is None:
         return issues or ["RUN_RECEIPT execution scale has no delivered 1.4.0 scale plan"]
-    if receipt.get("run_receipt_version") != SCALE_RECEIPT_VERSION or receipt.get("stage") != delivered.get("stage"):
+    if receipt.get("run_receipt_version") != delivered.get("run_receipt_protocol_version") or receipt.get("stage") != delivered.get("stage"):
         issues.append("execution scale must return RUN_RECEIPT 1.4.0 for the delivered stage")
     if SCALE_PLAN_FIELD in receipt:
         issues.append(f"RUN_RECEIPT must echo {SCALE_PLAN_SHA_FIELD}, not a replacement {SCALE_PLAN_FIELD}")
     digest = receipt.get(SCALE_PLAN_SHA_FIELD)
     if not isinstance(digest, str) or digest.lower() != scale_plan_sha256(plan):
         issues.append(f"RUN_RECEIPT.{SCALE_PLAN_SHA_FIELD} differs from the delivered execution scale plan")
+    if delivered.get("run_receipt_protocol_version") == CURRENT_RECEIPT_VERSION:
+        return issues + _count_issues(plan, receipt, _observed_count(receipt.get(SCALE_COUNT_FIELD)))
     paths = receipt.get("data_paths")
     if isinstance(paths, str):
         try:

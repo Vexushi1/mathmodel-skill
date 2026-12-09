@@ -2,6 +2,7 @@
 """Resolve an HSK workflow with declarative runtime context and assurance."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import re
 from pathlib import Path
@@ -708,12 +709,18 @@ def resolve_runtime(
         field_provenance["solver_backend"] = solver_context["source"]
         if solver_context["selection_complete"]:
             plan["missing_prerequisites"] = [value for value in plan["missing_prerequisites"] if value != "solver_backend_selection"]
-            add_solver_resources(plan, [effective_backend])
+            add_solver_resources(plan, [effective_backend], current=bool(state_snapshot and
+                                 (state_snapshot.payload().get("project") or {}).get("evidence_format") == "2.0.0"))
         elif solver_context["scope"] == "stateless" and effective_backend in {"python", "matlab"}:
             # Explicit generic planning may show a template without claiming a project selection.
             add_solver_resources(plan, [effective_backend])
         elif any(module in plan["modules"] for module in ("modules/03_solve_validate.md", "modules/03_result_analysis.md")):
             plan["missing_prerequisites"] = _unique([*plan["missing_prerequisites"], "solver_backend_selection"])
+    if (state_snapshot and (state_snapshot.payload().get("project") or {}).get("evidence_format") == "2.0.0"
+            and "modules/03_data_preprocessing.md" in plan["modules"]):
+        template = "templates/code/current/preprocessing.py"
+        plan["load_order"] = _unique([*plan["load_order"], template])
+        plan["templates"] = _unique([*plan["templates"], template])
     for field, explicit in explicit_fields.items():
         if not explicit or field not in hydrated_classification:
             continue
@@ -728,13 +735,15 @@ def resolve_runtime(
         from conformance_gate import add_runtime_resources
         state_payload = state_snapshot.payload()
         add_runtime_resources(plan, state_payload, question)
+        formal_paper = plan.get("delivery_scope") in {"docx", "latex", "submission"}
+        if issue := PAPER.current_issue(state_payload, required=formal_paper):
+            context_conflicts.append(issue)
         paper_framework = state_payload.get("paper_framework")
         policy = paper_framework.get("claim_consumption_policy") if isinstance(paper_framework, dict) else None
         claim_pair = (policy.get("protocol_version"), policy.get("mode")) if isinstance(policy, dict) else None
-        selected_pair = ("1.5.0", "enforce_selected_paper_claim_chain")
         paper_source = policy.get("paper_source") if isinstance(policy, dict) else None
         carrier_format = (paper_source.get("format")
-                          if claim_pair == selected_pair and isinstance(paper_source, dict)
+                          if claim_pair in PAPER.SELECTED_FORMATS and isinstance(paper_source, dict)
                           else None)
         legacy_enabled = (
             claim_pair in {("1.2.0", "enforce_latex_text"),
@@ -743,7 +752,7 @@ def resolve_runtime(
             and plan.get("delivery_scope") in {"latex", "submission"}
         )
         selected_enabled = (
-            claim_pair == selected_pair
+            claim_pair in PAPER.SELECTED_FORMATS
             and ((carrier_format == "latex" and plan.get("delivery_scope") in {"latex", "submission"})
                  or (carrier_format == "docx" and plan.get("delivery_scope") in {"docx", "submission"}))
         )
@@ -751,7 +760,7 @@ def resolve_runtime(
                 and any(gate.get("name") == "project_sync" for gate in plan.get("pre_delivery_gates", []))):
             resources = ["core/claim_consumption_contract.yaml", "core/claim_evidence_contract.yaml",
                          "scripts/claim_consumption.py"]
-            figure_policy = claim_pair[0] in {"1.3.0", "1.4.0", "1.5.0"}
+            figure_policy = claim_pair[0] in {"1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
             if figure_policy:
                 resources.extend(["modules/04_figure_evidence.md", "scripts/claim_figure.py"])
             if carrier_format == "docx":
@@ -769,7 +778,7 @@ def resolve_runtime(
                     "declared_bounded_docx_text_and_figure_chain"
                     if carrier_format == "docx"
                     else "declared_static_selected_latex_text_and_figure_chain"
-                    if claim_pair[0] == "1.5.0"
+                    if claim_pair in PAPER.SELECTED_FORMATS
                     else "declared_static_modular_latex_text_and_figure_chain"
                     if figure_policy
                     else "declared_static_modular_latex_text_only"
@@ -777,7 +786,7 @@ def resolve_runtime(
                 "consumer_gates": ["project_sync"], "resources": resources,
                 "human_semantic_coverage": "not_assessed",
             }
-            if claim_pair == selected_pair:
+            if claim_pair in PAPER.SELECTED_FORMATS:
                 plan["claim_consumption_integration"].update({
                     "carrier_format": carrier_format,
                     "entrypoint": paper_source.get("entrypoint"),

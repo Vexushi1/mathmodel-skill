@@ -24,13 +24,13 @@
 
 滤波、异常处理和重采样按合同 `paper_evidence_contract.depth_by_operation` 选择检验。地震资料按 `seismic_guidance` 查对应对象。数学命题给出成立依据，经验方法保留统计或物理验证。
 
-按 `core/code_quality_contract.yaml` 和 `core/user_execution_contract.yaml` 静态检查脚本，交付代码及运行方法，记为 `awaiting_user_preprocessing`。用户按 `full_fidelity` 运行，返回 `数据预处理/数据预处理结果.xlsx`。
+按 `core/code_quality_contract.yaml` 和 `core/user_execution_contract.yaml` 静态检查脚本，交付代码及运行方法，记为 `awaiting_user_preprocessing`。用户按 `full_fidelity` 运行，返回 `_candidates/<run-id>/数据预处理结果.xlsx`。
 
 ## 验收统一工作簿
 
 按 `core/user_execution_contract.yaml#result_handoff` 打开实际工作簿。对照批准操作，逐项核对源数据与脚本身份、参数依据、对象键、单位、处理前后记录、误差及质量判据。`绘图数据索引` 的表名与字段要能定位同一条有效观测；数值零和布尔假都是可用记录。
 
-通过后，把数据口径、工作簿位置、质量结论和依赖小问回填框架与 State。在 `state.preprocessing.covered_raw_sources` 登记实际被统一表替代的来源，主求解和深化从已验工作簿读取这部分数据。未覆盖的独立辅助附件按执行合同 `code_delivery.auxiliary_inputs` 单独登记并读取。
+验收通过后，工作簿进入 `数据预处理/数据预处理结果.xlsx`。把数据口径、质量结论和依赖小问回填框架与 State。在 `state.preprocessing.covered_raw_sources` 登记实际被统一表替代的来源，主求解和深化从已验工作簿读取这部分数据。按执行合同 `current_receipt.stage_evidence.input_roles` 登记独立辅助附件，核对实际读入的文件。
 
 ## 交接图表和论文
 

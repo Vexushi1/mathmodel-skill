@@ -105,7 +105,7 @@ class P5bRunReceiptTests(unittest.TestCase):
 
     def test_declared_unknown_receipt_version_fails_closed(self):
         issues = RECEIPT.validate_run_receipt_binding(
-            self.receipt(version="2.0.0"), self.delivered(version=None)
+            self.receipt(version="99.0.0"), self.delivered(version=None)
         )
         self.assertTrue(any("run_receipt_version不受支持" in item for item in issues))
 
@@ -152,9 +152,15 @@ class P5bRunReceiptTests(unittest.TestCase):
     def test_code_delivery_rejects_unknown_protocol_marker(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            script = self.write_script(root, "2.0.0")
+            script = self.write_script(root, "99.0.0")
             issues, _ = CODE.validate_script(root, script, "primary")
-            self.assertTrue(any("run_receipt_protocol_version" in item for item in issues))
+            self.assertTrue(any("run_receipt_protocol_version不支持当前阶段: 99.0.0" in item for item in issues), issues)
+
+    def test_current_return_requires_the_same_delivered_version(self):
+        issues = RECEIPT.validate_run_receipt_binding(
+            self.receipt(version="2.0.0"), self.delivered(version=None)
+        )
+        self.assertTrue(any("run_receipt_version与已交付代码run_receipt_protocol_version不一致" in item for item in issues), issues)
 
 
 if __name__ == "__main__":

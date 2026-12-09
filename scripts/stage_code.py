@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKENDS = {"python": ".py", "matlab": ".m"}
 POLICY_FIELDS = ("solver_backend", "solver_backend_selection_reason")
 STAGE_FIELDS = {"backend", "selection_reason", "bundle_sha256", "validated_bundle_sha256",
-                "conformance_delivery", "conformance_acceptance"}
+                "conformance_delivery", "conformance_acceptance", "input_members", "delivery_auxiliary_sha256"}
 NUMERICAL_FIELDS = ("code", "result_analysis_code", "solution_workbook", "result_analysis_workbook")
 QUESTION_NUMERALS = ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
 
@@ -82,7 +82,7 @@ def inspect_project_backend_declarations(
             actual = record.get("backend")
             if legacy and (not _backend(actual) or not _reason(record.get("selection_reason"))):
                 issues.append(f"{question}.{stage} legacy backend/reason pair is malformed")
-            for field in ("bundle_sha256", "validated_bundle_sha256"):
+            for field in ("bundle_sha256", "validated_bundle_sha256", "delivery_auxiliary_sha256"):
                 value = record.get(field)
                 if field in record and (not isinstance(value, str) or len(value) != 64
                                         or any(c not in "0123456789abcdefABCDEF" for c in value)):

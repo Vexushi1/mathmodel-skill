@@ -98,6 +98,7 @@ class ProjectInitializationTests(unittest.TestCase):
                 state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
                 framework = framework_path.read_text(encoding="utf-8")
                 self.assertEqual(state["project"]["state_generation"], 1)
+                self.assertEqual(state["project"]["evidence_format"], "2.0.0")
                 self.assertEqual(state["requirements"]["total"], count)
                 self.assertEqual(state["requirements"]["pending"], [f"Q{i}" for i in range(1, count + 1)])
                 self.assertEqual(state["requirements"]["completed"], [])

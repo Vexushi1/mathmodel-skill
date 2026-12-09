@@ -526,6 +526,8 @@ def _flatten_document(root: ET.Element, relationships: Mapping[str, Mapping[str,
 
     # ElementTree preserves document order.  Body-level tables contribute their
     # cell paragraphs in the same order as Word's logical reading stream.
+    table_rows = {paragraph: index for index, row in enumerate(body.iter(f"{{{W}}}tr"))
+                  for cell in row.findall(f"{{{W}}}tc") for paragraph in cell.iter(W_P)}
     for paragraph_node in body.iter(W_P):
         paragraph_index = len(paragraphs) + 1
         local_chunks: list[str] = []
@@ -541,7 +543,7 @@ def _flatten_document(root: ET.Element, relationships: Mapping[str, Mapping[str,
                                  part="word/document.xml", paragraph=paragraph_index))
         paragraphs.append({"index": paragraph_index, "part": "word/document.xml",
                            "start": start, "end": end, "text": value,
-                           "image_relationship_ids": paragraph_images})
+                           "image_relationship_ids": paragraph_images, "table_row": table_rows.get(paragraph_node)})
         chunks.append(value)
         global_offset = end
         # A single LF is the normalized separator; it is not a raw OOXML byte offset.
@@ -706,7 +708,7 @@ def scan_docx(
             (text, paragraphs, bookmarks, image_events, hyperlinks,
              doc_issues) = _flatten_document(document, document_rels)
             report.update(text=text, paragraphs=paragraphs, bookmarks=bookmarks,
-                          hyperlinks=hyperlinks)
+                          hyperlinks=hyperlinks, image_events=image_events)
             report["issues"].extend(doc_issues)
 
             used_image_ids = sorted({row["relationship_id"] for row in image_events})

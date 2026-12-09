@@ -54,7 +54,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         bootstrap = load("core/bootstrap.yaml")
         execution = load("core/user_execution_contract.yaml")
         self.assertEqual(bootstrap["bootstrap_schema_version"], "2.0.0")
-        self.assertEqual(load("core/project_state.schema.yaml")["version"], "8.16.0")
+        self.assertEqual(load("core/project_state.schema.yaml")["version"], "8.17.0")
         self.assertEqual(load("core/review_receipt_contract.yaml")["version"], "1.0.0")
         self.assertEqual(load("core/review_receipt_consumption_contract.yaml")["version"], "1.0.0")
         case_schema = load("knowledge/case_memory/schema.yaml")

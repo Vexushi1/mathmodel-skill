@@ -284,6 +284,12 @@ project_sync:
     v0_8_delivery_paper_fragments_stale: false
   # Historical MATLAB role names below are compatibility projections. sync_project.stage_requirements
   # resolves the selected Python Figure roles at runtime; never require both languages.
+  current_paper_figures:
+    scope: [docx, latex, submission]
+    paper_source: core/claim_consumption_contract.yaml
+    table_only: verify_actual_tables_and_workbooks
+    plot_scripts: include_for_questions_with_result_figures
+    preprocessing_plot: include_for_approved_preprocessing_figures
   stage_requirements:
     design: [project_state, model_paper_framework]
     mechanism: [project_state, model_paper_framework, mechanism_diagram_spec, editable_mechanism_source, mechanism_preview, mechanism_exports]

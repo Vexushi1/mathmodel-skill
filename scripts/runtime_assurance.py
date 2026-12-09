@@ -2,6 +2,7 @@
 """Runtime context hydration and assurance helpers for the HSK resolver."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -51,6 +52,7 @@ STRUCTURED_IDENTITY_FIELDS = {
 STRUCTURED_REJECTION_POLICY = ("1.4.0", "enforce_latex_text_and_figure_chain")
 SELECTED_PAPER_CLAIM_POLICY = ("1.5.0", "enforce_selected_paper_claim_chain")
 STRUCTURED_REJECTION_POLICIES = {
+    PAPER.CURRENT,
     STRUCTURED_REJECTION_POLICY,
     SELECTED_PAPER_CLAIM_POLICY,
 }
@@ -172,19 +174,21 @@ def _current_structured_rejections(
         (policy.get("protocol_version"), policy.get("mode"))
         if isinstance(policy, dict) else None
     )
-    active = pair in STRUCTURED_REJECTION_POLICIES
+    active = PAPER.current_project(state) or pair in STRUCTURED_REJECTION_POLICIES
     policy_error = None
     if "paper_framework" in state and not isinstance(framework, dict):
         policy_error = "paper_framework is malformed"
     elif policy_present and not isinstance(policy, dict):
         policy_error = "paper_framework.claim_consumption_policy is malformed"
+    elif issue := PAPER.current_issue(state):
+        policy_error = issue
     elif policy_present and pair not in (LEGACY_CLAIM_CONSUMPTION_POLICIES
                                          | STRUCTURED_REJECTION_POLICIES):
         policy_error = f"claim-consumption policy pair is unsupported or incomplete: {pair!r}"
-    elif active:
+    elif active and policy_present:
         policy_issues = _exact_structured_policy_issues(policy)
         if policy_issues:
-            label = "1.4" if pair == STRUCTURED_REJECTION_POLICY else "1.5"
+            label = pair[0][:-2]
             policy_error = f"exact B2 {label} claim-consumption policy is malformed: " + "; ".join(policy_issues)
     requested = [str(question) for question in questions]
     results: dict[str, dict[str, Any]] = {}
@@ -234,7 +238,7 @@ def _current_structured_rejections(
                             if isinstance(entry, dict) and COMPARISON.present(entry)} if isinstance(subproblems, dict) else set()
     if not active and not comparison_questions:
         return results
-    b2_label = ("1.4" if pair == STRUCTURED_REJECTION_POLICY else "1.5") if active else "analysis-comparison 1.0"
+    b2_label = (pair or PAPER.CURRENT)[0][:-2] if active else "analysis-comparison 1.0"
 
     for question in sorted(known_questions):
         result = result_for(question)

@@ -299,12 +299,16 @@ def inspect_static_figures(scan: Mapping[str, Any]) -> dict[str, Any]:
             result["figures"].append(_figure_record(files, path, segment, figure_begin,
                                                      None, nested, mismatched))
             intervals.setdefault(path, []).append((figure_begin, end))
+    result["loose_graphics"] = []
     labels: dict[str, list[tuple[str, int]]] = {}
     refs: dict[str, list[dict[str, Any]]] = {}
     for segment in body:
         path = segment["path"]
         text = files[path]["masked"]
         for match in COMMAND.finditer(text, segment["start"], segment["end"]):
+            if (match.group("name") == "includegraphics" and _active_command(text, match.start())
+                    and not any(lo <= match.start() < hi for lo, hi in intervals.get(path, []))):
+                result["loose_graphics"].append(_location(files, path, match.start()))
             if match.group("name") not in {"label", "ref"} or not _active_command(text, match.start()):
                 continue
             label_ref_count += 1
@@ -334,3 +338,57 @@ def inspect_static_figures(scan: Mapping[str, Any]) -> dict[str, Any]:
         row["status"] == "located" for row in result["figures"]
     ) else "not_assessed"
     return result
+
+
+def planned_paper_figures(framework):
+    """Read figure IDs from the question's delivery map and per-question figure plans."""
+    ids = set()
+    column = None
+    for line in framework.splitlines():
+        if not line.lstrip().startswith("|"):
+            column = None
+            continue
+        cells = [_cell_value(cell) for cell in _cells(line)]
+        if cells == ["Figure ID", "本问用途", "论文位置"]:
+            column = 0
+        elif cells and cells[0] == "题目要求" and "图表" in cells:
+            column = cells.index("图表")
+        elif column is not None and len(cells) > column:
+            value = cells[column]
+            if not value or SEPARATOR.fullmatch(value):
+                continue
+            for token in re.split(r"[,，;；、]|<br\s*/?>", value):
+                token = token.strip()
+                if token and token.lower() not in {"none", "无", "-", "—"} and not re.match(
+                    r"^(?:表|table\b|tab[_-])", token, re.I
+                ):
+                    ids.add(token)
+    return ids
+
+
+def table_row_end(scan, path, offset):
+    """Return the end of the actual table row containing a registered anchor."""
+    if scan.get("carrier_format") == "docx":
+        paragraphs = scan["docx"]["paragraphs"]
+        row = next((p.get("table_row") for p in paragraphs if p["start"] <= offset < p["end"]), None)
+        if row is not None:
+            return max(p["end"] for p in paragraphs if p.get("table_row") == row)
+        return None
+    for segment in scan["segments"]:
+        if segment["path"] != path or not segment["in_document"] or not segment["start"] <= offset < segment["end"]:
+            continue
+        text = scan["files"][path]["masked"]
+        tables = {"tabular", "tabular*", "tabularx", "longtable"}
+        opened = []
+        for match in ENV.finditer(text, segment["start"], segment["end"]):
+            name = match["name"]
+            if name not in tables or not _active_command(text, match.start()):
+                continue
+            if match["kind"] == "begin":
+                opened.append((name, match.end()))
+            elif opened and opened[-1][0] == name:
+                _, start = opened.pop()
+                if start <= offset < match.start():
+                    row_break = re.search(r"\\\\|\\tabularnewline\b", text[offset:match.start()])
+                    return offset + row_break.start() if row_break else match.start()
+    return None

@@ -29,6 +29,7 @@ JOURNAL_RELATIVE_PATH = "state/.project_transaction.yaml"
 LOCK_RELATIVE_PATH = "state/.project_transaction.lock"
 JOURNAL_VERSION = 1
 ARCHIVE_JOURNAL_VERSION = 2
+WORKBOOK_JOURNAL_VERSION = 3
 HISTORY_ARCHIVE_VERSION = 1
 MAX_ARCHIVE_MANIFEST_BYTES = 8 * 1024 * 1024
 
@@ -303,6 +304,36 @@ def _remove_journal(root: Path) -> None:
         _fsync_directory(journal.parent)
 
 
+def _rollback_workbook(root: Path, journal: Mapping[str, Any], entries: list) -> dict[str, Any]:
+    """Restore both published artifacts when a prepared candidate loses its inputs."""
+    _verified_cleanup_files(root, entries)
+    if _live_generation(root) not in {journal["base_generation"], journal["target_generation"]}:
+        raise TransactionRecoveryError("cannot roll back a different project generation")
+    restore = []
+    for entry in entries:
+        target = _guarded_path(root, entry["path"])
+        current = sha256_file(target) if target.is_file() else None
+        if current == entry["old_sha256"] and target.exists() == entry["existed"]:
+            continue
+        if current != entry["new_sha256"]:
+            raise TransactionRecoveryError(f"cannot roll back changed target: {target}")
+        backup = _guarded_path(root, entry["backup"]) if entry["existed"] else None
+        if backup and (not backup.is_file() or sha256_file(backup) != entry["old_sha256"]):
+            raise TransactionRecoveryError(f"missing rollback source: {backup}")
+        restore.append((target, backup, current))
+    for target, backup, digest in reversed(restore):
+        if not target.is_file() or sha256_file(target) != digest:
+            raise TransactionRecoveryError(f"rollback target changed: {target}")
+        if backup:
+            os.replace(backup, target)
+        else:
+            target.unlink()
+        _fsync_directory(target.parent)
+    _cleanup_entry_files(root, entries)
+    _remove_journal(root)
+    return {"recovered": True, "status": "rolled_back", "base_generation": journal["base_generation"]}
+
+
 def _recover_project_transaction_locked(project_root: Path, *, explicit: bool = False) -> dict[str, Any]:
     """Roll a prepared transaction forward to its declared new hashes.
 
@@ -322,7 +353,13 @@ def _recover_project_transaction_locked(project_root: Path, *, explicit: bool = 
     if not isinstance(entries, list):
         raise TransactionRecoveryError("transaction journal entries must be a list")
     _validate_journal_cleanup_paths(root, journal, entries)
-    _verify_journal_archives(root, journal)
+    try:
+        _verify_journal_archives(root, journal)
+    except TransactionRecoveryError as exc:
+        if (status != "prepared" or journal.get("version") != WORKBOOK_JOURNAL_VERSION
+                or not isinstance(exc.__cause__, ReadSetConflictError)):
+            raise
+        return _rollback_workbook(root, journal, entries)
     _verified_cleanup_files(root, entries)
     if status == "committed":
         base_generation = journal.get("base_generation")
@@ -451,7 +488,7 @@ def load_state_for_update(
 def _stage_transaction_files(
     root: Path,
     transaction_id: str,
-    writes: Sequence[tuple[str, str]],
+    writes: Sequence[tuple[str, str | bytes]],
 ) -> tuple[list[dict[str, Any]], dict[str, Path]]:
     entries: list[dict[str, Any]] = []
     staged_map: dict[str, Path] = {}
@@ -470,7 +507,7 @@ def _stage_transaction_files(
             # Track before I/O: a failed write/copy may already have created a file,
             # but the caller receives entries only after this function returns.
             prepared_paths.extend((staged, backup))
-            _write_bytes_fsync(staged, content.encode("utf-8"))
+            _write_bytes_fsync(staged, content if isinstance(content, bytes) else content.encode("utf-8"))
             existed = target.is_file()
             old_sha = sha256_file(target) if existed else None
             if existed:
@@ -520,7 +557,7 @@ def _guarded_path(root: Path, relative: str) -> Path:
 def _prepare_read_set(
     root: Path,
     expected: Mapping[str, str | None],
-    writes: Sequence[tuple[str, str]],
+    writes: Sequence[tuple[str, str | bytes]],
 ) -> dict[str, str | None]:
     """Copy the caller's snapshot, requiring state and every companion write target."""
     if not isinstance(expected, Mapping):
@@ -860,7 +897,7 @@ def _historical_archive_reports(
 
 def _verify_journal_archives(root: Path, journal: Mapping[str, Any]) -> None:
     version = journal.get("version")
-    if type(version) is not int or version not in {JOURNAL_VERSION, ARCHIVE_JOURNAL_VERSION}:
+    if type(version) is not int or version not in {JOURNAL_VERSION, ARCHIVE_JOURNAL_VERSION, WORKBOOK_JOURNAL_VERSION}:
         raise TransactionRecoveryError("unsupported project transaction journal version")
     if version == JOURNAL_VERSION:
         if ("preserved_archives" in journal or "historical_archives" in journal
@@ -875,7 +912,7 @@ def _verify_journal_archives(root: Path, journal: Mapping[str, Any]) -> None:
     historical = journal.get("historical_archives", [])
     entries = journal.get("entries")
     if (not isinstance(references, list) or not isinstance(historical, list)
-            or not (references or historical) or not isinstance(entries, list)):
+            or (version == ARCHIVE_JOURNAL_VERSION and not (references or historical)) or not isinstance(entries, list)):
         raise TransactionRecoveryError("journal version 2 requires archive dependencies and entries")
     try:
         touched_paths = []
@@ -894,7 +931,11 @@ def _verify_journal_archives(root: Path, journal: Mapping[str, Any]) -> None:
             if (digest is not None and (not isinstance(digest, str)
                     or not re.fullmatch(r"[0-9a-f]{64}", digest))):
                 raise ProjectTransactionError(f"journal read-only identity has invalid SHA-256: {relative}")
-        _check_read_set(root, read_only)
+        if version == WORKBOOK_JOURNAL_VERSION:
+            if not read_only or not any(e["path"].endswith(".xlsx") for e in entries):
+                raise ProjectTransactionError("workbook journal requires candidate evidence and a workbook")
+        if version != WORKBOOK_JOURNAL_VERSION or journal.get("status") != "committed":
+            _check_read_set(root, read_only)
         _, reports = _preserved_archive_reports(
             root, references, journal["base_generation"], touched_paths,
         )
@@ -923,12 +964,12 @@ def commit_project_state(
     expected_file_hashes: Mapping[str, str | None] | None = None,
     preserved_archives: Sequence[Mapping[str, str]] = (),
     historical_archives: Sequence[Mapping[str, str]] = (),
-    writes_before_state: Sequence[tuple[str, str]] = (),
-    writes_after_state: Sequence[tuple[str, str]] = (),
+    writes_before_state: Sequence[tuple[str, str | bytes]] = (),
+    writes_after_state: Sequence[tuple[str, str | bytes]] = (),
     validators: Sequence[StagedValidator] = (),
     failure_hook: FailureHook | None = None,
 ) -> dict[str, Any]:
-    """Commit project state and optional companion text files as one recoverable transaction.
+    """Commit project state and optional companion files as one recoverable transaction.
 
     The state payload is serialized with generation ``expected_generation + 1`` before staging.
     Existing projects without a generation are treated as generation zero.
@@ -942,7 +983,7 @@ def commit_project_state(
     recovery still rolls forward using the existing journal, not the old read set.
     Archive dependencies require byte protection and persist externally bound
     current or historical archive references in journal v2 for recovery verification.
-    Transactions without archives continue using v1. The caller still owns the
+    Workbook promotions persist their read set in v3. The caller still owns the
     durable project-level history reference and migration/approval semantics.
     """
     root = Path(project_root).resolve()
@@ -951,6 +992,9 @@ def commit_project_state(
         raise ProjectTransactionError("archive dependencies must be lists or tuples")
     if (preserved_archives or historical_archives) and expected_file_hashes is None:
         raise ProjectTransactionError("archive dependencies require expected_file_hashes")
+    has_binary = any(isinstance(content, bytes) for _, content in (*writes_before_state, *writes_after_state))
+    if has_binary and expected_file_hashes is None:
+        raise ProjectTransactionError("workbook promotion requires expected_file_hashes")
     write_paths = [relative for relative, _ in [*writes_before_state, (STATE_RELATIVE_PATH, ""), *writes_after_state]]
     archive_refs, archive_reports = _preserved_archive_reports(
         root, preserved_archives, expected_generation, write_paths,
@@ -1028,7 +1072,7 @@ def commit_project_state(
             _check_staged_read_set(root, entries, read_set)
 
         journal = {
-            "version": ARCHIVE_JOURNAL_VERSION if archive_refs or historical_refs else JOURNAL_VERSION,
+            "version": WORKBOOK_JOURNAL_VERSION if has_binary else (ARCHIVE_JOURNAL_VERSION if archive_refs or historical_refs else JOURNAL_VERSION),
             "status": "prepared",
             "transaction_id": transaction_id,
             "base_generation": expected_generation,
@@ -1039,7 +1083,7 @@ def commit_project_state(
             journal["preserved_archives"] = archive_refs
         if historical_refs:
             journal["historical_archives"] = historical_refs
-        if archive_refs or historical_refs:
+        if has_binary or archive_refs or historical_refs:
             journal["read_only_file_hashes"] = {
                 relative: digest for relative, digest in read_set.items()
                 if relative not in write_paths
@@ -1049,7 +1093,7 @@ def commit_project_state(
         atomic_write_text(journal_path, yaml.safe_dump(journal, allow_unicode=True, sort_keys=False))
         journal_written = True
         _invoke_failure(failure_hook, "after_journal_prepared")
-        if archive_refs or historical_refs:
+        if has_binary or archive_refs or historical_refs:
             _verify_journal_archives(root, journal)
 
         for entry in entries:
@@ -1057,6 +1101,8 @@ def commit_project_state(
             target = _resolve_inside(root, relative)
             staged = _resolve_inside(root, str(entry["staged"]))
             _invoke_failure(failure_hook, f"before_replace:{relative}")
+            if has_binary:
+                _verify_journal_archives(root, journal)
             if read_set is not None:
                 _check_read_set(root, {relative: read_set[relative]})
                 if not staged.is_file() or sha256_file(staged) != entry["new_sha256"]:

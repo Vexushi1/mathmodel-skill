@@ -112,6 +112,16 @@ sources:
   - AGENTS.md
   - modules/05_writing/references/model_construction_solution_rationale_examples.md
   - modules/05_writing/references/model_solution_reasoning_examples.md
+  - templates/code/current/README.md
+  - templates/code/current/analysis_comparison.py
+  - templates/code/current/analysis_comparison_example.m
+  - templates/code/current/hsk_stage_run.m
+  - templates/code/current/preprocessing.py
+  - templates/code/current/q1_analysis.m
+  - templates/code/current/q1_analysis.py
+  - templates/code/current/q1_solver.m
+  - templates/code/current/q1_solver.py
+  - templates/code/current/stage_run.py
   - templates/code/starter/analysis_comparison.py
   - templates/code/starter/q1_analysis.py
   - templates/plot/python/figure_patterns.py
@@ -341,6 +351,7 @@ excluded:
   - scripts/claim_sources.py
   - scripts/claim_tex.py
   - scripts/claim_values.py
+  - scripts/paper_policy.py
   - scripts/claim_workbook.py
   - scripts/conformance_gate.py
   - scripts/conformance_source.py
@@ -404,9 +415,11 @@ excluded:
   - scripts/validate_template_manifest.py
   - scripts/validate_user_execution.py
   - templates/code/hsk_pipeline/__init__.py
+  - templates/code/hsk_pipeline/role_inputs.py
   - templates/code/hsk_pipeline/main_pipeline.py
   - templates/code/hsk_pipeline/result_io.py
   - templates/code/hsk_pipeline/workbook_validation.py
+  - templates/code/matlab/hsk_read_roles.m
   - templates/code/matlab/hsk_comparison_fit.m
   - templates/code/requirements.txt
   - templates/code/starter/classification.py

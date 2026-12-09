@@ -8,6 +8,7 @@ verified competition allowlists for official submissions.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import json
@@ -22,7 +23,8 @@ import yaml
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 if str(SKILL_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(SKILL_ROOT / "scripts"))
-from submission_requirements import current_analysis_artifacts, expand_required_allowlist, reproducibility_requirements
+from submission_requirements import (current_analysis_artifacts, expand_required_allowlist, reproducibility_requirements,
+                                     package_role_inputs, private_package_path)
 from safe_yaml import safe_load
 
 COMPETITION_PROFILES = SKILL_ROOT / "config" / "competition_profiles.yaml"
@@ -79,7 +81,7 @@ def _current_compiled_pdf(root: Path, state: Mapping[str, Any]) -> Path:
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else None)
     source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    if (pair == ("1.5.0", "enforce_selected_paper_claim_chain")
+    if (pair in PAPER.SELECTED_FORMATS
             and isinstance(source, Mapping) and source.get("format") == "latex"
             and isinstance(source.get("entrypoint"), str)):
         return (root / source["entrypoint"]).with_suffix(".pdf")
@@ -220,7 +222,7 @@ def validate_package(
     policy = framework.get('claim_consumption_policy') if isinstance(framework, Mapping) else None
     pair = ((policy.get('protocol_version'), policy.get('mode'))
             if isinstance(policy, Mapping) else None)
-    selected_policy = pair == ('1.5.0', 'enforce_selected_paper_claim_chain')
+    selected_policy = pair in PAPER.SELECTED_FORMATS or PAPER.current_project(state)
     paper_source = policy.get('paper_source') if isinstance(policy, Mapping) else None
     carrier_format = (paper_source.get('format')
                       if selected_policy and isinstance(paper_source, Mapping) else 'latex')
@@ -403,6 +405,18 @@ def validate_package(
                     issues.append(f"提交包文件不是当前项目版本: {relative}")
 
         archived_payload = set(names) - {MANIFEST_NAME}
+        if "state/.project_transaction.yaml" in archived_payload or any(private_package_path(name) for name in archived_payload):
+            issues.append("提交包夹带候选、事务文件或本地路径映射")
+        current_format = (state.get("project") or {}).get("evidence_format") == "2.0.0"
+        if current_format:
+            try:
+                roles, _, restricted = package_role_inputs(root, state, observe=observe)
+                if archived_payload & restricted:
+                    issues.append("ZIP 含未获分发许可的输入")
+                if kind == "reproducibility" and manifest.get("input_roles") != roles:
+                    issues.append("复现包输入角色与已核实的来源不符")
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                issues.append(str(exc))
         if archived_payload != set(declared_paths):
             undeclared = sorted(archived_payload - set(declared_paths))
             missing = sorted(set(declared_paths) - archived_payload)
@@ -495,6 +509,8 @@ def validate_package(
                 issues.extend(selection_issues)
                 for relative in sorted(archived_payload & excluded):
                     issues.append(f"复现包夹带当前State未启用的03B旧产物: {relative}")
+                if current_format and archived_payload - required:
+                    issues.append("复现包含未登记文件：" + "，".join(sorted(archived_payload - required)))
                 for relative in sorted(required - archived_payload):
                     issues.append(f"完整复现包缺少当前必需文件: {relative}")
             except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, yaml.YAMLError) as exc:

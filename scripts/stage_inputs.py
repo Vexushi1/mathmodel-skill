@@ -1,8 +1,10 @@
-"""Read-only input observations for the existing 1.1 stage identity contract."""
+"""Observe the actual files used by a stage and its accepted result."""
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import sys
 import re
+import importlib.util
 from typing import Any, Mapping
 
 from artifact_fingerprint import combined_hash, combined_hash_from_entries, sha256_file
@@ -61,6 +63,176 @@ def input_files(root: Path, declared: Any) -> list[Path]:
     return files
 
 
+# Load the delivered reader without importing the solver pipeline or changing sys.path.
+READER_SOURCE = "templates/code/hsk_pipeline/role_inputs.py"
+_reader_spec = importlib.util.spec_from_file_location(
+    "_hsk_role_reader", Path(__file__).resolve().parents[1] / READER_SOURCE)
+_reader = importlib.util.module_from_spec(_reader_spec)
+sys.modules[_reader_spec.name] = _reader
+_reader_spec.loader.exec_module(_reader)
+capture_roles, member_digest, validate_roles = _reader.capture_roles, _reader.member_digest, _reader.validate_roles
+
+
+def resolve_role_paths(root: Path, roles: list, state: Mapping[str, Any]) -> dict[str, str]:
+    """Resolve only the verifier's own project sources, in declared member order."""
+    validate_roles(roles)
+    sources = (state.get("data") or {}).get("sources") or []
+    prep = state.get("preprocessing") or {}
+    paths = {}
+    for spec in roles:
+        name, kind = spec["role"], spec["kind"]
+        if kind == "preprocessing_workbook":
+            if (prep.get("decision"), prep.get("status"), prep.get("quality_status")) != (
+                "project_level", "accepted", "passed"
+            ):
+                raise ValueError("the approved preprocessing workbook is not current")
+            paths[name] = prep.get("workbook") or "数据预处理/数据预处理结果.xlsx"
+            continue
+        matches = [s for s in sources if isinstance(s, Mapping) and s.get("name") == name]
+        if len(matches) != 1 or not isinstance(matches[0].get("path"), str):
+            raise ValueError(f"declare exactly one trusted data.sources path for role {name}")
+        paths[name] = matches[0]["path"]
+    return paths
+
+
+def declared_role_paths(root: Path, config: Mapping[str, Any], state: Mapping[str, Any]) -> list[str]:
+    if config.get("run_receipt_protocol_version") == "2.0.0":
+        return list(resolve_role_paths(root, config.get("input_roles"), state).values())
+    from execution_protocol import declared_input_paths
+    return declared_input_paths(config)
+
+
+def captured_input_paths(root: Path, config: Mapping[str, Any], state: Mapping[str, Any]) -> list[Path]:
+    return input_files(root, declared_role_paths(root, config, state))
+
+
+def _covered_identities(root: Path, state: Mapping[str, Any]) -> tuple[set, dict, dict]:
+    prep = state.get("preprocessing") or {}
+    members = prep.get("input_members") or []
+    byte_ids = {m["byte_sha256"] for m in members}
+    table_ids = {m["canonical_value_sha256"]: m["read_policy"] for m in members if m.get("canonical_value_sha256")}
+    observed = {}
+    old_paths = set(prep.get("covered_raw_sources") or []) - {m["path"] for m in members}
+    if old_paths:
+        for path in input_files(root, sorted(old_paths)):
+            digest = sha256_file(path)
+            byte_ids.add(digest)
+            observed[path.relative_to(root).as_posix()] = digest
+    if not byte_ids:
+        raise ValueError("independent auxiliary inputs need verified preprocessing source identities")
+    return byte_ids, table_ids, observed
+
+
+def _repeats_source(snapshot, member, covered):
+    byte_ids, table_ids, _ = covered
+    if member["byte_sha256"] in byte_ids or member.get("canonical_value_sha256") in table_ids:
+        return True
+    raw = snapshot.raw[member["role"]]
+    for expected, policy in table_ids.items():
+        if policy["format"] == "xlsx" and not raw.startswith(b"PK"):
+            continue
+        try:
+            _, table = _reader.read_table(raw, policy)
+        except (ValueError, UnicodeError, OSError):
+            continue
+        if table.get("canonical_value_sha256") == expected:
+            return True
+    return False
+
+
+def observe_role_inputs(root: Path, config: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, Any]:
+    root = root.resolve()
+    roles = config.get("input_roles")
+    paths = resolve_role_paths(root, roles, state)
+    stage = config.get("stage")
+    project_input = (state.get("preprocessing") or {}).get("decision") == "project_level" and stage != "preprocessing"
+    kinds = {role["kind"] for role in roles}
+    if (project_input and ("preprocessing_workbook" not in kinds or "raw" in kinds)
+            or not project_input and "preprocessing_workbook" in kinds
+            or kinds == {"auxiliary"} or stage == "preprocessing" and kinds != {"raw"}):
+        raise ValueError("input roles differ from the approved preprocessing decision and stage")
+    try:
+        files = input_files(root, list(paths.values()))
+    except InputUnavailableError as exc:
+        # A missing base must not hide a separately observable change in an auxiliary.
+        available = {p.relative_to(root).as_posix() for p in exc.paths}
+        aux = [spec for spec in roles if spec["kind"] == "auxiliary"]
+        observed = {p.relative_to(root).as_posix(): sha256_file(p) for p in exc.paths}
+        evidence = {"paths": list(observed), "issues": [], "observed_sources": {"project": observed, "skill": {}}}
+        if aux and all(paths[s["role"]] in available for s in aux):
+            part = capture_roles(aux, {s["role"]: root / paths[s["role"]] for s in aux})
+            evidence.update(auxiliary_data_sha256=part.auxiliary_data_sha256,
+                            semantic_auxiliary_data_sha256=member_digest(part.trusted_members, semantic=True))
+        base = [spec for spec in roles if spec["kind"] != "auxiliary"]
+        if base and all(paths[s["role"]] in available for s in base):
+            part = capture_roles(base, {s["role"]: root / paths[s["role"]] for s in base})
+            evidence.update(data_sha256=part.data_sha256,
+                            semantic_data_sha256=member_digest(part.trusted_members, semantic=True))
+        exc.observation = evidence
+        raise
+    snapshot = capture_roles(roles, dict(zip(paths, files)))
+    issues = []
+    base, aux = [], []
+    covered = _covered_identities(root, state) if project_input and "auxiliary" in kinds else None
+    for member in snapshot.trusted_members:
+        member["path"] = paths[member["role"]]
+        if member["kind"] == "preprocessing_workbook":
+            expected = str((state["preprocessing"]).get("workbook_sha256") or "").lower()
+            if member["byte_sha256"] != expected:
+                issues.append("accepted preprocessing workbook bytes have changed")
+        if member["kind"] == "auxiliary":
+            aux.append(member)
+            if covered and _repeats_source(snapshot, member, covered):
+                issues.append("auxiliary role repeats a covered preprocessing source")
+        else:
+            base.append(member)
+    snapshot.verify_current()
+    observed = {m["path"]: m["byte_sha256"] for m in snapshot.trusted_members}
+    if covered:
+        observed.update(covered[2])
+    result = {"input_members": snapshot.input_members, "trusted_members": snapshot.trusted_members,
+              "paths": list(observed), "data_sha256": snapshot.data_sha256,
+              "semantic_data_sha256": member_digest(base, semantic=True), "issues": issues,
+              "observed_sources": {"project": observed, "skill": {}}}
+    if aux:
+        result.update(auxiliary_data_paths=[m["path"] for m in aux],
+                      auxiliary_data_sha256=snapshot.auxiliary_data_sha256,
+                      semantic_auxiliary_data_sha256=member_digest(aux, semantic=True))
+    return result
+
+
+def accepted_receipt_observation(trusted_members: list, observed: Mapping[str, Any]) -> dict[str, Any]:
+    """Bind the original receipt bytes after verifying today's files under the accepted read policy."""
+    if not isinstance(trusted_members, list) or not trusted_members or not all(isinstance(m, Mapping) for m in trusted_members):
+        raise ValueError("缺少已验收的输入角色记录")
+    if member_digest(trusted_members, semantic=True) != member_digest(observed["trusted_members"], semantic=True):
+        raise ValueError("当前输入的角色、读取范围或内容与已验收记录不符")
+    base = [m for m in trusted_members if m["kind"] != "auxiliary"]
+    auxiliary = [m for m in trusted_members if m["kind"] == "auxiliary"]
+    return {
+        "input_members": [dict(current, byte_sha256=original["byte_sha256"])
+                          for current, original in zip(observed["input_members"], trusted_members)],
+        "data_sha256": member_digest(base),
+        "auxiliary_data_sha256": member_digest(auxiliary) if auxiliary else None,
+    }
+
+
+def reobserve_accepted_roles(root: Path, trusted_members: list, state: Mapping[str, Any], *, stage=None) -> dict[str, Any]:
+    if not isinstance(trusted_members, list) or not trusted_members:
+        raise ValueError("accepted input members are missing")
+    if stage is None:
+        stage = "primary" if any(m["kind"] == "preprocessing_workbook" for m in trusted_members) else (
+            "preprocessing" if (state.get("preprocessing") or {}).get("decision") == "project_level" else "primary")
+    roles = [dict(m["read_policy"], **{k: m[k] for k in ("acquisition", "distributable") if k in m})
+             for m in trusted_members]
+    result = observe_role_inputs(root, {"input_roles": roles, "stage": stage}, state)
+    for kind, key, label in ((False, "semantic_data_sha256", "base"), (True, "semantic_auxiliary_data_sha256", "auxiliary")):
+        members = [m for m in trusted_members if (m["kind"] == "auxiliary") == kind]
+        if members and member_digest(members, semantic=True) != result[key]:
+            result["issues"].append(f"previously accepted {label} input differs in role, scope or content")
+    return result
+
+
 def observe_preprocessing_inputs(root: Path, config: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
     """Observe 1.0 raw inputs once; historical single-file and combined identities are valid."""
     root = root.resolve()
@@ -76,6 +248,8 @@ def observe_preprocessing_inputs(root: Path, config: Mapping[str, Any]) -> tuple
 def observe_inputs(root: Path, config: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, Any]:
     """Return current input bytes and issues, never replacing delivered hashes."""
     root = root.resolve()
+    if config.get("run_receipt_protocol_version") == "2.0.0":
+        return observe_role_inputs(root, config, state)
     configuration_issues = auxiliary_config_issues(config)
     if configuration_issues:
         raise ValueError("; ".join(configuration_issues))

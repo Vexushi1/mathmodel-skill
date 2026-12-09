@@ -9,12 +9,12 @@ import json
 import re
 from typing import Any, Mapping
 
-from execution_scale import SCALE_RECEIPT_VERSION
+from execution_scale import CURRENT_RECEIPT_VERSION, SCALE_RECEIPT_VERSION
 
 PQS_RECEIPT_VERSION = "1.3.0"
 PQS_PROTOCOL_VERSION = "1.1.0"
 PQS_DIGEST_FIELD = "primary_quality_spec_sha256"
-SOURCE_RECEIPT_VERSIONS = frozenset({"1.1.0", "1.2.0", PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION})
+SOURCE_RECEIPT_VERSIONS = frozenset({"1.1.0", "1.2.0", PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION, CURRENT_RECEIPT_VERSION})
 AUXILIARY_RECEIPT_VERSION = "1.2.0"
 AUXILIARY_FIELDS = ("auxiliary_data_paths", "auxiliary_data_sha256")
 COMPARISON_PROTOCOL_VERSION = "1.0.0"
@@ -25,8 +25,59 @@ ORDINARY_VERSION = "ordinary_experiment_protocol_version"
 ORDINARY_ROWS = "ordinary_experiments"
 
 
+def current_config(config: Mapping[str, Any]) -> bool:
+    return config.get("run_receipt_protocol_version") == CURRENT_RECEIPT_VERSION
+
+
+def current_project(state: Mapping[str, Any]) -> bool:
+    return (state.get("project") or {}).get("evidence_format") == CURRENT_RECEIPT_VERSION
+
+
+def current_format_issues(config: Mapping[str, Any], state: Mapping[str, Any], *, receipt=False) -> list[str]:
+    field = "run_receipt_version" if receipt else "run_receipt_protocol_version"
+    if config.get(field) != CURRENT_RECEIPT_VERSION:
+        return [f"项目已登记 {CURRENT_RECEIPT_VERSION}，缺少或不匹配 {field}"] if current_project(state) else []
+    forbidden = {ORDINARY_VERSION, COMPARISON_FIELDS[0], "primary_quality_protocol_version",
+                 "data_paths", "auxiliary_data_paths", "data_identity_mode"}
+    if not receipt:
+        forbidden.update({"data_sha256", "auxiliary_data_sha256"})
+    return [f"{field}={CURRENT_RECEIPT_VERSION} 不接受 {name}" for name in sorted(forbidden.intersection(config))]
+
+
+def role_receipt_issues(receipt: Mapping[str, Any], observation: Mapping[str, Any]) -> list[str]:
+    members = receipt.get("input_members")
+    if isinstance(members, str):
+        try:
+            members = json.loads(members)
+        except ValueError:
+            members = None
+    issues = []
+    names_valid = isinstance(members, list) and bool(members) and all(
+        isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"] not in ("", ".", "..")
+        and not re.search(r"[\\/:\x00-\x1f]", m["name"]) for m in members)
+    def identities(records):
+        return json.dumps([{k: v for k, v in m.items() if k != "name"} for m in records],
+                          sort_keys=True, ensure_ascii=False, allow_nan=False)
+    if not names_valid or identities(members) != identities(observation.get("input_members") or []):
+        issues.append("RUN_RECEIPT.input_members 与本次逐角色读取的文件不一致")
+    for field in ("data_sha256", "auxiliary_data_sha256"):
+        expected = observation.get(field) or None
+        returned = receipt.get(field) or None
+        if expected != returned or (field == "data_sha256" and not expected):
+            issues.append(f"RUN_RECEIPT.{field} 与阶段实读输入不一致")
+    return issues
+
+
 def ordinary_protocol_issues(config: Mapping[str, Any], *, required=False, receipt=None) -> list[str]:
     """The source declares the plan; a workbook can only echo its protocol marker."""
+    if current_config(config):
+        issues = []
+        if required or ORDINARY_ROWS in config:
+            if config.get("stage") != "analysis" or not config.get(ORDINARY_ROWS):
+                issues.append("已批准普通深化实验缺少交付阶段的 ordinary_experiments")
+        if receipt is not None and ORDINARY_ROWS in receipt:
+            issues.append("RUN_RECEIPT 不得重新声明 ordinary_experiments")
+        return issues
     fields = (ORDINARY_VERSION, ORDINARY_ROWS)
     if not (required or any(k in config for k in fields)
             or (receipt is not None and any(k in receipt for k in fields))):
@@ -52,9 +103,9 @@ def comparison_config_issues(config: Mapping[str, Any], *, required: bool = Fals
     issues = []
     if config.get("stage") != "analysis":
         issues.append("analysis comparison fields only support the analysis stage")
-    if config.get("run_receipt_protocol_version") not in ("1.1.0", "1.2.0"):
+    if not current_config(config) and config.get("run_receipt_protocol_version") not in ("1.1.0", "1.2.0"):
         issues.append("analysis comparison requires RUN_RECEIPT 1.1.0/1.2.0")
-    if config.get(COMPARISON_FIELDS[0]) != COMPARISON_PROTOCOL_VERSION:
+    if not current_config(config) and config.get(COMPARISON_FIELDS[0]) != COMPARISON_PROTOCOL_VERSION:
         issues.append("analysis_comparison_protocol_version must be 1.0.0")
     digest = config.get(COMPARISON_FIELDS[1])
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
@@ -70,7 +121,7 @@ def comparison_receipt_issues(receipt: Mapping[str, Any], config: Mapping[str, A
     issues = comparison_config_issues(config, required=True)
     if receipt.get("stage") != "analysis" or not is_source_receipt(receipt.get("run_receipt_version")):
         issues.append("analysis comparison receipt must retain analysis RUN_RECEIPT 1.1.0/1.2.0")
-    for field in COMPARISON_FIELDS:
+    for field in (COMPARISON_FIELDS[1:] if current_config(config) else COMPARISON_FIELDS):
         expected, actual = config.get(field), receipt.get(field)
         if not isinstance(expected, str) or not isinstance(actual, str) or (
                 expected.lower() != actual.lower() if field.endswith("sha256") else expected != actual):
@@ -81,6 +132,12 @@ def comparison_receipt_issues(receipt: Mapping[str, Any], config: Mapping[str, A
 def primary_quality_config_issues(config: Mapping[str, Any], *, required: bool = False) -> list[str]:
     """Enforce the primary-only, backward-incompatible receipt boundary when opted in."""
     receipt_version = config.get("run_receipt_protocol_version")
+    if current_config(config):
+        if not required and PQS_DIGEST_FIELD not in config:
+            return []
+        if config.get("stage") == "primary" and re.fullmatch(r"[a-fA-F0-9]{64}", str(config.get(PQS_DIGEST_FIELD, ""))):
+            return []
+        return [f"已批准主求解质量规格缺少有效的 {PQS_DIGEST_FIELD}"]
     quality_version = config.get("primary_quality_protocol_version")
     if (not required and receipt_version != PQS_RECEIPT_VERSION
             and quality_version != PQS_PROTOCOL_VERSION and PQS_DIGEST_FIELD not in config):
@@ -103,6 +160,13 @@ def primary_quality_config_issues(config: Mapping[str, Any], *, required: bool =
 def primary_quality_receipt_issues(receipt: Mapping[str, Any], config: Mapping[str, Any], *,
                                    required: bool = False) -> list[str]:
     """Verify the selected PQS receipt echoes the delivered identity."""
+    if current_config(config):
+        if not required and PQS_DIGEST_FIELD not in config and PQS_DIGEST_FIELD not in receipt:
+            return []
+        issues = primary_quality_config_issues(config, required=True)
+        if not receipt.get(PQS_DIGEST_FIELD) or receipt.get(PQS_DIGEST_FIELD) != config.get(PQS_DIGEST_FIELD):
+            issues.append(f"RUN_RECEIPT.{PQS_DIGEST_FIELD} 与已批准主求解质量规格不一致")
+        return issues
     if (not required and config.get("run_receipt_protocol_version") != PQS_RECEIPT_VERSION
             and config.get("primary_quality_protocol_version") != PQS_PROTOCOL_VERSION
             and PQS_DIGEST_FIELD not in config
@@ -140,6 +204,8 @@ def is_source_receipt(value: Any) -> bool:
 
 def auxiliary_config_issues(config: Mapping[str, Any]) -> list[str]:
     """Fail closed on partial or unsupported auxiliary-input declarations."""
+    if current_config(config):
+        return []
     present = [field in config for field in AUXILIARY_FIELDS]
     modern_auxiliary = config.get("run_receipt_protocol_version") == AUXILIARY_RECEIPT_VERSION
     if not modern_auxiliary:
@@ -175,6 +241,8 @@ def declared_input_paths(config: Mapping[str, Any]) -> list[str]:
 
 def auxiliary_receipt_issues(receipt: Mapping[str, Any], config: Mapping[str, Any]) -> list[str]:
     """Bind scalar workbook receipt fields to the delivered auxiliary input spec."""
+    if current_config(config):
+        return []  # role_receipt_issues verifies actual auxiliary members.
     issues = auxiliary_config_issues(config)
     auxiliary = config.get("run_receipt_protocol_version") == AUXILIARY_RECEIPT_VERSION
     if not auxiliary:

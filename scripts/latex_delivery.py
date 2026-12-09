@@ -9,6 +9,7 @@ actual compilation log.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import hashlib
 import json
 import os
@@ -697,6 +698,8 @@ def _claim_policy(project: Path) -> Mapping[str, Any] | None:
     state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
     if not isinstance(state, Mapping):
         raise ValueError("project State is malformed; cannot select LaTeX proof version")
+    if issue := PAPER.current_issue(state, required=True):
+        raise ValueError(issue)
     framework = state.get("paper_framework")
     if framework is None:
         return None
@@ -715,7 +718,7 @@ def _selected_latex_main(project: Path) -> Path:
     policy = _claim_policy(project)
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else None)
-    if pair != ("1.5.0", "enforce_selected_paper_claim_chain"):
+    if pair not in PAPER.SELECTED_FORMATS:
         return (project / "final_latex/main.tex").resolve()
     source = policy.get("paper_source")
     if not isinstance(source, Mapping) or source.get("format") != "latex":
@@ -738,7 +741,7 @@ def _v5_policy_declared(main: Path) -> bool:
     pair = (policy.get("protocol_version"), policy.get("mode"))
     legacy = (policy.get("protocol_version") in {"1.3.0", "1.4.0"} or
               policy.get("mode") == "enforce_latex_text_and_figure_chain")
-    selected = pair == ("1.5.0", "enforce_selected_paper_claim_chain")
+    selected = pair in PAPER.SELECTED_FORMATS
     if selected:
         source = policy.get("paper_source")
         return isinstance(source, Mapping) and source.get("format") == "latex"
@@ -753,15 +756,15 @@ def _v5_live_figure_options(main: Path, report: Mapping[str, Any] | None = None)
     policy = _claim_policy(project_root)
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else None)
-    selected = pair == ("1.5.0", "enforce_selected_paper_claim_chain")
+    selected = pair in PAPER.SELECTED_FORMATS
     if selected:
         from claim_consumption import formal_paper_gate
         gate = formal_paper_gate(project_root)
     else:
         gate = formal_figure_gate(project_root, tex_main=main)
-    expected_mode = ("enforce_selected_paper_claim_chain" if selected
+    expected_mode = (pair[1] if selected
                      else "enforce_latex_text_and_figure_chain")
-    expected_versions = {"1.5.0"} if selected else {"1.3.0", "1.4.0"}
+    expected_versions = {pair[0]} if selected else {"1.3.0", "1.4.0"}
     if (gate.get("status") != "passed"
             or gate.get("carrier_format", "latex") != "latex"
             or gate.get("policy_protocol_version") not in expected_versions

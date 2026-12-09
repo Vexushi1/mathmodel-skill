@@ -1,7 +1,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://example.local/hsk/project_state.schema.yaml
 title: HSK 数学建模项目状态
-version: 8.16.0
+version: 8.17.0
 type: object
 additionalProperties: false
 required: [project, requirements, decisions, subproblems, variables, paper_framework, artifacts, risks, next_gate]
@@ -645,11 +645,26 @@ $defs:
       plot_script: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       figure_bundle: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       framework: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+  accepted_input_members:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [role, kind, path, byte_sha256, read_policy]
+      properties:
+        role: {type: string, minLength: 1}
+        kind: {enum: [raw, auxiliary, preprocessing_workbook]}
+        path: {type: string, minLength: 1}
+        byte_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        canonical_value_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        read_policy: {type: object}
   solver_stage_execution:
     type: object
     additionalProperties: false
     properties:
       bundle_sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+      input_members: {$ref: '#/$defs/accepted_input_members'}
+      delivery_auxiliary_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
       conformance_delivery: {$ref: '#/$defs/conformance_delivery'}
       conformance_acceptance: {$ref: '#/$defs/conformance_acceptance'}
       validated_bundle_sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
@@ -1156,12 +1171,12 @@ $defs:
         items:
           $ref: '#/$defs/claim_record'
   claim_consumption_policy:
-    description: B2显式消费观察、陈旧传播或选定论文载体的文本与Figure链有限门；实际消费边仍为paper_fragments.depends_on。
+    description: 选定论文入口，按片段核对主张和图表来源。
     type: object
     additionalProperties: false
-    required: [protocol_version, mode, required_consumptions]
+    required: [protocol_version, required_consumptions]
     properties:
-      protocol_version: {enum: [1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0]}
+      protocol_version: {enum: [1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0]}
       mode: {enum: [observe, propagate, enforce_latex_text, enforce_latex_text_and_figure_chain, enforce_selected_paper_claim_chain]}
       paper_source:
         description: 1.5.0项目显式选择的唯一论文载体与入口。
@@ -1245,6 +1260,10 @@ $defs:
                     maxItems: 64
                     uniqueItems: true
                     items: {type: string, minLength: 1, maxLength: 4096, pattern: '^(?=.*\S)[^\x00-\x1f\x7f-\x9f]+$'}
+    allOf:
+    - if: {properties: {protocol_version: {const: 2.0.0}}}
+      then: {not: {required: [mode]}}
+      else: {required: [mode]}
     oneOf:
     - properties:
         protocol_version: {const: 1.0.0}
@@ -1286,6 +1305,12 @@ $defs:
         mode: {const: enforce_selected_paper_claim_chain}
         figure_bindings:
           minItems: 1
+          items:
+            required: [carrier_locator, source_bindings]
+    - required: [paper_source]
+      properties:
+        protocol_version: {const: 2.0.0}
+        figure_bindings:
           items:
             required: [carrier_locator, source_bindings]
   numeric_metric_entry:
@@ -1522,6 +1547,7 @@ properties:
     required: [competition, problem, current_phase]
     properties:
       competition: {type: string, minLength: 1}
+      evidence_format: {const: 2.0.0}
       problem: {type: string, minLength: 1}
       current_phase:
         type: string
@@ -1612,6 +1638,8 @@ properties:
       downstream_data_source: {$ref: '#/$defs/preprocessing_source_mode'}
       code: {type: string}
       workbook: {type: string}
+      bundle_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+      input_members: {$ref: '#/$defs/accepted_input_members'}
       code_sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       workbook_sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
       quality_status: {type: string, enum: [not_applicable, pending, passed, failed]}

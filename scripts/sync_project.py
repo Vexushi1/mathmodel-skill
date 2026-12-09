@@ -2,6 +2,7 @@
 """Synchronize project artifacts without promoting preprocessing, solve, or analysis decisions."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 from copy import deepcopy
 import hashlib
@@ -33,7 +34,7 @@ import stage_code as STAGE_CODE  # noqa: E402
 import execution_provenance as EXECUTION_PROVENANCE  # noqa: E402
 import conformance_gate as CONFORMANCE  # noqa: E402
 import analysis_comparison_gate as COMPARISON  # noqa: E402
-from execution_protocol import declared_input_paths
+from stage_inputs import declared_role_paths
 DEFAULT_SCHEMA_PATH = SKILL_ROOT / "core" / "workbook_schema.yaml"
 DEFAULT_OUTPUT_CONTRACT_PATH = SKILL_ROOT / "core" / "output_contract.yaml"
 PHASE_SCOPE = {
@@ -847,8 +848,7 @@ def _latex_artifact_paths(root: Path, state: Mapping[str, Any]) -> tuple[Path, P
     paper_source = policy.get("paper_source") if isinstance(policy, Mapping) else None
     selected = (paper_source.get("entrypoint")
                 if (isinstance(policy, Mapping)
-                    and (policy.get("protocol_version"), policy.get("mode"))
-                    == ("1.5.0", "enforce_selected_paper_claim_chain")
+                    and (policy.get("protocol_version"), policy.get("mode")) in PAPER.SELECTED_FORMATS
                     and isinstance(paper_source, Mapping)
                     and paper_source.get("format") == "latex") else None)
     source = root / str(selected or artifacts.get("latex_source") or "final_latex/main.tex")
@@ -869,8 +869,7 @@ def _compile_artifact_issues(root: Path, state: Mapping[str, Any]) -> list[str]:
     policy = ((state.get("paper_framework") or {}).get("claim_consumption_policy") or {})
     paper_source = policy.get("paper_source") or {}
     selected_latex = (
-        (policy.get("protocol_version"), policy.get("mode"))
-        == ("1.5.0", "enforce_selected_paper_claim_chain")
+        (policy.get("protocol_version"), policy.get("mode")) in PAPER.SELECTED_FORMATS
         and paper_source.get("format") == "latex"
     )
     if (selected_latex and isinstance(declared_pdf, str)
@@ -909,7 +908,7 @@ def _docx_issues(root: Path, state: Mapping[str, Any]) -> list[str]:
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else (None, None))
     selected = (paper_source.get("entrypoint")
-                if (pair == ("1.5.0", "enforce_selected_paper_claim_chain")
+                if (pair in PAPER.SELECTED_FORMATS
                     and isinstance(paper_source, Mapping)
                     and paper_source.get("format") == "docx") else None)
     if isinstance(selected, str):
@@ -1081,8 +1080,15 @@ def _scope_artifact_issues(
     output_contract: Mapping[str, Any],
     *,
     warnings: list[str] | None = None,
+    paper_gate: Mapping[str, Any] | None = None,
 ) -> list[str]:
     required = set(stage_requirements(scope, output_contract, state))
+    if (paper_gate and paper_gate.get("status") == "passed"
+            and paper_gate.get("policy_protocol_version") == PAPER.CURRENT_FORMAT):
+        if not paper_gate["figure_image_paths"]:
+            required.discard("approved_figures")
+        if not PAPER.has_preprocessing_figure(state):
+            required.difference_update({"preprocessing_matlab_script", "preprocessing_python_plot_script"})
     issues = _formal_state_issues(required, state)
     issues.extend(_preprocessing_artifact_issues(root, required, state))
     if required.intersection({"python_code", "primary_code"}) and not all(snapshot.get("primary_code") for snapshot in snapshots.values()):
@@ -1204,7 +1210,7 @@ def _capture_sync_question_sources(
                 except STAGE_CODE.StageCodeError:
                     pass
         try:
-            declared_inputs = declared_input_paths(config)
+            declared_inputs = declared_role_paths(root, config, state or {})
         except ValueError:
             declared_inputs = []  # Snapshot observation reports the invalid shape; no current qualification.
         for relative_input in declared_inputs:
@@ -1595,8 +1601,10 @@ def synchronize(
                              if isinstance(selected_policy, Mapping) else None)
     selected_paper_format = (selected_paper_source.get("format")
                              if isinstance(selected_paper_source, Mapping) else None)
-    selected_carrier_policy = selected_pair == (
-        "1.5.0", "enforce_selected_paper_claim_chain")
+    selected_carrier_policy = selected_pair in PAPER.SELECTED_FORMATS
+    if issue := PAPER.current_issue(state, required=explicit_delivery_scope and scope in {"docx", "latex", "submission"}):
+        policy_error = True
+        issues.append(issue)
     selected_scope_mismatch = bool(
         selected_carrier_policy and scope in {"docx", "latex"}
         and selected_paper_format in {"docx", "latex"}
@@ -1614,7 +1622,7 @@ def synchronize(
     )
     claim_text_gate_requested = (
         formal_scope_policy_present and isinstance(selected_policy, Mapping)
-        and (selected_policy.get("protocol_version") in {"1.2.0", "1.3.0", "1.4.0", "1.5.0"}
+        and (selected_policy.get("protocol_version") in {"1.2.0", "1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
              or selected_policy.get("mode") in {"enforce_latex_text", "enforce_latex_text_and_figure_chain",
                                                 "enforce_selected_paper_claim_chain"})
         and ((selected_carrier_policy and scope in {"docx", "latex", "submission"})
@@ -1622,7 +1630,7 @@ def synchronize(
     )
     figure_policy_requested = (
         claim_text_gate_requested and isinstance(selected_policy, Mapping)
-        and (selected_policy.get("protocol_version") in {"1.3.0", "1.4.0", "1.5.0"}
+        and (selected_policy.get("protocol_version") in {"1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
              or selected_policy.get("mode") in {"enforce_latex_text_and_figure_chain",
                                                 "enforce_selected_paper_claim_chain"})
     )
@@ -1641,11 +1649,11 @@ def synchronize(
         else:
             policy = initial_framework["claim_consumption_policy"]
             claim_projection_write = True
-            claim_propagate = (policy["protocol_version"], policy["mode"]) in {
+            claim_propagate = PAPER.policy_pair(policy) in {
                 ("1.1.0", "propagate"), ("1.2.0", "enforce_latex_text"),
                 ("1.3.0", "enforce_latex_text_and_figure_chain"),
                 ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                ("1.5.0", "enforce_selected_paper_claim_chain"),
+                ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
             }
             try:
                 if not framework_path.is_file():
@@ -1661,9 +1669,9 @@ def synchronize(
                 CLAIM_CONSUMPTION._check_projection(initial_framework, claim_framework_text)
                 if claim_propagate:
                     structured_rejection = (
-                        (policy["protocol_version"], policy["mode"]) in {
+                        PAPER.policy_pair(policy) in {
                             ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                            ("1.5.0", "enforce_selected_paper_claim_chain"),
+                            ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
                         }
                     )
                     claim_ids, claim_rejection_events = _current_claim_actions(
@@ -1971,6 +1979,7 @@ def synchronize(
     if explicit_delivery_scope and not (claim_policy_present and policy_error):
         issues.extend(_scope_artifact_issues(
             root, scope, transition_state, target_snapshots, output_contract, warnings=warnings,
+            paper_gate=claim_text_gate,
         ))
 
     claim_report_only = bool(

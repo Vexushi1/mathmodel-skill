@@ -130,10 +130,7 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             {"path": path, "sha256": sha256(self.root / path)}
             for path in project_paths
         ]
-        gate_spec = self.c1_contract["gate_authorities"][gate]
-        authority_paths = set(self.c1_contract["required_authority_paths"])
-        authority_paths.update(gate_spec["required_paths"])
-        authority_paths.update(gate_spec.get("latex_required_paths", []))
+        authority_paths = set(REVIEW.authority_paths(self.c1_contract, gate, "latex"))
         authority_paths.add("core/review_receipt_consumption_contract.yaml")
         authorities = [
             {"path": path, "sha256": sha256(ROOT / path)}
@@ -186,9 +183,8 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             "scripts/safe_yaml.py",
         }
         paths.update(self.c1_contract["required_authority_paths"])
-        for spec in self.c1_contract["gate_authorities"].values():
-            paths.update(spec.get("required_paths", []))
-            paths.update(spec.get("latex_required_paths", []))
+        for gate in self.c1_contract["gate_authorities"]:
+            paths.update(REVIEW.authority_paths(self.c1_contract, gate, "latex"))
         for relative in sorted(paths):
             destination = skill / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -197,7 +193,7 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
 
     def test_optional_policy_is_closed_and_legacy_state_is_unchanged(self) -> None:
         schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(schema["version"], "8.16.0")
+        self.assertEqual(schema["version"], "8.17.0")
         policy_schema = schema["$defs"]["review_receipt_policy"]
         self.assertEqual(self.inspect("model_challenge")["status"], "not_assessed")
         good = self.activate("model_challenge")

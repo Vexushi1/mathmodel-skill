@@ -1009,8 +1009,8 @@ def check_contracts(errors: list[str]) -> None:
 def check_project_state_and_framework(errors: list[str]) -> None:
     schema = load_structured(ROOT / "core/project_state.schema.yaml")
     Draft202012Validator.check_schema(schema)
-    if schema.get("version") != "8.16.0":
-        errors.append("v10.18 analysis comparisons require independent schema 8.16.0")
+    if schema.get("version") != "8.17.0":
+        errors.append("v10.18 analysis comparisons require independent schema 8.17.0")
     policy = schema.get("$defs", {}).get("claim_consumption_policy", {})
     if policy.get("oneOf", [])[:3] != [
             {"properties": {"protocol_version": {"const": "1.0.0"}, "mode": {"const": "observe"},
@@ -1021,7 +1021,7 @@ def check_project_state_and_framework(errors: list[str]) -> None:
                             "figure_bindings": {"items": {"required": ["latex_label"]}}}},
     ]:
         errors.append("formal Figure policy must preserve the exact 1.0/1.1/1.2 predecessor pairs")
-    if policy.get("oneOf", [])[-1:] != [{
+    if policy.get("oneOf", [])[5:6] != [{
         "required": ["paper_source", "figure_bindings"],
         "properties": {
             "protocol_version": {"const": "1.5.0"},

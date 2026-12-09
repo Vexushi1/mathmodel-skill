@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Mapping
 
-from execution_protocol import PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION, is_source_receipt
+from execution_protocol import CURRENT_RECEIPT_VERSION, current_config, current_format_issues, current_project, PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION, is_source_receipt
 import artifact_identity as ARTIFACT_IDENTITY
 import artifact_fingerprint as ARTIFACT_FINGERPRINT
 
@@ -180,7 +180,7 @@ def _workbook_config(path: Path | bytes) -> tuple[dict[str, Any], list[str]]:
                     issues.append(f"accepted workbook has malformed JSON path list: {key}")
             mapping[key] = value
         version = mapping.get("run_receipt_version")
-        if version in (PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION):
+        if version in (PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION, CURRENT_RECEIPT_VERSION):
             mapping.setdefault("run_receipt_protocol_version", version)
         return mapping, issues
     finally:
@@ -229,6 +229,17 @@ def approved_primary_quality_issues(
         return [f"approved primary quality cannot be rechecked: {exc}"]
 
 
+def _accepted_role_identity(root, state, entry, stage):
+    from stage_inputs import reobserve_accepted_roles
+
+    selection = (entry.get("solver_execution") or {}).get(stage) or {}
+    members = selection.get("input_members")
+    if not members:
+        return None, [f"{stage} 缺少已验收的输入角色实读基准"], []
+    observation = reobserve_accepted_roles(root, members, state, stage=stage)
+    return observation.get("semantic_data_sha256"), observation["issues"], []
+
+
 def accepted_workbook_data_identity(
     root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], stage: str,
     workbook_path: Path | None = None,
@@ -246,6 +257,10 @@ def accepted_workbook_data_identity(
         config, config_issues = _workbook_config(path)
     except (OSError, ValueError, TypeError, KeyError, IndexError, zipfile.BadZipFile) as exc:
         return None, [f"accepted workbook receipt cannot be read: {exc}"], []
+    if current_project(state):
+        config_issues.extend(current_format_issues(config, state, receipt=True))
+        if config_issues:
+            return None, config_issues, []
     if config_issues:
         if "no RUN_CONFIG/RUN_RECEIPT sheet" in "; ".join(config_issues):
             return None, [], [f"{stage} legacy workbook has no machine-readable run configuration"]
@@ -255,6 +270,8 @@ def accepted_workbook_data_identity(
     if not is_source_receipt(config.get("run_receipt_protocol_version")):
         return None, [], [f"{stage} legacy receipt cannot independently recheck declared inputs"]
     try:
+        if current_config(config):
+            return _accepted_role_identity(root, state, entry, stage)
         from stage_inputs import observe_inputs
         observation = observe_inputs(root, config, state)
         issues = list(observation.get("issues", []))
@@ -356,6 +373,7 @@ def accepted_result_issues(
     except (OSError, ValueError, TypeError, zipfile.BadZipFile) as exc:
         issues.append(f"{stage} accepted workbook receipt cannot be read: {exc}")
         return list(dict.fromkeys(issues)), list(dict.fromkeys(warnings))
+    issues.extend(current_format_issues(config, state, receipt=True))
     if config_issues:
         if "no RUN_CONFIG/RUN_RECEIPT sheet" in "; ".join(config_issues):
             warnings.append(f"{stage} legacy workbook has no machine-readable run configuration")
@@ -387,12 +405,18 @@ def accepted_result_issues(
                 warnings.append(f"{stage} accepted entry SHA is retained only through the bundle receipt")
             receipt_data = str(config.get("data_sha256") or "").lower()
             expected_data_identity = validated_data_hash or data_hash
-            if expected_data_identity and receipt_data != expected_data_identity:
+            if not current_config(config) and expected_data_identity and receipt_data != expected_data_identity:
                 issues.append(f"{stage} accepted workbook data hash differs from validated data identity")
             try:
-                from stage_inputs import observe_inputs
-                observation = observe_inputs(root, config, state)
-                issues.extend(f"{stage} accepted receipt input: {item}" for item in observation.get("issues", []))
+                if current_config(config):
+                    identity, member_issues, _ = _accepted_role_identity(root, state, entry, stage)
+                    issues.extend(member_issues)
+                    if identity != expected_data_identity:
+                        issues.append(f"{stage} 当前输入与已验收语义摘要不一致")
+                else:
+                    from stage_inputs import observe_inputs
+                    observation = observe_inputs(root, config, state)
+                    issues.extend(f"{stage} accepted receipt input: {item}" for item in observation.get("issues", []))
             except (OSError, ValueError, TypeError, KeyError, SyntaxError) as exc:
                 issues.append(f"{stage} accepted receipt input identity cannot be rechecked: {exc}")
         elif accepted_bundle:

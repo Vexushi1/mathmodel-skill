@@ -15,11 +15,11 @@
 
 ## 设计并交付独立实验
 
-冻结主求解入口和源码依赖。按真实主结果建立 `result_analysis_plan`。按 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 继承数据口径。原始附件按需读取，本问局部变换按批准方法复现，项目级数据从已验统一工作簿读取；未覆盖的独立辅助附件按 `code_delivery.auxiliary_inputs` 绑定。读取 `问题X求解结果.xlsx` 及需要的前问工作簿。
+冻结主求解入口和源码依赖。按真实主结果建立 `result_analysis_plan`。按 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 继承数据口径。原始附件按需读取，本问局部变换按批准方法复现，项目级数据从已验统一工作簿读取。独立辅助附件沿用已交付的角色与读法。读取 `问题X求解结果.xlsx` 及需要的前问工作簿。
 
 同一方法可以检验不同主张。例如分别检验“运距变化是否影响成本”和“需求波动是否改变选址”。按 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 给每项实验分配独立检验 ID，在运行前记录方法、分析问题、目标主张、是否必需、判据和预期证据。一个实验可以有多行扰动结果。
 
-按执行合同 `solver_backends`、`code_delivery` 和 `core/output_contract.yaml#per_question.solver_scripts`，用项目选定后端建立独立深化入口。保留原主解，分析配置用唯一可静态读取的 `RUN_CONFIG` 声明 `stage="analysis"`，按当前协议绑定输入、入口和源码。启用 A2 时按 `core/model_code_conformance_contract.yaml#activation.integration` 核对绑定。助手静态检查，用户按 `full_fidelity` 运行，返回同目录的 `问题X结果深化分析.xlsx`。
+按执行合同 `solver_backends`、`code_delivery` 和 `core/output_contract.yaml#per_question.solver_scripts`，用项目选定后端建立独立深化入口。保留原主解，分析配置用唯一可静态读取的 `RUN_CONFIG` 声明 `stage="analysis"`，按当前协议绑定输入、入口和源码。启用 A2 时按 `core/model_code_conformance_contract.yaml#activation.integration` 核对绑定。助手静态检查，用户按 `full_fidelity` 运行，返回 `_candidates/<run-id>/问题X结果深化分析.xlsx`。
 
 ## 比较模型或算法
 
@@ -38,9 +38,9 @@
 
 ## 验收实验与原始记录
 
-按 `core/workbook_schema.yaml#result_analysis_workbook` 和 `result_handoff` 打开实际分析工作簿。逐个检验 ID 连起设计、观测和结论。按所选实验保存参数值、场景变化、结果、单位、可行状态和失败标记。阈值问题要保存临界点前后状态，跨窗口检验要有样本量和指标，误差分解要能查到对象、时间或场景。同模型多算法、多模型对照逐次记录实际设置、实例或重复、指标、必要残差及停止原因。基准与对照指标用共同单位；相对变化或百分点等与原量单位不同时，在同一行填写并显式引用“差异单位”。
+按 `core/workbook_schema.yaml#result_analysis_workbook` 和 `result_handoff` 打开本次候选分析工作簿。逐个检验 ID 连起设计、观测和结论。按所选实验保存参数值、场景变化、结果、单位、可行状态和失败标记。阈值问题要保存临界点前后状态，跨窗口检验要有样本量和指标，误差分解要能查到对象、时间或场景。同模型多算法、多模型对照逐次记录实际设置、实例或重复、指标、必要残差及停止原因。基准与对照指标用共同单位；相对变化或百分点等与原量单位不同时，在同一行填写并显式引用“差异单位”。
 
-分别核对每项必需实验和探索项。零、布尔假和负面发现都是有效观测。缺设计、缺实质观测、缺处置或必需实验技术失败时，按检验 ID 指出缺项，整份回执验收为 `rejected/failed`，补齐后再判断。身份不符或数据不可比时先解决相应问题。验收一份工作簿后，仍要逐条处理其中的结论。
+逐项核对必需实验和探索项。零、布尔假和负面发现都是有效观测。缺设计、缺实质观测、缺处置或必需实验技术失败时，按检验 ID 指出缺项，候选保留待补，已验工作簿仍供取数。身份不符或数据不可比时先解决相应问题。验收一份工作簿后，仍要逐条处理其中的结论。
 
 ## 按证据保留、修改或退回结论
 
