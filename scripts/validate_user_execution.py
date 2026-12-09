@@ -203,6 +203,28 @@ def _embedded_config(text: str) -> tuple[str, dict[str, Any]]:
         messages=RUN_CONFIG_PARSER.RETURNED_EXECUTION_MESSAGES,
     )
 
+def _reject_retired_workbook_config(root: Path, state: Mapping[str, Any], workbook: Path) -> None:
+    problem, stage, issues = workbook_identity(root, workbook)
+    if issues:
+        return
+    holder = ((state.get("preprocessing") or {}) if stage == "preprocessing"
+              else (state.get("subproblems") or {}).get(question_key(problem), {}))
+    fields = ("code", "result_analysis_code") if stage == "analysis" else ("code",)
+    for field in fields:
+        relative = holder.get(field)
+        if not relative:
+            continue
+        source = (root / relative).resolve()
+        if not source.is_relative_to(root) or not source.is_file():
+            continue
+        try:
+            RUN_CONFIG_PARSER.reject_retired_config_names(
+                source.read_text(encoding="utf-8-sig"),
+                backend="matlab" if source.suffix.lower() == ".m" else "python")
+        except SyntaxError:
+            continue
+
+
 def delivered_stage_config(
     root: Path,
     state: dict[str, Any],
@@ -1474,6 +1496,7 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     path = _workbook_path(root, path)
     path = PROJECT_TX._guarded_path(root, path.relative_to(root).as_posix())
     official = _candidate_destination(root, path)
+    _reject_retired_workbook_config(root, ProjectStateSnapshot.capture(root).payload(), official)
     if write:
         PROJECT_TX.recover_project_transaction(root)
     snapshot = ProjectStateSnapshot.capture(root)
@@ -1568,6 +1591,8 @@ def _main() -> int:
     validate_consumed_state_shapes(candidate)
     a2_present = any(CONFORMANCE.present(entry) for entry in (candidate.get("subproblems") or {}).values())
     workbooks = [supplied] if supplied is not None else discover(root)
+    for workbook in workbooks:
+        _reject_retired_workbook_config(root, candidate, workbook)
     comparison_present = any(COMPARISON.present(entry) for entry in (candidate.get("subproblems") or {}).values()) or any(
         path.is_relative_to(root) and COMPARISON.workbook_present(path) for path in workbooks)
     conformance_read_set: dict[str, Any] = {"project": {}, "skill": {}}
@@ -1626,7 +1651,7 @@ def main() -> int:
 
     try:
         return _main()
-    except ProjectStateShapeError as exc:
+    except (ProjectStateShapeError, RUN_CONFIG_PARSER.RetiredConfigError) as exc:
         print(yaml.safe_dump({
             "status": "failed", "checked_workbooks": [],
             "issues": [str(exc)], "task_code_executed": False, "report_persisted": False,

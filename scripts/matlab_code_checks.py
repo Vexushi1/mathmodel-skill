@@ -143,6 +143,8 @@ def _json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def parse_config(text: str) -> tuple[str, dict[str, Any]]:
+    from run_config_parser import reject_retired_config_names
+    reject_retired_config_names(text, backend="matlab")
     rows = statements(tokenize(text))
     if not rows or rows[0][0].value != "function":
         raise ValueError("MATLAB阶段代码必须为主函数文件")
@@ -161,7 +163,7 @@ def parse_config(text: str) -> tuple[str, dict[str, Any]]:
         if row[0].value == "function" and function_signature(row)[0] == "jsondecode":
             raise ValueError("MATLAB配置不得用本地函数遮蔽jsondecode")
         assignment = next((i for i, token in enumerate(row) if token.value == "="), None)
-        if assignment is not None and any(token.value in {"RUN_CONFIG", "FULL_RUN_CONFIG", "FULL_FIDELITY_CONFIG"} for token in row[:assignment]):
+        if assignment is not None and any(token.value == "RUN_CONFIG" for token in row[:assignment]):
             raise ValueError("MATLAB运行配置禁止重复定义或后续覆盖")
         if row[0].value in {"global", "persistent", "clear"} and any(token.value == "RUN_CONFIG" for token in row):
             raise ValueError("MATLAB运行配置禁止动态清除或全局覆盖")

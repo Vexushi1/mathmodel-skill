@@ -53,7 +53,7 @@ def config(stage: str, workbook: str, problem: str = "问题一") -> dict:
 
 def write_code(path: Path, cfg: dict, marker: int = 0) -> None:
     path.write_text(
-        "FULL_FIDELITY_CONFIG = " + repr(cfg)
+        "RUN_CONFIG = " + repr(cfg)
         + f"\n\ndef main():\n    return {marker}\n\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
         encoding="utf-8",
     )

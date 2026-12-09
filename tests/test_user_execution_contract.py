@@ -741,7 +741,7 @@ class UserExecutionContractTests(unittest.TestCase):
                 code = root / entry[path_field]
                 config = self.config(stage, expected_workbook)
                 config.pop("run_receipt_protocol_version")
-                code.write_text(f"FULL_FIDELITY_CONFIG = {config!r}\n", encoding="utf-8")
+                code.write_text(f"RUN_CONFIG = {config!r}\n", encoding="utf-8")
                 digest = hashlib.sha256(code.read_bytes()).hexdigest()
                 entry[hash_field] = digest
                 entry["artifact_hashes"][f"{stage}_code"] = digest

@@ -44,7 +44,6 @@ FALSE_FLAGS = (
 )
 PLACEHOLDERS = ("TODO", "FIXME", "__QUESTION_NAME__", "NotImplementedError")
 CONFIG_NAMES = RUN_CONFIG_PARSER.CONFIG_NAMES
-LEGACY_CONFIG_NAMES = {"FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"}
 TASK_REQUIRED_FIELDS = {
     "stage", "problem_name", "data_paths", "data_sha256", "solver", "random_seed",
     "tolerance", "iteration_or_time_limit", "expected_workbook",
@@ -53,9 +52,6 @@ POLICY_INVARIANTS = {
     "execution_owner": "user",
     "execution_profile": "full_fidelity",
     **{flag: False for flag in FALSE_FLAGS},
-}
-LEGACY_REQUIRED_FIELDS = {
-    *TASK_REQUIRED_FIELDS, "solver_version", *POLICY_INVARIANTS,
 }
 PRIMARY_REQUIRED_FIELDS = {"primary_quality_protocol_version"}
 RUN_RECEIPT_PROTOCOL_VERSION = "1.0.0"
@@ -437,7 +433,7 @@ def validate_script(
         config = {}
 
     if config_name:
-        required_fields = TASK_REQUIRED_FIELDS if config_name == "RUN_CONFIG" else LEGACY_REQUIRED_FIELDS
+        required_fields = TASK_REQUIRED_FIELDS
         if current_config(config):
             required_fields = (required_fields - {"data_paths", "data_sha256"}) | {"input_roles", "solver_backend"}
         for field in sorted(required_fields):
@@ -540,14 +536,6 @@ def validate_script(
         for field, expected_value in POLICY_INVARIANTS.items():
             if field in config and config[field] != expected_value:
                 issues.append(f"RUN_CONFIG不得覆盖全局执行政策: {field}必须为{expected_value!r}")
-    elif config_name in LEGACY_CONFIG_NAMES:
-        if config.get("execution_owner") != "user":
-            issues.append("execution_owner必须为user")
-        if config.get("execution_profile") != "full_fidelity":
-            issues.append("execution_profile必须为full_fidelity")
-        for flag in FALSE_FLAGS:
-            if config.get(flag) is not False:
-                issues.append(f"{flag}必须显式为false")
 
     if not current_config(config) and not is_sha256(config.get("data_sha256")):
         issues.append("data_sha256必须是64位十六进制SHA-256")
@@ -745,6 +733,9 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
                  expected_source_sha256: str | None = None,
                  expected_bundle_sha256: str | None = None,
                  preprocessing_batch: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    RUN_CONFIG_PARSER.reject_retired_config_names(
+        script.read_text(encoding="utf-8-sig"), backend="matlab" if script.suffix.lower() == ".m" else "python",
+    )
     configuration_issues = auxiliary_config_issues(config)
     configuration_issues.extend(comparison_config_issues(config))
     scale_plan, scale_issues = inspect_scale_plan(config)

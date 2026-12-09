@@ -39,7 +39,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
         if protocol is not None:
             delivered_config["primary_quality_protocol_version"] = protocol
         code.write_text(
-            "FULL_FIDELITY_CONFIG = " + repr(delivered_config)
+            "RUN_CONFIG = " + repr(delivered_config)
             + "\n\ndef main():\n    return 0\n\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
             encoding="utf-8",
         )
@@ -142,7 +142,7 @@ class V714ReceiptFailClosedTests(unittest.TestCase):
             issues = RECEIPT.validate_one(root, workbook, state, False)
             self.assertEqual(issues, [])
 
-    def test_legacy_code_without_protocol_remains_read_compatible(self):
+    def test_unversioned_run_config_keeps_supported_summary_checks(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             code, state = self.make_project(root, protocol=None)
