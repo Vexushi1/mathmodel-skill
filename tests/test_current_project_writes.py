@@ -126,6 +126,196 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 TX.commit_project_state(root, state, expected_generation=0)
                 self.assertEqual(TX.require_current_project(root)["project"]["state_generation"], 1)
 
+    def test_latex_writers_bind_main_to_working_directory_before_any_write(self):
+        import audit_latex_project as audit
+        import latex_delivery as delivery
+        import render_paper as render
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            outer = Path(temporary).resolve()
+            current = outer / "current"
+            prepare(current)
+            main = current / "final_latex/main.tex"
+            main.with_suffix(".fls").write_bytes(b"current source recorder")
+            old = outer / "old"
+            final = old / "final_latex"
+            final.mkdir(parents=True)
+            (old / "state").mkdir()
+            (old / TX.STATE_RELATIVE_PATH).write_text("project:\n  evidence_format: 1.0.0\n")
+            (old / TX.FRAMEWORK_RELATIVE_PATH).write_text("old framework", encoding="utf-8")
+            (old / TX.JOURNAL_RELATIVE_PATH).write_bytes(b"pending old transaction")
+            for suffix in (".pdf", ".log", ".fls"):
+                (final / ("main" + suffix)).write_bytes(b"old target evidence")
+            profile = render.load_profiles()["cumcm"]
+            before = tree_bytes(outer)
+            operations = (
+                lambda: render.resolve_main(final, str(main)),
+                lambda: render.compile_project(final, main, profile, None, None, None),
+                lambda: render.create_audit_attestation(final, main, template_smoke=False),
+                lambda: delivery.write_compile_report(project=final, main=main, profile="cumcm",
+                    engine="xelatex", bibliography="biber", sequence=profile["sequence"]),
+                lambda: audit.write_audit_report(main_file=main, findings=[],
+                    report_path=final / "custom.yaml"),
+            )
+            with patch.object(render, "run") as compiler:
+                for operation in operations:
+                    with self.assertRaises(TX.ProjectFormatError):
+                        operation()
+                    self.assertEqual(tree_bytes(outer), before)
+                with patch.object(sys, "argv", ["render_paper.py", str(final), "--main", str(main),
+                                               "--profile", "cumcm", "--clean"]):
+                    with self.assertRaises(SystemExit):
+                        render.main()
+                with patch.object(sys, "argv", ["audit_latex_project.py", str(main),
+                                               "--report", str(final / "custom.yaml")]):
+                    with self.assertRaises(SystemExit):
+                        audit.main()
+                compiler.assert_not_called()
+            self.assertEqual(tree_bytes(outer), before)
+            previous = Path.cwd()
+            try:
+                os.chdir(outer)
+                for project, source in (
+                    (main.parent, main),
+                    (Path("current/final_latex"), Path("current/final_latex/main.tex")),
+                ):
+                    delivery.require_latex_working_directory(project, source)
+                    self.assertEqual(render.resolve_main(project, main.name).resolve(), main)
+                    self.assertEqual(render.resolve_main(project, str(main)).resolve(), main)
+            finally:
+                os.chdir(previous)
+
+    def test_custom_audit_reports_keep_diagnostic_paths_and_reject_foreign_projects(self):
+        import audit_latex_project as audit
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            outer = Path(temporary).resolve()
+            current = outer / "current"
+            prepare(current)
+            main = current / "final_latex/main.tex"
+            diagnostics = outer / "diagnostics"
+            diagnostics.mkdir()
+            findings = [audit.Finding("blocking", "synthetic_issue", "Synthetic diagnostic")]
+            previous = Path.cwd()
+            try:
+                os.chdir(outer)
+                for target in (current / "latex_audit_report.yaml", diagnostics / "absolute.yaml",
+                               Path("diagnostics/relative.yaml")):
+                    report = audit.write_audit_report(main_file=main, findings=findings,
+                        framework_path=current / TX.FRAMEWORK_RELATIVE_PATH, report_path=target)
+                    self.assertTrue(target.is_file())
+                    self.assertEqual(report["status"], "failed")
+                    target.write_text("previous diagnostic", encoding="utf-8")
+                    audit.write_audit_report(main_file=main, findings=findings, report_path=target)
+                    self.assertEqual(yaml.safe_load(target.read_text(encoding="utf-8"))["status"], "failed")
+            finally:
+                os.chdir(previous)
+            for label, relative, content in (
+                ("current", TX.STATE_RELATIVE_PATH, "project:\n  evidence_format: 2.0.0\n"),
+                ("old", TX.STATE_RELATIVE_PATH, "project:\n  evidence_format: 1.0.0\n"),
+                ("unknown", TX.STATE_RELATIVE_PATH, "project: {}\n"),
+                ("framework", TX.FRAMEWORK_RELATIVE_PATH, "existing framework"),
+                ("journal", TX.JOURNAL_RELATIVE_PATH, "pending transaction"),
+                ("sync", "sync_report.yaml", "existing sync report"),
+            ):
+                with self.subTest(target=label):
+                    foreign = outer / f"foreign-{label}"
+                    marker = foreign / relative
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.write_text(content, encoding="utf-8")
+                    target = foreign / "diagnostic.yaml"
+                    before = tree_bytes(outer)
+                    with self.assertRaisesRegex(TX.ProjectFormatError, "另一个项目"):
+                        audit.write_audit_report(main_file=main, findings=findings, report_path=target)
+                    self.assertEqual(tree_bytes(outer), before)
+
+    def test_custom_audit_report_cannot_overwrite_project_governance_files(self):
+        import audit_latex_project as audit
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            prepare(root)
+            main = root / "final_latex/main.tex"
+            for relative in (TX.JOURNAL_RELATIVE_PATH, TX.LOCK_RELATIVE_PATH, "sync_report.yaml"):
+                (root / relative).write_bytes(b"existing governance evidence")
+            before = tree_bytes(root)
+            for relative in (*TX.PROJECT_MARKER_PATHS, TX.LOCK_RELATIVE_PATH):
+                with self.subTest(target=relative), self.assertRaisesRegex(TX.ProjectFormatError, "治理文件"):
+                    audit.write_audit_report(main_file=main, findings=[], report_path=root / relative)
+                self.assertEqual(tree_bytes(root), before)
+
+    def test_latex_fixed_outputs_reject_links_before_any_write(self):
+        import audit_latex_project as audit
+        import latex_delivery as delivery
+        import render_paper as render
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            outer = Path(temporary).resolve()
+            current = outer / "current"
+            prepare(current)
+            main = current / "final_latex/main.tex"
+            main.with_suffix(".pdf").write_bytes(b"existing PDF")
+            main.with_suffix(".fls").write_bytes(b"existing recorder")
+            external = outer / "external"
+            external.mkdir()
+            profile = render.load_profiles()["cumcm"]
+            targets = (
+                ("latex_audit_report.yaml", b"existing external audit", "审计报告",
+                 lambda: audit.write_audit_report(main_file=main, findings=[])),
+                ("compile_report.yaml", b"existing external report", "编译报告",
+                 lambda: delivery.write_compile_report(project=main.parent, main=main, profile="cumcm",
+                    engine="xelatex", bibliography="biber", sequence=profile["sequence"])),
+                ("cumcmthesis.cls", render.CUMCM_CLASS_SOURCE.read_bytes(), "模板类文件",
+                 lambda: render.prepare_profile_files(main.parent, "cumcm")),
+                ("main.pdf", b"existing external PDF", "编译产物",
+                 lambda: render.compile_project(main.parent, main, profile, None, None, None)),
+            )
+            with patch.object(render, "run") as compiler:
+                for name, content, label, operation in targets:
+                    with self.subTest(output=name):
+                        target = external / name
+                        target.write_bytes(content)
+                        link = main.parent / name
+                        link.unlink(missing_ok=True)
+                        try:
+                            link.symlink_to(target)
+                        except OSError as exc:
+                            self.skipTest(f"file symlink unavailable: {exc}")
+                        before = tree_bytes(outer)
+                        with self.assertRaisesRegex(TX.ProjectFormatError, label):
+                            operation()
+                        if name in {"latex_audit_report.yaml", "compile_report.yaml", "main.pdf"}:
+                            with patch.object(sys, "argv", ["render_paper.py", str(main.parent),
+                                                           "--profile", "cumcm", "--clean"]):
+                                with self.assertRaisesRegex(SystemExit, label):
+                                    render.main()
+                        self.assertEqual(tree_bytes(outer), before)
+                        link.unlink()
+                compiler.assert_not_called()
+
+    def test_cumcm_class_materializes_and_patches_ordinary_file(self):
+        import render_paper as render
+        from prepare_cumcm_class import FALLBACK_FONT_BLOCK, ORIGINAL_FONT_BLOCK
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            prepare(root)
+            project = root / "final_latex"
+            class_file = project / "cumcmthesis.cls"
+            self.assertFalse(class_file.exists())
+            render.prepare_profile_files(project, "cumcm")
+            expected = render.CUMCM_CLASS_SOURCE.read_text(encoding="utf-8").replace(
+                ORIGINAL_FONT_BLOCK, FALLBACK_FONT_BLOCK, 1)
+            self.assertEqual(class_file.read_text(encoding="utf-8"), expected)
+            before = tree_bytes(root)
+            render.prepare_profile_files(project, "cumcm")
+            self.assertEqual(tree_bytes(root), before)
+
     def test_candidate_cannot_remove_current_format_before_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

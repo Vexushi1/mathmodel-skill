@@ -59,6 +59,8 @@ class V5SourceAndRecorderTests(FigureProofFixture):
     @unittest.skipUnless(os.name == "nt", "Win32 8.3 path API")
     def test_v5_windows_short_paths_preserve_source_and_recorder_identity(self):
         import ctypes
+        import render_paper
+        from unittest.mock import patch
 
         short_name = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
         short_name.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
@@ -82,6 +84,9 @@ class V5SourceAndRecorderTests(FigureProofFixture):
             (short_project, short_main, short_image),
         ):
             with self.subTest(project=project, main=main):
+                directory = short_path(self.latex) if project == short_project else self.latex
+                delivery.require_latex_working_directory(directory, main)
+                self.assertEqual(render_paper.resolve_main(directory, str(main)).resolve(), self.main)
                 options = {"project_root": project,
                            "allowed_external_graphics": {"../figures/q1.png": image}}
                 self.assertEqual(delivery.source_bundle_snapshot(main, **options), expected)
@@ -92,6 +97,37 @@ class V5SourceAndRecorderTests(FigureProofFixture):
                 self.assertEqual(actual["dependency_issues"], [])
                 self.assertEqual(actual["actual_input_files"], expected["source_files"])
 
+        long_main = self.main.with_name("long-latex-main-entrypoint.tex")
+        long_main.write_bytes(self.main.read_bytes())
+        long_main.with_suffix(".fls").write_bytes(b"existing long-name recorder")
+        short_main = short_path(long_main)
+        self.assertIn("~", short_main.stem)
+        delivery.require_latex_working_directory(short_path(self.latex), short_main)
+        self.assertEqual(render_paper.resolve_main(short_path(self.latex), str(short_main)).resolve(), long_main)
+        external = self.project / "compiler-output"
+        external.mkdir()
+        marker = external / "preserved.txt"
+        marker.write_bytes(b"external evidence")
+        # Force different short stems for the source and its real PDF output.
+        distractor = self.latex / "long-latex-earlier-output.pdf"
+        distractor.write_bytes(b"unrelated PDF")
+        output = long_main.with_suffix(".pdf")
+        created = subprocess.run(["cmd", "/c", "mklink", "/J", str(output), str(external)],
+                                 capture_output=True, check=False)
+        self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+        self.addCleanup(output.rmdir)
+        self.assertNotEqual(short_path(output).stem, short_main.stem)
+        recorder_before = long_main.with_suffix(".fls").read_bytes()
+        with patch.object(render_paper, "run") as compiler:
+            with self.assertRaisesRegex(delivery.PROJECT_TX.ProjectFormatError, "编译产物"):
+                render_paper.compile_project(short_path(self.latex), short_main,
+                    {"engine": "xelatex", "bibliography": "none", "sequence": ["xelatex"]},
+                    None, None, None, template_smoke=True)
+            compiler.assert_not_called()
+        self.assertEqual(long_main.with_suffix(".fls").read_bytes(), recorder_before)
+        self.assertEqual(marker.read_bytes(), b"external evidence")
+        self.assertEqual(distractor.read_bytes(), b"unrelated PDF")
+
     @unittest.skipUnless(os.name == "nt", "Windows directory junction")
     def test_v5_windows_junction_components_remain_rejected(self):
         junction = self.project / "latex-junction"
@@ -100,6 +136,8 @@ class V5SourceAndRecorderTests(FigureProofFixture):
             capture_output=True, check=False)
         self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
         self.addCleanup(junction.rmdir)
+        with self.assertRaisesRegex(delivery.PROJECT_TX.ProjectFormatError, "junction alias"):
+            delivery.require_latex_working_directory(junction, self.main)
         for main in (junction / "main.tex", junction / ".." / "final_latex" / "main.tex"):
             with self.subTest(main=main), self.assertRaisesRegex(ValueError, "junction alias"):
                 delivery.source_bundle_snapshot(main, **self.options)

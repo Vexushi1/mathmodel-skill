@@ -19,7 +19,9 @@ from typing import Any, Mapping
 import yaml
 
 from audit_latex_project import audit_project, discover_tex_graph, flatten_tex, write_audit_report
-from latex_delivery import require_paper_write, write_compile_report
+from latex_delivery import (
+    require_latex_output_path, require_latex_working_directory, require_paper_write, write_compile_report,
+)
 from project_transaction import ProjectTransactionError
 from prepare_cumcm_class import patch_cumcm_class
 
@@ -78,6 +80,7 @@ def resolve_main(
         main = project / main_name
         if not main.is_file():
             raise SystemExit(f"main tex not found: {main}")
+        require_latex_working_directory(project, main)
         return main
 
     state_path = project.parent / "state/project_state.yaml"
@@ -88,10 +91,11 @@ def resolve_main(
                 raise SystemExit(issue)
             source = PAPER.selected_paper_source(state)
             if source and source[0] == "latex":
-                selected = (project.parent / source[1]).resolve()
-                if selected.parent != project.resolve() or not selected.is_file():
+                selected = project.parent / source[1]
+                require_latex_working_directory(project, selected)
+                if not selected.is_file():
                     raise SystemExit("selected LaTeX entrypoint is missing or invalid")
-                return selected
+                return selected.resolve()
         except (OSError, UnicodeError, yaml.YAMLError, AttributeError, TypeError) as exc:
             raise SystemExit(f"cannot read selected B2 1.5 LaTeX entrypoint: {exc}") from exc
 
@@ -105,10 +109,12 @@ def resolve_main(
     candidates.extend(project / name for name in ("hsk_main.tex", "main.tex", "paper.tex"))
     detected = [path for path in dict.fromkeys(candidates) if path.is_file()]
     if detected:
+        require_latex_working_directory(project, detected[0])
         return detected[0]
     tex_files = sorted(project.glob("*.tex"))
     if len(tex_files) != 1:
         raise SystemExit("cannot uniquely identify main .tex; use --main")
+    require_latex_working_directory(project, tex_files[0])
     return tex_files[0]
 
 
@@ -182,7 +188,7 @@ def prepare_profile_files(project: Path, profile_name: str) -> None:
     """Materialize audited local template dependencies and apply narrow patches."""
     if profile_name != "cumcm":
         return
-    class_file = project / "cumcmthesis.cls"
+    class_file = require_latex_output_path(project / "cumcmthesis.cls", "模板类文件")
     if not class_file.is_file():
         if not CUMCM_CLASS_SOURCE.is_file():
             raise SystemExit(f"CUMCM class source missing: {CUMCM_CLASS_SOURCE}")
@@ -205,6 +211,13 @@ def engine_command(engine: str, main_name: str) -> list[str]:
     return [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-recorder", main_name]
 
 
+def _require_compile_output_paths(project: Path, main: Path) -> None:
+    stem = main.resolve().stem
+    for suffix in (".pdf", *AUX_SUFFIXES):
+        target = project / (stem + suffix)
+        require_latex_output_path(target, f"编译产物 {target.name}")
+
+
 def compile_project(
     project: Path,
     main: Path,
@@ -215,7 +228,9 @@ def compile_project(
     *,
     template_smoke: bool = False,
 ) -> list[str]:
-    require_paper_write(main, template_smoke=template_smoke)
+    require_paper_write(main, template_smoke=template_smoke, working_directory=project)
+    _require_compile_output_paths(project, main)
+    project, main = project.resolve(), main.resolve()
     engine = engine_override or str(config.get("engine", "xelatex"))
     bibliography = bibliography_override or str(config.get("bibliography", "none"))
     sequence = [str(step) for step in config.get("sequence", [])]
@@ -254,7 +269,8 @@ def compile_project(
 
 
 def create_audit_attestation(project: Path, main_tex: Path, *, template_smoke: bool) -> Path:
-    require_paper_write(main_tex, template_smoke=template_smoke)
+    require_paper_write(main_tex, template_smoke=template_smoke, working_directory=project)
+    project, main_tex = project.resolve(), main_tex.resolve()
     framework = None if template_smoke else project.parent / "模型论文框架.md"
     if not template_smoke and not framework.is_file():
         raise SystemExit(f"formal LaTeX compile requires current framework: {framework}")
@@ -304,7 +320,7 @@ def main() -> int:
     if args.attest_existing and not args.template_smoke:
         raise SystemExit("--attest-existing is restricted to --template-smoke and cannot certify formal delivery")
 
-    project = Path(args.project).resolve()
+    project = Path(args.project)
     if not project.is_dir():
         raise SystemExit(f"project directory not found: {project}")
     profiles = load_profiles()
@@ -313,11 +329,16 @@ def main() -> int:
     if explicit and legacy_alias and explicit != legacy_alias:
         raise SystemExit("--profile and --competition select different compile profiles")
     profile_name = explicit or legacy_alias
-    main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
     try:
-        require_paper_write(main_tex, template_smoke=args.template_smoke)
+        main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
+        require_paper_write(main_tex, template_smoke=args.template_smoke, working_directory=project,
+                            report_path=project / "latex_audit_report.yaml")
+        require_latex_output_path(project / "compile_report.yaml", "编译报告")
+        if not args.attest_existing:
+            _require_compile_output_paths(project, main_tex)
     except ProjectTransactionError as exc:
         raise SystemExit(str(exc)) from exc
+    project, main_tex = project.resolve(), main_tex.resolve()
     profile_name = profile_name or infer_profile(main_tex, profiles)
     profile_config = profiles[profile_name]
     validate_profile_identity(main_tex, profile_name, profile_config)

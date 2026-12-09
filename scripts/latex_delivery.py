@@ -714,12 +714,58 @@ def _project_root_for_main(main: Path) -> Path:
     return resolved.parent.parent if resolved.parent.name == "final_latex" else resolved.parent
 
 
-def require_paper_write(main: Path, *, template_smoke: bool = False) -> None:
+def require_latex_working_directory(project: Path, main: Path) -> None:
+    """Bind the compiler's working directory to its actual main source."""
+    try:
+        directory = _v5_no_alias(Path(project), "LaTeX working directory")
+        source = _v5_no_alias(Path(main), "main source")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    if source.parent != directory:
+        raise PROJECT_TX.ProjectFormatError("LaTeX主文件与编译目录不一致")
+
+
+def require_latex_output_path(path: Path, label: str) -> Path:
+    """Check an output path before creating or replacing its file."""
+    try:
+        if _v5_has_link_component(path):
+            raise ValueError(f"{label}目标不能使用符号链接或junction")
+        lexical = _v5_lexical(path)
+        destination = lexical.resolve()
+        if lexical != destination:
+            raise ValueError(f"{label}目标路径存在别名")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    return destination
+
+
+def _require_report_destination(root: Path, report_path: Path, label: str) -> None:
+    destination = require_latex_output_path(report_path, label)
+    for directory in (destination.parent, *destination.parent.parents):
+        if directory == root:
+            if any(destination == root / relative for relative in (
+                *PROJECT_TX.PROJECT_MARKER_PATHS, PROJECT_TX.LOCK_RELATIVE_PATH,
+            )):
+                raise PROJECT_TX.ProjectFormatError(f"{label}不能覆盖项目治理文件")
+            return
+        if any(os.path.lexists(directory / relative) for relative in PROJECT_TX.PROJECT_MARKER_PATHS):
+            raise PROJECT_TX.ProjectFormatError(f"{label}目标属于另一个项目")
+
+
+def require_paper_write(
+    main: Path, *, template_smoke: bool = False,
+    working_directory: Path | None = None, report_path: Path | None = None,
+    report_label: str = "审计报告",
+) -> None:
+    main = Path(main)
+    require_latex_working_directory(working_directory if working_directory is not None else main.parent, main)
     root = _project_root_for_main(main)
     if template_smoke:
         PROJECT_TX.require_template_workspace(root)
     else:
         PROJECT_TX.require_current_project(root)
+    if report_path is not None:
+        _require_report_destination(root, Path(report_path), report_label)
 
 
 def _claim_policy(project: Path) -> Mapping[str, Any] | None:
@@ -897,9 +943,11 @@ def write_compile_report(
     attestation_mode: str = "formal",
     bib_path: Path | None = None,
 ) -> dict[str, Any]:
+    require_paper_write(main, template_smoke=attestation_mode == "template_smoke",
+                        working_directory=project, report_path=project / "compile_report.yaml",
+                        report_label="编译报告")
     project = project.resolve()
     main = main.resolve()
-    require_paper_write(main, template_smoke=attestation_mode == "template_smoke")
     pdf = project / f"{main.stem}.pdf"
     if not pdf.is_file():
         raise FileNotFoundError(pdf)

@@ -494,8 +494,9 @@ def write_audit_report(
     mode: str = "formal",
 ) -> dict[str, object]:
     """Persist an audit attestation, including a failed report for invalid source graphs."""
+    destination = report_path if report_path is not None else main_file.parent / "latex_audit_report.yaml"
+    require_paper_write(main_file, template_smoke=mode == "template_smoke", report_path=destination)
     main_file = main_file.resolve()
-    require_paper_write(main_file, template_smoke=mode == "template_smoke")
     project = main_file.parent.resolve()
     findings = [item for item in findings if mode == "formal" or item.code != "latex_formal_assembly_incomplete"]
     if mode == "formal" and not any(item.code == "latex_formal_assembly_incomplete" for item in findings):
@@ -544,7 +545,7 @@ def write_audit_report(
         "findings": [asdict(item) for item in findings],
         "audited_at": datetime.now(timezone.utc).isoformat(),
     }
-    destination = (report_path or project / "latex_audit_report.yaml").resolve()
+    destination = destination.resolve()
     destination.write_text(yaml.safe_dump(report, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return report
 
@@ -566,7 +567,7 @@ def main() -> int:
 
     if args.report is not None or args.write_report:
         try:
-            require_paper_write(args.tex, template_smoke=args.mode == "template_smoke")
+            require_paper_write(args.tex, template_smoke=args.mode == "template_smoke", report_path=args.report)
         except ProjectTransactionError as exc:
             raise SystemExit(str(exc)) from exc
 

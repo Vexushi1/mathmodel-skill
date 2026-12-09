@@ -30,6 +30,9 @@ FRAMEWORK_RELATIVE_PATH = "模型论文框架.md"
 CURRENT_PROJECT_FORMAT = "2.0.0"
 JOURNAL_RELATIVE_PATH = "state/.project_transaction.yaml"
 LOCK_RELATIVE_PATH = "state/.project_transaction.lock"
+PROJECT_MARKER_PATHS = (
+    STATE_RELATIVE_PATH, FRAMEWORK_RELATIVE_PATH, JOURNAL_RELATIVE_PATH, "sync_report.yaml",
+)
 JOURNAL_VERSION = 1
 ARCHIVE_JOURNAL_VERSION = 2
 WORKBOOK_JOURNAL_VERSION = 3
@@ -290,8 +293,7 @@ def require_template_workspace(directory: Path) -> None:
     if os.path.lexists(root / "state"):
         raise ProjectFormatError("模板检查目录不能包含项目 State")
     for candidate in (root, *root.parents):
-        if any(os.path.lexists(candidate / relative) for relative in
-               (STATE_RELATIVE_PATH, FRAMEWORK_RELATIVE_PATH, JOURNAL_RELATIVE_PATH, "sync_report.yaml")):
+        if any(os.path.lexists(candidate / relative) for relative in PROJECT_MARKER_PATHS):
             raise ProjectFormatError("已有项目不能改用模板检查模式；请用原固定提交处理")
 
 
