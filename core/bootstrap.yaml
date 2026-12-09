@@ -98,10 +98,8 @@ compatibility:
   legacy_router_single_intent_supported: true
   deprecated_classification_capabilities_supported: true
   deprecated_problem_types_supported: true
-  legacy_robustness_workbook_read_supported: true
   v7_2_0_preprocessing_without_decision_read_supported: true
   v7_0_semantic_governance_fields_optional_for_read: true
-  v6_6_single_script_question_folders_read_supported: true
   versionless_active_documents:
     - PROJECT_INSTRUCTIONS.md
     - RUNTIME_ROUTER.md

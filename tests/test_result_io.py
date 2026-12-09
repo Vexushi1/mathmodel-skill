@@ -425,8 +425,88 @@ class TestResultIO(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "未登记工作表"):
             MOD.validate_workbook_tables(tables, "result_analysis")
 
-    def test_legacy_robustness_kind_is_read_compatible(self):
-        MOD.validate_workbook_tables(self.analysis_tables(), "robustness")
+    def test_retired_robustness_kind_is_rejected_by_both_validators(self):
+        with self.assertRaisesRegex(ValueError, "robustness"):
+            MOD.validate_workbook_tables(self.analysis_tables(), "robustness")
+        with self.assertRaisesRegex(ValueError, "workbook_kind"):
+            MOD.WORKBOOK_VALIDATION.validate_tables(
+                self.analysis_tables(), "robustness", schema=MOD.load_workbook_schema())
+        with self.assertRaises(TypeError):
+            MOD.WORKBOOK_VALIDATION.validate_pair(
+                None, None, schema=MOD.load_workbook_schema(), require_solution=False,
+                require_robustness=True)
+        issues = MOD.WORKBOOK_VALIDATION.validate_pair(
+            None, None, schema=MOD.load_workbook_schema(), require_solution=False,
+            require_result_analysis=True)
+        self.assertEqual(issues, ["缺少标准结果深化分析工作簿"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "robustness"):
+                MOD.write_workbook(root / "new/analysis.xlsx", self.analysis_tables(),
+                                   workbook_kind="robustness")
+            self.assertEqual(list(root.iterdir()), [])
+        MOD.validate_workbook_tables(self.analysis_tables(), "result_analysis")
+
+    def test_retired_output_names_cannot_use_explicit_or_generic_writer(self):
+        paths = (
+            "问题一求解/问题一敏感性与鲁棒性结果.xlsx",
+            "结果数据表/问题一/问题一求解结果.xlsx",
+            "结果数据表/问题一/问题一结果深化分析.xlsx",
+        )
+
+        def snapshot(root):
+            return {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                    for p in root.rglob("*")}
+
+        for relative in paths:
+            for kind in (None, "solution", "result_analysis"):
+                for existing in (False, True):
+                    with self.subTest(path=relative, kind=kind, existing=existing), tempfile.TemporaryDirectory() as directory:
+                        root = Path(directory)
+                        path = root / relative
+                        if existing:
+                            path.parent.mkdir(parents=True)
+                            pd.DataFrame({"原始数据": [27]}).to_excel(path, index=False)
+                        before = snapshot(root)
+                        tables = self.solution_tables() if kind == "solution" else self.analysis_tables()
+                        with self.assertRaisesRegex(ValueError, "已退役"):
+                            MOD.write_workbook(path, tables, workbook_kind=kind)
+                        self.assertEqual(snapshot(root), before)
+                        if existing:
+                            raw = MOD.read_workbook_tables(path)
+                            self.assertEqual(raw["Sheet1"].loc[0, "原始数据"], 27)
+
+    def test_project_root_requires_current_layout_or_a_project_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "结果数据表/问题一"
+            old.mkdir(parents=True)
+            source = old / "input.txt"
+            source.write_text("raw input", encoding="utf-8")
+            self.assertEqual(MOD.find_project_root(source), old.resolve())
+            (root / "模型论文框架.md").write_text("# 项目", encoding="utf-8")
+            self.assertEqual(MOD.find_project_root(source), root.resolve())
+
+    def test_retired_directory_alias_cannot_write_to_a_current_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current = root / "问题一求解"
+            current.mkdir()
+            alias = root / "结果数据表/问题一"
+            alias.parent.mkdir()
+            try:
+                alias.symlink_to(current, target_is_directory=True)
+            except OSError:
+                self.skipTest("directory symlinks are unavailable")
+            target = current / "values.xlsx"
+            MOD.write_workbook(target, {"结果": [{"值": 27}]})
+            before = target.read_bytes()
+            paths = set(root.rglob("*"))
+            with self.assertRaisesRegex(ValueError, "旧结果数据表目录已退役"):
+                MOD.write_workbook(alias / target.name, {"结果": [{"值": 2700}]})
+            self.assertEqual(target.read_bytes(), before)
+            self.assertEqual(set(root.rglob("*")), paths)
+            self.assertTrue(alias.is_symlink())
 
     def test_selected_ordinary_methods_need_each_evidence_table(self):
         tables = self.analysis_tables()

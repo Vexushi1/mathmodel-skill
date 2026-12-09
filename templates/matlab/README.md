@@ -36,7 +36,7 @@ books = hsk_read_result_workbooks(projectRoot, "问题一", requirements);
 | `allow_missing_headers` | 从数值字段中列出证据允许缺测的列。 |
 | `missing_tokens` | 登记可作缺测的精确文本。有限数、Inf、复数不能作缺测标记。 |
 
-已有 ASCII 表名的标量 struct 也可读取。已有整数 `key_column/numeric_columns` 必须先由成对的 `columns/headers` 映射到字段。例如 `columns=[1,3,5]` 对应上例三个表头，`numeric_columns=[3,5]` 即“时刻”“数值”，移动实际列后仍按表头取数。声明冲突、歧义和未知字段都会报错。已有 `robustness` 和 `analysis` 只能选一项；旧分析簿名仅在明确选择分析且标准文件缺失时只读查找并告警。
+ASCII 表名也可用标量 struct 声明。整数 `key_column/numeric_columns` 先由成对的 `columns/headers` 映射到字段。例如 `columns=[1,3,5]` 对应上例三个表头，`numeric_columns=[3,5]` 即“时刻”“数值”，移动实际列后仍按表头取数。声明冲突、歧义和未知字段都会报错。
 
 ### 保留缺测和行序
 

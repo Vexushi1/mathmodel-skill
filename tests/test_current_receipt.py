@@ -17,16 +17,24 @@ import validate_user_execution as returned
 import execution_protocol as protocol
 
 
-def run_preprocessing(project):
+def run_preprocessing(project, *, source_relative="称重.csv"):
     """Instantiate, register and execute the unit-conversion example. Return its candidate."""
     project.mkdir(parents=True, exist_ok=True)
     folder = project / "数据预处理"
     folder.mkdir()
-    source = project / "称重.csv"
-    source.write_text("id,mass_g\nP1,1250\nP2,3000\n", encoding="utf-8")
+    source = project / source_relative
+    source.parent.mkdir(parents=True, exist_ok=True)
+    if source.suffix == ".xlsx":
+        book = openpyxl.Workbook()
+        for row in (("id", "mass_g"), ("P1", 1250), ("P2", 3000)):
+            book.active.append(row)
+        book.save(source)
+        book.close()
+    else:
+        source.write_text("id,mass_g\nP1,1250\nP2,3000\n", encoding="utf-8")
     state = {"project": {"evidence_format": "2.0.0", "current_phase": "data_preprocessing"},
-             "preprocessing": {"decision": "project_level", "covered_raw_sources": [source.name]},
-             "data": {"active_source_mode": "raw", "sources": [{"name": "samples", "path": source.name}]},
+             "preprocessing": {"decision": "project_level", "covered_raw_sources": [source_relative]},
+             "data": {"active_source_mode": "raw", "sources": [{"name": "samples", "path": source_relative}]},
              "subproblems": {}}
     state_path = project / "state/project_state.yaml"
     state_path.parent.mkdir(exist_ok=True)
@@ -39,6 +47,8 @@ def run_preprocessing(project):
     text = (ROOT / "templates/code/current/preprocessing.py").read_text(encoding="utf-8")
     code = folder / "数据预处理.py"
     text = text.replace('"kind": "raw"', '"kind": "raw", "distributable": True')
+    if source.suffix == ".xlsx":
+        text = text.replace('"format": "csv"', '"format": "xlsx", "sheet": "Sheet"')
     code.write_text(text.replace('"code_dependencies": []', '"code_dependencies": ' + repr(deps)), encoding="utf-8")
     issues, config = delivery.validate_script(project, code, "preprocessing")
     if issues:

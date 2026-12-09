@@ -57,7 +57,8 @@ class TestV700TwoStageQuestionFolder(unittest.TestCase):
                 folder.mkdir()
                 (folder / f"{problem}求解.py").write_text("", encoding="utf-8")
                 (folder / f"{problem}结果深化分析.py").write_text("", encoding="utf-8")
-            files = sync._python_files(root, "问题一")
+            files = [sync.STAGE_CODE.resolve_stage_code(root, "问题一", stage).path
+                     for stage in ("primary", "analysis")]
             self.assertEqual(
                 [path.name for path in files],
                 ["问题一求解.py", "问题一结果深化分析.py"],

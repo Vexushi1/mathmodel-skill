@@ -23,6 +23,7 @@ from typing import Any
 import uuid
 
 import yaml
+import artifact_identity
 
 STATE_RELATIVE_PATH = "state/project_state.yaml"
 JOURNAL_RELATIVE_PATH = "state/.project_transaction.yaml"
@@ -479,9 +480,11 @@ def load_state_for_update(
 ) -> tuple[Path, dict[str, Any], int]:
     """Auto-recover legacy v1 work, then load state; v2 needs explicit recovery."""
     root = Path(project_root).resolve()
-    _recover_for_update(root)
     state_path = _resolve_inside(root, state_relative)
+    artifact_identity.validate_project_artifact_names(_load_yaml_mapping(state_path), project_root=root)
+    _recover_for_update(root)
     state = _load_yaml_mapping(state_path)
+    artifact_identity.validate_project_artifact_names(state, project_root=root)
     return state_path, state, state_generation(state)
 
 

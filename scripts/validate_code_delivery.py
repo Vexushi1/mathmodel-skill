@@ -393,6 +393,22 @@ def _native_delivery_analysis(
     return native
 
 
+def _retired_script_path_issue(project_root: Path, script: Path) -> str | None:
+    root = project_root.resolve()
+    supplied = script.absolute()
+    if not supplied.is_relative_to(root):
+        for parent in reversed(supplied.parents):
+            if parent.resolve() == root:
+                supplied = root / supplied.relative_to(parent)
+                break
+    for path in (supplied, script.resolve()):
+        if path.is_relative_to(root):
+            issue = ARTIFACT_IDENTITY.retired_stage_path_issue(path.relative_to(root).as_posix())
+            if issue:
+                return issue
+    return None
+
+
 def validate_script(
     project_root: Path,
     script: Path,
@@ -404,6 +420,13 @@ def validate_script(
 ) -> tuple[list[str], dict[str, Any]]:
     """Check source statically; CLI discovers MATLAB, internal callers opt in explicitly."""
     issues: list[str] = []
+    retired = _retired_script_path_issue(project_root, script)
+    if retired:
+        return [retired], {}
+    try:
+        script.resolve().relative_to(project_root.resolve())
+    except ValueError:
+        return ["阶段代码路径越出项目根目录"], {}
     try:
         problem, filename_stage = script_identity(script)
     except ValueError as exc:
@@ -411,10 +434,6 @@ def validate_script(
 
     identity = STAGE_CODE.script_identity(script)
     backend = identity.backend
-    try:
-        script.resolve().relative_to(project_root.resolve())
-    except ValueError:
-        return ["阶段代码路径越出项目根目录"], {}
     source_bytes = script.read_bytes()
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
     text = source_bytes.decode("utf-8-sig", errors="strict")
@@ -484,7 +503,7 @@ def validate_script(
 
         state = load_yaml(state_path)
         try:
-            validate_consumed_state_shapes(state)
+            validate_consumed_state_shapes(state, project_root=project_root.resolve())
         except ProjectStateShapeError as exc:
             return [*issues, str(exc)], config
     issues.extend(current_format_issues(config, state))
@@ -547,6 +566,9 @@ def validate_script(
     }.get(stage, "")
     if expected and Path(str(config.get("expected_workbook", ""))).name != expected:
         issues.append(f"expected_workbook必须指向{expected}")
+    retired = ARTIFACT_IDENTITY.retired_stage_path_issue(config.get("expected_workbook"), project_root=project_root.resolve())
+    if retired:
+        issues.append(f"expected_workbook: {retired}")
 
     observation = {}
     if modern:
@@ -733,9 +755,24 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
                  expected_source_sha256: str | None = None,
                  expected_bundle_sha256: str | None = None,
                  preprocessing_batch: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    RUN_CONFIG_PARSER.reject_retired_config_names(
-        script.read_text(encoding="utf-8-sig"), backend="matlab" if script.suffix.lower() == ".m" else "python",
-    )
+    retired = _retired_script_path_issue(project_root, script)
+    if retired:
+        raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"script: {retired}", field="script")
+    script.resolve().relative_to(project_root.resolve())
+    retired = ARTIFACT_IDENTITY.retired_stage_path_issue(config.get("expected_workbook"), project_root=project_root.resolve())
+    if retired:
+        raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"expected_workbook: {retired}", field="expected_workbook")
+    source_text = script.read_text(encoding="utf-8-sig")
+    source_backend = "matlab" if script.suffix.lower() == ".m" else "python"
+    RUN_CONFIG_PARSER.reject_retired_config_names(source_text, backend=source_backend)
+    try:
+        _, source_config = RUN_CONFIG_PARSER.parse_embedded_config(
+            source_text, messages=RUN_CONFIG_PARSER.DELIVERY_MESSAGES, backend=source_backend)
+    except (SyntaxError, ValueError):
+        source_config = {}
+    retired = ARTIFACT_IDENTITY.retired_stage_path_issue(source_config.get("expected_workbook"), project_root=project_root.resolve())
+    if retired:
+        raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"expected_workbook: {retired}", field="expected_workbook")
     configuration_issues = auxiliary_config_issues(config)
     configuration_issues.extend(comparison_config_issues(config))
     scale_plan, scale_issues = inspect_scale_plan(config)
@@ -749,6 +786,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             return []
         raise ValueError("缺少项目状态与已锁项目后端，禁止正式数值代码交付")
     observed_state = load_yaml(state_path)
+    ARTIFACT_IDENTITY.validate_project_artifact_names(observed_state, project_root=project_root.resolve())
     guarded = ORDINARY_ROWS in config or scale_plan is not None or PRIMARY_QUALITY.binding_present(config) or any(
         CONFORMANCE.present(entry) or COMPARISON.present(entry, config=config)
         for entry in (observed_state.get("subproblems") or {}).values()

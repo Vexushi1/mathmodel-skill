@@ -91,6 +91,98 @@ class ArtifactAliasReadOnlyTests(unittest.TestCase):
         )
 
 
+class StageArtifactNameTests(unittest.TestCase):
+    def test_retired_analysis_identity_rejects_presence_in_each_container(self):
+        current = "问题一求解/问题一结果深化分析.xlsx"
+        variants = [
+            {"robustness_workbook": value, "result_analysis_workbook": current}
+            for value in (None, "", current, "different.xlsx")
+        ]
+        for container in ("artifact_hashes", "validated_artifact_hashes"):
+            variants.extend({container: {"robustness_workbook": value,
+                                         "result_analysis_workbook": "a" * 64}}
+                            for value in (None, "", "a" * 64, "b" * 64))
+        variants.append({"stale_layers": ["robustness_workbook"]})
+        for entry in variants:
+            with self.subTest(entry=entry):
+                entry["result_analysis_status"] = "not_required"
+                state = {"subproblems": {"Q1": entry}}
+                before = copy.deepcopy(state)
+                with self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "robustness_workbook"):
+                    ARTIFACT_IDENTITY.validate_project_artifact_names(state)
+                with self.assertRaisesRegex(RUNTIME.ProjectStateShapeError, "robustness_workbook"):
+                    RUNTIME.validate_consumed_state_shapes(state)
+                self.assertTrue(ARTIFACT_IDENTITY.entry_alias_issues(entry))
+                self.assertEqual(state, before)
+
+    def test_direct_hash_and_stale_readers_reject_retired_analysis_key(self):
+        for digest in (None, "", "a" * 64):
+            with self.subTest(digest=digest), self.assertRaisesRegex(
+                    ARTIFACT_IDENTITY.ArtifactIdentityError, "robustness_workbook"):
+                ARTIFACT_IDENTITY.normalize_artifact_hashes({"robustness_workbook": digest})
+        with self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "robustness_workbook"):
+            ARTIFACT_IDENTITY.normalize_stale_layers(["robustness_workbook"])
+
+    def test_retired_stage_paths_are_rejected_without_changing_the_entry(self):
+        for field, path in (
+            ("code", "问题一求解.py"),
+            ("result_analysis_code", "问题一结果深化分析.py"),
+            ("solution_workbook", "结果数据表/问题一/问题一求解结果.xlsx"),
+            ("result_analysis_workbook", "问题一求解/问题一敏感性与鲁棒性结果.xlsx"),
+            ("matlab_script", "结果数据表/问题一/q1_plot.m"),
+            ("plot_script", "结果数据表/问题一/q1_plot.py"),
+            ("result_analysis_report", "结果数据表/问题一/问题一结果深化分析.md"),
+            ("result_analysis_workbook", "附件/../结果数据表/问题一/问题一结果深化分析.xlsx"),
+            ("solution_workbook", "结果数据表/../问题一求解/问题一求解结果.xlsx"),
+            ("code", "附件/../问题一求解.py"),
+        ):
+            with self.subTest(field=field):
+                entry = {field: path}
+                with self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError) as caught:
+                    ARTIFACT_IDENTITY.validate_artifact_names(entry, scope="Q1")
+                self.assertEqual(caught.exception.field, f"Q1.{field}")
+                self.assertEqual(entry, {field: path})
+                self.assertTrue(ARTIFACT_IDENTITY.entry_alias_issues(entry))
+
+    def test_current_outputs_and_independently_named_inputs_remain_usable(self):
+        state = {"project": {"evidence_format": "not_checked_here"}, "subproblems": {"Q1": {
+            "code": "问题一求解/问题一求解.py",
+            "result_analysis_code": "问题一求解/问题一结果深化分析.py",
+            "solution_workbook": "问题一求解/问题一求解结果.xlsx",
+            "result_analysis_workbook": "问题一求解/问题一结果深化分析.xlsx",
+            "artifact_hashes": {"result_analysis_workbook": "a" * 64},
+            "stale_layers": ["result_analysis_workbook"],
+            "input_roles": [{"role": "robustness_workbook", "path": "附件/问题一敏感性与鲁棒性结果.xlsx"}],
+            "data_paths": ["结果数据表/问题一/输入.xlsx"],
+            "code_dependencies": [{"path": "附件/问题一求解.py", "sha256": "b" * 64}],
+        }}}
+        before = copy.deepcopy(state)
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state)
+        RUNTIME.validate_consumed_state_shapes(state)
+        self.assertEqual(state, before)
+        ARTIFACT_IDENTITY.validate_project_artifact_names({})
+
+    def test_absolute_stage_names_use_the_project_root_without_scanning_its_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / "结果数据表"
+            for field, relative in (("code", "问题一求解.py"),
+                                    ("result_analysis_workbook", "结果数据表/问题一/问题一结果深化分析.xlsx")):
+                with self.subTest(field=field):
+                    state = {"subproblems": {"Q1": {field: str(root / relative)}}}
+                    before = copy.deepcopy(state)
+                    with self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "已退役"):
+                        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
+                    with self.assertRaisesRegex(RUNTIME.ProjectStateShapeError, "已退役"):
+                        RUNTIME.validate_consumed_state_shapes(state, project_root=root)
+                    self.assertEqual(state, before)
+            state = {"subproblems": {"Q1": {
+                "code": str(root / "问题一求解/问题一求解.py"),
+                "result_analysis_workbook": str(root / "问题一求解/问题一结果深化分析.xlsx"),
+            }}}
+            ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
+            RUNTIME.validate_consumed_state_shapes(state, project_root=root)
+
+
 class ActiveAliasRetirementTests(unittest.TestCase):
     def test_active_invalid_containers_fail_without_partial_mutation(self):
         for field in ("artifact_hashes", "validated_artifact_hashes", "stale_layers"):

@@ -70,9 +70,9 @@
       "path": "core/bootstrap.yaml",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5313,
-      "sha256": "88dee3d358b15d93ac9ef852d8817c6e8aefe51632d0b07683909799a5308be6",
-      "git_blob_sha1": "34c73b232d0824f963ccf7f8bcab70e6523a9b88",
+      "bytes": 5204,
+      "sha256": "6aeedb6588729110e5a383b0b9b4c6d73b45fca190d38b54a7579ea646055195",
+      "git_blob_sha1": "80e9f0237d37e33e69f7d439600128673d450e3f",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",

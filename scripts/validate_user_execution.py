@@ -163,7 +163,21 @@ def configuration_map(workbook: Path | bytes) -> tuple[dict[str, Any], list[str]
         book.close()
 
 
+def _retired_workbook_path_issue(root: Path, workbook: Path) -> str | None:
+    root = root.resolve()
+    supplied = _workbook_path(root, workbook)
+    for path in (supplied, supplied.resolve()):
+        if path.is_relative_to(root):
+            issue = ARTIFACT_IDENTITY.retired_stage_path_issue(path.relative_to(root).as_posix())
+            if issue:
+                return issue
+    return None
+
+
 def workbook_identity(root: Path, workbook: Path) -> tuple[str, str, list[str]]:
+    retired = _retired_workbook_path_issue(root, workbook)
+    if retired:
+        return "", "", [retired]
     root = root.resolve()
     workbook = workbook.resolve()
     try:
@@ -178,10 +192,8 @@ def workbook_identity(root: Path, workbook: Path) -> tuple[str, str, list[str]]:
     problem = ""
     if parent.parent == root and parent.name.endswith("求解"):
         problem = parent.name.removesuffix("求解")
-    elif parent.parent.name == "结果数据表" and parent.parent.parent == root:
-        problem = parent.name
     else:
-        return "", "", ["工作簿必须位于数据预处理/、问题X求解/或旧版结果数据表/问题X/目录"]
+        return "", "", ["工作簿必须位于数据预处理/或问题X求解/目录"]
 
     if not problem.startswith("问题") or len(problem) <= len("问题"):
         return "", "", ["工作簿目录无法解析有效问题编号"]
@@ -204,6 +216,9 @@ def _embedded_config(text: str) -> tuple[str, dict[str, Any]]:
     )
 
 def _reject_retired_workbook_config(root: Path, state: Mapping[str, Any], workbook: Path) -> None:
+    retired = _retired_workbook_path_issue(root, workbook)
+    if retired:
+        raise ARTIFACT_IDENTITY.ArtifactIdentityError(retired, field="workbook")
     problem, stage, issues = workbook_identity(root, workbook)
     if issues:
         return
@@ -217,12 +232,20 @@ def _reject_retired_workbook_config(root: Path, state: Mapping[str, Any], workbo
         source = (root / relative).resolve()
         if not source.is_relative_to(root) or not source.is_file():
             continue
+        source_text = source.read_text(encoding="utf-8-sig")
+        backend = "matlab" if source.suffix.lower() == ".m" else "python"
         try:
-            RUN_CONFIG_PARSER.reject_retired_config_names(
-                source.read_text(encoding="utf-8-sig"),
-                backend="matlab" if source.suffix.lower() == ".m" else "python")
+            RUN_CONFIG_PARSER.reject_retired_config_names(source_text, backend=backend)
         except SyntaxError:
             continue
+        try:
+            _, config = RUN_CONFIG_PARSER.parse_embedded_config(
+                source_text, messages=RUN_CONFIG_PARSER.RETURNED_EXECUTION_MESSAGES, backend=backend)
+        except (SyntaxError, ValueError):
+            continue
+        retired = ARTIFACT_IDENTITY.retired_stage_path_issue(config.get("expected_workbook"), project_root=root.resolve())
+        if retired:
+            raise ARTIFACT_IDENTITY.ArtifactIdentityError(f"expected_workbook: {retired}", field="expected_workbook")
 
 
 def delivered_stage_config(
@@ -250,6 +273,9 @@ def delivered_stage_config(
     # versioned receipt explicitly claims the new protocol.
     if not relative:
         return None, (["当前格式缺少已登记的阶段源码"] if current_project(state) else [])
+    retired = ARTIFACT_IDENTITY.retired_stage_path_issue(relative, project_root=root.resolve())
+    if retired:
+        return None, [retired]
     root = root.resolve()
     code = (root / relative).resolve()
     try:
@@ -270,6 +296,9 @@ def delivered_stage_config(
     except (SyntaxError, ValueError) as exc:
         return None, [str(exc)]
     issues = current_format_issues(delivered, state)
+    retired = ARTIFACT_IDENTITY.retired_stage_path_issue(delivered.get("expected_workbook"), project_root=root)
+    if retired:
+        issues.append(f"expected_workbook: {retired}")
     if current_config(delivered) and not is_sha256(expected_hash):
         issues.append("当前格式缺少阶段源码的可信 SHA-256")
     if issues:
@@ -975,6 +1004,13 @@ def _workbook_path(root: Path, workbook: Path) -> Path:
 def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool, *,
                  conformance_read_set: dict | None = None) -> list[str]:
     root = root.resolve()
+    retired = _retired_workbook_path_issue(root, workbook)
+    if retired:
+        return [retired]
+    try:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     if state.get("project", {}).get("evidence_format") == "2.0.0":
         try:
             workbook = _workbook_path(root, workbook)
@@ -1554,13 +1590,9 @@ def discover(root: Path) -> list[Path]:
         "问题*求解/问题*求解结果.xlsx",
         "问题*求解/问题*结果深化分析.xlsx",
     )
-    legacy_patterns = (
-        "结果数据表/问题*/问题*求解结果.xlsx",
-        "结果数据表/问题*/问题*结果深化分析.xlsx",
-    )
     return sorted({
         path.absolute()
-        for pattern in (*current_patterns, *legacy_patterns)
+        for pattern in current_patterns
         for path in root.glob(pattern)
     })
 
@@ -1593,7 +1625,7 @@ def _main() -> int:
     from runtime_assurance import ProjectStateSnapshot
     candidate = ProjectStateSnapshot.capture(root).payload() if not args.write else load_yaml(state_path)
     from runtime_assurance import validate_consumed_state_shapes
-    validate_consumed_state_shapes(candidate)
+    validate_consumed_state_shapes(candidate, project_root=root)
     a2_present = any(CONFORMANCE.present(entry) for entry in (candidate.get("subproblems") or {}).values())
     workbooks = [supplied] if supplied is not None else discover(root)
     for workbook in workbooks:
@@ -1656,7 +1688,8 @@ def main() -> int:
 
     try:
         return _main()
-    except (ProjectStateShapeError, RUN_CONFIG_PARSER.RetiredConfigError) as exc:
+    except (ProjectStateShapeError, RUN_CONFIG_PARSER.RetiredConfigError,
+            ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
         print(yaml.safe_dump({
             "status": "failed", "checked_workbooks": [],
             "issues": [str(exc)], "task_code_executed": False, "report_persisted": False,

@@ -263,6 +263,54 @@ class CurrentG1ATests(unittest.TestCase):
     def compare(self, after):
         return MEASURE.compare_current(self.before, after, self.reference, self.current)
 
+    def test_stage_output_retirement_preserves_every_other_declared_field(self):
+        path = "core/output_contract.yaml"
+        original = (
+            "per_question:\n  directory: 问题{中文序号}求解/\n"
+            "  solution_workbook: 问题{中文序号}求解结果.xlsx\n"
+            "  legacy_compatibility:\n    result_directory: 结果数据表/问题{中文序号}/\n"
+            "    single_evolving_python: root Python\n"
+            "    sensitivity_robustness_filename: old analysis.xlsx\n"
+            "    v7_13_primary_without_verification_id: read_only\n    mode: read_only\n"
+            "outside: unchanged\n"
+        )
+        retired = ("    result_directory:", "    single_evolving_python:",
+                   "    sensitivity_robustness_filename:")
+        current = "".join(line for line in original.splitlines(keepends=True)
+                          if not line.startswith(retired))
+
+        def capture(root, content):
+            (root / path).write_bytes(content.encode("utf-8"))
+            self.commit(root)
+            report = self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+            case = report["cases"][0]
+            case["behavior"]["read_now"].append({
+                "path": path, "origin": "skill", "resolution": "exact", "when": None,
+                "selectors": {"yaml_paths": ["per_question"]},
+                "ranges": [[1, len(content.splitlines()) - 1]],
+            })
+            case["read_source_sha256"]["read_now"].append(hashlib.sha256(content.encode()).hexdigest())
+            return report
+
+        self.before = capture(self.reference, original)
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+            after = capture(self.current, current)
+            self.assertEqual(self.compare(after)["status"], "pass")
+            for name, content in (
+                ("retired fields retained", original),
+                ("current output renamed", current.replace("求解结果.xlsx", "其他结果.xlsx")),
+                ("unrelated mode changed", current.replace("mode: read_only", "mode: write")),
+                ("another compatibility field removed", current.replace(
+                    "    v7_13_primary_without_verification_id: read_only\n", "")),
+            ):
+                with self.subTest(change=name):
+                    rejected = self.compare(capture(self.current, content))
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
+            after = capture(self.current, current)
+            after["cases"][0]["behavior"]["read_now"][-1]["ranges"][0][1] -= 1
+            with self.assertRaisesRegex(ValueError, "incomplete YAML"):
+                self.compare(after)
+
     def test_schema_regrouping_keeps_verified_sources_and_behavior_strict(self):
         separate, grouped = _state_schema_pair()
         for root, source in ((self.reference, separate), (self.current, grouped)):

@@ -42,7 +42,7 @@ CURRENT_PROPOSITION_REQUIRED_FIELDS = (
 )
 ARTIFACT_LAYERS = {
     "data", "model", "primary_code", "analysis_code", "solution_workbook",
-    "result_analysis_workbook", "robustness_workbook", "matlab_script", "plot_script",
+    "result_analysis_workbook", "matlab_script", "plot_script",
     "figure_bundle", "framework",
 }
 HIGH_PRECISION_BASES = {"prompt", "official", "reviewer", "project_high_precision"}
@@ -855,10 +855,6 @@ def _normalized_hashes(state: Mapping[str, Any]) -> tuple[dict[str, str], dict[s
         # caller can report other state problems without silently selecting a winner.
         current = {key: value for key, value in dict(state.get("artifact_hashes", {}) or {}).items() if key != "model"}
         validated = {key: value for key, value in dict(state.get("validated_artifact_hashes", {}) or {}).items() if key != "model"}
-    if "result_analysis_workbook" not in current and "robustness_workbook" in current:
-        current["result_analysis_workbook"] = current["robustness_workbook"]
-    if "result_analysis_workbook" not in validated and "robustness_workbook" in validated:
-        validated["result_analysis_workbook"] = validated["robustness_workbook"]
     if "data" not in current and state.get("data_hash"):
         current["data"] = state["data_hash"]
     if "data" not in validated and state.get("validated_data_hash"):
@@ -908,6 +904,10 @@ def _validate_hashes(
     name: str, state: Mapping[str, Any], status: str, *,
     allow_read_only_source_drift: bool = False,
 ) -> list[str]:
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(state, scope=name)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues: list[str] = []
     current, validated, alias_issues = _normalized_hashes(state)
     issues.extend(f"{name}.{item}" for item in alias_issues)
@@ -1001,7 +1001,7 @@ def validate_state_payload(
         issues.append(f"schema {location}: {error.message}")
 
     try:
-        RUNTIME_ASSURANCE.validate_consumed_state_shapes(payload)
+        RUNTIME_ASSURANCE.validate_consumed_state_shapes(payload, project_root=project_root.resolve())
     except RUNTIME_ASSURANCE.ProjectStateShapeError as exc:
         return [*issues, str(exc)]
 
@@ -1014,8 +1014,7 @@ def validate_state_payload(
     project_backend = (backend_report["selected_backend"]
                        if backend_report["kind"] == "canonical_declarations" and not backend_report["issues"] else None)
     if backend_report["kind"] == "unselected":
-        numerical_layers = {"primary_code", "analysis_code", "solution_workbook", "result_analysis_workbook",
-                            "robustness_workbook"}
+        numerical_layers = {"primary_code", "analysis_code", "solution_workbook", "result_analysis_workbook"}
         subproblems = payload.get("subproblems") or {}
         if isinstance(subproblems, Mapping):
             for name, entry in subproblems.items():
@@ -1223,7 +1222,7 @@ def validate_state_payload(
         elif status in ANALYZED_STATUSES:
             if analysis_status != "passed":
                 issues.append(f"{name}.result_analysis_status must be passed when status is {status}")
-            analysis_path = state.get("result_analysis_workbook") or state.get("robustness_workbook")
+            analysis_path = state.get("result_analysis_workbook")
             if not _artifact_exists(project_root, analysis_path):
                 issues.append(f"{name}.result_analysis_workbook must exist when status is {status}")
             if not state.get("analysis_methods"):

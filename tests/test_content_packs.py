@@ -63,7 +63,7 @@ class TestContentPacks(unittest.TestCase):
             "问题X求解/", "per_question.solver_scripts", "问题X求解结果.xlsx",
             "同一项目后端的独立深化入口", "问题X结果深化分析.xlsx", "qX_plot.m",
             "Gate=`required`", "冻结", "无需另交 YAML、运行说明或校验报告",
-            "Gate=`not_required`", "代码和工作簿只交主阶段所需项", "同目录", "精确匹配表头", "只读兼容",
+            "Gate=`not_required`", "代码和工作簿只交主阶段所需项", "同目录", "精确匹配表头",
             "execution.solver_backend", "plotting.backend", "qX_plot.py",
             "读取 `core/output_contract.yaml#per_question`", "读取 `modules/04_figure_evidence.md`",
         ):

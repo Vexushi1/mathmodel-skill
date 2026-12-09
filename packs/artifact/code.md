@@ -17,4 +17,4 @@
 
 绘图时读取 `modules/04_figure_evidence.md`。按 `plotting.backend` 在同目录交付 `qX_plot.py` 或 `qX_plot.m`，精确匹配表头，只取该图实际用到的已核数据。主入口负责数值求解，绘图入口读取既有结果。
 
-按所选后端取 [Python 示例](../../templates/code/starter/README.md)或 [MATLAB 示例](../../templates/code/matlab/README.md)。旧单脚本项目与 `结果数据表/问题X/` 由输出合同只读兼容。
+按所选后端取 [Python 示例](../../templates/code/starter/README.md)或 [MATLAB 示例](../../templates/code/matlab/README.md)。

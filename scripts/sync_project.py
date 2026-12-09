@@ -133,9 +133,6 @@ active_data_hash = PROJECT_SNAPSHOT.active_data_hash
 _classification = PROJECT_SNAPSHOT._classification
 _question_dir = PROJECT_SNAPSHOT._question_dir
 _question_names = PROJECT_SNAPSHOT._question_names
-_stage_code_paths = PROJECT_SNAPSHOT._stage_code_paths
-_python_files = PROJECT_SNAPSHOT._python_files
-_analysis_path = PROJECT_SNAPSHOT._analysis_path
 _figure_files = PROJECT_SNAPSHOT._figure_files
 _validate_workbook = PROJECT_SNAPSHOT._validate_workbook
 _has_sheets = PROJECT_SNAPSHOT._has_sheets
@@ -460,8 +457,6 @@ def _normalized_validated_hashes(entry: Mapping[str, Any]) -> dict[str, str]:
         entry.get("validated_artifact_hashes"),
         legacy_primary_fallback=entry.get("validated_model_hash"),
     )
-    if "result_analysis_workbook" not in validated and "robustness_workbook" in validated:
-        validated["result_analysis_workbook"] = validated["robustness_workbook"]
     return {key: value for key, value in validated.items() if key in HASH_KEYS}
 
 
@@ -1219,7 +1214,7 @@ def _capture_sync_question_sources(
                     _capture_sync_source(root, read_set, STAGE_CODE._relative_path(root, relative_input))
                 except STAGE_CODE.StageCodeError:
                     pass
-    for suffix in ("求解结果.xlsx", "结果深化分析.xlsx", "敏感性与鲁棒性结果.xlsx"):
+    for suffix in ("求解结果.xlsx", "结果深化分析.xlsx"):
         _capture_sync_source(root, read_set, result_dir / f"{name}{suffix}")
     for field in ("solution_workbook", "result_analysis_workbook"):
         relative = entry.get(field)

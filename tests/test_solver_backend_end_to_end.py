@@ -354,6 +354,28 @@ def verify(root: Path, stage: str) -> None:
             book.close()
     if stage == "primary" and not (root / "preprocessing_native_fixture.json").exists():
         assert runtime_report["answer_delivery_probe"] == "baseline_ties_precision_passed"
+        assert runtime_report["reader_artifact_probe"] == "current_paths_and_retired_artifacts_passed"
+        reader_root = root / "reader-artifacts"
+        for directory, primary_value, analysis_value in (
+            ("current/问题一求解", 11, 23),
+            ("current/结果数据表/问题一", 111, 223),
+            ("only-old/结果数据表/问题一", 91, 92),
+            ("old-analysis-name/问题一求解", 11, 23),
+        ):
+            for name, sheet, value in (("问题一求解结果.xlsx", "主结果", primary_value),
+                                       ("问题一结果深化分析.xlsx", "分析结果", analysis_value)):
+                book = openpyxl.load_workbook(reader_root / directory / name, data_only=True)
+                try:
+                    rows = list(book[sheet].iter_rows(values_only=True))
+                    assert rows == [("记录键", "数值", "单位"), ("0001", value, "kg")]
+                finally:
+                    book.close()
+        old_analysis = reader_root / "old-analysis-name/问题一求解/问题一敏感性与鲁棒性结果.xlsx"
+        book = openpyxl.load_workbook(old_analysis, data_only=True)
+        try:
+            assert book["分析结果"]["B2"].value == 83
+        finally:
+            book.close()
         for scenario in ("baseline", "ties", "precision"):
             answers = root / "r2-answers" / scenario / QUESTION / "问题一求解结果.xlsx"
             result_io.validate_workbook_file(answers, "solution")

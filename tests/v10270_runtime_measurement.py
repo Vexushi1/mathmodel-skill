@@ -186,7 +186,8 @@ def differences(a: Any, b: Any, prefix: str = "", *, strict: bool = False) -> li
 def compare_current(before, after, reference_root, source_root):
     """Compare live behavior at two measured endpoints without consulting migration history."""
     from g1a_current_behavior import (
-        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, state_schema_equivalent, yaml_identity,
+        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, current_stage_output_identity,
+        state_schema_equivalent, yaml_identity,
     )
 
     from shared_template_expectations import (
@@ -213,10 +214,10 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
-    # Pin the complete YAML nodes for the approved D1/H input receipts and paper policy.
+    # Pin D1/H receipts and paper policy with the three D2 robustness alias locations retired.
     approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
         "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
-        "eeae9980f69982768579f312344b637db570f0060d09fd6ae040d05cb2feed7a",  # D1/H State 8.17.0
+        "87acaf42aebce58c216045b7e80a740e6ce674c9c189548edb3c591d4aeeacd3",  # D2 State 8.17.0
     )
     results = []
     coverage_cache = {}
@@ -251,6 +252,12 @@ def compare_current(before, after, reference_root, source_root):
             for i, (a, b) in enumerate(zip(left[group], right[group])):
                 if i in handled or a["path"] != b["path"]:
                     continue
+                if (a["path"] == "core/output_contract.yaml"
+                        and a["selectors"] == {"yaml_paths": ["per_question"]}):
+                    source_index = old_indices.get((a["path"], a["when"], json.dumps(a["selectors"], sort_keys=True)))
+                    if source_index is not None:
+                        a["ranges"] = current_stage_output_identity(old_rows[source_index], reference.source(a["path"]))
+                        continue
                 if word_review and group == "read_now" and a["path"] == PROTOCOL:
                     left[group][i] = word_review_protocol_expected(reference, candidate)
                     b["ranges"] = new["behavior"][group][i]["ranges"]
@@ -279,7 +286,7 @@ def compare_current(before, after, reference_root, source_root):
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
         "state_schema_semantics_changed": schema_changed,
-        "approved_state_schema_change": "8.17.0 input receipts and paper policy" if approved_schema_change else None,
+        "approved_state_schema_change": "8.17.0 input receipts, paper policy and retired robustness alias" if approved_schema_change else None,
         "cases": results,
     }
 

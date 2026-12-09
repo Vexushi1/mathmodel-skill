@@ -279,14 +279,14 @@ class StageReadingLifecycleTests(unittest.TestCase):
             state_path = project / "state/project_state.yaml"
             state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
             question = state["subproblems"]["Q1"]
-            for field in ("result_analysis_code", "result_analysis_workbook", "robustness_workbook"):
+            for field in ("result_analysis_code", "result_analysis_workbook"):
                 relative = question.pop(field, None)
                 if relative and (project / relative).is_file():
                     (project / relative).unlink()
             question.pop("analysis_code_sha256", None)
             question["solver_execution"].pop("analysis", None)
             for field in ("artifact_hashes", "validated_artifact_hashes"):
-                for layer in ("analysis_code", "result_analysis_workbook", "robustness_workbook"):
+                for layer in ("analysis_code", "result_analysis_workbook"):
                     question.get(field, {}).pop(layer, None)
             question.update(result_analysis_status="not_required", analysis_execution_status="pending")
             for reason in ("Synthetic primary result needs no independent analysis.", ""):

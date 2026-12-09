@@ -39,17 +39,21 @@ def accepted_analysis_workbook_matches(root: Path, entry: Mapping[str, Any], wor
                                        workbook_sha256: str | None = None,
                                        allow_observed_hash: bool = False) -> bool:
     """Check the exact accepted analysis workbook. Only legacy plan reads may use the observed hash."""
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope="subproblem", project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError:
+        return False
     if entry.get("analysis_execution_status") != "accepted" or entry.get("result_analysis_status") != "passed":
         return False
-    saved = entry.get("result_analysis_workbook") or entry.get("robustness_workbook")
+    saved = entry.get("result_analysis_workbook")
     if not isinstance(saved, str) or not saved.strip():
         return False
     try:
         current, validated = _hashes(entry)
-        digest = validated.get("result_analysis_workbook") or validated.get("robustness_workbook")
+        digest = validated.get("result_analysis_workbook")
         if allow_observed_hash and not digest:
             digest = current.get("result_analysis_workbook")
-        candidate = (root / saved).resolve()
+        candidate = STAGE_CODE._relative_path(root, saved)
         if not digest or not candidate.is_relative_to(root.resolve()) or candidate != workbook.resolve():
             return False
         if workbook_sha256 is None:
@@ -113,7 +117,7 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
     if preprocessing is not None and not isinstance(preprocessing, Mapping):
         return ["preprocessing must be a mapping"]
     try:
-        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem")
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
         return [str(exc)]
     issues: list[str] = []

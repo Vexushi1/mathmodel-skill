@@ -140,7 +140,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertIn("core/output_contract.yaml", policy)
         self.assertIn("core/workbook_schema.yaml", policy)
         outputs = yaml.safe_load(read("core/output_contract.yaml"))["per_question"]
-        self.assertTrue(outputs["legacy_compatibility"])
+        self.assertEqual(outputs["question_directory"], "问题{中文序号}求解/")
         self.assertIn("result_analysis", outputs["solver_scripts"]["matlab"])
 
         execution = yaml.safe_load(read("core/user_execution_contract.yaml"))

@@ -78,6 +78,30 @@ class CurrentCandidateCLITests(unittest.TestCase):
                         self.assertIn("RUN_CONFIG", rejected.stdout + rejected.stderr)
                         self.assertEqual(snapshot(), before)
                 code.write_bytes(source)
+                for marker, entry in (
+                    ("robustness_workbook", {"robustness_workbook": None}),
+                    ("问题一求解.py", {"code": "问题一求解.py"}),
+                    ("结果数据表", {"result_analysis_workbook": str(root / "结果数据表/问题一/问题一结果深化分析.xlsx")}),
+                ):
+                    with self.subTest(retired_artifact=marker):
+                        invalid = yaml.safe_load(old_state)
+                        invalid["subproblems"]["Q1"] = entry
+                        state_path.write_text(yaml.safe_dump(invalid, allow_unicode=True), encoding="utf-8")
+                        before = snapshot()
+                        rejected = check_candidate(root, candidate)
+                        self.assertNotEqual(rejected.returncode, 0)
+                        self.assertIn(marker, rejected.stdout + rejected.stderr)
+                        self.assertEqual(snapshot(), before)
+                state_path.write_bytes(old_state)
+                retired_output = '"结果数据表/问题一/数据预处理结果.xlsx"'.encode()
+                code.write_bytes(source.replace(('"' + official_relative + '"').encode(), retired_output, 1))
+                self.assertNotEqual(code.read_bytes(), source)
+                before = snapshot()
+                rejected = check_candidate(root, candidate)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn("expected_workbook", rejected.stdout + rejected.stderr)
+                self.assertEqual(snapshot(), before)
+                code.write_bytes(source)
                 recovered = check_candidate(root, candidate)
                 self.assertEqual(recovered.returncode, 0, recovered.stdout + recovered.stderr)
                 self.assertFalse(journal.exists())

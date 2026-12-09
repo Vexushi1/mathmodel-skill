@@ -209,7 +209,6 @@ def main() -> int:
     mode = args.mode or "reproducibility"
     legacy_compat = args.mode is None
     output = resolve_output(root, args.output, mode=mode, legacy_compat=legacy_compat)
-    output.parent.mkdir(parents=True, exist_ok=True)
 
     from runtime_assurance import ProjectStateSnapshot
     snapshot = ProjectStateSnapshot.capture(root)
@@ -240,6 +239,7 @@ def main() -> int:
             metadata["input_roles"] = roles
     manifest = build_manifest(root, files, kind=mode, metadata=metadata)
     manifest_bytes = yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False).encode("utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as staged:
         temporary = Path(staged.name)
     try:

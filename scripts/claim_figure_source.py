@@ -12,6 +12,7 @@ import re
 from typing import Any, Mapping
 
 import artifact_fingerprint
+import artifact_identity
 from claim_workbook import Workbook
 from claim_values import EvidenceError
 import model_code_conformance as bounded
@@ -104,11 +105,15 @@ def _header_issues(book: Workbook, source: Mapping[str, Any], sheet: str,
 
 
 def _stale_issues(entry: Mapping[str, Any], stages: set[str]) -> list[str]:
+    try:
+        artifact_identity.validate_artifact_names(entry, scope="subproblem")
+    except artifact_identity.ArtifactIdentityError as exc:
+        return [str(exc)]
     stale = set(entry.get("stale_layers") or [])
     relevant = {"data", "primary_code", "solution_workbook", "matlab_script", "plot_script",
                 "figure_bundle", "framework"}
     if "analysis" in stages:
-        relevant.update({"analysis_code", "result_analysis_workbook", "robustness_workbook"})
+        relevant.update({"analysis_code", "result_analysis_workbook"})
     affected = sorted(stale & relevant)
     issues = ["Figure source has relevant stale layers: " + ", ".join(affected)] if affected else []
     if entry.get("artifacts_stale"):

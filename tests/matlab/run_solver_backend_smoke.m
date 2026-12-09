@@ -26,11 +26,13 @@ if stage == "primary"
     negative = strings(0, 1);
     typeProbe = "not_run_for_preprocessing";
     answerProbe = "not_run_for_preprocessing";
+    readerArtifactProbe = "not_run_for_preprocessing";
     if ~preprocessed
         negative = run_negative_cases(projectRoot, primary);
         typeProbe = run_type_probe(projectRoot);
         native_hash_probe(projectRoot);
         answerProbe = run_answer_probe(projectRoot);
+        readerArtifactProbe = run_reader_artifact_probe(projectRoot);
     end
 else
     diagnostics = checkcode(fullfile(folder,"q1_analysis.m"),'-id','-cyc');
@@ -40,6 +42,7 @@ else
     negative = strings(0, 1);
     typeProbe = "not_run_for_analysis";
     answerProbe = "not_run_for_analysis";
+    readerArtifactProbe = "not_run_for_analysis";
 end
 books = hsk_read_result_workbooks(folder);
 assert(books.solution == primary, 'The original reader selected another primary workbook.');
@@ -47,7 +50,8 @@ raw = readcell(primary,'Sheet','核心指标');
 assert(isequal(string(raw(1,:)),["指标","数值"]), 'Native headers changed.');
 report = struct('stage',stage,'matlab_release',version('-release'),'matlab_version',version, ...
     'workbook',workbook,'actual_matlab_execution',true,'code_analyzer',diagnostics, ...
-    'negative_cases',negative,'type_probe',typeProbe,'answer_delivery_probe',answerProbe,'status','passed');
+    'negative_cases',negative,'type_probe',typeProbe,'answer_delivery_probe',answerProbe, ...
+    'reader_artifact_probe',readerArtifactProbe,'status','passed');
 if preprocessed
     assert(isequal(preprocessingBytes,fileread_bytes(preprocessingBook)), 'Solver changed the preprocessing workbook.');
     report.preprocessing_workbook_unchanged = true;
@@ -187,4 +191,105 @@ writecell({'记录键','数值','标记';'0001',1.5,true},filename,'Sheet','Lega
 legacy.solution.LegacyASCII = spec;
 hsk_read_result_workbooks(folder,"",legacy);
 hsk_read_result_workbooks(folder,"",requirements);
+end
+
+function result = run_reader_artifact_probe(projectRoot)
+probeRoot = fullfile(projectRoot,"reader-artifacts");
+currentRoot = fullfile(probeRoot,"current");
+current = fullfile(currentRoot,"问题一求解");
+write_reader_tables(current,11,23);
+spec = struct('headers',["记录键","数值","单位"], ...
+    'key_header',"记录键",'numeric_headers',"数值");
+requirements.solution = {'主结果',spec};
+requirements.analysis = {'分析结果',spec};
+books = hsk_read_result_workbooks(currentRoot,"问题一",requirements);
+check_reader_values(books,current,11,23);
+books = hsk_read_result_workbooks(current,"",requirements);
+check_reader_values(books,current,11,23);
+
+oldRoot = fullfile(probeRoot,"only-old");
+old = fullfile(oldRoot,"结果数据表","问题一");
+write_reader_tables(old,91,92);
+assert_reader_rejected(probeRoot,@() hsk_read_result_workbooks(oldRoot,"问题一",requirements), ...
+    "HSK:ResultDirectory");
+assert_reader_rejected(probeRoot,@() hsk_read_result_workbooks(old,"",requirements), ...
+    "HSK:ResultDirectory");
+write_reader_tables(fullfile(currentRoot,"结果数据表","问题一"),111,223);
+books = hsk_read_result_workbooks(currentRoot,"问题一",requirements);
+check_reader_values(books,current,11,23);
+
+oldAnalysisRoot = fullfile(probeRoot,"old-analysis-name");
+folder = fullfile(oldAnalysisRoot,"问题一求解");
+write_reader_tables(folder,11,83);
+oldAnalysis = fullfile(folder,"问题一敏感性与鲁棒性结果.xlsx");
+movefile(fullfile(folder,"问题一结果深化分析.xlsx"),oldAnalysis);
+analysisOnly.analysis = requirements.analysis;
+assert_reader_rejected(probeRoot,@() hsk_read_result_workbooks(folder,"",analysisOnly), ...
+    "HSK:WorkbookMissing");
+solutionOnly.solution = requirements.solution;
+books = hsk_read_result_workbooks(folder,"",solutionOnly);
+assert(isempty(books.analysisSheets), 'An unused analysis workbook was inspected.');
+books = hsk_read_result_workbooks(folder);
+assert(isempty(books.analysisSheets) && ~isempty(books.solutionSheets), ...
+    'Empty requirements must inspect only the primary workbook.');
+writecell({'记录键','数值','单位';'0001',23,'kg'}, ...
+    fullfile(folder,"问题一结果深化分析.xlsx"),'Sheet','分析结果','UseExcel',false);
+books = hsk_read_result_workbooks(folder,"",requirements);
+check_reader_values(books,folder,11,23);
+assert(isfile(oldAnalysis), 'The reader removed a historical workbook.');
+
+retired.robustness = requirements.analysis;
+assert_reader_rejected(probeRoot,@() hsk_read_result_workbooks(current,"",retired), ...
+    "HSK:WorkbookRole");
+retired.analysis = requirements.analysis;
+assert_reader_rejected(probeRoot,@() hsk_read_result_workbooks(current,"",retired), ...
+    "HSK:WorkbookRole");
+result = "current_paths_and_retired_artifacts_passed";
+end
+
+function write_reader_tables(folder,solutionValue,analysisValue)
+if ~isfolder(folder), mkdir(folder); end
+writecell({'记录键','数值','单位';'0001',solutionValue,'kg'}, ...
+    fullfile(folder,"问题一求解结果.xlsx"),'Sheet','主结果','UseExcel',false);
+writecell({'记录键','数值','单位';'0001',analysisValue,'kg'}, ...
+    fullfile(folder,"问题一结果深化分析.xlsx"),'Sheet','分析结果','UseExcel',false);
+end
+
+function check_reader_values(books,folder,solutionValue,analysisValue)
+assert(books.solution == fullfile(folder,"问题一求解结果.xlsx"), 'Wrong primary path selected.');
+assert(books.analysis == fullfile(folder,"问题一结果深化分析.xlsx"), 'Wrong analysis path selected.');
+files = {books.solution,'主结果',solutionValue;books.analysis,'分析结果',analysisValue};
+for k = 1:size(files,1)
+    raw = readcell(files{k,1},'Sheet',files{k,2});
+    assert(isequal(string(raw(1,:)),["记录键","数值","单位"]), 'Exact reader headers changed.');
+    assert(string(raw{2,1}) == "0001" && raw{2,2} == files{k,3} && string(raw{2,3}) == "kg", ...
+        'Reader record key, numerical value or unit changed.');
+end
+end
+
+function assert_reader_rejected(root,action,identifier)
+before = reader_snapshot(root);
+caught = false;
+try
+    action();
+catch failure
+    caught = true;
+    assert(string(failure.identifier) == identifier, 'Unexpected reader rejection: %s',failure.message);
+end
+assert(caught, 'The reader accepted a retired artifact.');
+assert(isequal(before,reader_snapshot(root)), 'A rejected read changed file bytes or directories.');
+end
+
+function snapshot = reader_snapshot(root)
+entries = dir(fullfile(root,"**","*"));
+entries = entries(~ismember({entries.name},{'.','..'}));
+names = strings(numel(entries),1);
+contents = cell(numel(entries),1);
+for k = 1:numel(entries)
+    names(k) = string(fullfile(entries(k).folder,entries(k).name));
+    if ~entries(k).isdir, contents{k} = fileread_bytes(names(k)); end
+end
+[snapshot.paths,order] = sort(names);
+snapshot.is_directory = [entries(order).isdir]';
+snapshot.bytes = contents(order);
 end
