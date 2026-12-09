@@ -526,6 +526,7 @@
 - `tests/test_repository_hygiene.py`
 - `tests/test_result_io.py`
 - `tests/test_result_state_semantics.py`
+- `tests/test_retired_artifact_write_boundary.py`
 - `tests/test_review_receipt_consumption.py`
 - `tests/test_review_receipt_schema.py`
 - `tests/test_review_receipts.py`
