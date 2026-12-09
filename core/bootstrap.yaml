@@ -107,4 +107,3 @@ compatibility:
     - RUNTIME_ROUTER.md
     - SKILL_FILE_INDEX.md
     - TEMPLATE_INDEX.md
-  legacy_document_pointers_supported: true

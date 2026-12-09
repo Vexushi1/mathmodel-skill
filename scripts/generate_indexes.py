@@ -15,8 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 BOOTSTRAP = ROOT / "core" / "bootstrap.yaml"
 SKILL_INDEX = ROOT / "SKILL_FILE_INDEX.md"
 TEMPLATE_INDEX = ROOT / "TEMPLATE_INDEX.md"
-LEGACY_SKILL_INDEX = ROOT / "HSK_SKILL_FILE_INDEX_V622.md"
-LEGACY_TEMPLATE_INDEX = ROOT / "HSK_TEMPLATE_INDEX_V622.md"
 MANIFEST = ROOT / "MANIFEST.sha256"
 STAGE_GUIDE_RELATIVE = Path("core") / "stage_reading_guide.md"
 STAGE_GUIDE = ROOT / STAGE_GUIDE_RELATIVE
@@ -28,12 +26,6 @@ BINARY_SUFFIXES = {
     ".7z", ".doc", ".docx", ".gif", ".gz", ".ico", ".jpeg", ".jpg", ".mat", ".npy",
     ".npz", ".otf", ".pdf", ".pickle", ".pkl", ".png", ".rar", ".tif", ".tiff",
     ".ttf", ".woff", ".woff2", ".xls", ".xlsx", ".zip",
-}
-COMPATIBILITY_POINTERS = {
-    Path("PROJECT_INSTRUCTIONS_HSK_V622.md"),
-    Path("HSK_RUNTIME_ROUTER_V622.md"),
-    Path("HSK_SKILL_FILE_INDEX_V622.md"),
-    Path("HSK_TEMPLATE_INDEX_V622.md"),
 }
 # This fragment is part of the active CUMCM assembly and remains in the Active
 # Skill Index / MANIFEST. It is intentionally omitted only from the template
@@ -87,8 +79,6 @@ def is_active_path(relative: Path) -> bool:
     # Runtime/test logs are ignored delivery artifacts and must not make an
     # index depend on a maintainer's local execution history.
     if relative.suffix.lower() in EXCLUDED_FILE_SUFFIXES:
-        return False
-    if relative in COMPATIBILITY_POINTERS:
         return False
     if relative.parts and relative.parts[0] == "legacy":
         return relative in ACTIVE_ARCHIVE_POINTERS
@@ -183,14 +173,6 @@ def skill_index_text(files: list[Path], version: str) -> str:
             lines.append(f"- `{path.as_posix()}`")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
-
-
-def compatibility_pointer(target: str) -> str:
-    return (
-        "# Compatibility Pointer\n\n"
-        "该文件名仅为旧链接保留，不再承载活动索引。\n\n"
-        f"请使用 [`{target}`]({target})。\n"
-    )
 
 
 def digest_bytes(data: bytes) -> str:
@@ -540,13 +522,9 @@ def generated_payloads() -> dict[Path, str]:
     template_files = template_index_files(files)
     skill_payload = skill_index_text(files, version)
     template_payload = index_text("HSK Active Template Index", template_files, version)
-    legacy_skill_payload = compatibility_pointer(SKILL_INDEX.name)
-    legacy_template_payload = compatibility_pointer(TEMPLATE_INDEX.name)
     overrides = {
         SKILL_INDEX.relative_to(ROOT): skill_payload,
         TEMPLATE_INDEX.relative_to(ROOT): template_payload,
-        LEGACY_SKILL_INDEX.relative_to(ROOT): legacy_skill_payload,
-        LEGACY_TEMPLATE_INDEX.relative_to(ROOT): legacy_template_payload,
         **case_payloads,
         **{path.relative_to(ROOT): body for path, body in full_reading.items()},
     }
@@ -555,8 +533,6 @@ def generated_payloads() -> dict[Path, str]:
     payloads = {
         SKILL_INDEX: skill_payload,
         TEMPLATE_INDEX: template_payload,
-        LEGACY_SKILL_INDEX: legacy_skill_payload,
-        LEGACY_TEMPLATE_INDEX: legacy_template_payload,
         **{ROOT / path: payload for path, payload in case_payloads.items()},
         **full_reading,
     }

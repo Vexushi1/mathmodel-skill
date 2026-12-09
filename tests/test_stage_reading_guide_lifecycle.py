@@ -66,8 +66,6 @@ class LifecycleNavigationTests(unittest.TestCase):
             GENERATOR, ROOT=self.root, BOOTSTRAP=self.root / "core/bootstrap.yaml",
             SKILL_INDEX=self.root / "SKILL_FILE_INDEX.md",
             TEMPLATE_INDEX=self.root / "TEMPLATE_INDEX.md",
-            LEGACY_SKILL_INDEX=self.root / "HSK_SKILL_FILE_INDEX_V622.md",
-            LEGACY_TEMPLATE_INDEX=self.root / "HSK_TEMPLATE_INDEX_V622.md",
             MANIFEST=self.root / "MANIFEST.sha256",
             STAGE_GUIDE=self.root / "core/stage_reading_guide.md",
         )

@@ -39,4 +39,4 @@
 
 修改 Skill 仓库时，先从 `main` 读取 `core/bootstrap.yaml` 和[仓库修改治理规范](SKILL_CHANGE_GOVERNANCE.md)，再从本次 PR 的目标分支读取相关源码。
 
-活动入口使用稳定文件名：PROJECT_INSTRUCTIONS.md、RUNTIME_ROUTER.md、SKILL_FILE_INDEX.md 和 TEMPLATE_INDEX.md。旧版本化入口只作兼容指针，不进入默认运行链。
+查找项目指令、路由或模板时，使用[仓库索引的活动入口](REPOSITORY_INDEX.md#活动入口)。

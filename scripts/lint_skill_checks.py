@@ -50,12 +50,6 @@ REQUIRED = [
 ]
 ACTIVE_DIRS = ["core", "modules", "packs", "templates", "scripts", "config", "knowledge", "state", "assets", "agents", "skills", ".codex-plugin", ".github"]
 TEXT_SUFFIXES = {".md", ".yaml", ".yml", ".json", ".py", ".m", ".tex", ".bib"}
-COMPATIBILITY_POINTERS = {
-    "PROJECT_INSTRUCTIONS_HSK_V622.md": "PROJECT_INSTRUCTIONS.md",
-    "HSK_RUNTIME_ROUTER_V622.md": "RUNTIME_ROUTER.md",
-    "HSK_SKILL_FILE_INDEX_V622.md": "SKILL_FILE_INDEX.md",
-    "HSK_TEMPLATE_INDEX_V622.md": "TEMPLATE_INDEX.md",
-}
 REPO_PATH_PREFIXES = ("core/", "modules/", "packs/", "templates/", "scripts/", "config/", "knowledge/", "state/", "assets/", "agents/", "skills/", ".github/", ".codex-plugin/")
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 VERSION_DOCS = ["SKILL.md", "README.md", "CHANGELOG.md", "core/hsk_core_policy.md"]
@@ -137,31 +131,6 @@ def check_required(errors: list[str]) -> None:
             errors.append(f"missing required: {relative}")
 
 
-def check_compatibility_pointers(errors: list[str]) -> None:
-    bootstrap = load_structured(ROOT / "core/bootstrap.yaml") or {}
-    if bootstrap.get("compatibility", {}).get("legacy_document_pointers_supported") is not True:
-        errors.append("bootstrap must explicitly declare legacy document-pointer compatibility")
-    for legacy, active in COMPATIBILITY_POINTERS.items():
-        legacy_path = ROOT / legacy
-        active_path = ROOT / active
-        if not active_path.is_file():
-            errors.append(f"compatibility pointer target missing: {legacy} -> {active}")
-            continue
-        if not legacy_path.is_file():
-            errors.append(f"compatibility pointer missing: {legacy}")
-            continue
-        text = read_text(legacy_path)
-        if "Compatibility Pointer" not in text or active not in text:
-            errors.append(f"invalid compatibility pointer: {legacy} -> {active}")
-    active_index = read_text(ROOT / "SKILL_FILE_INDEX.md") if (ROOT / "SKILL_FILE_INDEX.md").is_file() else ""
-    manifest = read_text(ROOT / "MANIFEST.sha256") if (ROOT / "MANIFEST.sha256").is_file() else ""
-    for legacy in COMPATIBILITY_POINTERS:
-        if f"`{legacy}`" in active_index:
-            errors.append(f"compatibility pointer leaked into active index: {legacy}")
-        if any(line.endswith(f"  {legacy}") for line in manifest.splitlines()):
-            errors.append(f"compatibility pointer leaked into active manifest: {legacy}")
-
-
 def _check_repo_reference(errors: list[str], value: object, origin: str, *, base: Path | None = None) -> None:
     if not isinstance(value, str):
         return
@@ -225,10 +194,6 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         "core/bootstrap.yaml#startup_contract", "core/workflow_router.yaml", "core/hsk_core_policy.md",
         runtime_resolver, "PROJECT_INSTRUCTIONS.md#web-app-start", "模型论文框架.md", "pre_delivery_gates",
     )
-    forbidden_tokens = (
-        "HSK_RUNTIME_ROUTER_V622.md", "HSK_SKILL_FILE_INDEX_V622.md",
-        "HSK_TEMPLATE_INDEX_V622.md", "PROJECT_INSTRUCTIONS_HSK_V622.md",
-    )
     for origin, text_value in texts.items():
         version = frontmatter_version(text_value, origin)
         if version is not None and version != current:
@@ -240,9 +205,6 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         for token in required_tokens:
             if token not in block:
                 errors.append(f"skill entrypoint authority token missing: {origin} -> {token}")
-        for token in forbidden_tokens:
-            if token in block:
-                errors.append(f"skill entrypoint must not depend on compatibility pointer: {origin} -> {token}")
 
     root_block = blocks.get("SKILL.md")
     packaged_block = blocks.get("skills/mathmodel-skill/SKILL.md")
@@ -1507,7 +1469,7 @@ def main() -> int:
     args = parser.parse_args()
     errors: list[str] = []
     checks = (
-        check_required, check_compatibility_pointers, check_skill_entrypoint_parity, check_root_release_note_hygiene, check_versions, check_bootstrap_and_governance,
+        check_required, check_skill_entrypoint_parity, check_root_release_note_hygiene, check_versions, check_bootstrap_and_governance,
         check_taxonomy, check_repository_references, check_router, check_manifest, check_resolver_smoke,
         check_contracts, check_project_state_and_framework, check_competition_writing_runtime, check_templates, check_final_review_compliance, check_editable_mechanism_diagrams, check_syntax,
     )
