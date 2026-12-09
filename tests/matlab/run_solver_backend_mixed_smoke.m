@@ -8,7 +8,7 @@ assert(strcmp(marker.fixture,'same_backend_solver_native_v1') && strcmp(marker.p
 root = fullfile(projectRoot,"matlab-project");
 previousPath = path;
 cleanup = onCleanup(@() path(previousPath));
-addpath(fullfile(root,"问题一求解"),fullfile(root,"问题二求解"));
+addpath(fullfile(root,"问题二求解"));
 primary = fullfile(root,"问题一求解","问题一求解结果.xlsx");
 before = bytes(primary);
 clear q2_solver hsk_stage_run hsk_read_roles
