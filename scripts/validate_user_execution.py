@@ -7,6 +7,8 @@ import ast
 import hashlib
 import importlib.util
 import io
+import re
+import zipfile
 import sys
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
@@ -906,10 +908,30 @@ def _preserve_observed_drift(root: Path, state: dict[str, Any], key: str, stage:
 
 def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool, *,
                  conformance_read_set: dict | None = None) -> list[str]:
-    root, workbook = root.resolve(), workbook.resolve()
+    root = root.resolve()
+    if state.get("project", {}).get("evidence_format") == "2.0.0":
+        try:
+            workbook = PROJECT_TX._guarded_path(root, workbook.relative_to(root).as_posix())
+        except (ValueError, PROJECT_TX.ProjectTransactionError) as exc:
+            return [str(exc)]
+        if workbook.relative_to(root).parts[0] == "_candidates":
+            return ["候选工作簿通过 --workbook 指定，由晋升事务登记"]
+        problem, stage, issues = workbook_identity(root, workbook)
+        if issues:
+            return issues
+        _, _, old_hash = _accepted_workbook(state, problem, stage)
+        if not workbook.is_file() or not old_hash or file_hash(workbook) != old_hash:
+            return ["正式工作簿与已验收字节不符；新运行结果请放入 _candidates/<run-id>/"]
+        write = False
+    return _validate_one(root, workbook.resolve(), state, write, conformance_read_set=conformance_read_set)
+
+
+def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool, *,
+                  conformance_read_set: dict | None = None, official: Path | None = None,
+                  captured: bytes | None = None) -> list[str]:
     if not workbook.is_relative_to(root):
         return ["工作簿路径越出项目根目录"]
-    problem, stage, identity_issues = workbook_identity(root, workbook)
+    problem, stage, identity_issues = workbook_identity(root, official or workbook)
     if identity_issues:
         return identity_issues
     key = question_key(problem)
@@ -917,8 +939,13 @@ def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool,
     comparison_observed = {"project": {}, "skill": {}}
     comparison_active = COMPARISON.present(entry) or COMPARISON.workbook_present(workbook)
     try:
-        captured_workbook = (COMPARISON.capture_workbook(root, workbook, comparison_observed)
-                             if comparison_active else workbook.read_bytes())
+        if captured is not None:
+            captured_workbook = captured
+            if comparison_active:
+                COMPARISON.candidate_preflight(captured, comparison_observed)
+        else:
+            captured_workbook = (COMPARISON.capture_workbook(root, workbook, comparison_observed)
+                                 if comparison_active else workbook.read_bytes())
     except OSError as exc:
         return [f"工作簿无法读取: {exc}"]
     workbook_hash = hashlib.sha256(captured_workbook).hexdigest()
@@ -1321,6 +1348,79 @@ def _close_verified_layers(entry: dict[str, Any], verified: set[str]) -> None:
     entry["artifacts_stale"] = bool(entry["stale_layers"])
 
 
+def _accepted_workbook(state: dict, problem: str, stage: str) -> tuple[dict, str, str | None]:
+    if stage == "preprocessing":
+        holder = state.get("preprocessing", {})
+        return holder, "workbook", holder.get("workbook_sha256")
+    holder = state.get("subproblems", {}).get(question_key(problem), {})
+    field = "solution_workbook" if stage == "primary" else "result_analysis_workbook"
+    return holder, field, (holder.get("validated_artifact_hashes") or {}).get(field)
+
+
+def _candidate_destination(root: Path, path: Path) -> Path:
+    parts = path.relative_to(root).parts
+    if (len(parts) != 3 or parts[0] != "_candidates"
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", parts[1])):
+        raise ValueError("候选位置应为 _candidates/<run-id>/<标准工作簿名>.xlsx")
+    if path.name == "数据预处理结果.xlsx":
+        directory = "数据预处理"
+    else:
+        match = re.fullmatch(r"(问题[一二三四五六七八九十]+)(?:求解结果|结果深化分析)\.xlsx", path.name)
+        if not match:
+            raise ValueError("无法从候选工作簿名确定小问和阶段")
+        directory = match[1] + "求解"
+    return PROJECT_TX._guarded_path(root, f"{directory}/{path.name}")
+
+
+def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
+    from runtime_assurance import ProjectStateSnapshot
+
+    root = root.resolve()
+    path = PROJECT_TX._guarded_path(root, path.relative_to(root).as_posix())
+    official = _candidate_destination(root, path)
+    if write:
+        PROJECT_TX.recover_project_transaction(root)
+    snapshot = ProjectStateSnapshot.capture(root)
+    state = snapshot.payload()
+    if state.get("project", {}).get("evidence_format") != "2.0.0":
+        return ["该项目未启用当前候选格式"]
+    relative = official.relative_to(root).as_posix()
+    problem, stage, issues = workbook_identity(root, official)
+    if issues:
+        return issues
+    previous, field, old_hash = _accepted_workbook(state, problem, stage)
+    if old_hash and previous.get(field) != relative:
+        return ["State 中已验工作簿的位置与晋升目标不一致"]
+    observed = {"project": {PROJECT_TX.STATE_RELATIVE_PATH: snapshot.describe()["sha256"],
+                            relative: old_hash}, "skill": {}}
+    PROJECT_TX._check_read_set(root, observed["project"])
+    if path.stat().st_size > 32 * 1024 * 1024:
+        return ["候选工作簿超过 32 MiB 读取上限"]
+    raw = path.read_bytes()
+    receipt, issues = configuration_map(raw)
+    if issues:
+        return issues
+    if receipt.get("run_id") != path.parent.name or str(receipt.get("run_receipt_version")) != "2.0.0":
+        return ["候选运行编号或回执版本与本次晋升不符"]
+    verified = deepcopy(state)
+    issues = _validate_one(root, path, verified, True, conformance_read_set=observed,
+                           official=official, captured=raw)
+    if issues:
+        return issues
+    updated, field, new_hash = _accepted_workbook(verified, problem, stage)
+    if new_hash != hashlib.sha256(raw).hexdigest():
+        return ["工作簿缺少本次验收摘要"]
+    updated[field] = relative
+    CONFORMANCE.assert_observed(root, observed)
+    if write and (new_hash != old_hash or state != verified):
+        PROJECT_TX.commit_project_state(
+            root, verified, expected_generation=PROJECT_TX.state_generation(state),
+            expected_file_hashes=observed["project"], writes_before_state=[(relative, raw)],
+            validators=[CONFORMANCE.skill_validator(observed)],
+        )
+    return []
+
+
 def discover(root: Path) -> list[Path]:
     current_patterns = (
         "数据预处理/数据预处理结果.xlsx",
@@ -1350,12 +1450,25 @@ def _main() -> int:
     state_path = root / "state" / "project_state.yaml"
     if not state_path.is_file():
         raise SystemExit("缺少state/project_state.yaml")
+    if args.workbook:
+        supplied = args.workbook if args.workbook.is_absolute() else root / args.workbook
+        if supplied.is_relative_to(root) and supplied.relative_to(root).parts[:1] == ("_candidates",):
+            try:
+                issues = promote_candidate(root, supplied, write=args.write)
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile,
+                    openpyxl.utils.exceptions.InvalidFileException, PROJECT_TX.ProjectTransactionError) as exc:
+                issues = [str(exc)]
+            print(yaml.safe_dump({"status": "failed" if issues else "passed",
+                                  "checked_workbooks": [supplied.relative_to(root).as_posix()],
+                                  "issues": issues, "task_code_executed": False,
+                                  "report_persisted": False}, allow_unicode=True, sort_keys=False).rstrip())
+            return 1 if args.strict and issues else 0
     candidate = load_yaml(state_path)
     from runtime_assurance import validate_consumed_state_shapes
     validate_consumed_state_shapes(candidate)
     a2_present = any(CONFORMANCE.present(entry) for entry in (candidate.get("subproblems") or {}).values())
     workbooks = (
-        [(args.workbook if args.workbook.is_absolute() else root / args.workbook).resolve()]
+        [(args.workbook if args.workbook.is_absolute() else root / args.workbook)]
         if args.workbook else discover(root)
     )
     comparison_present = any(COMPARISON.present(entry) for entry in (candidate.get("subproblems") or {}).values()) or any(
@@ -1389,7 +1502,7 @@ def _main() -> int:
         issues = validate_one(root, workbook, state, args.write, conformance_read_set=conformance_read_set)
         all_issues.extend(f"{workbook.name}: {item}" for item in issues)
         checked.append(workbook.relative_to(root).as_posix())
-    if args.write and workbooks and (not all_issues or state != original_state):
+    if args.write and workbooks and state != original_state:
         CONFORMANCE.assert_observed(root, conformance_read_set)
         PROJECT_TX.commit_project_state(
             root, state, expected_generation=base_generation,

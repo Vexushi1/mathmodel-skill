@@ -279,7 +279,7 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
         raise InitializationError("unresolved canonical template placeholder")
     frame_hash = hashlib.sha256(initial_framework.encode("utf-8")).hexdigest()
     project_entry = {
-        "competition": competition, "problem": problem,
+        "competition": competition, "problem": problem, "evidence_format": "2.0.0",
         "current_phase": "model_design", "state_generation": 0,
     }
     objectives = sorted({str(entry["classification"].get("objective", ""))

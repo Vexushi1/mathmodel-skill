@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from glob import has_magic
 import hashlib
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable, Iterable, Mapping
 
 import yaml
@@ -151,6 +152,57 @@ def bound_compile_files(root: Path, state: Mapping[str, Any], *,
     return files, issues
 
 
+def private_package_path(relative: str) -> bool:
+    parts = PurePosixPath(relative.replace("\\", "/")).parts
+    return any(part.casefold() in {"_candidates", ".hsk-inputs.local.json"} for part in parts) or (
+        relative in {"state/.project_transaction.yaml", "state/.project_transaction.lock"}
+        or any(re.fullmatch(r"\..+\.txn-[0-9a-f]{32}-[0-9]+\.(stage|bak)", part) for part in parts)
+    )
+
+
+def package_role_inputs(root: Path, state: Mapping[str, Any], *, observe: Observer | None = None):
+    """Recheck each accepted stage against its actual input and build portable locators."""
+    from stage_inputs import reobserve_accepted_roles
+
+    stages = []
+    prep = state.get("preprocessing", {})
+    if prep.get("decision") == "project_level":
+        stages.append(("preprocessing", "preprocessing", prep))
+    for key, entry in (state.get("subproblems") or {}).items():
+        for stage in ("primary", "analysis"):
+            if stage == "primary" or entry.get("result_analysis_status") != "not_required":
+                stages.append((f"{key}/{stage}", stage, (entry.get("solver_execution") or {}).get(stage, {})))
+    records, included, restricted = [], set(), set()
+    for scope, stage, holder in stages:
+        accepted = holder.get("input_members")
+        current = reobserve_accepted_roles(root, accepted, state, stage=stage)
+        if current["issues"]:
+            raise ValueError(f"{scope}: " + ", ".join(current["issues"]))
+        for old, member in zip(accepted, current["trusted_members"], strict=True):
+            path = member["path"]
+            if private_package_path(path):
+                raise ValueError(f"{scope}: 输入角色引用了私有路径")
+            record = {"scope": scope, "role": old["role"], "path": path,
+                      "byte_sha256": member["byte_sha256"]}
+            if observe is not None:
+                raw = _read_bytes(project_path(root, path), observe)
+                if hashlib.sha256(raw).hexdigest() != record["byte_sha256"]:
+                    raise ValueError(f"{scope}: 组包时输入发生变化")
+            if old.get("distributable") is True:
+                included.add(path)
+            else:
+                how = old.get("acquisition")
+                if (not isinstance(how, str) or not how.strip() or PureWindowsPath(how).drive
+                        or how.startswith(("/", "~", "file:", "\\"))):
+                    raise ValueError(f"{scope}: {old['role']} 缺少可移植的获取说明")
+                restricted.add(path)
+                record["acquisition"] = how
+            records.append(record)
+    if included & restricted:
+        raise ValueError("同一输入的角色分发权限冲突")
+    return records, included, restricted
+
+
 def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                                  observe: Observer | None = None) -> tuple[set[str], list[str]]:
     """Derive the required set from current project state, independently of the ZIP."""
@@ -173,7 +225,15 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
     require((state.get("paper_framework") or {}).get("path") or contract["model_paper_framework"]["path"])
     require(pdf_raw)
     require(source_raw)
-    if (state.get("data") or {}).get("sources"):
+    current_format = (state.get("project") or {}).get("evidence_format") == "2.0.0"
+    restricted = set()
+    if current_format:
+        try:
+            _, included, restricted = package_role_inputs(root, state, observe=observe)
+            required.update(included)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            issues.append(str(exc))
+    elif (state.get("data") or {}).get("sources"):
         files, _, source_issues, _ = data_source_files(root, state)
         issues.extend(source_issues)
         for path in files:
@@ -287,8 +347,10 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                 )
                 dependency_paths = [STAGE_CODE._relative_path(root, record["path"])
                                     for record in config.get("code_dependencies", [])]
-                data_paths = input_files(root, config.get("data_paths"))
-                if config.get("auxiliary_data_paths"):
+                if current_format and config.get("run_receipt_protocol_version") != "2.0.0":
+                    raise ValueError("当前项目需要 2.0.0 阶段配置")
+                data_paths = [] if current_format else input_files(root, config.get("data_paths"))
+                if not current_format and config.get("auxiliary_data_paths"):
                     data_paths.extend(input_files(root, config["auxiliary_data_paths"]))
                 if observe is not None:
                     for path in dependency_paths + data_paths:
@@ -307,11 +369,11 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                             raise ValueError("源码在提交要求检查期间变化: " + record["path"])
                 observation = observe_inputs(root, config, state)
                 issues.extend(f"{key}: {stage}: {item}" for item in observation["issues"])
-                for relative in observation["paths"]:
+                for relative in ([] if current_format else observation["paths"]):
                     require(relative)
                     if observe is not None:
                         _read_bytes(project_path(root, relative), observe)
-                if stage == "analysis" and str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
+                if not current_format and stage == "analysis" and str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
                     issues.append(f"{key}: analysis data_sha256必须继承主结果data_hash，不得覆盖主数据身份")
             except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
                 issues.append(f"{key}: {exc}")
@@ -381,6 +443,8 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
             require(layout["directory"] + layout[role])
     elif preprocessing.get("decision") not in {"not_needed", "question_local"}:
         issues.append("preprocessing.decision尚未明确，无法确认项目级预处理必需集合；请登记当前决策后重新验证")
+    if current_format and (required & restricted or any(private_package_path(p) for p in required)):
+        issues.append("复现包必需文件与分发限制冲突")
     return required, issues
 
 
@@ -474,9 +538,12 @@ def current_analysis_artifacts(root: Path, state: Mapping[str, Any], *,
                                   *(record["path"] for record in config.get("code_dependencies", []))]
                     protected.update(STAGE_CODE._relative_path(root, raw).relative_to(root).as_posix()
                                      for raw in references)
-                    actual_inputs = input_files(root, config.get("data_paths"))
-                    if config.get("auxiliary_data_paths"):
-                        actual_inputs.extend(input_files(root, config["auxiliary_data_paths"]))
+                    if (state.get("project") or {}).get("evidence_format") == "2.0.0":
+                        actual_inputs = [project_path(root, item) for item in observe_inputs(root, config, state)["paths"]]
+                    else:
+                        actual_inputs = input_files(root, config.get("data_paths"))
+                        if config.get("auxiliary_data_paths"):
+                            actual_inputs.extend(input_files(root, config["auxiliary_data_paths"]))
                     protected.update(path.relative_to(root).as_posix() for path in actual_inputs)
                 except (ValueError, TypeError, KeyError, SyntaxError, OSError) as exc:
                     issues.append(f"{key}: 无法保留当前{stage}依赖: {exc}")

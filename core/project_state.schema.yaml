@@ -1,7 +1,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://example.local/hsk/project_state.schema.yaml
 title: HSK 数学建模项目状态
-version: 8.16.0
+version: 8.17.0
 type: object
 additionalProperties: false
 required: [project, requirements, decisions, subproblems, variables, paper_framework, artifacts, risks, next_gate]
@@ -1522,6 +1522,7 @@ properties:
     required: [competition, problem, current_phase]
     properties:
       competition: {type: string, minLength: 1}
+      evidence_format: {const: 2.0.0}
       problem: {type: string, minLength: 1}
       current_phase:
         type: string
