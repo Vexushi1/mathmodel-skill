@@ -24,8 +24,8 @@
     },
     {
       "path": "core/full_reading/volumes/004.md",
-      "bytes": 8056,
-      "sha256": "52fb1388825c17baadb431232bf29e5581e3663df9d9994fb6339e462a9372b7"
+      "bytes": 7969,
+      "sha256": "b124b0a055a97b002b29878867d7a407e00865793092763ce57b0a1a53581878"
     },
     {
       "path": "core/full_reading/volumes/005.md",
@@ -180,19 +180,19 @@
       "path": "modules/03_solve_validate.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5547,
-      "sha256": "9e935a66a07ff7fbba1c93be57cd86d283117cb336ce3a2b445b30796186fcd1",
-      "git_blob_sha1": "250d64d80d80ae6e47f85b021394fa0a8663233b",
+      "bytes": 5460,
+      "sha256": "9b62a8bc7d4ea47a4a05e3ef8782b217a081264c3066b1ced056dfb0339f115e",
+      "git_blob_sha1": "c8b999863bd8af1dbe768111ea439bb656929c81",
       "parts": [
         {
           "volume": "core/full_reading/volumes/004.md",
           "start": 0,
-          "end": 5547,
+          "end": 5460,
           "line_start": 1,
           "line_end": 39,
           "volume_start": 106,
-          "volume_end": 5653,
-          "sha256": "9e935a66a07ff7fbba1c93be57cd86d283117cb336ce3a2b445b30796186fcd1"
+          "volume_end": 5566,
+          "sha256": "9b62a8bc7d4ea47a4a05e3ef8782b217a081264c3066b1ced056dfb0339f115e"
         }
       ]
     },
@@ -200,9 +200,9 @@
       "path": "modules/03_result_analysis.md",
       "role": "conditional",
       "aliases": [],
-      "bytes": 7198,
-      "sha256": "b100ccbb00f7a6b52b5d9436689b9c47e704744c41632d0e9184cecdbe1d685c",
-      "git_blob_sha1": "1c34c2c607f16e6c8d4f221a107c72dd5f5a5abb",
+      "bytes": 7185,
+      "sha256": "4559373cf2c35f59b4dd4f74353d62d9bf048f900ae26e77962aef10fd352199",
+      "git_blob_sha1": "9d9b21000e734e296b2e269e161ab17882aa0b21",
       "parts": [
         {
           "volume": "core/full_reading/volumes/004.md",
@@ -210,18 +210,18 @@
           "end": 1412,
           "line_start": 1,
           "line_end": 15,
-          "volume_start": 5759,
-          "volume_end": 7171,
+          "volume_start": 5672,
+          "volume_end": 7084,
           "sha256": "fd186d304dadafeec7374b7c94b22656032f4f8d0de6b23133720102531b0c12"
         },
         {
           "volume": "core/full_reading/volumes/004.md",
-          "start": 2880,
-          "end": 3655,
+          "start": 2867,
+          "end": 3642,
           "line_start": 24,
           "line_end": 32,
-          "volume_start": 7281,
-          "volume_end": 8056,
+          "volume_start": 7194,
+          "volume_end": 7969,
           "sha256": "2ac1ea9a9517cc03e42a7b2678c1e7ba140dee3f376b923343702af9ceb942c5"
         }
       ]

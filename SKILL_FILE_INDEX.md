@@ -455,9 +455,11 @@
 - `tests/test_copied_support_source_closure.py`
 - `tests/test_cumcm_2026_compliance.py`
 - `tests/test_current_candidate_cli.py`
+- `tests/test_current_candidate_rejection.py`
 - `tests/test_current_paper_evidence.py`
 - `tests/test_current_reading_behavior.py`
 - `tests/test_current_receipt.py`
+- `tests/test_current_role_package.py`
 - `tests/test_current_skill_health.py`
 - `tests/test_e1_cross_module_acceptance.py`
 - `tests/test_e1_resource_measurement.py`
