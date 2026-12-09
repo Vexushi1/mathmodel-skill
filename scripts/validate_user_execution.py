@@ -2,6 +2,7 @@
 """Validate user-produced preprocessing/solve/analysis workbooks and advance state only after evidence passes."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import ast
 import hashlib
@@ -31,6 +32,7 @@ import stage_code as STAGE_CODE  # noqa: E402
 import conformance_gate as CONFORMANCE  # noqa: E402
 import analysis_comparison_gate as COMPARISON  # noqa: E402
 from execution_protocol import (
+    CURRENT_RECEIPT_VERSION, current_config, current_project, current_format_issues, role_receipt_issues,
     SOURCE_RECEIPT_VERSIONS, is_source_receipt, auxiliary_config_issues, auxiliary_receipt_issues,
     comparison_receipt_issues, primary_quality_receipt_issues, ordinary_protocol_issues, ORDINARY_ROWS, ORDINARY_VERSION,
 )
@@ -103,9 +105,9 @@ def _uses_structured_rejection_policy(state: Mapping[str, Any]) -> bool:
     policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else None)
-    return pair in {
+    return PAPER.current_project(state) or pair in {
         ("1.4.0", "enforce_latex_text_and_figure_chain"),
-        ("1.5.0", "enforce_selected_paper_claim_chain"),
+        ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
     }
 
 
@@ -223,7 +225,7 @@ def delivered_stage_config(
     # Historical states may not persist a code path. They stay readable unless a
     # versioned receipt explicitly claims the new protocol.
     if not relative:
-        return None, []
+        return None, (["当前格式缺少已登记的阶段源码"] if current_project(state) else [])
     root = root.resolve()
     code = (root / relative).resolve()
     try:
@@ -243,6 +245,11 @@ def delivered_stage_config(
             messages=RUN_CONFIG_PARSER.RETURNED_EXECUTION_MESSAGES, backend=backend)
     except (SyntaxError, ValueError) as exc:
         return None, [str(exc)]
+    issues = current_format_issues(delivered, state)
+    if current_config(delivered) and not is_sha256(expected_hash):
+        issues.append("当前格式缺少阶段源码的可信 SHA-256")
+    if issues:
+        return None, issues
     if (ORDINARY_ROWS in delivered or ORDINARY_VERSION in delivered) and not expected_hash:
         return None, ["普通深化实验缺少项目状态中的已交付源码SHA-256绑定"]
     return delivered, []
@@ -286,7 +293,7 @@ def validate_run_receipt_binding(
         delivered.get("run_receipt_protocol_version", "")
     ).strip()
 
-    allowed_versions = ({RUN_RECEIPT_PROTOCOL_VERSION} if
+    allowed_versions = ({RUN_RECEIPT_PROTOCOL_VERSION, CURRENT_RECEIPT_VERSION} if
                         (delivered or receipt).get("stage") == "preprocessing" else SUPPORTED_RECEIPT_VERSIONS)
     if expected_version and expected_version not in allowed_versions:
         issues.append(f"已交付代码run_receipt_protocol_version不受支持: {expected_version}")
@@ -298,12 +305,17 @@ def validate_run_receipt_binding(
             "不得通过省略版本标记降级为legacy receipt"
         )
 
+    issues.extend(current_format_issues(receipt, {}, receipt=True))
+    if current_config(delivered or {}) and not is_sha256(receipt.get("data_sha256")):
+        issues.append("RUN_RECEIPT 缺少真实输入的 data_sha256")
     strict_v1 = expected_version in SUPPORTED_RECEIPT_VERSIONS or receipt_version in SUPPORTED_RECEIPT_VERSIONS
     if strict_v1:
         if delivered is None:
             issues.append("版本化RUN_RECEIPT必须能静态绑定已交付阶段代码")
         else:
             for field in RUN_RECEIPT_ECHO_FIELDS:
+                if current_config(delivered) and field == "data_sha256":
+                    continue
                 if field not in delivered:
                     issues.append(f"已交付代码运行配置缺少RUN_RECEIPT绑定字段: {field}")
                     continue
@@ -534,7 +546,7 @@ def analysis_passed(workbook: Path | bytes, *, comparison_methods=(), ordinary_e
 def validate_execution_evidence(
     config: dict[str, Any], state: dict[str, Any], entry: dict[str, Any], stage: str
 ) -> list[str]:
-    issues: list[str] = []
+    issues: list[str] = current_format_issues(config, state, receipt=True)
     if config.get("execution_owner") != "user":
         issues.append("execution_owner必须为user")
     if config.get("execution_profile") != "full_fidelity":
@@ -571,7 +583,7 @@ def validate_execution_evidence(
         issues.append("工作簿code_sha256与已交付代码不一致")
     if not expected_data_hash:
         issues.append("项目状态缺少代码交付时锁定的数据哈希")
-    elif str(config.get("data_sha256", "")).lower() != str(expected_data_hash).lower():
+    elif config.get("run_receipt_version") != CURRENT_RECEIPT_VERSION and str(config.get("data_sha256", "")).lower() != str(expected_data_hash).lower():
         issues.append("工作簿data_sha256与代码交付时锁定的数据哈希不一致")
     return issues
 
@@ -769,7 +781,7 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
         hash_field = ("analysis_code_sha256" if current == "analysis" else
                       "code_sha256" if current == "preprocessing" else "primary_code_sha256")
         if (not holder.get(field) and current != "preprocessing"
-                and not receipt.get("run_receipt_version")):
+                and not current_project(state) and not receipt.get("run_receipt_version")):
             continue  # Historical unversioned reads do not acquire new source requirements.
         source, digest = observe_file(holder.get(field), f"{current}已交付源码")
         if source is None:
@@ -800,6 +812,7 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
                     or isinstance(execution, Mapping) and execution.get(current)):
                 result["issues"].append(f"{current}源码配置无法读取: {exc}")
             continue
+        result["issues"].extend(current_format_issues(config, state))
         dependencies = config.get("code_dependencies")
         if isinstance(dependencies, (list, tuple)):
             for dependency in dependencies:
@@ -821,7 +834,10 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
                     observe_file(relative, f"{current}实际输入")
         observation: dict[str, Any] = {}
         try:
-            if current == "preprocessing":
+            if current_config(config):
+                observation = observe_inputs(root, config, state)
+                CONFORMANCE.merge_read_sets(result["observed_sources"], observation["observed_sources"])
+            elif current == "preprocessing":
                 actual, raw_hashes = observe_preprocessing_inputs(root, config)
                 CONFORMANCE.merge_read_sets(result["observed_sources"], {"project": raw_hashes})
                 observation = {"paths": list(raw_hashes), "data_sha256": actual, "issues": []}
@@ -849,6 +865,20 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
         result["issues"].extend(observation.get("issues", []))
         for relative in (*observation.get("paths", []), *observation.get("auxiliary_data_paths", [])):
             observe_file(relative, f"{current}实际输入")
+        if current_config(config):
+            expected_input = (((state.get("data") or {}).get("version_hashes") or {}).get("preprocessing_input")
+                              if current == "preprocessing" else entry.get("data_hash"))
+            if observation.get("semantic_data_sha256") and observation["semantic_data_sha256"] != expected_input:
+                result["events"].add("preprocessing_changed" if current == "preprocessing" else "data_changed")
+                result["issues"].append(f"{current} 输入内容与交付登记不一致")
+            saved = holder if current == "preprocessing" else (entry.get("solver_execution") or {}).get(current, {})
+            auxiliary = observation.get("semantic_auxiliary_data_sha256")
+            if auxiliary and auxiliary != saved.get("delivery_auxiliary_sha256"):
+                result["events"].add("analysis_inputs_changed" if current == "analysis" else "data_changed")
+                result["issues"].append(f"{current} 辅助输入与交付登记不一致")
+            if observation.get("observed_sources"):
+                CONFORMANCE.merge_read_sets(result["observed_sources"], observation["observed_sources"])
+            continue
         actual = observation.get("data_sha256")
         if actual and is_sha256(config.get("data_sha256")) and actual != str(config["data_sha256"]).lower():
             result["events"].add("preprocessing_changed" if current == "preprocessing" else "data_changed")
@@ -920,9 +950,15 @@ def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool,
         if issues:
             return issues
         _, _, old_hash = _accepted_workbook(state, problem, stage)
-        if not workbook.is_file() or not old_hash or file_hash(workbook) != old_hash:
+        if not workbook.is_file() or not old_hash:
+            return ["正式工作簿缺少已验收摘要；请提交候选"]
+        captured = _workbook_bytes(workbook)
+        if hashlib.sha256(captured).hexdigest() != old_hash:
             return ["正式工作簿与已验收字节不符；新运行结果请放入 _candidates/<run-id>/"]
-        write = False
+        read_set = conformance_read_set if conformance_read_set is not None else {"project": {}, "skill": {}}
+        issues = _validate_one(root, workbook, state, False, conformance_read_set=read_set, captured=captured)
+        CONFORMANCE.assert_observed(root, read_set)
+        return issues
     return _validate_one(root, workbook.resolve(), state, write, conformance_read_set=conformance_read_set)
 
 
@@ -937,7 +973,8 @@ def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool
     key = question_key(problem)
     entry = {} if stage == "preprocessing" else (state.get("subproblems") or {}).get(key, {})
     comparison_observed = {"project": {}, "skill": {}}
-    comparison_active = COMPARISON.present(entry) or COMPARISON.workbook_present(workbook)
+    comparison_active = COMPARISON.present(entry) or (COMPARISON._metadata_present(captured)
+                         if captured is not None else COMPARISON.workbook_present(workbook))
     try:
         if captured is not None:
             captured_workbook = captured
@@ -1128,9 +1165,23 @@ def _validate_captured_receipt(
             return list(dict.fromkeys(issues))
         if conformance_read_set is not None:
             CONFORMANCE.merge_read_sets(conformance_read_set, workbook_observed)
+    role_observation = None
     if modern and delivered is not None:
         try:
-            issues.extend(observe_inputs(root, delivered, state)["issues"])
+            observed = observe_inputs(root, delivered, state)
+            issues.extend(observed["issues"])
+            if current_config(delivered):
+                role_observation = observed
+                issues.extend(role_receipt_issues(config, observed))
+                CONFORMANCE.merge_read_sets(execution_observed, observed["observed_sources"])
+                if conformance_read_set is not None:
+                    CONFORMANCE.merge_read_sets(conformance_read_set, observed["observed_sources"])
+                if stage == "preprocessing":
+                    holder = state.get("preprocessing") or {}
+                    fingerprint = STAGE_CODE.stage_code_fingerprint(root, root / holder["code"], delivered.get("code_dependencies", []))
+                    if config.get("code_bundle_sha256") != holder.get("bundle_sha256") or fingerprint["bundle_sha256"] != holder.get("bundle_sha256"):
+                        issues.append("预处理回执与已交付源码束不一致")
+
         except (OSError, ValueError, TypeError) as exc:
             issues.append(f"回执实际输入无法核验: {exc}")
     if stage != "preprocessing":
@@ -1165,6 +1216,8 @@ def _validate_captured_receipt(
             preprocessing["status"] = "accepted" if accepted else "rejected"
             preprocessing["quality_status"] = "passed" if accepted else "failed"
             if accepted:
+                if role_observation is not None:
+                    preprocessing["input_members"] = role_observation["trusted_members"]
                 preprocessing["workbook"] = workbook.relative_to(root).as_posix()
                 preprocessing["workbook_sha256"] = workbook_hash
                 state.setdefault("data", {})["active_source_mode"] = "preprocessed"
@@ -1183,7 +1236,7 @@ def _validate_captured_receipt(
                 "主工作簿primary_quality_protocol_version与已交付主求解代码不一致；"
                 "不得通过省略标记降级为legacy质量门"
             )
-        force_strict = True if expected_protocol or workbook_protocol else None
+        force_strict = True if current_config(delivered or {}) or expected_protocol or workbook_protocol else None
         numerical_path = Path(SCRIPT_DIR).parent / "core/numerical_verification_contract.yaml"
         numerical_bytes = numerical_path.read_bytes()
         workbook_observed["skill"]["core/numerical_verification_contract.yaml"] = hashlib.sha256(numerical_bytes).hexdigest()
@@ -1241,7 +1294,10 @@ def _validate_captured_receipt(
                 _close_verified_layers(entry, {"data", "primary_code", "solution_workbook"})
                 entry["status"] = "solved"
                 if modern:
-                    entry["solver_execution"][stage]["validated_bundle_sha256"] = config["code_bundle_sha256"]
+                    selection = entry["solver_execution"][stage]
+                    selection["validated_bundle_sha256"] = config["code_bundle_sha256"]
+                    if role_observation is not None:
+                        selection["input_members"] = role_observation["trusted_members"]
                     if conformance["enabled"]:
                         entry["solver_execution"][stage][CONFORMANCE.ACCEPTANCE] = CONFORMANCE.acceptance_binding(
                             conformance["delivery_candidate"], workbook_hash)
@@ -1310,7 +1366,10 @@ def _validate_captured_receipt(
                     closure = COMPARISON.action_fragment_closure(state, entry)
                     STATE_TRANSITIONS.mark_claim_fragments_stale(state, key, closure["fragment_ids"])
                 if modern:
-                    entry["solver_execution"][stage]["validated_bundle_sha256"] = config["code_bundle_sha256"]
+                    selection = entry["solver_execution"][stage]
+                    selection["validated_bundle_sha256"] = config["code_bundle_sha256"]
+                    if role_observation is not None:
+                        selection["input_members"] = role_observation["trusted_members"]
                     if conformance["enabled"]:
                         entry["solver_execution"][stage][CONFORMANCE.ACCEPTANCE] = CONFORMANCE.acceptance_binding(
                             conformance["delivery_candidate"], workbook_hash)
@@ -1357,6 +1416,15 @@ def _accepted_workbook(state: dict, problem: str, stage: str) -> tuple[dict, str
     return holder, field, (holder.get("validated_artifact_hashes") or {}).get(field)
 
 
+def _workbook_bytes(path: Path) -> bytes:
+    limit = 32 * 1024 * 1024
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("工作簿超过 32 MiB 读取上限")
+    return raw
+
+
 def _candidate_destination(root: Path, path: Path) -> Path:
     parts = path.relative_to(root).parts
     if (len(parts) != 3 or parts[0] != "_candidates"
@@ -1394,9 +1462,7 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     observed = {"project": {PROJECT_TX.STATE_RELATIVE_PATH: snapshot.describe()["sha256"],
                             relative: old_hash}, "skill": {}}
     PROJECT_TX._check_read_set(root, observed["project"])
-    if path.stat().st_size > 32 * 1024 * 1024:
-        return ["候选工作簿超过 32 MiB 读取上限"]
-    raw = path.read_bytes()
+    raw = _workbook_bytes(path)
     receipt, issues = configuration_map(raw)
     if issues:
         return issues
@@ -1432,7 +1498,7 @@ def discover(root: Path) -> list[Path]:
         "结果数据表/问题*/问题*结果深化分析.xlsx",
     )
     return sorted({
-        path.resolve()
+        path.absolute()
         for pattern in (*current_patterns, *legacy_patterns)
         for path in root.glob(pattern)
     })
@@ -1463,7 +1529,8 @@ def _main() -> int:
                                   "issues": issues, "task_code_executed": False,
                                   "report_persisted": False}, allow_unicode=True, sort_keys=False).rstrip())
             return 1 if args.strict and issues else 0
-    candidate = load_yaml(state_path)
+    from runtime_assurance import ProjectStateSnapshot
+    candidate = ProjectStateSnapshot.capture(root).payload() if not args.write else load_yaml(state_path)
     from runtime_assurance import validate_consumed_state_shapes
     validate_consumed_state_shapes(candidate)
     a2_present = any(CONFORMANCE.present(entry) for entry in (candidate.get("subproblems") or {}).values())

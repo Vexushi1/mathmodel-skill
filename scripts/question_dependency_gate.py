@@ -41,8 +41,20 @@ def _capture_path(root: Path, relative: str, observed: dict[str, str | None]) ->
         raise ValueError(f"invalid dependency source path {relative!r}: {exc}") from exc
 
 
+def _dependency_input_paths(root, config, state):
+    if config.get("run_receipt_protocol_version") == "2.0.0":
+        return STAGE_INPUTS.declared_role_paths(root, config, state)
+    # Pin sources even in legacy configs whose validation is still pending.
+    names = []
+    for field in ("data_paths", "auxiliary_data_paths"):
+        paths = config.get(field)
+        if isinstance(paths, list):
+            names.extend(p for p in paths if isinstance(p, str) and p.strip())
+    return names
+
+
 def _capture_stage_inputs(
-    root: Path, relative: str, observed: dict[str, str | None],
+    root: Path, relative: str, observed: dict[str, str | None], state: Mapping[str, Any] | None = None,
 ) -> None:
     """Bind declared helper and data files of an actually needed upstream result."""
     path = PROJECT_TX._guarded_path(root, relative)
@@ -64,12 +76,9 @@ def _capture_stage_inputs(
         if not isinstance(item, Mapping) or not isinstance(item.get("path"), str):
             raise ValueError("upstream code_dependencies item lacks a source path")
         _capture_path(root, item["path"], observed)
-    for field in ("data_paths", "auxiliary_data_paths"):
-        names = config.get(field)
-        if isinstance(names, list):
-            for name in names:
-                if isinstance(name, str) and name.strip():
-                    _capture_path(root, name, observed)
+    for name in _dependency_input_paths(root, config, state or {}):
+        _capture_path(root, name, observed)
+
 
 
 def _capture_edge_sources(
@@ -86,7 +95,7 @@ def _capture_edge_sources(
             code, workbook = entry.get(code_field), entry.get(workbook_field)
             if isinstance(code, str) and code.strip():
                 _capture_path(root, code, observed)
-                _capture_stage_inputs(root, code, observed)
+                _capture_stage_inputs(root, code, observed, state)
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
         prep = state.get("preprocessing") or {}
@@ -100,13 +109,32 @@ def _capture_edge_sources(
             workbook = prep.get("workbook")
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
-        elif isinstance(config, Mapping):
-            for field in ("data_paths", "auxiliary_data_paths"):
-                paths = config.get(field)
-                if isinstance(paths, list):
-                    for path in paths:
-                        if isinstance(path, str) and path.strip():
-                            _capture_path(root, path, observed)
+        if isinstance(config, Mapping):
+            for name in _dependency_input_paths(root, config, state or {}):
+                _capture_path(root, name, observed)
+
+
+def _role_data_edge(root, state, upstream, config, observed):
+    try:
+        downstream = STAGE_INPUTS.observe_role_inputs(root, config, state)
+        CONFORMANCE.merge_read_sets(observed, downstream["observed_sources"])
+        if downstream["issues"]:
+            return ", ".join(downstream["issues"])
+        if (state.get("preprocessing") or {}).get("decision") == "project_level":
+            return None  # observe_role_inputs bound the single accepted workbook's bytes.
+        entry = state["subproblems"][upstream]
+        primary = ((entry.get("solver_execution") or {}).get("primary") or {})
+        members = primary.get("input_members")
+        accepted = STAGE_INPUTS.reobserve_accepted_roles(root, members, state, stage="primary")
+        CONFORMANCE.merge_read_sets(observed, accepted["observed_sources"])
+        if accepted["issues"] or accepted["semantic_data_sha256"] != entry.get("data_hash"):
+            return "upstream accepted role inputs have changed"
+        if accepted["semantic_data_sha256"] != downstream["semantic_data_sha256"]:
+            return "downstream roles, read policies or content differ from the upstream data"
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return f"cannot verify role-based data dependency: {exc}"
+    return None
+
 
 
 def inspect(
@@ -201,9 +229,12 @@ def inspect(
         # assurance call. A model+result pair must not observe late result bytes.
         for edge in scoped_edges:
             if edge["source"] in entries and edge["kind"] in KINDS:
-                _capture_edge_sources(
-                    root, state, edge["source"], edge["kind"], config, observed["project"],
-                )
+                try:
+                    _capture_edge_sources(
+                        root, state, edge["source"], edge["kind"], config, observed["project"],
+                    )
+                except (OSError, ValueError, TypeError) as exc:
+                    issues.append(f"{target}: cannot bind {edge['source']} input sources: {exc}")
         for edge in scoped_edges:
             upstream = edge["source"]
             kind = edge["kind"]
@@ -259,7 +290,12 @@ def inspect(
                         )
             elif kind == "data":
                 preprocessing = state.get("preprocessing") or {}
-                if preprocessing.get("decision") == "project_level":
+                if (config or {}).get("run_receipt_protocol_version") == "2.0.0":
+                    reason = _role_data_edge(root, state, upstream, config, observed)
+                    if (preprocessing.get("decision") == "project_level"
+                            and "preprocessing_workbook" not in source(upstream)["verified_artifacts"]):
+                        reason = "shared project preprocessing workbook is not accepted/current"
+                elif preprocessing.get("decision") == "project_level":
                     current_preprocessing = source(upstream)["verified_artifacts"]
                     if "preprocessing_workbook" not in current_preprocessing:
                         reason = "shared project preprocessing workbook is not accepted/current"

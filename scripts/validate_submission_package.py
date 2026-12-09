@@ -8,6 +8,7 @@ verified competition allowlists for official submissions.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import json
@@ -80,7 +81,7 @@ def _current_compiled_pdf(root: Path, state: Mapping[str, Any]) -> Path:
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, Mapping) else None)
     source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    if (pair == ("1.5.0", "enforce_selected_paper_claim_chain")
+    if (pair in PAPER.SELECTED_FORMATS
             and isinstance(source, Mapping) and source.get("format") == "latex"
             and isinstance(source.get("entrypoint"), str)):
         return (root / source["entrypoint"]).with_suffix(".pdf")
@@ -221,7 +222,7 @@ def validate_package(
     policy = framework.get('claim_consumption_policy') if isinstance(framework, Mapping) else None
     pair = ((policy.get('protocol_version'), policy.get('mode'))
             if isinstance(policy, Mapping) else None)
-    selected_policy = pair == ('1.5.0', 'enforce_selected_paper_claim_chain')
+    selected_policy = pair in PAPER.SELECTED_FORMATS or PAPER.current_project(state)
     paper_source = policy.get('paper_source') if isinstance(policy, Mapping) else None
     carrier_format = (paper_source.get('format')
                       if selected_policy and isinstance(paper_source, Mapping) else 'latex')
@@ -404,7 +405,7 @@ def validate_package(
                     issues.append(f"提交包文件不是当前项目版本: {relative}")
 
         archived_payload = set(names) - {MANIFEST_NAME}
-        if any(private_package_path(name) for name in archived_payload):
+        if "state/.project_transaction.yaml" in archived_payload or any(private_package_path(name) for name in archived_payload):
             issues.append("提交包夹带候选、事务文件或本地路径映射")
         current_format = (state.get("project") or {}).get("evidence_format") == "2.0.0"
         if current_format:

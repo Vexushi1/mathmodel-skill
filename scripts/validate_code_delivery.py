@@ -28,7 +28,7 @@ import execution_provenance as EXECUTION_PROVENANCE  # noqa: E402
 import conformance_gate as CONFORMANCE  # noqa: E402
 import analysis_comparison_gate as COMPARISON  # noqa: E402
 from execution_protocol import (
-    SOURCE_RECEIPT_VERSIONS, is_source_receipt, auxiliary_config_issues, comparison_config_issues,
+    CURRENT_RECEIPT_VERSION, current_config, current_format_issues, SOURCE_RECEIPT_VERSIONS, is_source_receipt, auxiliary_config_issues, comparison_config_issues,
     primary_quality_config_issues, ordinary_protocol_issues, ORDINARY_ROWS, ORDINARY_VERSION,
 )
 from execution_scale import adaptive_plan_issues, inspect_scale_plan
@@ -365,6 +365,20 @@ def _decision_gate_issues(
     return list(dict.fromkeys(issues))
 
 
+def _input_decision_issues(root, stage, config, observation, text, backend, state):
+    if current_config(config):
+        roles = config.get("input_roles") or []
+        preprocessed = any(isinstance(role, Mapping) and role.get("kind") == "preprocessing_workbook"
+                           for role in roles)
+        mode = "preprocessing_workbook" if preprocessed else "combined"
+        base_paths = [m["path"] for m in observation.get("trusted_members", []) if m["kind"] != "auxiliary"]
+        return _decision_gate_issues(root, stage, "", base_paths, text, backend,
+                                     mode, True, state=state)
+    return _decision_gate_issues(root, stage, str(config.get("data_sha256", "")),
+                                 config.get("data_paths"), text, backend, config.get("data_identity_mode", "combined"),
+                                 is_source_receipt(config.get("run_receipt_protocol_version")), state=state)
+
+
 def _native_delivery_analysis(
     script: Path, matlab_command: str | None, *, require_native: bool,
 ) -> dict[str, Any]:
@@ -424,6 +438,8 @@ def validate_script(
 
     if config_name:
         required_fields = TASK_REQUIRED_FIELDS if config_name == "RUN_CONFIG" else LEGACY_REQUIRED_FIELDS
+        if current_config(config):
+            required_fields = (required_fields - {"data_paths", "data_sha256"}) | {"input_roles", "solver_backend"}
         for field in sorted(required_fields):
             if field not in config or config[field] in (None, "", []):
                 issues.append(f"{config_name}缺少字段: {field}")
@@ -432,7 +448,7 @@ def validate_script(
     if stage not in {"preprocessing", "primary", "analysis"}:
         issues.append("stage必须为preprocessing、primary或analysis")
     receipt_protocol = str(config.get("run_receipt_protocol_version", "")).strip()
-    allowed_protocols = {RUN_RECEIPT_PROTOCOL_VERSION} if stage == "preprocessing" else {
+    allowed_protocols = {RUN_RECEIPT_PROTOCOL_VERSION, CURRENT_RECEIPT_VERSION} if stage == "preprocessing" else {
         RUN_RECEIPT_PROTOCOL_VERSION, *SOURCE_RECEIPT_VERSIONS}
     if receipt_protocol and receipt_protocol not in allowed_protocols:
         issues.append(f"run_receipt_protocol_version不支持当前阶段: {receipt_protocol}")
@@ -448,7 +464,7 @@ def validate_script(
     data_identity_mode = config.get("data_identity_mode", "combined")
     if "data_identity_mode" in config and (not modern or data_identity_mode not in ("combined", "preprocessing_workbook")):
         issues.append("data_identity_mode仅1.1阶段允许combined或preprocessing_workbook")
-    if stage == "preprocessing" and ("solver_backend" in config or "code_dependencies" in config):
+    if stage == "preprocessing" and not current_config(config) and ("solver_backend" in config or "code_dependencies" in config):
         issues.append("项目级预处理本期保持1.0协议，不接受solver_backend/code_dependencies扩展")
     if modern:
         if config.get("solver_backend") != backend:
@@ -466,6 +482,7 @@ def validate_script(
     elif "solver_backend" in config or config.get("code_dependencies"):
         issues.append("后端与源码依赖扩展必须使用1.1.0/1.2.0回执协议")
     state_path = project_root / "state" / "project_state.yaml"
+    state = {}
     if state_path.is_file():
         from runtime_assurance import ProjectStateShapeError, validate_consumed_state_shapes
 
@@ -474,6 +491,7 @@ def validate_script(
             validate_consumed_state_shapes(state)
         except ProjectStateShapeError as exc:
             return [*issues, str(exc)], config
+    issues.extend(current_format_issues(config, state))
     if stage in {"primary", "analysis"}:
         state = load_yaml(state_path) if state_path.is_file() else {}
         try:
@@ -501,7 +519,7 @@ def validate_script(
             config, entry.get("analysis_methods"), load_yaml(SKILL_ROOT / "core/workbook_schema.yaml"), require_current=True,
         ))
     if stage == "primary":
-        for field in sorted(PRIMARY_REQUIRED_FIELDS):
+        for field in (() if current_config(config) else sorted(PRIMARY_REQUIRED_FIELDS)):
             if field not in config or config[field] in (None, "", []):
                 issues.append(f"primary嵌入运行配置缺少字段: {field}")
         specification, quality_issues, _ = PRIMARY_QUALITY.inspect_gate(
@@ -531,7 +549,7 @@ def validate_script(
             if config.get(flag) is not False:
                 issues.append(f"{flag}必须显式为false")
 
-    if not is_sha256(config.get("data_sha256")):
+    if not current_config(config) and not is_sha256(config.get("data_sha256")):
         issues.append("data_sha256必须是64位十六进制SHA-256")
 
     expected = {
@@ -542,23 +560,21 @@ def validate_script(
     if expected and Path(str(config.get("expected_workbook", ""))).name != expected:
         issues.append(f"expected_workbook必须指向{expected}")
 
-    issues.extend(_decision_gate_issues(
-        project_root, stage, str(config.get("data_sha256", "")),
-        config.get("data_paths"), text, backend,
-        data_identity_mode, modern,
-    ))
+    observation = {}
     if modern:
         try:
             state = load_yaml(state_path) if state_path.is_file() else {}
-            issues.extend(observe_inputs(project_root, config, state)["issues"])
+            observation = observe_inputs(project_root, config, state)
+            issues.extend(observation["issues"])
         except (OSError, ValueError, TypeError) as exc:
             issues.append(f"阶段实际输入无法核验: {exc}")
+    issues.extend(_input_decision_issues(project_root, stage, config, observation, text, backend, state))
     if stage == "analysis":
         state_path = project_root / "state" / "project_state.yaml"
         state = load_yaml(state_path) if state_path.is_file() else {}
         entry = (state.get("subproblems") or {}).get(_question_key(problem), {})
         issues.extend(ANALYSIS_PREREQUISITES.analysis_issues(
-            project_root, state, entry, data_hash=config.get("data_sha256"),
+            project_root, state, entry, data_hash=observation.get("semantic_data_sha256", config.get("data_sha256")),
             require_project_policy=True))
         comparison = COMPARISON.inspect_gate(
             project_root, state, _question_key(problem), config=config, code_path=script)
@@ -681,14 +697,22 @@ def _accepted_preprocessing_change(root: Path, state: dict[str, Any], observed: 
         raise ValueError("交付配置与本次观察到的预处理源码不一致")
     incomplete_input = None
     try:
-        data_hash, input_hashes = observe_preprocessing_inputs(root, config)
+        if current_config(config):
+            from stage_inputs import reobserve_accepted_roles
+            observation = reobserve_accepted_roles(root, pre.get("input_members"), state)
+            if observation["issues"]:
+                return "; ".join(observation["issues"])
+            data_hash = observation["semantic_data_sha256"]
+            input_hashes = observation["observed_sources"]["project"]
+        else:
+            data_hash, input_hashes = observe_preprocessing_inputs(root, config)
     except (OSError, InputUnavailableError) as exc:
         incomplete_input = exc
         if isinstance(exc, InputUnavailableError):
             CONFORMANCE.merge_read_sets(observed, {"project": {name: None for name in exc.missing}})
     else:
         CONFORMANCE.merge_read_sets(observed, {"project": input_hashes})
-        if data_hash != str(expected_input).lower() or data_hash != str(config.get("data_sha256", "")).lower():
+        if data_hash != str(expected_input).lower() or (not current_config(config) and data_hash != str(config.get("data_sha256", "")).lower()):
             return "预处理原始输入身份不一致: " + ", ".join(input_hashes)
 
     workbook, = input_files(root, [pre.get("workbook")])
@@ -755,6 +779,9 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
         state = snapshot.payload()
         base_generation = PROJECT_TX.state_generation(state)
         preprocessing_observed["project"][PROJECT_TX.STATE_RELATIVE_PATH] = snapshot.describe()["sha256"]
+    boundary_issues = current_format_issues(config, state)
+    if boundary_issues:
+        raise ValueError("; ".join(boundary_issues))
     if preprocessing_batch:
         if _preprocessing_registration(state) != preprocessing_batch["registration"]:
             raise ValueError("项目级预处理登记在本次交付期间改变，请重新检查")
@@ -774,16 +801,23 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     fingerprint = STAGE_CODE.stage_code_fingerprint(project_root, script, config.get("code_dependencies", [])) if modern else None
     if expected_bundle_sha256 is not None and (fingerprint is None or fingerprint["bundle_sha256"] != expected_bundle_sha256.lower()):
         raise ValueError("源码bundle在代码检查后改变，禁止登记未验证版本")
+    observation = {}
+    if current_config(config):
+        _, declared = STAGE_CODE.parse_stage_config(script)
+        if declared != config or config.get("solver_backend") != STAGE_CODE.script_identity(script).backend:
+            raise ValueError("交付参数与实际阶段源码配置或后端不一致")
+        observation = observe_inputs(project_root, config, state)
+        if observation["issues"]:
+            raise ValueError("; ".join(observation["issues"]))
+        CONFORMANCE.merge_read_sets(preprocessing_observed, observation["observed_sources"])
+        CONFORMANCE.merge_read_sets(preprocessing_observed, {"project": {
+            record["path"]: record["sha256"] for record in fingerprint["files"]}})
+    data_identity = observation.get("semantic_data_sha256", config.get("data_sha256"))
     if stage in {"primary", "analysis"}:
-        gate_issues = _decision_gate_issues(
-            project_root, stage, str(config.get("data_sha256", "")), config.get("data_paths"),
-            script.read_text(encoding="utf-8-sig"), project_backend,
-            config.get("data_identity_mode", "combined"), modern, state=state)
-        if modern:
-            try:
-                gate_issues.extend(observe_inputs(project_root, config, state)["issues"])
-            except (OSError, ValueError, TypeError) as exc:
-                gate_issues.append(f"阶段实际输入无法核验: {exc}")
+        gate_issues = _input_decision_issues(project_root, stage, config, observation,
+                                            script.read_text(encoding="utf-8-sig"), project_backend, state)
+        if modern and not current_config(config):
+            gate_issues.extend(observe_inputs(project_root, config, state)["issues"])
         if gate_issues:
             raise ValueError("; ".join(gate_issues))
     transition_reports: list[dict[str, Any]] = []
@@ -813,10 +847,12 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             change = f"预处理源码已改变: {relative}"
         preprocessing["code"] = relative
         preprocessing["code_sha256"] = new_hash
+        if current_config(config):
+            preprocessing["bundle_sha256"] = fingerprint["bundle_sha256"]
         preprocessing["status"] = "awaiting_user_preprocessing"
         preprocessing["quality_status"] = "pending"
         data = state.setdefault("data", {})
-        data.setdefault("version_hashes", {})["preprocessing_input"] = str(config["data_sha256"]).lower()
+        data.setdefault("version_hashes", {})["preprocessing_input"] = str(data_identity).lower()
         data["active_source_mode"] = "raw"
         state.setdefault("project", {})["current_phase"] = "data_preprocessing"
         if change:
@@ -915,7 +951,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
                                and selection.get(CONFORMANCE.DELIVERY) != conformance_binding)
     if stage == "analysis":
         prerequisite_issues = ANALYSIS_PREREQUISITES.analysis_issues(
-            project_root, state, entry, data_hash=config.get("data_sha256"),
+            project_root, state, entry, data_hash=data_identity,
             require_project_policy=True)
         if prerequisite_issues:
             raise ValueError("; ".join(prerequisite_issues))
@@ -961,7 +997,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             and EXECUTION_PROVENANCE.semantic_identity_is_fully_verified(entry)
             and not accepted_issues
             and accepted_data_hash
-            and str(config.get("data_sha256") or "").lower() == accepted_data_hash
+            and str(data_identity or "").lower() == accepted_data_hash
         )
         unchanged_accepted = accepted and not source_changed and unchanged_conformance
         if accepted and source_changed and phase != "solve_validate" and not cleanup_only:
@@ -969,7 +1005,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
                 "主求解脚本已accepted并冻结；仅在已验收结果、数据身份和模型语义仍有效的整理阶段"
                 "允许保留旧结果，否则必须先回到solve_validate"
             )
-        entry["data_hash"] = str(config["data_sha256"]).lower()
+        entry["data_hash"] = str(data_identity).lower()
         entry["code"] = relative
         entry["primary_code_sha256"] = new_hash
         entry.setdefault("artifact_hashes", {})["primary_code"] = new_hash
@@ -1028,7 +1064,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             and EXECUTION_PROVENANCE.semantic_identity_is_fully_verified(entry)
             and not accepted_issues
             and accepted_data_hash
-            and str(config.get("data_sha256") or "").lower() == accepted_data_hash
+            and str(data_identity or "").lower() == accepted_data_hash
         )
         entry["result_analysis_code"] = relative
         entry["analysis_code_sha256"] = new_hash
@@ -1055,6 +1091,11 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     if modern:
         target = entry.setdefault("solver_execution", {}).setdefault(stage, {})
         target["bundle_sha256"] = fingerprint["bundle_sha256"]
+        if current_config(config):
+            if observation.get("semantic_auxiliary_data_sha256"):
+                target["delivery_auxiliary_sha256"] = observation["semantic_auxiliary_data_sha256"]
+            else:
+                target.pop("delivery_auxiliary_sha256", None)
         # This is immutable provenance for the last successful real execution.
         # Only validate_user_execution may replace it after a matching receipt and
         # numerical acceptance; source delivery must never erase that history.

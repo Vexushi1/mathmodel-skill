@@ -453,6 +453,36 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
 
         return selected
 
+    def test_current_table_only_compile_and_direct_package(self):
+        selected = self.instantiate_claim_paper()
+        policy = self.state["paper_framework"]["claim_consumption_policy"]
+        policy.update(protocol_version="2.0.0", figure_bindings=[])
+        del policy["mode"]
+        self.state["artifacts"]["approved_figures"] = []
+        self.state["artifacts"]["figures"] = []
+        self.registry_row = ""
+        (self.latex / "result.tex").write_text(
+            r"\begin{tabular}{lr}Result evidence & 100.00 \\ \end{tabular}", encoding="utf-8")
+        self.state["paper_framework"]["numeric_profile"][0]["table_decimals"] = 2
+        self.save_projection()
+        gate = claim_consumption.formal_paper_gate(self.root)
+        self.assertEqual(gate["issues"], [])
+        audit, report = self.proof()
+        self.assertEqual(audit["claim_figure_gate"]["figure_image_paths"], [])
+        self.assertEqual(report["main"], selected.name)
+        required, issues = reproducibility_requirements(self.root, self.state)
+        self.assertEqual(issues, [])
+        self.assertFalse(any(name.endswith(("_plot.m", "_plot.py", "/data_process.m", "/data_process.py"))
+                             for name in required), required)
+        package = self.package()
+        check = validate_submission_package.validate_package(self.root, package)
+        self.assertEqual(check["issues"], [])
+        with (self.latex / "result.tex").open("a", encoding="utf-8") as paper:
+            paper.write(" Undeclared 17.")
+        invalid = validate_submission_package.validate_package(self.root, package)
+        self.assertEqual(invalid["status"], "failed")
+        self.assertTrue(any("numeric" in issue for issue in invalid["issues"]), invalid["issues"])
+
     def test_live_1_5_gate_compile_proof_and_submission_package_replay(self):
         selected = self.instantiate_claim_paper()
 

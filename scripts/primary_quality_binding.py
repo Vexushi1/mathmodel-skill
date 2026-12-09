@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from execution_protocol import (
-    PQS_DIGEST_FIELD, PQS_PROTOCOL_VERSION, PQS_RECEIPT_VERSION,
+    current_project, PQS_DIGEST_FIELD, PQS_PROTOCOL_VERSION, PQS_RECEIPT_VERSION,
     primary_quality_config_issues, primary_quality_receipt_issues,
 )
 from primary_quality_specification import SPECIFICATION_KEY, specification_sha256
@@ -45,7 +45,8 @@ def inspect_gate(
         identity = semantics.get("identity")
         specification = primary_quality_specification(identity) if identity is not None else None
     except (OSError, ValueError, RuntimeError) as exc:
-        if required or SPECIFICATION_KEY in section:
+        approved = ((state.get("subproblems") or {}).get(question) or {}).get("approved_semantic_identity_hash")
+        if required or SPECIFICATION_KEY in section or (current_project(state) and approved):
             return None, [f"{question} PQS: current approved framework cannot be read: {exc}"], observed
         return None, [], observed
 

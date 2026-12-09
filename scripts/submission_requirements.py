@@ -5,6 +5,7 @@ or compile attestation gates. Archive creation alone does not grant validation.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 from glob import has_magic
 import hashlib
 import re
@@ -36,20 +37,9 @@ def _read_yaml(path: Path, observe: Observer | None) -> Any:
 
 
 def selected_latex_entrypoint(state: Mapping[str, Any]) -> str | None:
-    """Return the exact B2 1.5 LaTeX carrier selected by project state."""
-    framework = state.get("paper_framework")
-    policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    if (
-        isinstance(source, Mapping)
-        and (policy.get("protocol_version"), policy.get("mode"))
-        == ("1.5.0", "enforce_selected_paper_claim_chain")
-        and source.get("format") == "latex"
-        and isinstance(source.get("entrypoint"), str)
-        and source["entrypoint"].strip()
-    ):
-        return source["entrypoint"]
-    return None
+    """Return the selected LaTeX entrypoint."""
+    source = PAPER.selected_paper_source(state)
+    return source[1] if source and source[0] == "latex" else None
 
 
 def latex_artifact_defaults(state: Mapping[str, Any]) -> tuple[str, str, str]:
@@ -155,7 +145,7 @@ def bound_compile_files(root: Path, state: Mapping[str, Any], *,
 def private_package_path(relative: str) -> bool:
     parts = PurePosixPath(relative.replace("\\", "/")).parts
     return any(part.casefold() in {"_candidates", ".hsk-inputs.local.json"} for part in parts) or (
-        relative in {"state/.project_transaction.yaml", "state/.project_transaction.lock"}
+        relative == "state/.project_transaction.lock"
         or any(re.fullmatch(r"\..+\.txn-[0-9a-f]{32}-[0-9]+\.(stage|bak)", part) for part in parts)
     )
 
@@ -238,6 +228,18 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
         issues.extend(source_issues)
         for path in files:
             require(path)  # Recheck each expanded member's boundary, including symlinks.
+    plot_questions = None
+    policy = (state.get("paper_framework") or {}).get("claim_consumption_policy")
+    if PAPER.policy_pair(policy) == PAPER.CURRENT:
+        from claim_consumption import formal_paper_gate
+        gate = formal_paper_gate(root)
+        if gate["status"] != "passed":
+            issues.extend(gate["issues"])
+        else:
+            plot_questions = {source["question"] for figure in gate["figure_source_checks"]
+                              for source in figure["source_bindings"]}
+            for path in gate.get("mechanism_files", []):
+                require(path)
     for path in artifacts.get("approved_figures") or []:
         require(path)
     raw_report = report_raw
@@ -382,35 +384,36 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
         if entry.get("primary_execution_status") != "accepted":
             issues.append(f"{key}: 正式包要求已验收主求解执行状态")
         verified_workbook("solution_workbook", per_question["mandatory_workbooks"]["solution"])
-        figure_report = PLOT_BACKEND.inspect_plotting(state)
-        if figure_report["issues"]:
-            issues.extend(f"{key}: plotting: {item}" for item in figure_report["issues"])
-        elif figure_report["backend"] == "python":
-            patterns = (per_question.get("plot_scripts") or {})
-            question_path("plot_script", patterns.get("python", "q{阿拉伯序号}_plot.py"),
-                          allow_default=False)
-            if entry.get("plot_script") and number is not None:
-                # Formal reproduction must bind the *selected* Figure source,
-                # not merely include any .py file named by the project state.
-                # The same bytes enter the submission read-set via observe.
-                try:
-                    ref = PLOT_BACKEND.resolve_question_script(
-                        root, state, str(key), question, number,
-                    )
-                    if not ref.path.is_file():
-                        issues.append(f"{key}: plot_script当前Python绘图源码不存在: {ref.relative}")
-                    else:
-                        validated = (entry.get("validated_artifact_hashes") or {}).get(ref.hash_field)
-                        if not isinstance(validated, str) or len(validated) != 64 or any(
-                            char not in "0123456789abcdefABCDEF" for char in validated
-                        ):
-                            issues.append(f"{key}: plot_script缺少已验收SHA-256绑定")
-                        elif hashlib.sha256(_read_bytes(ref.path, observe)).hexdigest() != validated.lower():
-                            issues.append(f"{key}: plot_script当前源码与已验收SHA-256绑定不一致")
-                except (PLOT_BACKEND.PlotBackendError, ValueError, OSError, TypeError) as exc:
-                    issues.append(f"{key}: plot_script当前身份不合法: {exc}")
-        else:
-            question_path("matlab_script", per_question["matlab_script"], allow_default=True)
+        if plot_questions is None or key in plot_questions:
+            figure_report = PLOT_BACKEND.inspect_plotting(state)
+            if figure_report["issues"]:
+                issues.extend(f"{key}: plotting: {item}" for item in figure_report["issues"])
+            elif figure_report["backend"] == "python":
+                patterns = (per_question.get("plot_scripts") or {})
+                question_path("plot_script", patterns.get("python", "q{阿拉伯序号}_plot.py"),
+                              allow_default=False)
+                if entry.get("plot_script") and number is not None:
+                    # Formal reproduction must bind the *selected* Figure source,
+                    # not merely include any .py file named by the project state.
+                    # The same bytes enter the submission read-set via observe.
+                    try:
+                        ref = PLOT_BACKEND.resolve_question_script(
+                            root, state, str(key), question, number,
+                        )
+                        if not ref.path.is_file():
+                            issues.append(f"{key}: plot_script当前Python绘图源码不存在: {ref.relative}")
+                        else:
+                            validated = (entry.get("validated_artifact_hashes") or {}).get(ref.hash_field)
+                            if not isinstance(validated, str) or len(validated) != 64 or any(
+                                char not in "0123456789abcdefABCDEF" for char in validated
+                            ):
+                                issues.append(f"{key}: plot_script缺少已验收SHA-256绑定")
+                            elif hashlib.sha256(_read_bytes(ref.path, observe)).hexdigest() != validated.lower():
+                                issues.append(f"{key}: plot_script当前源码与已验收SHA-256绑定不一致")
+                    except (PLOT_BACKEND.PlotBackendError, ValueError, OSError, TypeError) as exc:
+                        issues.append(f"{key}: plot_script当前身份不合法: {exc}")
+            else:
+                question_path("matlab_script", per_question["matlab_script"], allow_default=True)
         status = entry.get("result_analysis_status")
         reason = str(entry.get("result_analysis_requirement_reason") or "").strip()
         if status == "not_required":
@@ -435,12 +438,36 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
         layout = contract["global_preprocessing"]
         for field, filename in (("code", "python_script"), ("workbook", "workbook")):
             require(preprocessing.get(field) or layout["directory"] + layout[filename])
-        plot_report = PLOT_BACKEND.inspect_plotting(state)
-        if plot_report["issues"]:
-            issues.extend("plotting: " + item for item in plot_report["issues"])
-        else:
-            role = "python_plot_script" if plot_report["backend"] == "python" else "matlab_script"
-            require(layout["directory"] + layout[role])
+        if current_format:
+            try:
+                code = project_path(root, preprocessing["code"])
+                raw = _read_bytes(code, observe)
+                backend = "matlab" if code.suffix.casefold() == ".m" else "python"
+                _, config = run_config_parser.parse_embedded_config(
+                    raw.decode("utf-8-sig"), messages=run_config_parser.DELIVERY_MESSAGES, backend=backend,
+                )
+                fingerprint = STAGE_CODE.stage_code_fingerprint(root, code, config["code_dependencies"])
+                if (config.get("run_receipt_protocol_version") != "2.0.0"
+                        or hashlib.sha256(raw).hexdigest() != preprocessing.get("code_sha256")
+                        or fingerprint["bundle_sha256"] != preprocessing.get("bundle_sha256")):
+                    raise ValueError("预处理源码与已验收版本不一致")
+                for rec in fingerprint["files"]:
+                    require(rec["path"])
+                    if hashlib.sha256(_read_bytes(project_path(root, rec["path"]), observe)).hexdigest() != rec["sha256"]:
+                        raise ValueError("组包期间预处理依赖发生变化")
+                book = project_path(root, preprocessing["workbook"])
+                if (preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed"
+                        or hashlib.sha256(_read_bytes(book, observe)).hexdigest() != preprocessing.get("workbook_sha256")):
+                    raise ValueError("预处理工作簿与已验收版本不一致")
+            except (OSError, ValueError, KeyError, SyntaxError, TypeError) as exc:
+                issues.append(str(exc))
+        if plot_questions is None or PAPER.has_preprocessing_figure(state):
+            plot_report = PLOT_BACKEND.inspect_plotting(state)
+            if plot_report["issues"]:
+                issues.extend("plotting: " + item for item in plot_report["issues"])
+            else:
+                role = "python_plot_script" if plot_report["backend"] == "python" else "matlab_script"
+                require(layout["directory"] + layout[role])
     elif preprocessing.get("decision") not in {"not_needed", "question_local"}:
         issues.append("preprocessing.decision尚未明确，无法确认项目级预处理必需集合；请登记当前决策后重新验证")
     if current_format and (required & restricted or any(private_package_path(p) for p in required)):

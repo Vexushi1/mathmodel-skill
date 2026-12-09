@@ -14,3 +14,10 @@
 - 在选定的 LaTeX 或 DOCX 稿件核对正文数字、表格、图注和所需结果图。用纯表稿、漏交必需图、错源同值和更换已验工件检验各入口。
 
 以 Batch A 的固定样例和实际运行产物核对。记录真实工具、提交和通过的范围。按主题回退后刷新生成文件。
+
+## 实物复验
+
+- Excel 365 for macOS 桌面版的公开重存样例来自 simple-excel 提交 `602bb211cba53a126afbafb92839c11885e3b589`。原件为 `fixtures/golden/exceljs/canonical.xlsx`，另存件为 `fixtures/golden/excel-365/canonical.from-exceljs.xlsx`。文件 SHA-256 分别以 `8622103615a2` 和 `54129f4bd011` 开头。读取 Data 表第 2–5 行，以 Id 为键，核对 Id、Name、LeadingZeros、Float、Percent、Currency、Bool 七列，两次表值摘要一致。把 EscapeLiteral 列纳入读取后，旧文本 `_x0041_` 已变成 `A`，原结果失效。[桌面 Excel 的生成记录](https://github.com/jetstreamapp/simple-excel/blob/602bb211cba53a126afbafb92839c11885e3b589/fixtures/golden/excel-365/STEPS.md)
+- 本地用 LibreOffice Calc 的 XLSX 过滤器重存两个样本的流量表。文件字节改变，按编号和流量计算的表值摘要一致。
+- Python 实际运行样本把 1250 g 换算为 1.25 kg。试验从候选入口完成只读检查、正式登记和重复提交。质量门改为失败后，已验工作簿和 State 保持原字节。替换正式簿会被查出。按包内相对路径在另一目录运行，同一条记录仍为 1.25 kg。
+- 中断在工作簿替换之后时，输入未变可补齐 State。输入已变则恢复原工作簿及原 State。遇到第三方改写的目标，保留该文件及恢复记录。

@@ -20,7 +20,7 @@ import yaml
 
 from runtime_assurance import ProjectStateReadError, ProjectStateSnapshot
 from stage_code import BACKENDS, POLICY_FIELDS, inspect_project_backend_declarations
-from execution_protocol import is_source_receipt, declared_input_paths
+from execution_protocol import is_source_receipt
 
 
 def _backend(value: Any) -> bool:
@@ -627,7 +627,8 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                     row.update(action="rebuild_legacy", evidence_status="unqualified_legacy_requires_rebuild",
                                inputs=list(config["data_paths"]))
                     continue
-                for relative in declared_input_paths(config):
+                input_paths = stage_inputs.declared_role_paths(root, config, historical_state)
+                for relative in input_paths:
                     capture(relative)
                     source = workbooks.get(relative) or standard_workbooks.get(relative)
                     if source and relative not in workbooks:
@@ -637,7 +638,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                     if source and source[0] != question:
                         if (source[0], question) not in numeric_edges:
                             row["issues"].append(f"input {relative} lacks an explicit numerical or conservative legacy dependency")
-                row["inputs"] = declared_input_paths(config)
+                row["inputs"] = input_paths
                 current = historical_state["subproblems"][question]
                 accepted = entry.get(f"{stage}_execution_status") == "accepted"
                 row["issues"].extend(stage_code.validate_stage_binding(
@@ -651,7 +652,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                         row["issues"].append(f"{name}.{code_layer} differs from source bytes")
                 observed = stage_inputs.observe_inputs(root, config, historical_state)
                 row["issues"].extend(observed["issues"])
-                if str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
+                if str(observed.get("semantic_data_sha256", config.get("data_sha256", ""))).lower() != str(entry.get("data_hash", "")).lower():
                     row["issues"].append("RUN_CONFIG input identity disagrees with delivered project data_hash")
                 layers = set(entry.get("stale_layers", []))
                 relevant = {"data", "primary_code", "solution_workbook"} | (

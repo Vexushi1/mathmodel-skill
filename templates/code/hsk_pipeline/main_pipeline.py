@@ -342,6 +342,7 @@ def run_primary_pipeline(
     constraint_hook: ConstraintHook,
     quality_hook: QualityHook,
     answer_sheets: Sequence[str] = (),
+    input_snapshot=None,
 ) -> PrimarySolveResult:
     """主求解数学骨架：只写工作簿，失败证据先落盘；不登记项目验收或框架。"""
     config.validate()
@@ -362,6 +363,8 @@ def run_primary_pipeline(
         raise ValueError(f"缺少必答结果表: {missing}")
     validate_answer_tables(tables, tuple(name for name in answers if name in tables))
     solution_path, _ = workbook_paths(config.project_root, config.problem_name)
+    if input_snapshot is not None:
+        input_snapshot.verify_current()
     write_workbook(
         solution_path,
         tables,

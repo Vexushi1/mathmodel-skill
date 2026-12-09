@@ -130,10 +130,7 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             {"path": path, "sha256": sha256(self.root / path)}
             for path in project_paths
         ]
-        gate_spec = self.c1_contract["gate_authorities"][gate]
-        authority_paths = set(self.c1_contract["required_authority_paths"])
-        authority_paths.update(gate_spec["required_paths"])
-        authority_paths.update(gate_spec.get("latex_required_paths", []))
+        authority_paths = set(REVIEW.authority_paths(self.c1_contract, gate, "latex"))
         authority_paths.add("core/review_receipt_consumption_contract.yaml")
         authorities = [
             {"path": path, "sha256": sha256(ROOT / path)}
@@ -186,9 +183,8 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             "scripts/safe_yaml.py",
         }
         paths.update(self.c1_contract["required_authority_paths"])
-        for spec in self.c1_contract["gate_authorities"].values():
-            paths.update(spec.get("required_paths", []))
-            paths.update(spec.get("latex_required_paths", []))
+        for gate in self.c1_contract["gate_authorities"]:
+            paths.update(REVIEW.authority_paths(self.c1_contract, gate, "latex"))
         for relative in sorted(paths):
             destination = skill / relative
             destination.parent.mkdir(parents=True, exist_ok=True)

@@ -20,6 +20,16 @@ authority:
   stale_governance: core/writing_reasoning_contract.yaml#paper_fragment_stale_governance
   state_transitions: core/state_transition_contract.yaml
 activation:
+  current:
+    project_format: 2.0.0
+    record_format: 2.0.0
+    paper_source: one_selected_latex_or_docx
+    observation: read_only
+    stale_propagation: explicit_project_transaction
+    formal_delivery: check_workbook_claims_and_selected_manuscript
+    figures: compare_required_registered_and_actual_figures
+    tables: check_actual_table_values_units_and_precision_against_B1
+    mechanism: verify_current_model_editable_source_and_reviewed_export
   explicit_route: claim_consumption_audit
   missing_policy: not_assessed
   null_partial_unknown_policy: blocked

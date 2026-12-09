@@ -2,6 +2,7 @@
 """Validate split result-quality/result-analysis state and paper semantic freshness."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import re
@@ -341,7 +342,7 @@ def _validate_figure_bindings(
                       for row in obligations if isinstance(row, Mapping)
                       and isinstance(row.get("claim_id"), str)
                       and isinstance(row.get("fragment_kinds"), list)}
-    cross_carrier = policy.get("protocol_version") == "1.5.0"
+    cross_carrier = PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS
     identity_keys = (("figure_id", "fragment_id", "image_path") if cross_carrier else
                      ("figure_id", "fragment_id", "latex_label", "image_path"))
     seen: dict[str, set[str]] = {key: set() for key in identity_keys}
@@ -393,7 +394,7 @@ def _validate_figure_bindings(
         elif fragment.get("kind") != "figure_or_table_claim":
             issues.append(f"{prefix}.fragment_id requires a figure_or_table_claim fragment: {fragment_id}")
         elif (fragment.get("status") != "current"
-              and not (policy.get("protocol_version") in {"1.4.0", "1.5.0"}
+              and not (policy.get("protocol_version") in {"1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
                        and fragment.get("status") == "stale")):
             issues.append(f"{prefix}.fragment_id requires a current fragment: {fragment_id}")
         else:
@@ -469,7 +470,7 @@ def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str
     policy = framework["claim_consumption_policy"]
     if not isinstance(policy, Mapping):
         return ["paper_framework.claim_consumption_policy must be a mapping"]
-    supported_policies = (("1.0.0", "observe"), ("1.1.0", "propagate"),
+    supported_policies = (PAPER.CURRENT, ("1.0.0", "observe"), ("1.1.0", "propagate"),
                           ("1.2.0", "enforce_latex_text"),
                           ("1.3.0", "enforce_latex_text_and_figure_chain"),
                           ("1.4.0", "enforce_latex_text_and_figure_chain"),
@@ -477,7 +478,7 @@ def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str
     if (policy.get("protocol_version"), policy.get("mode")) not in supported_policies:
         return ["paper_framework.claim_consumption_policy requires a supported protocol_version/mode pair"]
     issues: list[str] = []
-    if policy.get("protocol_version") != "1.5.0" and "paper_source" in policy:
+    if PAPER.policy_pair(policy) not in PAPER.SELECTED_FORMATS and "paper_source" in policy:
         issues.append("paper_source is only valid for B2 protocol 1.5.0")
     record = framework.get("claim_evidence")
     if not isinstance(record, Mapping):
@@ -498,9 +499,7 @@ def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str
         elif any(not isinstance(binding, Mapping) or not binding.get("source_bindings")
                  for binding in bindings):
             issues.append("formal Figure policy requires source_bindings on every Figure binding")
-    if (policy.get("protocol_version"), policy.get("mode")) == (
-        "1.5.0", "enforce_selected_paper_claim_chain"
-    ):
+    if PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS:
         paper_source = policy.get("paper_source")
         if not isinstance(paper_source, Mapping):
             issues.append("B2 1.5.0 requires paper_source")
@@ -1068,14 +1067,16 @@ def validate_state_payload(
     issues.extend(_validate_title_claims(framework))
     fragment_issues, has_stale_fragments = _validate_paper_fragments(framework)
     issues.extend(fragment_issues)
+    if current_issue := PAPER.current_issue(payload):
+        issues.append(current_issue)
     issues.extend(_validate_claim_consumption_policy(framework))
     policy = framework.get("claim_consumption_policy") or {}
-    structured_rejection = (
+    structured_rejection = PAPER.current_project(payload) or (
         isinstance(policy, Mapping)
         and (policy.get("protocol_version"), policy.get("mode"))
         in {
             ("1.4.0", "enforce_latex_text_and_figure_chain"),
-            ("1.5.0", "enforce_selected_paper_claim_chain"),
+            ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
         }
     )
     structured_scopes: dict[str, set[str]] = {}

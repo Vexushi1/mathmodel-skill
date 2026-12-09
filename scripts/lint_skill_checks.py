@@ -1021,7 +1021,7 @@ def check_project_state_and_framework(errors: list[str]) -> None:
                             "figure_bindings": {"items": {"required": ["latex_label"]}}}},
     ]:
         errors.append("formal Figure policy must preserve the exact 1.0/1.1/1.2 predecessor pairs")
-    if policy.get("oneOf", [])[-1:] != [{
+    if policy.get("oneOf", [])[5:6] != [{
         "required": ["paper_source", "figure_bindings"],
         "properties": {
             "protocol_version": {"const": "1.5.0"},

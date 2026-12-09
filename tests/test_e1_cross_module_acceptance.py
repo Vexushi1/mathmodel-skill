@@ -128,9 +128,7 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
                               "object_ids": objects, "roles": roles}],
         }
         contract = yaml.safe_load((ROOT / "core/review_receipt_contract.yaml").read_text(encoding="utf-8"))
-        authority_paths = set(contract["required_authority_paths"])
-        authority_paths.update(contract["gate_authorities"][gate]["required_paths"])
-        authority_paths.update(contract["gate_authorities"][gate]["latex_required_paths"])
+        authority_paths = set(review_receipts.authority_paths(contract, gate, "latex"))
         authority_paths.add("core/review_receipt_consumption_contract.yaml")
         authorities = [{"path": path, "sha256": digest(ROOT / path)}
                        for path in sorted(authority_paths)]
@@ -197,6 +195,24 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
         self.assertEqual(c_report["status"], "passed", c_report)
         self.assertIn("accepted_solution_workbook",
                       runtime_assurance.hydrate_project_context(self.root)["verified_artifacts"])
+
+    def test_current_final_review_replays_paper_after_a_reviewer_misses_a_number(self):
+        policy = self.state["paper_framework"]["claim_consumption_policy"]
+        policy["protocol_version"] = "2.0.0"
+        del policy["mode"]
+        self.save_projection()
+        self.install_bound_review_pair()
+        gate = review_consumption.evaluate_gate(self.root, "final_review_and_delivery")
+        self.assertEqual(gate["issues"], [])
+        with (self.root / "final_latex/main.tex").open("r+", encoding="utf-8") as source:
+            text = source.read().replace(r"\end{document}", r"Extra 17.\end{document}")
+            source.seek(0)
+            source.write(text)
+            source.truncate()
+        self.install_bound_review_pair()
+        gate = review_consumption.evaluate_gate(self.root, "final_review_and_delivery")
+        self.assertEqual(gate["status"], "failed")
+        self.assertTrue(any("numeric" in issue for issue in gate["issues"]), gate["issues"])
 
     def test_helper_drift_rejects_a_b_and_explicitly_bound_old_c_pass(self):
         entry = self.state["subproblems"]["Q1"]

@@ -14,7 +14,9 @@ from hsk_pipeline import (
 )
 from hsk_pipeline.result_io import find_project_root
 
-INPUT_FILE = "__INPUT_FILE__"
+from hsk_pipeline.role_inputs import capture_roles, role_bindings_cli
+
+INPUT_ROLES = [{"role": "observations", "kind": "raw", "format": "csv"}]
 FRAMEWORK_SECTION = "### Q1：__QUESTION_NAME__"
 PROBLEM_NAME = "问题一"
 
@@ -43,10 +45,6 @@ def build_config(script_path: Path) -> PipelineConfig:
         ),
         random_seed=2026,
     )
-
-
-def load_data(config: PipelineConfig, audit: AuditLog) -> dict[str, pd.DataFrame]:
-    raise NotImplementedError("请读取仿真参数、初始状态和外部场景并检查单位与边界")
 
 
 def preprocess_data(
@@ -85,9 +83,11 @@ def evaluate_primary_quality(
 
 def main() -> None:
     config = build_config(Path(__file__))
+    snapshot = capture_roles(INPUT_ROLES, role_bindings_cli(INPUT_ROLES))
     run_primary_pipeline(
         config,
-        load_data_hook=load_data,
+        load_data_hook=snapshot.load_tables,
+        input_snapshot=snapshot,
         preprocess_hook=preprocess_data,
         build_features_hook=build_features,
         solve_hook=solve_model,

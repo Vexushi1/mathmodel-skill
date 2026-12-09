@@ -37,9 +37,8 @@ class ReviewReceiptTests(unittest.TestCase):
         contract = yaml.safe_load((ROOT / "core/review_receipt_contract.yaml").read_text(encoding="utf-8"))
         authority_paths = {"core/project_state.schema.yaml", "core/review_receipt_contract.yaml",
                            "core/model_approval_contract.yaml", "scripts/safe_yaml.py"}
-        for gate in contract["gate_authorities"].values():
-            authority_paths.update(gate.get("required_paths", []))
-            authority_paths.update(gate.get("latex_required_paths", []))
+        for gate in contract["gate_authorities"]:
+            authority_paths.update(REVIEW.authority_paths(contract, gate, "latex"))
         for relative in sorted(authority_paths):
             destination = self.skill / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -106,11 +105,8 @@ class ReviewReceiptTests(unittest.TestCase):
         project_files = [{"path": path, "sha256": sha256(self.root / path)}
                          for path in project_paths]
         contract = yaml.safe_load((self.skill / "core/review_receipt_contract.yaml").read_text(encoding="utf-8"))
-        spec = contract["gate_authorities"][gate]
-        authority_paths = set(contract["required_authority_paths"])
-        authority_paths.update(spec["required_paths"])
-        if gate != "model_challenge" and source["format"] == "latex":
-            authority_paths.update(spec.get("latex_required_paths", []))
+        fmt = source["format"] if gate != "model_challenge" else None
+        authority_paths = REVIEW.authority_paths(contract, gate, fmt)
         authorities = [
             {"path": relative, "sha256": sha256(self.skill / relative)}
             for relative in sorted(authority_paths)

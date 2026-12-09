@@ -2,6 +2,7 @@
 """Audit a modular LaTeX project and persist formal source/framework attestation."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import json
 import re
@@ -31,6 +32,7 @@ DEEP_FORMAL_HEADING_RE = re.compile(
 def _claim_gate(main_file: Path) -> tuple[str, dict]:
     project = _project_root_for_main(main_file)
     state_path = project / "state/project_state.yaml"
+    state = {}
     try:
         state = yaml.safe_load(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
         framework = state.get("paper_framework") if isinstance(state, dict) else None
@@ -39,11 +41,11 @@ def _claim_gate(main_file: Path) -> tuple[str, dict]:
         policy = None  # The live gate reports the malformed State as a failure.
     pair = ((policy.get("protocol_version"), policy.get("mode"))
             if isinstance(policy, dict) else None)
-    if pair == ("1.5.0", "enforce_selected_paper_claim_chain"):
+    if pair in PAPER.SELECTED_FORMATS or PAPER.current_project(state):
         from claim_consumption import formal_paper_gate
 
         gate = formal_paper_gate(project)
-        paper_source = policy.get("paper_source")
+        paper_source = policy.get("paper_source") if isinstance(policy, dict) else None
         entrypoint = (paper_source.get("entrypoint")
                       if isinstance(paper_source, dict) else None)
         carrier_format = (paper_source.get("format")
