@@ -12,7 +12,12 @@ from execution_protocol import is_source_receipt
 from dataclasses import dataclass
 from typing import Any
 
-CONFIG_NAMES = ("RUN_CONFIG", "FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG")
+CONFIG_NAMES = ("RUN_CONFIG",)
+RETIRED_CONFIG_NAMES = {"FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"}
+
+
+class RetiredConfigError(ValueError):
+    """A retired configuration name was found in executable source."""
 
 
 @dataclass(frozen=True)
@@ -24,14 +29,30 @@ class EmbeddedConfigMessages:
 
 DELIVERY_MESSAGES = EmbeddedConfigMessages(
     non_mapping="{name}必须为字典常量",
-    missing="缺少RUN_CONFIG字典常量（旧项目可只读FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG）",
+    missing="缺少RUN_CONFIG字典常量",
     multiple="同一脚本只能定义一个受支持运行配置，当前检测到: {names}",
 )
 RETURNED_EXECUTION_MESSAGES = EmbeddedConfigMessages(
     non_mapping="已交付阶段代码中的{name}必须为字典常量",
-    missing="已交付阶段代码缺少RUN_CONFIG字典常量（旧项目可只读FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG）",
+    missing="已交付阶段代码缺少RUN_CONFIG字典常量",
     multiple="已交付阶段代码只能定义一个受支持运行配置，当前检测到: {names}",
 )
+
+
+def reject_retired_config_names(text: str, *, backend: str = "python") -> None:
+    """Reject retired declarations before a writer opens a project transaction."""
+    if backend == "matlab":
+        from matlab_code_checks import tokenize
+        tokens = tokenize(text)
+        names = (token.value for index, token in enumerate(tokens)
+                 if token.kind == "identifier" and (index == 0 or tokens[index - 1].value != "."))
+    elif backend == "python":
+        names = (node.id for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Name))
+    else:
+        raise ValueError(f"不支持的代码后端: {backend}")
+    retired = sorted(RETIRED_CONFIG_NAMES.intersection(names))
+    if retired:
+        raise RetiredConfigError("旧配置名已退役: " + ", ".join(retired) + "。请使用RUN_CONFIG，旧项目按原固定提交运行")
 
 
 def parse_embedded_config(
@@ -46,6 +67,7 @@ def parse_embedded_config(
         return parse_config(text)
     if backend != "python":
         raise ValueError(f"不支持的代码后端: {backend}")
+    reject_retired_config_names(text, backend=backend)
     tree = ast.parse(text)
     found: list[tuple[str, dict[str, Any]]] = []
     declarations: list[ast.AST] = []

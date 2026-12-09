@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import openpyxl
@@ -13,6 +14,7 @@ from tests.test_current_receipt import run_preprocessing
 from submission_requirements import package_role_inputs
 from validate_user_execution import discover
 import project_transaction as tx
+import validate_user_execution as receipts
 
 CLI = Path(__file__).resolve().parents[1] / "scripts/validate_user_execution.py"
 
@@ -25,6 +27,68 @@ def check_candidate(root, candidate, *, write=True):
 
 
 class CurrentCandidateCLITests(unittest.TestCase):
+    def test_interrupted_candidate_rejects_retired_config_before_recovery(self):
+        official_relative = "数据预处理/数据预处理结果.xlsx"
+        for interruption in ("after_journal_prepared", f"after_replace:{official_relative}"):
+            with self.subTest(interruption=interruption), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                accepted = run_preprocessing(root)
+                first = check_candidate(root, accepted)
+                self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+                official = root / official_relative
+                state_path = root / tx.STATE_RELATIVE_PATH
+                old_workbook, old_state = official.read_bytes(), state_path.read_bytes()
+                previous = yaml.safe_load(old_state)
+                code = root / "数据预处理/数据预处理.py"
+                source = code.read_bytes()
+                subprocess.run([sys.executable, str(code), "--input", f"samples={root / '称重.csv'}"],
+                               cwd=root, check=True, capture_output=True)
+                candidate, = (p for p in (root / "_candidates").glob("*/*.xlsx") if p != accepted)
+                self.assertNotEqual(candidate.read_bytes(), old_workbook)
+                commit = tx.commit_project_state
+
+                def interrupt(point):
+                    if point == interruption:
+                        raise RuntimeError("candidate commit interrupted")
+
+                def interrupted_commit(*args, **kwargs):
+                    return commit(*args, **kwargs, failure_hook=interrupt)
+
+                with patch.object(tx, "commit_project_state", side_effect=interrupted_commit):
+                    with self.assertRaisesRegex(RuntimeError, "candidate commit interrupted"):
+                        receipts.promote_candidate(root, candidate, write=True)
+                journal = root / tx.JOURNAL_RELATIVE_PATH
+                self.assertTrue(journal.is_file())
+                self.assertEqual(state_path.read_bytes(), old_state)
+                expected_workbook = old_workbook if interruption == "after_journal_prepared" else candidate.read_bytes()
+                self.assertEqual(official.read_bytes(), expected_workbook)
+
+                def snapshot():
+                    return {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                            for p in root.rglob("*")}
+
+                self.assertIn(b"RUN_CONFIG =", source)
+                for retired in ("FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
+                    with self.subTest(retired=retired):
+                        code.write_bytes(source.replace(b"RUN_CONFIG =", retired.encode() + b" =", 1))
+                        before = snapshot()
+                        rejected = check_candidate(root, candidate)
+                        self.assertNotEqual(rejected.returncode, 0)
+                        self.assertIn(retired, rejected.stdout + rejected.stderr)
+                        self.assertIn("RUN_CONFIG", rejected.stdout + rejected.stderr)
+                        self.assertEqual(snapshot(), before)
+                code.write_bytes(source)
+                recovered = check_candidate(root, candidate)
+                self.assertEqual(recovered.returncode, 0, recovered.stdout + recovered.stderr)
+                self.assertFalse(journal.exists())
+                state = yaml.safe_load(state_path.read_bytes())
+                self.assertEqual(state["preprocessing"]["status"], "accepted")
+                self.assertEqual(state["preprocessing"]["quality_status"], "passed")
+                self.assertEqual(state["preprocessing"]["workbook"], official_relative)
+                self.assertEqual(official.read_bytes(), candidate.read_bytes())
+                self.assertEqual(state["preprocessing"]["workbook_sha256"], tx.sha256_file(official))
+                self.assertEqual(tx.state_generation(state), tx.state_generation(previous) + 1)
+
     def test_official_recheck_after_equivalent_resave_preserves_the_run_receipt(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

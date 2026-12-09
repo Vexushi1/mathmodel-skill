@@ -33,29 +33,18 @@ class P9ReleaseCloseoutTests(unittest.TestCase):
             data = yaml.safe_load((ROOT / relative).read_text(encoding="utf-8")) or {}
             self.assertEqual(str(data["version"]), EXPECTED, relative)
 
-    def test_legacy_execution_paths_are_read_only_with_major_exit_condition(self):
+    def test_receipt_compatibility_remains_explicit_after_config_retirement(self):
         contract = yaml.safe_load((ROOT / "core/user_execution_contract.yaml").read_text(encoding="utf-8")) or {}
         delivery = contract["code_delivery"]
         self.assertEqual(delivery["canonical_config_name"], "RUN_CONFIG")
-        self.assertEqual(delivery["legacy_config_names"], ["FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"])
-        window = delivery["compatibility_window"]
-        self.assertTrue(window["legacy_full_config_read_only"])
-        self.assertTrue(window["p5a_versionless_receipt_read_only"])
-        self.assertTrue(window["new_writer_must_use_run_config"])
-        self.assertTrue(window["new_writer_receipt_protocol_required"])
-        self.assertEqual(window["earliest_removal_skill_major"], 10)
-        self.assertIn("explicit_major_migration", window["removal_requires"])
         self.assertTrue(delivery["run_receipt_protocol"]["new_writer_required"])
         self.assertTrue(delivery["run_receipt_protocol"]["p5a_transitional_missing_marker_read_supported"])
         receipt = contract["returned_workbook"]["versioned_receipt"]
         self.assertTrue(receipt["p5a_transitional_missing_version_read_supported"])
-        self.assertTrue(receipt["legacy_full_config_missing_version_read_supported"])
         self.assertEqual(receipt["declared_unknown_version_policy"], "fail_closed")
         legacy = contract["legacy_compatibility"]
-        self.assertEqual(legacy["legacy_config_readers"], delivery["legacy_config_names"])
         self.assertEqual(legacy["p5a_run_config_without_run_receipt_protocol"], "read_only_supported")
         self.assertEqual(legacy["legacy_receipt_without_run_receipt_version"], "read_only_supported")
-        self.assertIn("major_migration", legacy["legacy_config_reader_exit_gate"])
 
     def test_release_docs_record_current_and_compatibility_decision(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

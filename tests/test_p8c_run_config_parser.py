@@ -35,13 +35,18 @@ class P8cRunConfigParserTests(unittest.TestCase):
         expected = ("RUN_CONFIG", self.config())
         self.assertEqual(CODE.embedded_config(text), expected)
         self.assertEqual(RECEIPT._embedded_config(text), expected)
+        for name in ("FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
+            with self.subTest(field=name):
+                source = text + f"table_data.{name} = 7\nvalue = table_data.{name}\n"
+                self.assertEqual(CODE.embedded_config(source), expected)
+                self.assertEqual(RECEIPT._embedded_config(source), expected)
 
     def test_delivery_error_text_is_preserved(self):
         with self.assertRaisesRegex(ValueError, "缺少RUN_CONFIG字典常量"):
             CODE.embedded_config("x = 1\n")
         with self.assertRaisesRegex(ValueError, "RUN_CONFIG必须为字典常量"):
             CODE.embedded_config("RUN_CONFIG = []\n")
-        with self.assertRaisesRegex(ValueError, "同一脚本只能定义一个受支持运行配置"):
+        with self.assertRaisesRegex(ValueError, "FULL_RUN_CONFIG"):
             CODE.embedded_config("RUN_CONFIG = {}\nFULL_RUN_CONFIG = {}\n")
 
     def test_returned_execution_error_text_is_preserved(self):
@@ -49,7 +54,7 @@ class P8cRunConfigParserTests(unittest.TestCase):
             RECEIPT._embedded_config("x = 1\n")
         with self.assertRaisesRegex(ValueError, "已交付阶段代码中的RUN_CONFIG必须为字典常量"):
             RECEIPT._embedded_config("RUN_CONFIG = []\n")
-        with self.assertRaisesRegex(ValueError, "已交付阶段代码只能定义一个受支持运行配置"):
+        with self.assertRaisesRegex(ValueError, "FULL_RUN_CONFIG"):
             RECEIPT._embedded_config("RUN_CONFIG = {}\nFULL_RUN_CONFIG = {}\n")
 
     def test_parser_remains_top_level_literal_only(self):
@@ -57,6 +62,24 @@ class P8cRunConfigParserTests(unittest.TestCase):
             CODE.embedded_config("def f():\n    RUN_CONFIG = {}\n")
         with self.assertRaises((ValueError, TypeError)):
             CODE.embedded_config("RUN_CONFIG = dict(stage='primary')\n")
+
+    def test_retired_names_cannot_hide_in_nested_or_dynamic_assignments(self):
+        for name in ("FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
+            assignments = (
+                f"{name} = {{}}\n",
+                f"{name}: dict = {{}}\n",
+                f"RUN_CONFIG = {name} = {{}}\n",
+                f"def configure():\n    {name} = {{}}\n",
+                f"{name} = build_config()\n",
+                f"{name}['stage'] = 'analysis'\n",
+                f"{name}.update(stage='analysis')\n",
+            )
+            for assignment in assignments:
+                with self.subTest(name=name, assignment=assignment):
+                    source = "RUN_CONFIG = {}\n" + assignment
+                    for parse in (CODE.embedded_config, RECEIPT._embedded_config):
+                        with self.assertRaisesRegex(ValueError, name):
+                            parse(source)
 
     def test_duplicate_literal_eval_implementations_are_removed(self):
         self.assertNotIn(

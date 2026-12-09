@@ -70,6 +70,24 @@ class MatlabCodeChecksTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "覆盖|重复|清除"):
                 MATLAB.parse_config(matlab_source({}, extra))
 
+    def test_retired_variable_names_do_not_reject_table_fields(self):
+        config = {"stage": "primary"}
+        for name in ("FULL_FIDELITY_CONFIG", "FULL_RUN_CONFIG"):
+            with self.subTest(name=name):
+                fields = f"table_data.{name} = 7; result = table_data.{name};"
+                self.assertEqual(MATLAB.parse_config(matlab_source(config, fields)),
+                                 ("RUN_CONFIG", config))
+                self.assertEqual(PARSER.parse_embedded_config(
+                    matlab_source(config, fields), backend="matlab",
+                    messages=PARSER.RETURNED_EXECUTION_MESSAGES), ("RUN_CONFIG", config))
+                for source in (
+                    matlab_source(config).replace("RUN_CONFIG", name),
+                    matlab_source(config, f"{name} = struct();"),
+                    matlab_source(config, f"{name}.stage = 'analysis';"),
+                ):
+                    with self.subTest(source=source), self.assertRaisesRegex(ValueError, name):
+                        MATLAB.parse_config(source)
+
     def test_never_executes_json_text(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "should_not_exist"

@@ -180,23 +180,9 @@ code_delivery:
     primary: always_after_decision_and_applicable_data_gate
     analysis: accepted_primary_workbook and analysis_necessity_gate == required
     preprocessing_matlab: preprocessing_decision == project_level and preprocessing_workbook_accepted
-  runtime_metadata: 新代码用RUN_CONFIG声明输入和run_receipt_protocol_version，继承本合同的user/full_fidelity/no-degradation政策。实际运行事实写入阶段工作簿的RUN_RECEIPT；旧FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG仅供静态只读兼容。
+  runtime_metadata: 用RUN_CONFIG声明输入和run_receipt_protocol_version，继承本合同的user/full_fidelity/no-degradation政策。实际运行事实写入阶段工作簿的RUN_RECEIPT。
   canonical_config_name: RUN_CONFIG
-  legacy_config_names:
-  - FULL_FIDELITY_CONFIG
-  - FULL_RUN_CONFIG
-  compatibility_window:
-    release_decision: 9.2.0-read-only-retained
-    legacy_full_config_read_only: true
-    p5a_versionless_receipt_read_only: true
-    new_writer_must_use_run_config: true
-    new_writer_receipt_protocol_required: true
-    earliest_removal_skill_major: 10
-    removal_requires:
-    - explicit_major_migration
-    - legacy_project_detection_or_migration_evidence
-    - compatibility_matrix_update
-    - dedicated_regression
+  config_name_retirement: FULL_FIDELITY_CONFIG和FULL_RUN_CONFIG已退役。旧项目按原固定提交运行，在副本中改用RUN_CONFIG后重新交付和验收。
   multiple_supported_configs_in_one_script: forbidden_fail_closed
   standalone_files_forbidden_by_default:
   - 数据预处理完整运行配置.yaml
@@ -259,25 +245,6 @@ code_delivery:
     p5a_transitional_missing_marker_read_supported: true
     unknown_version_policy: fail_closed
     binding: 静态读取已交付RUN_CONFIG并核对阶段代码SHA，回执run_receipt_version须与代码声明一致。1.1及以后按code_bundle绑定实现；1.2绑定辅助输入；单独启用approved_primary_quality用1.3；execution_scale用1.4，可同时绑定该PQS。
-  legacy_required_config_fields:
-  - execution_owner
-  - execution_profile
-  - stage
-  - problem_name
-  - data_paths
-  - data_sha256
-  - solver
-  - solver_version
-  - random_seed
-  - tolerance
-  - iteration_or_time_limit
-  - expected_workbook
-  - allow_reduced_data
-  - allow_coarser_grid
-  - allow_shorter_horizon
-  - allow_fewer_repetitions
-  - allow_relaxed_tolerance
-  - allow_silent_solver_fallback
   stage_required_config_fields:
     primary:
     - primary_quality_protocol_version
@@ -311,7 +278,7 @@ code_delivery:
     - Receipt 1.4 supports only these profiles and may bind approved_primary_quality. Auxiliary inputs remain on 1.2; analysis comparison remains on 1.1/1.2.
     - Scale qualification requires a 1.4 reader. Older readers reject 1.4; historical display does not qualify scale.
   primary_quality_protocol_marker_scope: primary_only
-  primary_quality_protocol_binding: 静态读取已交付主求解代码的RUN_CONFIG，核对代码SHA及主工作簿RUN_RECEIPT；旧FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG只读兼容，不新增project_state字段
+  primary_quality_protocol_binding: 静态读取已交付主求解代码的RUN_CONFIG，核对代码SHA及主工作簿RUN_RECEIPT。
   no_placeholder_markers:
   - TODO
   - FIXME
@@ -490,7 +457,6 @@ returned_workbook:
       rule: RUN_CONFIG、RUN_RECEIPT均须有有效摘要，与当前accepted主工作簿一致，否则不交付或验收。旧1.0 analysis不补此项。
     new_writer_required: true
     p5a_transitional_missing_version_read_supported: true
-    legacy_full_config_missing_version_read_supported: true
     declared_unknown_version_policy: fail_closed
     echo_fields:
     - stage
@@ -540,14 +506,14 @@ returned_workbook:
     1.4不合并辅助输入或专用比较，专用比较仍用1.1/1.2。验收对应路径前读齐code_delivery的auxiliary_inputs、approved_primary_quality或execution_scale。
     现代回执须含solver_backend与code_bundle_sha256，核对配置、角色、实际源码和全部输入。项目级预处理只用1.0；新项目缺字段不能降级为历史Python。
   - 运行配置项目键唯一，拒绝重复覆盖。旧1.0字段保留原义，历史工作簿不补1.1字段。
-  - P5a过渡RUN_CONFIG或旧FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG未声明协议时，历史工作簿可缺run_receipt_version只读验收；显式声明的版本必须受支持。
+  - P5a过渡RUN_CONFIG未声明协议时，历史工作簿可缺run_receipt_version只读验收；显式声明的版本必须受支持。
   - 静态绑定已交付代码，核对RUN_RECEIPT的stage、problem_name、data_sha256、solver、random_seed、tolerance、iteration_or_time_limit与RUN_CONFIG一致；solver_version、停止原因、运行规模、platform、fallback及no-degradation取真实回执值。
   - preprocessing仅在decision=project_level时验收，工作簿位于数据预处理/数据预处理结果.xlsx。
   - 主/深化工作簿的实际路径和标准文件名须确定唯一problem_name与stage，并与运行配置一致；当前用问题X求解/中的标准工作簿，旧结果数据表/问题X/只读兼容。
   - preprocessing的code_sha256绑定已交付数据预处理.py；主/深化工作簿分别绑定本阶段入口哈希及适用bundle。
   - data_sha256须与本阶段交付时锁定的数据哈希一致。
   - preprocessing通过预处理质量门，包含方法证据、前后对比、绘图数据索引，以及所选data_process.py/.m所需真实底层数据。
-  - 当前主求解验收静态读取State登记的已交付代码，核对实际SHA-256与primary_code_sha256，再从唯一RUN_CONFIG读取primary_quality_protocol_version并与回执核对；旧FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG只读兼容。不得通过省略协议标记或Verification ID降级为legacy质量门。
+  - 当前主求解验收静态读取State登记的已交付代码，核对实际SHA-256与primary_code_sha256，再从唯一RUN_CONFIG读取primary_quality_protocol_version并与回执核对。不得通过省略协议标记或Verification ID降级为legacy质量门。
   - 主工作簿通过主结果质量门。代码绑定v7.14协议、配置声明primary_quality_protocol_version或质量门含Verification ID时，按core/numerical_verification_contract.yaml独立复核底层数值证据，自报Boolean不能替代。
   - >-
     独立分析交付或验收前，读齐本合同analysis_necessity_state_mapping、ordinary_analysis_experiments、execution_states及 modules/03_result_analysis.md 的处置原文；选用专用比较时补齐analysis_comparison。
@@ -572,10 +538,6 @@ filenames:
   legacy_result_directory: 结果数据表/问题X/
   validation_reports: 仅在聊天或标准输出返回，不写入用户项目
 legacy_compatibility:
-  legacy_config_readers:
-  - FULL_FIDELITY_CONFIG
-  - FULL_RUN_CONFIG
-  legacy_config_reader_exit_gate: explicit_future_major_migration_with_legacy_project_evidence
   p5a_run_config_without_run_receipt_protocol: read_only_supported
   legacy_receipt_without_run_receipt_version: read_only_supported
   v7_13_primary_workbook_without_verification_id: read_only_supported
@@ -583,9 +545,7 @@ legacy_compatibility:
   v7_0_semantic_governance_fields: read_only_until_redesign
   v6_6_single_evolving_script: read_only
   rule: >-
-    旧FULL_FIDELITY_CONFIG/FULL_RUN_CONFIG按原完整字段和no-degradation显式标志只读兼容。
     P5a过渡RUN_CONFIG及历史回执只读时可缺版本握手；新writer声明适用版本，任一端显式声明后按该受支持协议校验，不静默降级。
-    移除旧reader须有明确major migration、旧项目识别与迁移证据及兼容回归。
     v7.13及更早主工作簿只读时不补Verification ID；重进当前主求解时按v7.14数值质量轨迹生成。
     v7.2.0--v7.2.2项目重进设计/预处理/绘图/写作时，保留三态decision并按当前审计与证据规则复核；历史只读不补data_process.m。
     更早项目重进流程先补preprocessing_decision，仅project_level要求统一预处理；重做深化时按当前后端与阶段合同生成独立入口。

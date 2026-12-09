@@ -330,7 +330,7 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             folder.mkdir()
             script = folder / "问题一求解.py"
             script.write_text(
-                "FULL_FIDELITY_CONFIG = " + repr(config)
+                "RUN_CONFIG = " + repr(config)
                 + "\nimport pandas as pd\ndef main():\n    pd.read_csv('data/raw.csv')\n    return 0"
                 + "\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
                 encoding="utf-8",
@@ -339,7 +339,7 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             self.assertTrue(any("不得重新读取已覆盖共享原始数据源" in item for item in issues))
 
             script.write_text(
-                "FULL_FIDELITY_CONFIG = " + repr(config)
+                "RUN_CONFIG = " + repr(config)
                 + "\nimport pandas as pd\ndef main():\n    pd.read_csv('data/aux.csv')\n    return 0"
                 + "\nif __name__ == '__main__':\n    raise SystemExit(main())\n",
                 encoding="utf-8",
