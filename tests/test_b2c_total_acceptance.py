@@ -24,7 +24,7 @@ from tests import test_b2b4_formal_figure_gate as legacy_fixture  # noqa: E402
 from tests.test_model_code_conformance import save  # noqa: E402
 
 
-SELECTED_PAIR = ("2.0.0", None)
+CURRENT_FORMAT = "2.0.0"
 
 
 class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         legacy_fixture.B2b4FormalFigureGateTests.setUp(self)
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
-            protocol_version=SELECTED_PAIR[0],
+            protocol_version=CURRENT_FORMAT,
             paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
         )
         self.binding = policy["figure_bindings"][0]
@@ -90,7 +90,8 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         self.assertEqual(audit["paper_scan"]["status"], "scanned", audit)
         self.assertGreaterEqual(len(audit["paper_scan"]["active_files"]), 4, audit)
         self.assertEqual(gate["status"], "passed", gate)
-        self.assertEqual((gate["policy_protocol_version"], gate["mode"]), SELECTED_PAIR)
+        self.assertEqual(gate["policy_protocol_version"], CURRENT_FORMAT)
+        self.assertNotIn("mode", gate)
         self.assertEqual(gate["figure_image_paths"], ["figures/q1_f01.png"])
         self.assertEqual(audit["human_semantic_coverage"], "not_assessed")
         self.assertEqual(gate["human_semantic_coverage"], "not_assessed")
@@ -609,7 +610,7 @@ class B2cSelectedDocxAcceptanceTests(unittest.TestCase):
         self.image_bytes = (self.root / "figures/q1_f01.png").read_bytes()
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
-            protocol_version=SELECTED_PAIR[0],
+            protocol_version=CURRENT_FORMAT,
             paper_source={"format": "docx", "entrypoint": self.docx_relative},
         )
         self.binding = policy["figure_bindings"][0]

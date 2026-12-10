@@ -55,23 +55,19 @@ def selected_policy(carrier: str) -> dict:
 
 
 class SelectedCarrierRuntimeTests(unittest.TestCase):
-    def test_runtime_contract_2_4_declares_both_structured_policies(self):
+    def test_runtime_contract_preserves_current_structured_rejection_authority(self):
         contract = yaml.safe_load(
             (ROOT / "core/runtime_assurance_contract.yaml").read_text(encoding="utf-8")
         )
         self.assertEqual(contract["version"], "2.5.0")
-        rules = "\n".join(contract["runtime_context"]["rules"])
-        self.assertIn("1.4.0 and 1.5.0", rules)
+        self.assertEqual(contract["runtime_context"]["state_path"], "state/project_state.yaml")
         analysis_module = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
         self.assertIn("core/claim_consumption_contract.yaml#activation", analysis_module)
         policy = yaml.safe_load((ROOT / "core/claim_consumption_contract.yaml").read_bytes())
-        structured = {row["protocol_version"]: row["mode"]
-                      for row in policy["activation"]["supported_policies"]
-                      if row.get("structured_rejection_return") == "required"}
-        self.assertEqual(structured, {
-            "1.4.0": "enforce_latex_text_and_figure_chain",
-            "1.5.0": "enforce_selected_paper_claim_chain",
-        })
+        self.assertEqual(policy["activation"]["current"]["record_format"], "2.0.0")
+        self.assertEqual(policy["stale_propagation"]["activation"],
+                         "current_policy_in_explicit_project_transaction")
+        self.assertIn("impact_scope", "\n".join(policy["rules"]))
         for field in ("impact_scope", "return_stage=solve_validate", "return_stage=model_design"):
             self.assertIn(field, analysis_module)
 
@@ -96,7 +92,7 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
         self.assertTrue(any("B2 2.0" in item for item in result["Q1"]["primary_reasons"]))
         self.assertTrue(validate_user_execution._uses_structured_rejection_policy(state))
 
-    def test_1_0_to_1_3_do_not_activate_structured_rejection_runtime(self):
+    def test_retired_policies_block_runtime_without_rejection_fallback(self):
         disposition = {
             "id": "E1", "method_or_source": "accepted analysis",
             "target_claim": "core", "disposition": "reject",
@@ -109,13 +105,12 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
             ("1.1.0", "propagate"),
             ("1.2.0", "enforce_latex_text"),
             ("1.3.0", "enforce_latex_text_and_figure_chain"),
+            ("1.4.0", "enforce_latex_text_and_figure_chain"),
+            ("1.5.0", "enforce_selected_paper_claim_chain"),
         ):
             with self.subTest(version=version):
                 policy = selected_policy("latex")
                 policy.update(protocol_version=version, mode=mode)
-                policy.pop("paper_source")
-                for binding in policy["figure_bindings"]:
-                    binding["latex_label"] = binding.pop("carrier_locator")["value"]
                 state = {
                     "paper_framework": {"claim_consumption_policy": policy},
                     "subproblems": {"Q1": {
@@ -123,9 +118,9 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
                     }},
                 }
                 result = runtime_assurance._current_structured_rejections(state, ["Q1"])
-                self.assertFalse(result["Q1"]["blocks_primary"], result)
-                self.assertFalse(result["Q1"]["blocks_model"], result)
-                self.assertEqual(result["Q1"]["conflicts"], [], result)
+                self.assertTrue(result["Q1"]["blocks_primary"], result)
+                self.assertTrue(result["Q1"]["blocks_model"], result)
+                self.assertTrue(any("2.0.0" in item for item in result["Q1"]["conflicts"]), result)
                 self.assertFalse(validate_user_execution._uses_structured_rejection_policy(state))
 
     def test_resolver_loads_only_the_selected_carrier_adapter(self):
@@ -208,7 +203,7 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
         }, allow_unicode=True), encoding="utf-8")
         self.gate = {
             "status": "passed", "policy_protocol_version": "2.0.0",
-            "mode": None, "carrier_format": "latex",
+            "carrier_format": "latex",
             "human_semantic_coverage": "not_assessed", "issues": [],
             "observed_sources": {"project": {}, "skill": {}},
             "figure_image_paths": ["figures/q1.png"],
@@ -218,10 +213,10 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
         }
 
     def test_v5_uses_declared_entrypoint_and_live_selected_paper_gate(self):
-        self.assertTrue(latex_delivery._v5_policy_declared(self.main))
-        with patch.object(claim_consumption, "formal_paper_gate", return_value=self.gate):
+        with patch.object(claim_consumption, "formal_paper_gate", return_value=self.gate) as gate:
             options = latex_delivery._v5_live_figure_options(self.main)
             snapshot = latex_delivery.source_bundle_snapshot(self.main, **options)
+        gate.assert_called_once_with(self.project, paper_format="latex", tex_main=self.main)
         self.assertEqual([row["path"] for row in snapshot["source_files"]],
                          ["figures/q1.png", "final_latex/paper.tex"])
 
@@ -270,22 +265,25 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
         self.assertEqual(report["recorder"], "paper.fls")
         self.assertEqual(issues, [])
 
-    def test_latex_audit_rejects_a_nonselected_entrypoint(self):
+    def test_latex_audit_passes_explicit_entrypoint_to_current_gate(self):
         other = self.project / "final_latex/main.tex"
         other.write_text(self.main.read_text(encoding="utf-8"), encoding="utf-8")
-        with patch.object(claim_consumption, "formal_paper_gate", return_value=self.gate):
+        rejected = {**self.gate, "status": "failed", "issues": ["paper_source mismatch"]}
+        with patch.object(claim_consumption, "formal_paper_gate", return_value=rejected) as live:
             kind, gate = audit_latex_project._claim_gate(other)
+        live.assert_called_once_with(self.project, paper_format="latex", tex_main=other)
         self.assertEqual(kind, "figure")
         self.assertEqual(gate["status"], "failed")
         self.assertTrue(any("paper_source" in issue for issue in gate["issues"]))
 
-    def test_docx_policy_never_selects_latex_v5(self):
+    def test_docx_policy_cannot_supply_latex_v5_source_options(self):
         state_path = self.project / "state/project_state.yaml"
         state_path.write_text(yaml.safe_dump({
             "project": {"evidence_format": "2.0.0"},
             "paper_framework": {"claim_consumption_policy": selected_policy("docx")},
         }, allow_unicode=True), encoding="utf-8")
-        self.assertFalse(latex_delivery._v5_policy_declared(self.main))
+        with self.assertRaisesRegex(ValueError, "paper_source|载体|latex|LaTeX"):
+            latex_delivery._v5_live_figure_options(self.main)
 
 
 class DocxSubmissionClosureTests(unittest.TestCase):
@@ -301,7 +299,7 @@ class DocxSubmissionClosureTests(unittest.TestCase):
             }, allow_unicode=True), encoding="utf-8")
             gate = {
                 "status": "passed", "policy_protocol_version": "2.0.0",
-                "mode": None, "carrier_format": "docx",
+                "carrier_format": "docx",
                 "human_semantic_coverage": "not_assessed", "issues": [],
                 "observed_sources": {"project": {}, "skill": {}},
                 "figure_image_paths": ["figures/q1.png"],
@@ -715,7 +713,7 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
         policy.update(protocol_version="1.4.0",
                       mode="enforce_latex_text_and_figure_chain")
         self.save_projection()
-        legacy_gate = claim_consumption.formal_figure_gate(self.root)
+        legacy_gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(legacy_gate["status"], "failed", legacy_gate)
 
 

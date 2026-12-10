@@ -16,7 +16,7 @@ def _gate(status="passed", *, locations=(), project=None, skill=None, issues=())
             "observed_sources": {"project": project or {}, "skill": skill or {}},
             "fragment_locations": list(locations), "figure_image_paths": [],
             "figure_graphic_bindings": [], "policy_protocol_version": "2.0.0",
-            "mode": None, "carrier_format": "latex"}
+            "carrier_format": "latex"}
 
 
 class SyncFormalTextGateTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class SyncFormalTextGateTests(unittest.TestCase):
         with patch.object(claim_consumption, "formal_paper_gate",
                           return_value=_gate("failed", issues=["abstract value conflicts"])) as gate:
             report = SYNC.synchronize(self.root, write=False, delivery_scope="latex")
-        gate.assert_called_once_with(self.root)
+        gate.assert_called_once_with(self.root, paper_format="latex")
         self.assertEqual(report["status"], "failed")
         self.assertEqual(report["claim_paper_gate"]["status"], "failed")
         self.assertTrue(any("abstract value conflicts" in issue for issue in report["issues"]))
@@ -139,7 +139,8 @@ class SyncFormalTextGateTests(unittest.TestCase):
                 SYNC.synchronize(self.root, write=True, delivery_scope="latex")
         self.assertEqual(self.fixture._bytes(), before)
 
-        def changed_project(_root):
+        def changed_project(_root, *, paper_format):
+            self.assertEqual(paper_format, "latex")
             tex.write_text("changed after observation", encoding="utf-8")
             return _gate(locations=[{"id": "paper.aux", "status": "located"}],
                          project={"final_latex/main.tex": project_digest})

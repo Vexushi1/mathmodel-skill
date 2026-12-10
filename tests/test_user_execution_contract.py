@@ -388,9 +388,7 @@ class UserExecutionContractTests(unittest.TestCase):
                         book.close()
                     state = self.read_state(root)
                     state["project"]["current_phase"] = "result_analysis"
-                    state["paper_framework"]["claim_consumption_policy"] = {
-                        "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain",
-                    }
+                    self.assertEqual(state["project"]["evidence_format"], "2.0.0")
                     issues = self.accept_workbook(root, workbook, state)
                     entry = state["subproblems"]["Q1"]
                     if complete:
@@ -721,9 +719,7 @@ class UserExecutionContractTests(unittest.TestCase):
                         book.close()
                     state = self.read_state(root)
                     state["project"]["current_phase"] = "result_analysis"
-                    state["paper_framework"]["claim_consumption_policy"] = {
-                        "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain",
-                    }
+                    self.assertEqual(state["project"]["evidence_format"], "2.0.0")
                     issues = self.accept_workbook(root, workbook, state)
                     self.assertTrue(any("是否保持" in issue for issue in issues), issues)
                     self.assertNotIn("存在核心结论未保持", issues)
@@ -977,10 +973,7 @@ class UserExecutionContractTests(unittest.TestCase):
             state = self.read_state(root)
             state["project"]["current_phase"] = "result_analysis"
             state["next_gate"] = {"module": "result_analysis", "condition": "review"}
-            state["paper_framework"]["claim_consumption_policy"] = {
-                "protocol_version": "1.4.0",
-                "mode": "enforce_latex_text_and_figure_chain",
-            }
+            self.assertEqual(state["project"]["evidence_format"], "2.0.0")
             state["subproblems"]["Q1"].update(
                 model_challenge_status="passed", human_model_approval_status="approved",
             )

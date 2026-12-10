@@ -109,11 +109,9 @@ writing_policy:
   latex_source_layout_default: modular
   latex_project_audit_script: scripts/audit_latex_project.py
   latex_audit_report: final_latex/latex_audit_report.yaml
-  latex_audit_report_schema: 1.0.0
-  latex_audit_report_schema_figure_chain: 2.0.0
+  latex_audit_report_schema: 2.0.0
   formal_render_script: scripts/render_paper.py
-  compile_report_schema: 4.0.0
-  compile_report_schema_figure_chain: 5.0.0
+  compile_report_schema: 5.0.0
   submission_package_validator: scripts/validate_submission_package.py
   legacy_single_file_latex_supported: true
   prose_audit_framework_flag: --framework
@@ -127,11 +125,11 @@ writing_policy:
     algorithm_flow: packs/artifact/algorithm_flow.md
   consumer_rule: modules、packs、checklists与review引用写作Authority。
 delivery_attestation:
-  latex_audit_role: 正式LaTeX项目审计证明必须绑定当前active source bundle与当前模型论文框架哈希；显式1.3.0/1.4.0 Figure链及1.5.0选定LaTeX载体使用v2审计报告和项目根相对图片输入；template_smoke证明不得用于正式项目交付。
-  compile_role: 旧策略v4、显式1.3.0/1.4.0 Figure链及1.5.0选定LaTeX载体的v5 compile_report均须绑定正式审计报告哈希、当前compile-profile fingerprint、实际编译序列、有效日志、source bundle、实际recorder输入与PDF哈希。
+  latex_audit_role: 正式 LaTeX 交付使用 v2 审计报告，绑定当前源文件、模型论文框架和项目根相对图片输入。template_smoke 用于模板检查。
+  compile_role: 正式交付使用 v5 compile_report，绑定审计报告、编译配置、实际编译序列、日志、源文件、recorder 输入和 PDF 哈希。
   actual_input_policy: 正式报告必须绑定recorder、recorder_sha256、actual_input_files且dependency_issues为空；实际项目输入必须由静态审计覆盖，全部静态正文必须实际读取；安装环境TeX/字体依赖不冒充项目源码。
   partial_compile_policy: includeonly遗漏章节或无法确认完整范围时仅可预览，不可取得正式全量证明。
-  legacy_compile_report_policy: v3及更早报告保留只读历史用途；新正式交付须使用当前render_paper.py重新审计并编译，旧策略为v4、显式1.3.0/1.4.0 Figure链与1.5.0选定LaTeX载体为v5，不自动改旧报告或PDF；1.5.0选定DOCX载体没有可冒充的LaTeX/PDF证明路径。
+  current_compile_report_policy: 使用 render_paper.py 生成当前审计和编译报告。旧项目沿原固定版本运行；DOCX 提交需另有受支持的渲染证明。
   evidence_retention: 保留当前compile_report绑定的log与fls供机器复核和复现包使用；official包仍仅按已核验赛事allowlist决定内容。
   missing_log_policy: failed
   profile_drift_policy: stale_recompile_required
@@ -600,7 +598,7 @@ rules:
 - 绘图按matlab_figure_contract.authority与mechanism_drawio_contract.authority取得适用原文；各产物职责见ownership。
 - 默认不生成独立完整运行配置、运行说明、code_delivery_report、user_execution_validation_report、semantic_governance_report、figure_evidence或图表子目录。
 - 代码与结果校验报告仅在聊天或标准输出返回；独立元数据按optional_metadata的显式请求条件生成。
-- LaTeX/PDF与提交包按delivery_attestation核对当前证明链、manifest、产物哈希和适用赛事allowlist；ZIP通过submission_package_validation后才可正式交付。1.5.0选定DOCX载体仅通过DOCX scope机器消费门，submission等待受支持的渲染证明。
+- LaTeX/PDF与提交包按delivery_attestation核对当前证明链、manifest、产物哈希和适用赛事allowlist；ZIP通过submission_package_validation后才可正式交付。选定 DOCX 时先检查正文与证据，submission 需有受支持的渲染证明。
 - v7.7框架v0.8使用局部paper fragment stale；v0.7及更早项目保持只读兼容，不强迫历史项目无条件迁移。
 - Excel工作簿是默认结果交换格式；CSV仅用于明确兼容需求。
 - 工作簿字段、非空和占位表规则按core/workbook_schema.yaml#global_rules执行。

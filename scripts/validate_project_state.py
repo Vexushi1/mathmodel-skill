@@ -342,9 +342,7 @@ def _validate_figure_bindings(
                       for row in obligations if isinstance(row, Mapping)
                       and isinstance(row.get("claim_id"), str)
                       and isinstance(row.get("fragment_kinds"), list)}
-    cross_carrier = PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS
-    identity_keys = (("figure_id", "fragment_id", "image_path") if cross_carrier else
-                     ("figure_id", "fragment_id", "latex_label", "image_path"))
+    identity_keys = ("figure_id", "fragment_id", "image_path")
     seen: dict[str, set[str]] = {key: set() for key in identity_keys}
     seen_locator: set[tuple[str, str]] = set()
     for index, binding in enumerate(bindings):
@@ -360,22 +358,19 @@ def _validate_figure_bindings(
                 issues.append(f"{prefix}.{key} duplicates a Figure binding: {value}")
             else:
                 used.add(value)
-        if cross_carrier:
-            locator = binding.get("carrier_locator")
-            if not isinstance(locator, Mapping):
-                issues.append(f"{prefix}.carrier_locator must be a mapping")
-            else:
-                kind, value = locator.get("kind"), locator.get("value")
-                if not isinstance(kind, str) or not isinstance(value, str) or not value:
-                    issues.append(f"{prefix}.carrier_locator requires kind and nonempty value")
-                elif (kind, value) in seen_locator:
-                    issues.append(f"{prefix}.carrier_locator duplicates a Figure binding: {kind}/{value}")
-                else:
-                    seen_locator.add((kind, value))
+        locator = binding.get("carrier_locator")
+        if not isinstance(locator, Mapping):
+            issues.append(f"{prefix}.carrier_locator must be a mapping")
         else:
-            label = binding.get("latex_label")
-            if not isinstance(label, str) or not label:
-                issues.append(f"{prefix}.latex_label must be a nonempty string")
+            kind, value = locator.get("kind"), locator.get("value")
+            if not isinstance(kind, str) or not isinstance(value, str) or not value:
+                issues.append(f"{prefix}.carrier_locator requires kind and nonempty value")
+            elif (kind, value) in seen_locator:
+                issues.append(f"{prefix}.carrier_locator duplicates a Figure binding: {kind}/{value}")
+            else:
+                seen_locator.add((kind, value))
+        if "latex_label" in binding:
+            issues.append(f"{prefix}.latex_label is retired; use carrier_locator")
         image_path = binding.get("image_path")
         if isinstance(image_path, str):
             parts = image_path.split("/")
@@ -393,10 +388,8 @@ def _validate_figure_bindings(
             issues.append(f"{prefix}.fragment_id references unknown paper fragment: {fragment_id}")
         elif fragment.get("kind") != "figure_or_table_claim":
             issues.append(f"{prefix}.fragment_id requires a figure_or_table_claim fragment: {fragment_id}")
-        elif (fragment.get("status") != "current"
-              and not (policy.get("protocol_version") in {"1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
-                       and fragment.get("status") == "stale")):
-            issues.append(f"{prefix}.fragment_id requires a current fragment: {fragment_id}")
+        elif fragment.get("status") not in ("current", "stale"):
+            issues.append(f"{prefix}.fragment_id requires a current or stale fragment: {fragment_id}")
         else:
             refs = fragment.get("depends_on")
             linked = {ref[6:] for ref in refs if isinstance(ref, str) and ref.startswith("claim:")} \
@@ -405,9 +398,7 @@ def _validate_figure_bindings(
                         and "figure_or_table_claim" in required_kinds.get(claim_id, set())}
             if not eligible:
                 issues.append(f"{prefix}.fragment_id requires a declared current claim: Figure obligation edge")
-            if "source_bindings" not in binding:
-                continue
-            source_bindings = binding["source_bindings"]
+            source_bindings = binding.get("source_bindings")
             if not isinstance(source_bindings, list) or not 1 <= len(source_bindings) <= 8:
                 issues.append(f"{prefix}.source_bindings requires 1-8 rows")
                 continue
@@ -464,22 +455,13 @@ def _validate_figure_bindings(
 
 
 def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str]:
-    """Check opt-in B2 references without changing legacy fragment semantics."""
+    """Check current paper selection, claim references and source locations."""
     if "claim_consumption_policy" not in framework:
         return []
     policy = framework["claim_consumption_policy"]
-    if not isinstance(policy, Mapping):
-        return ["paper_framework.claim_consumption_policy must be a mapping"]
-    supported_policies = (PAPER.CURRENT, ("1.0.0", "observe"), ("1.1.0", "propagate"),
-                          ("1.2.0", "enforce_latex_text"),
-                          ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.5.0", "enforce_selected_paper_claim_chain"))
-    if (policy.get("protocol_version"), policy.get("mode")) not in supported_policies:
-        return ["paper_framework.claim_consumption_policy requires a supported protocol_version/mode pair"]
+    if not PAPER.current_policy(policy):
+        return ["paper_framework.claim_consumption_policy requires protocol_version=2.0.0 without mode"]
     issues: list[str] = []
-    if PAPER.policy_pair(policy) not in PAPER.SELECTED_FORMATS and "paper_source" in policy:
-        issues.append("paper_source is only valid for B2 protocol 1.5.0")
     record = framework.get("claim_evidence")
     if not isinstance(record, Mapping):
         return ["paper_framework.claim_consumption_policy requires a B1 claim_evidence record"]
@@ -488,93 +470,63 @@ def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str
     fragments = framework.get("paper_fragments")
     if not isinstance(claims, list) or not isinstance(obligations, list) or not isinstance(fragments, list):
         return ["paper_framework.claim_consumption_policy requires claim and paper fragment arrays"]
-    if (policy.get("protocol_version"), policy.get("mode")) in {
-        ("1.3.0", "enforce_latex_text_and_figure_chain"),
-        ("1.4.0", "enforce_latex_text_and_figure_chain"),
-        ("1.5.0", "enforce_selected_paper_claim_chain"),
-    }:
-        bindings = policy.get("figure_bindings")
-        if not isinstance(bindings, list) or not bindings:
-            issues.append("formal Figure policy requires nonempty figure_bindings")
-        elif any(not isinstance(binding, Mapping) or not binding.get("source_bindings")
-                 for binding in bindings):
-            issues.append("formal Figure policy requires source_bindings on every Figure binding")
-    if PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS:
-        paper_source = policy.get("paper_source")
-        if not isinstance(paper_source, Mapping):
-            issues.append("B2 1.5.0 requires paper_source")
-        else:
-            paper_format = paper_source.get("format")
-            entrypoint = paper_source.get("entrypoint")
-            expected_prefix, expected_suffix = (
-                ("final_latex/", ".tex") if paper_format == "latex"
-                else ("draft_docx/", ".docx") if paper_format == "docx"
-                else (None, None)
-            )
-            if expected_prefix is None or not isinstance(entrypoint, str) or not (
-                entrypoint.startswith(expected_prefix) and entrypoint.endswith(expected_suffix)
-            ):
-                issues.append("B2 1.5.0 paper_source format and entrypoint do not match")
-            for fragment in fragments:
-                if not isinstance(fragment, Mapping):
-                    continue
-                source_file = fragment.get("source_file")
-                if paper_format == "docx" and source_file != entrypoint:
-                    issues.append(
-                        f"{fragment.get('id', '<unknown>')}.source_file must equal the selected DOCX entrypoint"
-                    )
-                elif paper_format == "latex" and (
-                    not isinstance(source_file, str)
-                    or not source_file.startswith("final_latex/")
-                    or not source_file.endswith(".tex")
-                ):
-                    issues.append(
-                        f"{fragment.get('id', '<unknown>')}.source_file must name a final_latex TeX source"
-                    )
-            for index, binding in enumerate(policy.get("figure_bindings") or []):
-                if not isinstance(binding, Mapping):
-                    continue
-                locator = binding.get("carrier_locator")
-                kind = locator.get("kind") if isinstance(locator, Mapping) else None
-                expected_kind = "latex_label" if paper_format == "latex" else "docx_bookmark"
-                if kind != expected_kind:
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        f"must use {expected_kind} for {paper_format}"
-                    )
-                if (paper_format == "latex" and isinstance(locator, Mapping)
-                        and "body_reference" in locator):
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        "must not declare body_reference for latex"
-                    )
-                if paper_format == "docx" and (
-                    not isinstance(locator, Mapping)
-                    or not isinstance(locator.get("body_reference"), str)
-                    or not locator.get("body_reference", "").strip()
-                ):
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        "requires a DOCX body_reference"
-                    )
+    paper_source = policy.get("paper_source")
+    if not isinstance(paper_source, Mapping):
+        issues.append("current paper policy requires paper_source")
     else:
+        paper_format = paper_source.get("format")
+        entrypoint = paper_source.get("entrypoint")
+        expected_prefix, expected_suffix = (
+            ("final_latex/", ".tex") if paper_format == "latex"
+            else ("draft_docx/", ".docx") if paper_format == "docx"
+            else (None, None)
+        )
+        if expected_prefix is None or not isinstance(entrypoint, str) or not (
+            entrypoint.startswith(expected_prefix) and entrypoint.endswith(expected_suffix)
+        ):
+            issues.append("paper_source format and entrypoint do not match")
         for fragment in fragments:
             if not isinstance(fragment, Mapping):
                 continue
             source_file = fragment.get("source_file")
-            if source_file is not None and (
+            if paper_format == "docx" and source_file != entrypoint:
+                issues.append(
+                    f"{fragment.get('id', '<unknown>')}.source_file must equal the selected DOCX entrypoint"
+                )
+            elif paper_format == "latex" and (
                 not isinstance(source_file, str)
                 or not source_file.startswith("final_latex/")
                 or not source_file.endswith(".tex")
             ):
                 issues.append(
-                    f"{fragment.get('id', '<unknown>')}.source_file must keep the legacy final_latex TeX shape"
+                    f"{fragment.get('id', '<unknown>')}.source_file must name a final_latex TeX source"
                 )
-        for index, binding in enumerate(policy.get("figure_bindings") or []):
-            if isinstance(binding, Mapping) and "carrier_locator" in binding:
+        bindings = policy.get("figure_bindings", [])
+        for index, binding in enumerate(bindings if isinstance(bindings, list) else []):
+            if not isinstance(binding, Mapping):
+                continue
+            locator = binding.get("carrier_locator")
+            kind = locator.get("kind") if isinstance(locator, Mapping) else None
+            expected_kind = "latex_label" if paper_format == "latex" else "docx_bookmark"
+            if kind != expected_kind:
                 issues.append(
                     f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                    "is only valid for B2 protocol 1.5.0"
+                    f"must use {expected_kind} for {paper_format}"
+                )
+            if (paper_format == "latex" and isinstance(locator, Mapping)
+                    and "body_reference" in locator):
+                issues.append(
+                    f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
+                    "must not declare body_reference for latex"
+                )
+            if paper_format == "docx" and (
+                not isinstance(locator, Mapping)
+                or not isinstance(locator.get("body_reference"), str)
+                or not locator.get("body_reference", "").strip()
+            ):
+                issues.append(
+                    f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
+                    "requires a DOCX body_reference"
                 )
     if len(fragments) > 512:
         return ["paper_framework.claim_consumption_policy fragment budget exceeded (512)"]
@@ -1070,14 +1022,7 @@ def validate_state_payload(
         issues.append(current_issue)
     issues.extend(_validate_claim_consumption_policy(framework))
     policy = framework.get("claim_consumption_policy") or {}
-    structured_rejection = PAPER.current_project(payload) or (
-        isinstance(policy, Mapping)
-        and (policy.get("protocol_version"), policy.get("mode"))
-        in {
-            ("1.4.0", "enforce_latex_text_and_figure_chain"),
-            ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
-        }
-    )
+    structured_rejection = PAPER.current_project(payload) or PAPER.current_policy(policy)
     structured_scopes: dict[str, set[str]] = {}
     structured_return_active = False
     comparison_questions = {

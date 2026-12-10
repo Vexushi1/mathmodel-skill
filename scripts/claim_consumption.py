@@ -54,7 +54,7 @@ EXIT = {'observed': 0, 'blocked': 1, 'needs_review': 2, 'not_assessed': 2}
 
 
 def _report() -> dict:
-    return {'status': 'not_assessed', 'mode': None, 'policy_protocol_version': None,
+    return {'status': 'not_assessed', 'policy_protocol_version': None,
             'execution_authorized': False,
             'semantic_support': 'not_established', 'human_semantic_coverage': 'not_assessed',
             'formal_delivery_gate': 'not_run', 'b1_status': 'not_assessed',
@@ -68,24 +68,25 @@ def _report() -> dict:
             'errors': [], 'issues': [], 'observed_sources': {'project': {}, 'skill': {}}}
 
 
-def _selected_carrier(root: Path, policy: Mapping[str, Any], tex_main: str | Path) -> tuple[str, str, Path]:
-    """Return carrier format, project-relative entrypoint and resolved path."""
-    if PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS:
-        source = policy.get('paper_source')
-        if not isinstance(source, Mapping):
-            raise EvidenceError('B2 1.5.0 requires one selected paper_source')
-        paper_format, relative = source.get('format'), source.get('entrypoint')
-        if paper_format not in {'latex', 'docx'} or not isinstance(relative, str):
-            raise EvidenceError('B2 1.5.0 paper_source is malformed')
-        path = (root / relative).resolve()
-        if not path.is_relative_to(root):
-            raise EvidenceError('selected paper entrypoint is outside the project')
-        return paper_format, relative, path
-    main = Path(tex_main)
-    path = main.resolve() if main.is_absolute() else (root / main).resolve()
+def _selected_carrier(root: Path, state: Mapping[str, Any], *,
+                      paper_format: str | None = None,
+                      tex_main: str | Path | None = None) -> tuple[str, str, Path]:
+    """Read the selected manuscript and check any explicit carrier or entrypoint."""
+    source = PAPER.selected_paper_source(state)
+    if source is None:
+        raise EvidenceError('当前论文记录需要一个有效 paper_source')
+    carrier_format, relative = source
+    if paper_format is not None and paper_format != carrier_format:
+        raise EvidenceError('请求载体与选定 paper_source 不一致')
+    path = (root / relative).resolve()
     if not path.is_relative_to(root):
-        raise EvidenceError('LaTeX entrypoint is outside the project')
-    return 'latex', path.relative_to(root).as_posix(), path
+        raise EvidenceError('selected paper entrypoint is outside the project')
+    if tex_main is not None:
+        main = Path(tex_main)
+        requested = main.resolve() if main.is_absolute() else (root / main).resolve()
+        if carrier_format != 'latex' or requested != path:
+            raise EvidenceError('LaTeX 入口必须等于选定 paper_source')
+    return carrier_format, relative, path
 
 
 def _docx_as_text_scan(raw: Mapping[str, Any], relative: str) -> dict[str, Any]:
@@ -103,13 +104,11 @@ def _docx_as_text_scan(raw: Mapping[str, Any], relative: str) -> dict[str, Any]:
     }
 
 
-def _binding_locator(policy: Mapping[str, Any], binding: Mapping[str, Any]) -> tuple[str, str]:
-    if PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS:
-        locator = binding.get('carrier_locator')
-        if not isinstance(locator, Mapping):
-            raise EvidenceError('B2 1.5.0 Figure binding lacks carrier_locator')
-        return str(locator.get('kind') or ''), str(locator.get('value') or '')
-    return 'latex_label', str(binding.get('latex_label') or '')
+def _binding_locator(binding: Mapping[str, Any]) -> tuple[str, str]:
+    locator = binding.get('carrier_locator')
+    if not isinstance(locator, Mapping):
+        raise EvidenceError('Figure binding lacks carrier_locator')
+    return str(locator.get('kind') or ''), str(locator.get('value') or '')
 
 
 def _literal_hits_outside_ranges(text: str, literal: str,
@@ -236,8 +235,7 @@ def _fragment_text(scan: dict, row: dict) -> str:
 
 
 def _unregistered_wording(scan: dict, fragments: list[dict], locations: list[dict],
-                          claim_by_id: dict[str, dict], skill_reads: dict, *,
-                          skip_figure_spans: bool = True) -> tuple[list[dict], bool, str | None]:
+                          claim_by_id: dict[str, dict]) -> tuple[list[dict], bool]:
     by_id = {row['id']: row for row in locations}
     registered_spans = []
     for fragment in fragments:
@@ -283,32 +281,16 @@ def _unregistered_wording(scan: dict, fragments: list[dict], locations: list[dic
     unmatched = unmatched_matches()
     first = next(unmatched, None)
     if first is None:
-        return [], False, None
-    figure_spans = []
-    if skip_figure_spans:
-        if 'scripts/claim_figure.py' not in skill_reads:
-            bounded._read(ROOT, 'scripts/claim_figure.py', 2 * 1024 * 1024, skill_reads)
-        figures = claim_figure.inspect_static_figures(scan)
-        structural = {'figure_scan_budget_exceeded', 'invalid_figure_scan_segment',
-                      'figure_end_without_begin_in_segment'}
-        malformed = {'figure_not_closed_in_same_segment', 'mismatched_figure_environment'}
-        if structural.intersection(figures['issues']) or any(
-                malformed.intersection(row['issues']) for row in figures['figures']):
-            return [], False, 'unregistered strong wording Figure environment inventory incomplete'
-        figure_spans = [(row['source_file'], row['begin_offset'], row['end_offset'])
-                        for row in figures['figures']]
+        return [], False
     candidates = []
     for path, start, end, code, literal in chain((first,), unmatched):
-        if any(source == path and span_start <= start and end <= span_end
-               for source, span_start, span_end in figure_spans):
-            continue
         if len(candidates) == MAX_WORDING_CANDIDATES:
-            return candidates, True, None
+            return candidates, True
         candidates.append({'source_file': path,
                            **source_location(scan['files'], path, start),
                            'literal': literal, 'code': code,
                            'status': 'candidate_needs_review'})
-    return candidates, False, None
+    return candidates, False
 
 
 def _figure_identity_checks(root: Path, state: dict, policy: dict, framework_text: str,
@@ -329,7 +311,7 @@ def _figure_identity_checks(root: Path, state: dict, policy: dict, framework_tex
     for binding in bindings:
         figure_id = binding['figure_id']
         fragment_id = binding['fragment_id']
-        locator_kind, label = _binding_locator(policy, binding)
+        locator_kind, label = _binding_locator(binding)
         image_path = binding['image_path']
         issues = []
         if locator_kind != 'latex_label':
@@ -427,7 +409,7 @@ def _docx_figure_identity_checks(root: Path, state: dict, policy: dict,
         figure_id = binding['figure_id']
         fragment_id = binding['fragment_id']
         locator = binding.get('carrier_locator') or {}
-        locator_kind, bookmark_name = _binding_locator(policy, binding)
+        locator_kind, bookmark_name = _binding_locator(binding)
         body_reference = locator.get('body_reference') if isinstance(locator, Mapping) else None
         image_path = binding['image_path']
         issues = []
@@ -669,7 +651,7 @@ def _figure_caption_numeric_checks(state: dict, policy: dict, scan: dict, b1: di
             check.update(reason='one current scalar B1 claim assertion is required')
             continue
         if carrier_format == 'latex':
-            _, label = _binding_locator(policy, binding)
+            _, label = _binding_locator(binding)
             figure_matches = [row for row in figures if row.get('label') == label
                               and row.get('status') == 'located']
             if len(figure_matches) != 1:
@@ -900,7 +882,8 @@ def _suggested_stale(state: dict, fragments: list[dict], claims: list[dict]) -> 
     return sorted(suggestions), paths, issues
 
 
-def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_latex/main.tex') -> dict:
+def inspect_project(project_root: str | Path, *,
+                    tex_main: str | Path | None = None) -> dict:
     root = Path(project_root).expanduser().resolve()
     report = _report()
     observed = report['observed_sources']
@@ -911,13 +894,13 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
         if (root / JOURNAL_RELATIVE_PATH).exists() or (root / JOURNAL_RELATIVE_PATH).is_symlink():
             raise EvidenceError('pending project transaction requires recovery')
         _, state = _read_yaml(root, STATE, 2 * 1024 * 1024, observed['project'])
-        if not isinstance(state, dict) or not isinstance(state.get('paper_framework'), dict):
-            raise EvidenceError('project state or paper framework is malformed')
-        if issue := PAPER.current_issue(state, required=True):
+        if not isinstance(state, dict):
+            raise EvidenceError('project state is malformed')
+        if issue := PAPER.current_issue(state):
             raise EvidenceError(issue)
-        framework = state['paper_framework']
-        if 'claim_consumption_policy' not in framework:
-            report['reason'] = 'No B2 opt-in policy; original routes remain unchanged.'
+        framework = state.get('paper_framework')
+        if not isinstance(framework, dict) or 'claim_consumption_policy' not in framework:
+            report['reason'] = '尚未登记论文主张记录'
             return report
         _, contract = _read_yaml(ROOT, CONTRACT, 2 * 1024 * 1024, observed['skill'])
         schema = safe_yaml.safe_load(bounded._read(ROOT, SCHEMA, 2 * 1024 * 1024, observed['skill']).decode('utf-8'))
@@ -925,27 +908,24 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
         for path in ('scripts/claim_consumption.py', 'scripts/paper_policy.py', 'scripts/claim_tex.py', 'scripts/prepare_cumcm_class.py',
                      'scripts/validate_project_state.py', safe_yaml.SOURCE_RELATIVE_PATH):
             bounded._read(ROOT, path, 2 * 1024 * 1024, observed['skill'])
-        if contract.get('version') != '1.8.0':
-            raise EvidenceError('unsupported B2 contract version')
+        if contract.get('version') != '2.0.0':
+            raise EvidenceError('unsupported claim-consumption contract version')
         policy = framework['claim_consumption_policy']
-        if isinstance(policy, Mapping) and (policy.get('figure_bindings') or PAPER.policy_pair(policy) == PAPER.CURRENT):
-            bounded._read(ROOT, 'scripts/claim_figure.py', 2 * 1024 * 1024,
-                          observed['skill'])
-            if any(isinstance(item, Mapping) and item.get('source_bindings')
-                   for item in policy.get('figure_bindings', [])):
-                for path in ('scripts/claim_figure_source.py', 'scripts/project_snapshot.py',
-                             'scripts/artifact_fingerprint.py', 'scripts/stage_code.py',
-                             'scripts/claim_workbook.py', 'scripts/claim_values.py'):
-                    bounded._read(ROOT, path, 2 * 1024 * 1024, observed['skill'])
-                import claim_figure_source
+        bounded._read(ROOT, 'scripts/claim_figure.py', 2 * 1024 * 1024,
+                      observed['skill'])
         if isinstance(policy, Mapping):
-            report['mode'] = policy.get('mode') if isinstance(policy.get('mode'), str) else None
             report['policy_protocol_version'] = (policy.get('protocol_version')
                                                  if isinstance(policy.get('protocol_version'), str) else None)
         validator = Draft202012Validator({'$ref': '#/$defs/claim_consumption_policy', '$defs': schema['$defs']})
         error = next(validator.iter_errors(policy), None)
         if error:
             raise EvidenceError('B2 policy schema: ' + error.message[:4096])
+        if policy.get('figure_bindings'):
+            for path in ('scripts/claim_figure_source.py', 'scripts/project_snapshot.py',
+                         'scripts/artifact_fingerprint.py', 'scripts/stage_code.py',
+                         'scripts/claim_workbook.py', 'scripts/claim_values.py'):
+                bounded._read(ROOT, path, 2 * 1024 * 1024, observed['skill'])
+            import claim_figure_source
         issues = _validate_claim_consumption_policy(framework)
         fragment_issues, _ = _validate_paper_fragments(framework)
         issues.extend(fragment_issues)
@@ -988,7 +968,7 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
                              'approval_freshness': 'not_assessed',
                              'issues': ['Figure source bindings are not declared']}
                 report['figure_source_checks'].append(check)
-        carrier_format, entrypoint, main_path = _selected_carrier(root, policy, tex_main)
+        carrier_format, entrypoint, main_path = _selected_carrier(root, state, tex_main=tex_main)
         report['carrier_format'] = carrier_format
         if carrier_format == 'docx':
             bounded._read(ROOT, 'scripts/claim_docx.py', 2 * 1024 * 1024,
@@ -1005,10 +985,7 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
                 'scope': raw_docx['scope'],
             }
         else:
-            scan = scan_static_latex(
-                root, main_path,
-                selected_carrier=PAPER.policy_pair(policy) in PAPER.SELECTED_FORMATS,
-            )
+            scan = scan_static_latex(root, main_path, selected_carrier=True)
         for path, entry in scan['files'].items():
             merge_read_sets(observed, {'project': {path: entry['sha256']}})
         scan_summary = {'status': scan['status'], 'active_files': scan['active_files'],
@@ -1025,18 +1002,17 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
         fragments = framework.get('paper_fragments', [])
         locations = _locations(fragments, scan)
         bound_fragments = {binding['fragment_id'] for binding in bindings}
-        if PAPER.policy_pair(policy) == PAPER.CURRENT:
-            for row in locations:
-                if (row['status'] == 'located' and row['kind'] == 'figure_or_table_claim'
-                        and row['id'] not in bound_fragments):
-                    end = claim_figure.table_row_end(scan, row['source_file'], row['offset'])
-                    if end is None:
-                        row.update(status='not_assessed', reason='表格主张锚点未落在选定稿件的表行')
-                    else:
-                        row['end_offset'] = min(row['end_offset'], end)
-            report['paper_figures'] = _current_paper_figures(
-                root, state, policy, framework_text, scan, main_path, observed)
-            report['issues'].extend(report['paper_figures']['issues'])
+        for row in locations:
+            if (row['status'] == 'located' and row['kind'] == 'figure_or_table_claim'
+                    and row['id'] not in bound_fragments):
+                end = claim_figure.table_row_end(scan, row['source_file'], row['offset'])
+                if end is None:
+                    row.update(status='not_assessed', reason='表格主张锚点未落在选定稿件的表行')
+                else:
+                    row['end_offset'] = min(row['end_offset'], end)
+        report['paper_figures'] = _current_paper_figures(
+            root, state, policy, framework_text, scan, main_path, observed)
+        report['issues'].extend(report['paper_figures']['issues'])
         report['fragment_locations'] = [{key: value for key, value in row.items()
                                          if key not in ('offset', 'end_offset', 'segment_end')}
                                          for row in locations]
@@ -1207,12 +1183,9 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
             and by_id[item['id']]['status'] != 'located']
         claims = framework['claim_evidence']['claims']
         claim_by_id = {row['id']: row for row in claims}
-        (report['unregistered_wording_candidates'], report['unregistered_wording_overflow'],
-         wording_issue) = _unregistered_wording(scan, fragments, locations, claim_by_id,
-                                               observed['skill'],
-                                               skip_figure_spans=PAPER.policy_pair(policy) not in PAPER.SELECTED_FORMATS)
-        if wording_issue:
-            report['issues'].append(wording_issue)
+        (report['unregistered_wording_candidates'],
+         report['unregistered_wording_overflow']) = _unregistered_wording(
+            scan, fragments, locations, claim_by_id)
         gaps = False
         for obligation in policy['required_consumptions']:
             for kind in obligation['fragment_kinds']:
@@ -1252,9 +1225,9 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
             if 'assertion' not in claim:
                 continue
             table_claim = fragment['kind'] == 'figure_or_table_claim'
-            if table_claim and (PAPER.policy_pair(policy) != PAPER.CURRENT or fragment['id'] in bound_fragments):
+            if table_claim and fragment['id'] in bound_fragments:
                 report['numeric_checks'].append({'claim_id': claim['id'], 'fragment_id': fragment['id'],
-                    'status': 'not_assessed', 'reason': 'figure/table caption location and display profile need a later protocol'})
+                    'status': 'not_assessed', 'reason': '图注数值由对应 Figure 检查核对'})
                 continue
             location_kind = ('table' if table_claim else
                              'abstract' if fragment['kind'] == 'abstract_claim' else 'body')
@@ -1358,146 +1331,14 @@ def inspect_project(project_root: str | Path, *, tex_main: str | Path = 'final_l
     return report
 
 
-def formal_text_gate(project_root: str | Path, *,
-                     tex_main: str | Path = 'final_latex/main.tex') -> dict:
-    """Apply only the explicit B2 1.2.0 static modular LaTeX text gate.
-
-    The result is an ephemeral decision with a complete B1/B2 read set, not a
-    persisted approval. ``not_applicable`` preserves the old delivery route.
-    """
-    root = Path(project_root).expanduser().resolve()
-    result = {'status': 'failed', 'issues': [],
-              'observed_sources': {'project': {}, 'skill': {}},
-              'human_semantic_coverage': 'not_assessed'}
-    observed = result['observed_sources']
-    try:
-        if (root / JOURNAL_RELATIVE_PATH).exists() or (root / JOURNAL_RELATIVE_PATH).is_symlink():
-            raise EvidenceError('pending project transaction requires recovery')
-        if not (root / STATE).is_file():
-            observed['project'][STATE] = None
-            result.update(status='not_applicable', reason='No project State for B2 opt-in.')
-            return result
-        _, state = _read_yaml(root, STATE, 2 * 1024 * 1024, observed['project'])
-        if not isinstance(state, dict):
-            raise EvidenceError('project state is malformed')
-        if 'paper_framework' not in state:
-            result.update(status='not_applicable', reason='No paper framework or B2 opt-in policy.')
-            return result
-        if not isinstance(state['paper_framework'], dict):
-            raise EvidenceError('paper framework is malformed')
-        policy = state['paper_framework'].get('claim_consumption_policy', None)
-        if PAPER.current_project(state) or PAPER.policy_pair(policy) == PAPER.CURRENT:
-            return formal_figure_gate(root, tex_main=tex_main)
-        if 'claim_consumption_policy' not in state['paper_framework']:
-            result.update(status='not_applicable', reason='No B2 opt-in policy.')
-            return result
-        if not isinstance(policy, Mapping):
-            raise EvidenceError('B2 policy must be a mapping')
-        pair = (policy.get('protocol_version'), policy.get('mode'))
-        result['policy_protocol_version'], result['mode'] = pair
-        if pair in (('1.0.0', 'observe'), ('1.1.0', 'propagate')):
-            bounded._read(ROOT, safe_yaml.SOURCE_RELATIVE_PATH, 2 * 1024 * 1024, observed['skill'])
-            schema = safe_yaml.safe_load(bounded._read(ROOT, SCHEMA, 2 * 1024 * 1024,
-                                                   observed['skill']).decode('utf-8'))
-            validator = Draft202012Validator({'$ref': '#/$defs/claim_consumption_policy',
-                                               '$defs': schema['$defs']})
-            error = next(validator.iter_errors(policy), None)
-            if error:
-                raise EvidenceError('B2 policy schema: ' + error.message[:4096])
-            issues = _validate_claim_consumption_policy(state['paper_framework'])
-            fragment_issues, _ = _validate_paper_fragments(state['paper_framework'])
-            issues.extend(fragment_issues)
-            if issues:
-                raise EvidenceError('B2 policy relations: ' + '; '.join(issues[:8]))
-            result.update(status='not_applicable', reason='B2 policy does not opt into formal text enforcement.')
-            return result
-        if pair != ('1.2.0', 'enforce_latex_text'):
-            raise EvidenceError('unsupported B2 policy protocol_version/mode pair')
-        main = Path(tex_main)
-        if main.is_absolute():
-            main = main.resolve()
-        else:
-            main = (root / main).resolve()
-        if main != (root / 'final_latex/main.tex').resolve():
-            raise EvidenceError('B2 formal text gate requires final_latex/main.tex')
-        audit = inspect_project(root, tex_main=tex_main)
-        merge_read_sets(observed, audit.get('observed_sources', {}))
-        result['audit_status'] = audit['status']
-        result['b1_status'] = audit['b1_status']
-        result['fragment_locations'] = audit['fragment_locations']
-        if audit['status'] != 'observed':
-            result['issues'].append('B2 live claim consumption audit is not observed: ' + audit['status'])
-        for field in ('errors', 'issues'):
-            result['issues'].extend(str(issue) for issue in audit.get(field, []))
-        scan = audit.get('tex_scan', {})
-        if scan.get('status') != 'scanned' or len(set(scan.get('active_files', []))) < 2:
-            result['issues'].append('B2 formal text gate requires a proven active modular static LaTeX include graph')
-        if audit.get('b1_status') != 'evidence_checked':
-            result['issues'].append('live B1 source and assertion qualification is not evidence_checked')
-        for item in audit['fragment_locations']:
-            if item['status'] == 'located' and item['fragment_status'] != 'current':
-                result['issues'].append(f"active fragment is not current: {item['id']}")
-        allowed_kinds = {'abstract_claim', 'question_result_text'}
-        for fragment in state['paper_framework'].get('paper_fragments', []):
-            if not any(dep.startswith('claim:') for dep in fragment['depends_on']):
-                continue
-            if fragment['kind'] not in allowed_kinds:
-                result['issues'].append(f"claim-linked fragment kind is outside the formal text gate: {fragment['id']}")
-            if fragment['status'] != 'current':
-                result['issues'].append(f"claim-linked fragment is not current: {fragment['id']}")
-        for item in audit['required_coverage']:
-            if item['fragment_kind'] not in allowed_kinds:
-                result['issues'].append(
-                    f"required fragment kind is outside the formal text gate: {item['claim_id']}/{item['fragment_kind']}")
-            if item['status'] != 'located':
-                result['issues'].append(
-                    f"required text consumption is not current and located: {item['claim_id']}/{item['fragment_kind']}")
-        if audit['registered_location_gaps']:
-            result['issues'].append('registered claim-linked fragment location gaps: ' +
-                                    ', '.join(audit['registered_location_gaps']))
-        for item in audit['numeric_checks']:
-            if item['status'] != 'matched':
-                result['issues'].append(f"numeric claim text is not matched: {item['fragment_id']}/{item['status']}")
-        if audit['wording_findings']:
-            result['issues'].append('registered claim wording needs review')
-        if audit['unregistered_candidates']:
-            result['issues'].append('unregistered numeric candidates need review')
-        if audit['unregistered_wording_candidates']:
-            result['issues'].append('unregistered strong wording candidates need review')
-        if audit['unregistered_wording_overflow']:
-            result['issues'].append('unregistered strong wording candidate overflow needs review')
-        if audit['suggested_stale_fragment_ids']:
-            result['issues'].append('current analysis dispositions suggest stale claim fragments')
-        result['issues'] = sorted(set(result['issues']))
-        if not result['issues']:
-            result['status'] = 'passed'
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
-        result['issues'].append(str(exc)[:4096])
-    finally:
-        try:
-            if (root / JOURNAL_RELATIVE_PATH).exists() or (root / JOURNAL_RELATIVE_PATH).is_symlink():
-                raise EvidenceError('pending project transaction appeared during formal text gate')
-            bounded._recheck(root, observed['project'])
-            bounded._recheck(ROOT, observed['skill'])
-        except (OSError, ValueError, RuntimeError) as exc:
-            result['status'] = 'failed'
-            result['issues'].append('read-set conflict: ' + str(exc)[:4096])
-    return result
-
-
-def formal_figure_gate(project_root: str | Path, *,
-                       tex_main: str | Path = 'final_latex/main.tex') -> dict:
-    """Gate the explicit 1.3/1.4 LaTeX or 1.5 selected-carrier Figure chain.
-
-    A passing result identifies already approved, current Figure files for a
-    separate delivery proof. It does not approve visual evidence, the whole
-    caption claim, or human semantic coverage.
-    """
+def formal_paper_gate(project_root: str | Path, *, paper_format: str | None = None,
+                      tex_main: str | Path | None = None) -> dict:
+    """Check the selected manuscript against current workbook and Figure evidence."""
     root = Path(project_root).expanduser().resolve()
     result = {'status': 'failed', 'issues': [],
               'observed_sources': {'project': {}, 'skill': {}},
               'human_semantic_coverage': 'not_assessed',
-              'policy_protocol_version': None, 'mode': None,
+              'policy_protocol_version': None,
               'carrier_format': None,
               'fragment_locations': [], 'figure_image_paths': [],
               'figure_graphic_bindings': []}
@@ -1509,91 +1350,51 @@ def formal_figure_gate(project_root: str | Path, *,
             raise EvidenceError('pending project transaction requires recovery')
         if not (root / STATE).is_file():
             observed['project'][STATE] = None
-            result.update(status='not_applicable', reason='No project State for B2 opt-in.')
-            return result
+            raise EvidenceError('正式论文交付缺少 State')
         _, state = _read_yaml(root, STATE, 2 * 1024 * 1024, observed['project'])
         if not isinstance(state, dict):
             raise EvidenceError('project state is malformed')
-        if issue := PAPER.current_issue(state, required=True):
-            result['policy_protocol_version'] = PAPER.CURRENT_FORMAT
-            raise EvidenceError(issue)
         framework = state.get('paper_framework')
-        if framework is None or (isinstance(framework, dict)
-                                 and 'claim_consumption_policy' not in framework):
-            result.update(status='not_applicable', reason='No B2 Figure gate opt-in policy.')
-            return result
-        if not isinstance(framework, dict):
-            raise EvidenceError('paper framework is malformed')
-        policy = framework['claim_consumption_policy']
-        if not isinstance(policy, Mapping):
-            raise EvidenceError('B2 policy must be a mapping')
-        pair = (policy.get('protocol_version'), policy.get('mode'))
-        result['policy_protocol_version'], result['mode'] = pair
-        if pair in (('1.0.0', 'observe'), ('1.1.0', 'propagate'),
-                    ('1.2.0', 'enforce_latex_text')):
-            bounded._read(ROOT, safe_yaml.SOURCE_RELATIVE_PATH, 2 * 1024 * 1024, observed['skill'])
-            schema = safe_yaml.safe_load(bounded._read(ROOT, SCHEMA, 2 * 1024 * 1024,
-                                                   observed['skill']).decode('utf-8'))
-            validator = Draft202012Validator({'$ref': '#/$defs/claim_consumption_policy',
-                                               '$defs': schema['$defs']})
-            error = next(validator.iter_errors(policy), None)
-            if error:
-                raise EvidenceError('B2 policy schema: ' + error.message[:4096])
-            issues = _validate_claim_consumption_policy(framework)
-            fragment_issues, _ = _validate_paper_fragments(framework)
-            issues.extend(fragment_issues)
-            if issues:
-                raise EvidenceError('B2 policy relations: ' + '; '.join(issues[:8]))
-            result.update(status='not_applicable',
-                          reason='B2 policy does not opt into the formal Figure chain.')
-            return result
-        if pair not in {
-            ('1.3.0', 'enforce_latex_text_and_figure_chain'),
-            ('1.4.0', 'enforce_latex_text_and_figure_chain'),
-            ('1.5.0', 'enforce_selected_paper_claim_chain'), PAPER.CURRENT,
-        }:
-            raise EvidenceError('unsupported B2 policy protocol_version/mode pair')
-        carrier_format, _, main = _selected_carrier(root, policy, tex_main)
+        policy = framework.get('claim_consumption_policy') if isinstance(framework, Mapping) else None
+        if isinstance(policy, Mapping) and isinstance(policy.get('protocol_version'), str):
+            result['policy_protocol_version'] = policy['protocol_version']
+        if issue := PAPER.current_issue(state, required=True):
+            raise EvidenceError(issue)
+        carrier_format, _, main = _selected_carrier(
+            root, state, paper_format=paper_format, tex_main=tex_main)
         result['carrier_format'] = carrier_format
-        if pair not in PAPER.SELECTED_FORMATS and main != (root / 'final_latex/main.tex').resolve():
-            raise EvidenceError('B2 formal Figure gate requires final_latex/main.tex')
-        audit = inspect_project(root, tex_main=main)
+        audit = inspect_project(root, tex_main=main if carrier_format == 'latex' else None)
         merge_read_sets(observed, audit.get('observed_sources', {}))
         for key in ('status', 'b1_status'):
             result['audit_status' if key == 'status' else key] = audit[key]
         for key in ('fragment_locations', 'figure_identity_checks', 'figure_source_checks',
                     'figure_caption_numeric_checks'):
             result[key] = audit.get(key, [])
-        if pair == PAPER.CURRENT:
-            result['mechanism_files'] = audit.get('paper_figures', {}).get('mechanism_files', [])
+        result['mechanism_files'] = audit.get('paper_figures', {}).get('mechanism_files', [])
         if audit['status'] not in ('observed', 'needs_review'):
             result['issues'].append('B2 live claim consumption audit is not available: ' + audit['status'])
         for field in ('errors', 'issues'):
             result['issues'].extend(str(issue) for issue in audit.get(field, []))
         paper_scan = audit.get('paper_scan', audit.get('tex_scan', {}))
-        minimum_files = 1 if pair in PAPER.SELECTED_FORMATS else 2
         if (paper_scan.get('status') != 'scanned'
-                or len(set(paper_scan.get('active_files', []))) < minimum_files):
-            result['issues'].append(
-                'B2 formal Figure gate requires a fully assessed selected paper carrier'
-                if minimum_files == 1 else
-                'B2 formal Figure gate requires a proven active modular static LaTeX include graph')
+                or not paper_scan.get('active_files')):
+            result['issues'].append('formal paper gate requires a fully assessed selected paper carrier')
         if audit.get('b1_status') != 'evidence_checked':
             result['issues'].append('live B1 source and assertion qualification is not evidence_checked')
         for item in audit['fragment_locations']:
             if item['status'] == 'located' and item['fragment_status'] != 'current':
                 result['issues'].append(f"active fragment is not current: {item['id']}")
         bindings = policy.get('figure_bindings', [])
-        if not isinstance(bindings, list) or (not bindings and pair != PAPER.CURRENT):
-            result['issues'].append('B2 formal Figure gate requires nonempty Figure bindings')
+        if not isinstance(bindings, list):
+            result['issues'].append('Figure bindings must be an array')
             bindings = []
         required_kinds = {kind for obligation in policy.get('required_consumptions', [])
                           for kind in obligation.get('fragment_kinds', [])}
         needed = {'abstract_claim', 'question_result_text'}
-        if bindings or pair != PAPER.CURRENT:
+        if bindings:
             needed.add('figure_or_table_claim')
         if not needed <= required_kinds:
-            result['issues'].append('B2 formal Figure gate requires abstract, result-body and Figure obligations')
+            result['issues'].append('formal paper gate requires abstract, result-body and declared Figure obligations')
         allowed_kinds = {'abstract_claim', 'question_result_text', 'figure_or_table_claim'}
         locations = {row['id']: row for row in audit.get('fragment_locations', [])}
         for fragment in framework.get('paper_fragments', []):
@@ -1601,13 +1402,13 @@ def formal_figure_gate(project_root: str | Path, *,
                 continue
             fragment_id = fragment['id']
             if fragment['kind'] not in allowed_kinds:
-                result['issues'].append(f'claim-linked fragment kind is outside the formal Figure gate: {fragment_id}')
+                result['issues'].append(f'claim-linked fragment kind is outside the formal paper gate: {fragment_id}')
             if fragment['status'] != 'current' or locations.get(fragment_id, {}).get('status') != 'located':
                 result['issues'].append(f'claim-linked fragment is not current and located: {fragment_id}')
         for row in audit.get('required_coverage', []):
             if row['fragment_kind'] not in allowed_kinds:
                 result['issues'].append(
-                    f"required fragment kind is outside the formal Figure gate: {row['claim_id']}/{row['fragment_kind']}")
+                    f"required fragment kind is outside the formal paper gate: {row['claim_id']}/{row['fragment_kind']}")
             if row['status'] != 'located':
                 result['issues'].append(
                     f"required consumption is not current and located: {row['claim_id']}/{row['fragment_kind']}")
@@ -1672,10 +1473,7 @@ def formal_figure_gate(project_root: str | Path, *,
         if len(audit.get('unregistered_candidates', [])) >= 100:
             result['issues'].append('unregistered numeric candidate report reached its limit')
         if carrier_format == 'latex' and paper_scan.get('status') == 'scanned':
-            scan = scan_static_latex(
-                root, main,
-                selected_carrier=pair in PAPER.SELECTED_FORMATS,
-            )
+            scan = scan_static_latex(root, main, selected_carrier=True)
             for path, entry in scan['files'].items():
                 merge_read_sets(observed, {'project': {path: entry['sha256']}})
             figures = claim_figure.inspect_static_figures(scan)
@@ -1684,7 +1482,7 @@ def formal_figure_gate(project_root: str | Path, *,
             else:
                 graphic_rows = list(audit.get("paper_figures", {}).get("mechanism_graphics", []))
                 for binding in bindings:
-                    _, label = _binding_locator(policy, binding)
+                    _, label = _binding_locator(binding)
                     hits = [row for row in figures['figures']
                             if row.get('label') == label and row['status'] == 'located']
                     if len(hits) != 1 or not hits[0].get('image'):
@@ -1699,12 +1497,12 @@ def formal_figure_gate(project_root: str | Path, *,
                     prior = by_token.setdefault(row['image_token'], row['image_path'])
                     if prior != row['image_path']:
                         result['issues'].append('one literal Figure image token maps to different approved paths')
-                if not result['issues'] and (graphic_rows or pair == PAPER.CURRENT):
+                if not result['issues']:
                     result['figure_graphic_bindings'] = sorted(graphic_rows, key=lambda row: row['figure_id'])
                     result['figure_image_paths'] = sorted({row['image_path'] for row in graphic_rows})
                     result['status'] = 'passed'
         elif carrier_format == 'docx' and paper_scan.get('status') == 'scanned':
-            if not result['issues'] and (bindings or pair == PAPER.CURRENT):
+            if not result['issues']:
                 result['figure_image_paths'] = sorted({row['image_path'] for row in bindings} |
                     set(audit.get('paper_figures', {}).get('mechanism_paths', [])))
                 result['status'] = 'passed'
@@ -1713,7 +1511,7 @@ def formal_figure_gate(project_root: str | Path, *,
     finally:
         try:
             if (root / JOURNAL_RELATIVE_PATH).exists() or (root / JOURNAL_RELATIVE_PATH).is_symlink():
-                raise EvidenceError('pending project transaction appeared during formal Figure gate')
+                raise EvidenceError('pending project transaction appeared during formal paper gate')
             if audit.get('figure_source_checks'):
                 import claim_figure_source
                 drift = claim_figure_source.recheck_source_discovery(
@@ -1732,25 +1530,10 @@ def formal_figure_gate(project_root: str | Path, *,
     return result
 
 
-def formal_paper_gate(project_root: str | Path) -> dict:
-    """Check the selected manuscript and its current source evidence."""
-    result = formal_figure_gate(project_root)
-    if result.get('policy_protocol_version') in {'1.5.0', PAPER.CURRENT_FORMAT}:
-        return result
-    if result.get('status') == 'not_applicable':
-        return result
-    return {
-        **result,
-        'status': 'not_applicable',
-        'reason': 'B2 policy does not select the 1.5.0 paper-carrier gate.',
-        'issues': [], 'figure_image_paths': [], 'figure_graphic_bindings': [],
-    }
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project_root', type=Path)
-    parser.add_argument('--tex-main', type=Path, default=Path('final_latex/main.tex'))
+    parser.add_argument('--tex-main', type=Path, help='check the selected LaTeX entrypoint')
     args = parser.parse_args()
     result = inspect_project(args.project_root, tex_main=args.tex_main)
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

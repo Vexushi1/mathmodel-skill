@@ -203,11 +203,11 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             audit_report = {
-                "audit_schema_version": "1.0.0",
+                "audit_schema_version": "2.0.0",
                 "status": "passed",
                 "mode": "template_smoke",
                 "main": "main.tex",
-                "source_bundle_sha256": self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"],
+                **self.delivery.source_bundle_snapshot(main),
                 "framework_sha256": None,
             }
             (project / "latex_audit_report.yaml").write_text(
@@ -237,6 +237,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             )
             self.assertEqual(report["status"], "failed")
             self.assertFalse(report["log_present"])
+            self.assertEqual(report["audit_issues"], [])
 
     def test_compile_verifier_detects_profile_definition_drift(self):
         with tempfile.TemporaryDirectory() as temp:

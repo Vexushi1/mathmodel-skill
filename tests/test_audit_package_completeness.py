@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import plot_backend
 from tests.current_package_fixture import compile_fixture, complete_project
 from project_transaction import JOURNAL_RELATIVE_PATH, LOCK_RELATIVE_PATH, _project_lock
+from submission_requirements import bound_compile_files
 
 
 def load_script(name):
@@ -231,15 +232,20 @@ class PackageCompletenessTests(unittest.TestCase):
                 result = VALIDATOR.validate_package(root, archive(root, omit=[missing]))
                 self.assertTrue(any(missing in issue for issue in result["issues"]), result)
 
-    def test_legacy_v3_does_not_synthesize_a_recorder_requirement(self):
+    def test_retired_report_is_rejected_without_synthesizing_recorder_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)
-            state["artifacts"]["compile_report"] = "final_latex/compile_report.yaml"
-            save_state(root, state)
+            files = PACK.reproducibility_files(root, root / "submission/fixture.zip")
             (root / state["artifacts"]["compile_report"]).write_text("report_schema_version: 3.0.0\n", encoding="utf-8")
-            report = VALIDATOR.validate_package(root, archive(root))
-            self.assertFalse(any("fls" in issue for issue in report["issues"]), report)
+            bound, issues = bound_compile_files(root, state)
+            self.assertEqual(bound, set())
+            self.assertTrue(any("5.0.0" in issue for issue in issues), issues)
+            with self.assertRaisesRegex(SystemExit, "5.0.0"):
+                PACK.reproducibility_files(root, root / "submission/rejected.zip")
+            report = VALIDATOR.validate_package(root, archive(root, files=files))
+            self.assertEqual(report["status"], "failed", report)
+            self.assertTrue(any("5.0.0" in issue for issue in report["issues"]), report)
 
     def test_contract_defaults_and_declared_inputs_figures_are_required(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -302,7 +308,7 @@ class PackageCompletenessTests(unittest.TestCase):
             self.assertEqual(result["status"], "failed", result)
             self.assertTrue(any("不存在的数据目录" in item for item in result["issues"]), result)
 
-    def test_v4_changed_or_wrong_binding_and_escaping_recorded_inputs_are_rejected(self):
+    def test_current_changed_or_wrong_binding_and_escaping_recorded_inputs_are_rejected(self):
         cases = ("changed_recorder", "wrong_recorder", "outside_log", "outside_source", "outside_actual", "outside_audit", "wrong_main")
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:

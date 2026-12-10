@@ -149,7 +149,7 @@ class TestA6LatexBoundaries(unittest.TestCase):
     def test_old_v3_report_cannot_claim_actual_input_evidence(self):
         issues = delivery.verify_compile_report(project=Path("."), main=Path("main.tex"),
                                                 pdf=Path("main.pdf"), report={"report_schema_version": "3.0.0"})
-        self.assertTrue(any("v4" in x and "重审" in x for x in issues), issues)
+        self.assertTrue(any("5.0.0" in x or "v5" in x for x in issues), issues)
 
     def test_current_job_run_xml_is_generated_only_when_recorded_as_output(self):
         for main_name in ("main.tex", "paper.tex"):
@@ -185,12 +185,14 @@ class TestA6LatexBoundaries(unittest.TestCase):
 
     def test_formal_assembly_failure_is_returned_as_an_issue(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            project = Path(temp)
+            root = project / "final_latex"
+            root.mkdir()
             main = root / "main.tex"
             main.write_text(r"\documentclass{article}\begin{document}x\end{document}")
-            report = {"audit_schema_version": "1.0.0", "status": "passed", "mode": "formal",
-                      "main": "main.tex",
-                      "source_bundle_sha256": delivery.source_bundle_snapshot(main)["source_bundle_sha256"]}
+            report = attest_current_paper(project, main)
+            self.assertEqual(report["audit_schema_version"], "2.0.0")
+            self.assertEqual(delivery.verify_audit_report(project=root, main=main, report=report), [])
             with patch.object(delivery, "formal_assembly_issues", side_effect=ValueError("changed input")):
                 issues = delivery.verify_audit_report(project=root, main=main, report=report)
             self.assertTrue(any("正式全量装配无法核对" in item for item in issues), issues)

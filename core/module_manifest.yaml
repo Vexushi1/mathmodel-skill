@@ -252,13 +252,13 @@ utility_gates:
     - Read knowledge/case_memory/schema.yaml including x-admission, then validate D1 admission and index read-only. Ordinary routes do not load the corpus or add a project gate.
   claim_consumption:
     path: scripts/claim_consumption.py
-    command: python scripts/claim_consumption.py <project_root> --tex-main final_latex/main.tex
+    command: python scripts/claim_consumption.py <project_root>
     carrier_adapters: [scripts/claim_tex.py, scripts/claim_docx.py]
     inputs: [existing_project_state, existing_model_paper_framework]
     outputs: [claim_consumption_report]
     rules:
-    - Read core/claim_consumption_contract.yaml; B2 inspects current B1-qualified claims and active-paper fragments read-only in every mode.
-    - For 1.3.0/1.4.0 latex/submission scopes or exact 1.5.0 selected-carrier/submission scopes, use that contract's formal_figure_gate/formal_selected_paper_gate. Existing transactions own State writes; the inspector preserves accepted/stale/approval status and human_semantic_coverage=not_assessed.
+    - 按 core/claim_consumption_contract.yaml 只读核对当前工作簿主张与选定论文，报告覆盖缺口和证据状态。
+    - 正式交付使用 formal_selected_paper_gate；State 写入沿用项目事务，人工审查另行记录。
   claim_evidence:
     path: scripts/claim_evidence.py
     command: python scripts/claim_evidence.py <project_root>
@@ -320,8 +320,7 @@ utility_gates:
     rules:
     - For formal delivery, run after semantic governance. Read core/output_contract.yaml#project_sync, validate State and framework, then discover artifacts and check workbooks/source bindings for the selected scope, backends and conditional stages.
     - Read core/state_transition_contract.yaml and propagate stale through actual dependencies without clearing it. Task-code delivery uses the non-executing code_delivery gate.
-    - For 1.2.0/enforce_latex_text or 1.3.0/1.4.0 enforce_latex_text_and_figure_chain, read core/claim_consumption_contract.yaml and apply its latex/submission text and applicable Figure/v5 proof requirements.
-    - For 1.5.0/enforce_selected_paper_claim_chain, read core/claim_consumption_contract.yaml#formal_selected_paper_gate. The explicit docx or latex scope must match paper_source; consume the current B1/fragment/Figure chain and its carrier limits and later LaTeX v5 proof.
+    - 按 core/claim_consumption_contract.yaml#formal_selected_paper_gate 核对当前主张、正文、表格和图表；docx/latex 范围须与 paper_source 一致，LaTeX 交付核对 v2 审计与 v5 编译证明。
     - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml; submission consumes scoped final_review_and_delivery receipts and rechecks synchronized evidence without rewriting the reviewed snapshot. Keep docx/latex preparation and unselected-policy writes on their existing paths.
   submission_package_validation:
     path: scripts/validate_submission_package.py
@@ -331,8 +330,7 @@ utility_gates:
     rules:
     - Read core/output_contract.yaml#delivery_attestation. Require one submission_manifest.yaml, per-file SHA-256 matching the current project, and a packaged PDF matching current compiled_pdf.
     - Official packages require current verified edition_rules and exactly match the submission_files allowlist. Reproducibility packages include PDF, selected solver sources/helpers, workbooks and MATLAB figure evidence under packs/artifact/full_submission.md.
-    - Read core/claim_consumption_contract.yaml for enabled policies; 1.2.0 rechecks modular text and compile proof, while 1.3.0/1.4.0 also require the current Figure chain and exact-image v5 proof.
-    - Exact 1.5.0 selected LaTeX packages recheck the declared entrypoint, machine claim/Figure gate and v2/v5 source/image/PDF/recorder/log identities; selected DOCX submission fails closed until a supported rendered-delivery proof exists.
+    - 按 core/claim_consumption_contract.yaml 重查 paper_source、当前主张与图表，以及 v2/v5 证明绑定的源文件、图片、PDF、recorder 和日志。DOCX 提交需另有受支持的渲染证明。
     - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml and recheck scoped final_review_and_delivery receipts alongside the package, PDF and human review evidence.
 
 # Formal-startup corpus membership and physical aliases. Stage resolution uses this manifest as before.

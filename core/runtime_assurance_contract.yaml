@@ -49,7 +49,7 @@ runtime_context:
   - 提供 project_root 时，从当前 State 补齐竞赛、预处理决定、题型和已核验产物。框架正文用于定位，不能替代已核验数值产物。
   - 显式参数优先；与 State 的冲突写入 assurance.context.conflicts。范围内各问分类一致时才自动补齐题型，否则报告歧义；需要 task pack 的路线须明确分类。
   - 上下文、分析前提、产物核验和读取计划共用同一已验证 ProjectStateSnapshot 的字节与 generation；快照变化时完整重规划，否则停止。
-  - Exact claim-consumption policies 1.4.0 and 1.5.0 validate current modify/reject rows before sync. Malformed rows block qualification. Core-answer rejection revokes results; model-validity rejection also revokes model lock. State Transition Authority propagates these effects through typed or legacy dependencies.
+  - 当前项目按 claim_consumption_contract 核对 modify/reject 记录。核心答案被否定时撤销结果资格，模型成立条件被否定时同时撤销模型锁定资格，再沿 State 实际依赖传播。
 
   dependency_diagnostics:
     output: assurance.context.dependency_diagnostics
@@ -138,7 +138,7 @@ artifact_assurance:
       - declared current/approved/validated semantic revisions are positive integers, never booleans, floats or strings
       - current 模型论文框架.md exists
       - current question semantic scope exists in 模型论文框架.md
-      - no exact policy 1.4.0 or 1.5.0 current model-validity rejection applies directly or through State Transition Authority dependency propagation
+      - no current model-validity rejection applies directly or through State Transition Authority dependencies
       structured_requires:
       - semantic_identity_schema_version == current supported SIB schema version
       - current framework SIB parses and validates
@@ -173,7 +173,7 @@ artifact_assurance:
       - validated or current workbook sha256 exists
       - actual sha256 == expected sha256
       - current primary data_paths and any receipt-1.2 auxiliary inputs are observed against delivered identity without requiring prior sync
-      - no exact policy 1.4.0 or 1.5.0 current core-answer or model-validity rejection applies directly or through State Transition Authority dependency propagation
+      - no current core-answer or model-validity rejection applies directly or through State Transition Authority dependencies
     accepted_result_analysis_workbook:
       kind: file_backed
       requires:
@@ -195,7 +195,7 @@ artifact_assurance:
   - 未指定 Qn 时，范围内每问都满足对应条件才认定通用 locked_model_spec、accepted_solution_workbook 或 accepted_result_analysis_workbook；旧模型身份仅保留来源记录。
   - available_artifacts 名称不能使已知 stale、被拒绝、哈希不符、缺失、格式错误、身份模式不符、待迁移或项目外产物合格。
   - 从当前模型论文框架.md 重算语义证据，State 中字段相等不足以认定 locked_model_spec。结构化 SIB 和批准绑定仍有效时，SIB 外纯措辞变化即使改变 semantic_text_hash，也不使 locked_model_spec 失效。
-  - 精确策略 1.4.0 或 1.5.0 的当前 modify/reject 行格式错误，或策略启用不完整／不受支持时，阻止模型与结果资格并记录上下文冲突；有效旧 1.0.0～1.3.0 策略对保留原有处置语义。
+  - 当前 modify/reject 记录或已声明论文策略格式错误时，报告上下文冲突，修正后再认定模型与结果资格。
   required_evidence_fields:
   - artifact
   - source

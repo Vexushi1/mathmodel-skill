@@ -30,23 +30,22 @@ class FigureCaptionProfileSchemaTests(unittest.TestCase):
         self.assertEqual(base["body_decimals"], 2)
         self.assertEqual(base["table_decimals"], 4)
 
-    def test_contract_keeps_text_gate_and_policy_pairs(self):
+    def test_current_caption_gate_keeps_its_own_precision_and_original_scalar_source(self):
         contract = yaml.safe_load((ROOT / "core/claim_consumption_contract.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(contract["version"], "1.8.0")
+        self.assertEqual(contract["version"], "2.0.0")
         caption = contract["figure_caption_numeric_audit"]
         self.assertEqual(caption["precision_field"], "paper_framework.numeric_profile[].figure_caption_decimals")
         self.assertEqual(caption["read_only_report"], "figure_caption_numeric_checks")
-        self.assertEqual(caption["formal_gate"],
-                         "observation_only_for_legacy_policies_and_current_caption_numeric_consumed_by_1.3.0_or_1.4.0_or_1.5.0_gate")
-        self.assertEqual(contract["formal_text_gate"]["activation"],
-                         "explicit_enforce_latex_text_protocol_1.2.0_and_explicit_latex_or_submission_scope")
-        self.assertEqual([(row["protocol_version"], row["mode"])
-                          for row in contract["activation"]["supported_policies"]],
-                         [("1.0.0", "observe"), ("1.1.0", "propagate"),
-                          ("1.2.0", "enforce_latex_text"),
-                          ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.5.0", "enforce_selected_paper_claim_chain")])
+        self.assertEqual(caption["formal_gate"], "current_caption_numeric_must_match")
+        self.assertEqual(caption["source"], "live_B1_original_scalar_evidence_and_current_Numeric_Profile")
+        self.assertEqual(caption["precision_fallback"], "none_from_abstract_body_table_or_submission")
+        self.assertEqual(caption["unit_and_display_form"], "existing_Numeric_Profile_only")
+        self.assertEqual(caption["visual_and_caption_semantics"], "not_assessed")
+        formal = contract["formal_selected_paper_gate"]
+        self.assertEqual(formal["read_only_entrypoint"], "scripts/claim_consumption.py#formal_paper_gate")
+        self.assertEqual(formal["bound_figure_status"],
+                         "identity_matched_source_current_approval_freshness_current_caption_numeric_matched")
+        self.assertEqual(contract["activation"]["current"]["record_format"], "2.0.0")
 
 
 if __name__ == "__main__":

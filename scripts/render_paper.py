@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Compile an existing LaTeX project using repository compile profiles.
-
-Formal compilation first creates a strict project audit attestation, then compiles with
-the selected profile and binds the resulting PDF to the audit, source bundle and profile
-fingerprint in compile_report.yaml. Template smoke mode is explicit and cannot satisfy
-formal delivery verification.
-"""
+"""Audit and compile the selected LaTeX manuscript with current source evidence."""
 from __future__ import annotations
 
 import paper_policy as PAPER
@@ -76,13 +70,6 @@ def resolve_main(
     main_name: str | None,
     profile: Mapping[str, Any] | None = None,
 ) -> Path:
-    if main_name:
-        main = project / main_name
-        if not main.is_file():
-            raise SystemExit(f"main tex not found: {main}")
-        require_latex_working_directory(project, main)
-        return main
-
     state_path = project.parent / "state/project_state.yaml"
     if project.name == "final_latex" and state_path.is_file():
         try:
@@ -90,14 +77,24 @@ def resolve_main(
             if issue := PAPER.current_issue(state, required=True):
                 raise SystemExit(issue)
             source = PAPER.selected_paper_source(state)
-            if source and source[0] == "latex":
-                selected = project.parent / source[1]
-                require_latex_working_directory(project, selected)
-                if not selected.is_file():
-                    raise SystemExit("selected LaTeX entrypoint is missing or invalid")
-                return selected.resolve()
+            if source is None or source[0] != "latex":
+                raise SystemExit("当前论文记录未选择有效 LaTeX 入口")
+            selected = project.parent / source[1]
+            require_latex_working_directory(project, selected)
+            if main_name and (project / main_name).resolve() != selected.resolve():
+                raise SystemExit("LaTeX 入口必须等于选定 paper_source")
+            if not selected.is_file():
+                raise SystemExit("selected LaTeX entrypoint is missing or invalid")
+            return selected.resolve()
         except (OSError, UnicodeError, yaml.YAMLError, AttributeError, TypeError) as exc:
-            raise SystemExit(f"cannot read selected B2 1.5 LaTeX entrypoint: {exc}") from exc
+            raise SystemExit(f"cannot read selected LaTeX entrypoint: {exc}") from exc
+
+    if main_name:
+        main = project / main_name
+        if not main.is_file():
+            raise SystemExit(f"main tex not found: {main}")
+        require_latex_working_directory(project, main)
+        return main
 
     candidates: list[Path] = []
     if profile:

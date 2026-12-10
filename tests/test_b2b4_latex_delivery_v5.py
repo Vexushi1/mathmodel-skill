@@ -258,11 +258,20 @@ class V5ReportTests(unittest.TestCase):
             project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"), report=report)
         self.assertTrue(any("2.0.0" in issue for issue in issues), issues)
 
-    def test_old_v4_report_cannot_satisfy_live_v5_policy(self):
-        issues = delivery.verify_compile_report(project=self.latex, main=self.main,
-                                                pdf=self.main.with_suffix(".pdf"),
-                                                report={"report_schema_version": "4.0.0"})
-        self.assertTrue(any("v5" in issue for issue in issues), issues)
+    def test_retired_compile_versions_cannot_satisfy_current_paper(self):
+        for version in ("1.0.0", "2.0.0", "3.0.0", "4.0.0"):
+            with self.subTest(version=version):
+                issues = delivery.verify_compile_report(
+                    project=self.latex, main=self.main, pdf=self.main.with_suffix(".pdf"),
+                    report={"report_schema_version": version})
+                self.assertTrue(any("5.0.0" in issue for issue in issues), issues)
+
+    def test_retired_audit_version_cannot_reuse_current_source_proof(self):
+        report = yaml.safe_load((self.latex / "latex_audit_report.yaml").read_bytes())
+        self.assertEqual(delivery.verify_audit_report(project=self.latex, main=self.main, report=report), [])
+        report["audit_schema_version"] = "1.0.0"
+        issues = delivery.verify_audit_report(project=self.latex, main=self.main, report=report)
+        self.assertTrue(any("2.0.0" in issue for issue in issues), issues)
 
 
 if __name__ == "__main__":

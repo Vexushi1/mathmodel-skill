@@ -65,7 +65,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         self.assertEqual(execution["version"], "4.0.0")
         self.assertEqual(load("core/runtime_assurance_contract.yaml")["version"], "2.5.0")
         self.assertEqual(load("core/state_transition_contract.yaml")["version"], "1.7.0")
-        self.assertEqual(load("core/claim_consumption_contract.yaml")["version"], "1.8.0")
+        self.assertEqual(load("core/claim_consumption_contract.yaml")["version"], "2.0.0")
         self.assertEqual(load("core/writing_reasoning_contract.yaml")["schema_version"], "1.11.0")
         self.assertEqual(load("core/workbook_schema.yaml")["schema_version"], "3.0.0")
         self.assertEqual(load("core/model_approval_contract.yaml")["version"], "1.4.0")
