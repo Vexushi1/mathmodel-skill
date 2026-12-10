@@ -140,8 +140,9 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
         self.assertTrue(legacy["uniqueItems"])
 
         audit = (ROOT / "modules/01_problem_audit.md").read_text(encoding="utf-8")
-        self.assertIn("完整派生且去重", audit)
-        self.assertNotIn("输出至多三个 `legacy_task_packs`", audit)
+        self.assertIn("core/task_taxonomy.yaml", audit)
+        self.assertIn("一个任务目标和至多三个", audit)
+        self.assertNotIn("legacy_task_packs", audit)
 
     def test_project_state_schema_accepts_derived_four_pack_compatibility_alias(self):
         schema = yaml.safe_load(
