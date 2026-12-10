@@ -126,7 +126,6 @@ class ProjectPlotBackendTests(unittest.TestCase):
     def test_submission_python_figure_source_must_be_canonical_and_validated(self):
         # Package collection is not Figure approval, but it must not accept an
         # arbitrary Python file or a changed source under an old Figure hash.
-        import artifact_fingerprint
         from submission_requirements import reproducibility_requirements
         from tests.current_package_fixture import complete_project, compile_fixture
         from tests.current_receipt_fixture import file_hash, save_state
@@ -140,7 +139,7 @@ class ProjectPlotBackendTests(unittest.TestCase):
                 "from pathlib import Path\n"
                 "from openpyxl import load_workbook\n"
                 "import matplotlib.pyplot as plt\n"
-                "EXPORT_FILE = 'q1_f01.png'\n"
+                "EXPORT_FILE = '../figures/q1_f01.png'\n"
                 "directory = Path(__file__).resolve().parent\n"
                 "book = load_workbook(directory / '问题一求解结果.xlsx', read_only=True, data_only=True)\n"
                 "value = dict(book['核心指标'].values)['解']\n"
@@ -159,24 +158,14 @@ class ProjectPlotBackendTests(unittest.TestCase):
             entry = state["subproblems"]["Q1"]
             old_script = entry.pop("matlab_script")
             entry["plot_script"] = relative
-            binding = state["paper_framework"]["claim_consumption_policy"]["figure_bindings"][0]
-            old_image = binding["image_path"]
-            image = directory / "q1_f01.png"
-            (root / old_image).replace(image)
-            binding["image_path"] = image.relative_to(root).as_posix()
-            for field in ("figures", "approved_figures"):
-                state["artifacts"][field] = [binding["image_path"] if path == old_image else path
-                                             for path in state["artifacts"][field]]
+            # Keep the approved figures/ image, bundle and literal LaTeX carrier;
+            # only the selected plotting source changes from MATLAB to Python.
             for field in ("artifact_hashes", "validated_artifact_hashes"):
                 entry[field].pop("matlab_script")
-                entry[field].update(plot_script=digest,
-                                    figure_bundle=artifact_fingerprint.combined_hash([image], root))
+                entry[field]["plot_script"] = digest
             framework = root / "模型论文框架.md"
-            framework.write_text(framework.read_text(encoding="utf-8").replace(old_script, relative)
-                                 .replace(old_image, binding["image_path"]), encoding="utf-8", newline="\n")
-            fragment = root / "final_latex/figure_q1.tex"
-            fragment.write_text(fragment.read_text(encoding="utf-8").replace(old_image, binding["image_path"]),
-                                encoding="utf-8", newline="\n")
+            framework.write_text(framework.read_text(encoding="utf-8").replace(old_script, relative),
+                                 encoding="utf-8", newline="\n")
             save_state(root, state)
             compile_fixture(root, state)
             observed = []
