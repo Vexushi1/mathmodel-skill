@@ -17,18 +17,23 @@ def framework():
     return {
         "claim_evidence": record(),
         "claim_consumption_policy": {
-            "protocol_version": "1.0.0", "mode": "observe",
+            "protocol_version": "2.0.0",
+            "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
             "required_consumptions": [
                 {"claim_id": "gain_claim", "fragment_kinds": ["figure_or_table_claim"]},
             ],
             "figure_bindings": [
                 {"figure_id": "Q1_F01", "fragment_id": "paper.figure.q1",
-                 "latex_label": "fig:q1-cost", "image_path": "figures/Q1_F01.png"},
+                 "carrier_locator": {"kind": "latex_label", "value": "fig:q1-cost"},
+                 "image_path": "figures/Q1_F01.png",
+                 "source_bindings": [{"source_id": "baseline", "sheet": "measurements",
+                                      "required_headers": ["value"]}]},
             ],
         },
         "paper_fragments": [
             {"id": "paper.figure.q1", "kind": "figure_or_table_claim", "scope": "Q1",
-             "depends_on": ["claim:gain_claim"], "anchor": "cost", "status": "current"},
+             "depends_on": ["claim:gain_claim"], "anchor": "cost",
+             "source_file": "final_latex/main.tex", "status": "current"},
         ],
     }
 
@@ -42,17 +47,16 @@ class FigureBindingsSchemaTests(unittest.TestCase):
             "$ref": "#/$defs/claim_consumption_policy", "$defs": schema["$defs"],
         })
 
-    def test_optional_closed_identity_rows_preserve_existing_policy_modes(self):
+    def test_optional_closed_identity_rows_require_current_policy(self):
         self.assertEqual(self.schema["version"], "8.17.0")
         base = framework()["claim_consumption_policy"]
-        for version, mode in (("1.0.0", "observe"), ("1.1.0", "propagate"),
-                              ("1.2.0", "enforce_latex_text")):
-            with self.subTest(version=version):
-                policy = {**base, "protocol_version": version, "mode": mode}
-                self.assertTrue(self.validator.is_valid(policy))
-                self.assertTrue(self.validator.is_valid({key: value for key, value in policy.items()
-                                                         if key != "figure_bindings"}))
-        self.assertFalse(self.validator.is_valid({**base, "mode": "propagate"}))
+        self.assertTrue(self.validator.is_valid(base))
+        self.assertTrue(self.validator.is_valid({key: value for key, value in base.items()
+                                                 if key != "figure_bindings"}))
+        self.assertTrue(self.validator.is_valid({**base, "figure_bindings": []}))
+        for mode in ("observe", "propagate", "enforce_latex_text", None):
+            with self.subTest(mode=mode):
+                self.assertFalse(self.validator.is_valid({**base, "mode": mode}))
         self.assertFalse(self.validator.is_valid({**base, "figure_bindings": [
             {**base["figure_bindings"][0], "approved": True}]}))
         self.assertFalse(self.validator.is_valid({**base, "figure_bindings": [
@@ -65,8 +69,8 @@ class FigureBindingsSchemaTests(unittest.TestCase):
         for key, invalid in (
             ("figure_id", ""), ("figure_id", "  "), ("figure_id", "Q1|F01"),
             ("figure_id", "Q1`F01"), ("figure_id", "Q1\nF01"), ("figure_id", "F" * 129),
-            ("fragment_id", "q1.figure"), ("latex_label", "fig:{q1}"),
-            ("latex_label", "\\label{fig:q1}"), ("latex_label", "fig:q1 cost"),
+            ("fragment_id", "q1.figure"), ("carrier_locator", "fig:{q1}"),
+            ("carrier_locator", "\\label{fig:q1}"), ("carrier_locator", "fig:q1 cost"),
             ("image_path", "../figures/Q1_F01.png"),
             ("image_path", "figures/../Q1_F01.png"),
             ("image_path", "问题一求解/./Q1_F01.png"),
@@ -80,7 +84,12 @@ class FigureBindingsSchemaTests(unittest.TestCase):
             ("image_path", "figures/Q1_F01.PNG"),
         ):
             with self.subTest(key=key, invalid=invalid):
-                changed = {**base, "figure_bindings": [{**row, key: invalid}]}
+                changed_row = deepcopy(row)
+                if key == "carrier_locator":
+                    changed_row[key]["value"] = invalid
+                else:
+                    changed_row[key] = invalid
+                changed = {**base, "figure_bindings": [changed_row]}
                 self.assertFalse(self.validator.is_valid(changed))
                 if key == "image_path":
                     state = framework()
@@ -95,14 +104,14 @@ class FigureBindingsSchemaTests(unittest.TestCase):
             state["claim_consumption_policy"] = policy
             self.assertEqual(state_validator._validate_claim_consumption_policy(state), [])
 
-    def test_bound_fragment_requires_registered_current_figure_claim_obligation(self):
+    def test_bound_fragment_requires_registered_figure_claim_obligation(self):
         good = framework()
         self.assertEqual(state_validator._validate_claim_consumption_policy(good), [])
         cases = (
             (lambda item: item["paper_fragments"][0].update(id="paper.other"), "unknown paper fragment"),
             (lambda item: item["paper_fragments"][0].update(kind="question_result_text"),
              "figure_or_table_claim fragment"),
-            (lambda item: item["paper_fragments"][0].update(status="stale"), "current fragment"),
+            (lambda item: item["paper_fragments"][0].update(status="pending"), "current or stale fragment"),
             (lambda item: item["paper_fragments"][0].update(depends_on=[]), "Figure obligation edge"),
             (lambda item: item["paper_fragments"][0].update(depends_on=["claim:unknown"]),
              "Figure obligation edge"),
@@ -119,12 +128,13 @@ class FigureBindingsSchemaTests(unittest.TestCase):
     def test_each_of_four_identity_keys_is_unique_without_file_approval(self):
         base = framework()
         first = base["claim_consumption_policy"]["figure_bindings"][0]
-        for key in ("figure_id", "fragment_id", "latex_label", "image_path"):
+        for key in ("figure_id", "fragment_id", "carrier_locator", "image_path"):
             with self.subTest(key=key):
                 item = deepcopy(base)
-                second = {"figure_id": "Q1_F02", "fragment_id": "paper.figure.q2",
-                          "latex_label": "fig:q1-alt", "image_path": "figures/missing_image.svg"}
-                second[key] = first[key]
+                second = {**deepcopy(first), "figure_id": "Q1_F02", "fragment_id": "paper.figure.q2",
+                          "carrier_locator": {"kind": "latex_label", "value": "fig:q1-alt"},
+                          "image_path": "figures/missing_image.svg"}
+                second[key] = deepcopy(first[key])
                 item["claim_consumption_policy"]["figure_bindings"].append(second)
                 self.assertTrue(any(f".{key} duplicates" in issue for issue in
                                     state_validator._validate_claim_consumption_policy(item)))
@@ -147,15 +157,8 @@ class FigureBindingsSchemaTests(unittest.TestCase):
         state = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
         paper = framework()
         policy = paper['claim_consumption_policy']
-        policy.update(protocol_version='2.0.0',
-                      paper_source={'format': 'latex', 'entrypoint': 'final_latex/main.tex'})
-        policy.pop('mode')
         binding = policy['figure_bindings'][0]
-        binding['carrier_locator'] = {'kind': 'latex_label', 'value': binding.pop('latex_label')}
-        binding['source_bindings'] = [
-            {'source_id': 'baseline', 'sheet': 'measurements', 'required_headers': ['value']}]
         binding['image_path'] = '问题一求解/当前图.pdf'
-        paper['paper_fragments'][0]['source_file'] = 'final_latex/main.tex'
         state["paper_framework"].update(paper)
         self.assertEqual(state_validator.validate_state_payload(state, project_root=ROOT), [])
         state["paper_framework"]["paper_fragments"][0]["status"] = "stale"
@@ -164,15 +167,9 @@ class FigureBindingsSchemaTests(unittest.TestCase):
         self.assertTrue(any("unknown paper fragment" in issue for issue in
                             state_validator.validate_state_payload(state, project_root=ROOT)))
 
-    def test_1_4_keeps_stale_figure_identity_binding_for_repair(self):
+    def test_current_policy_keeps_stale_figure_identity_binding_for_repair(self):
         state = framework()
         policy = state["claim_consumption_policy"]
-        policy.update(
-            protocol_version="1.4.0", mode="enforce_latex_text_and_figure_chain",
-        )
-        policy["figure_bindings"][0]["source_bindings"] = [
-            {"source_id": "baseline", "sheet": "measurements", "required_headers": ["value"]},
-        ]
         state["paper_fragments"][0]["status"] = "stale"
         self.assertTrue(self.validator.is_valid(policy))
         self.assertEqual(state_validator._validate_claim_consumption_policy(state), [])

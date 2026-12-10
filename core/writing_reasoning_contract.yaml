@@ -783,7 +783,7 @@ analysis_evidence_disposition:
     - modify -> mark_dependent_paper_fragments_stale_until_updated
     - support -> keep_target_current_only_if_upstream_model_and_result_are_current
   structured_rejection_protocol:
-    activation: paper_framework.claim_consumption_policy in [1.4.0/enforce_latex_text_and_figure_chain, 1.5.0/enforce_selected_paper_claim_chain]
+    activation: current_project_or_current_claim_consumption_policy
     current_modify_or_reject_requires: [impact_scope]
     impact_scopes: [auxiliary_wording, core_answer, model_validity]
     return_stage:

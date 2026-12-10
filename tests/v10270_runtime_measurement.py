@@ -214,10 +214,10 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
-    # Pin D1/H paper policy, D2 retired artifact aliases and required current project format.
+    # Pin D1/H inputs, D2 retired artifact aliases and current-only paper records.
     approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
         "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
-        "49943ebb45dd934659dfc0b21cab6eeeee6f8a2d212b3af3cff639c877d2c85c",  # D2 State 8.17.0
+        "6803184d7a08114c27244e7a59170572699263f0b909cc8ffa14e2dea7adf028",  # D2 State 8.17.0
     )
     results = []
     coverage_cache = {}
@@ -286,7 +286,7 @@ def compare_current(before, after, reference_root, source_root):
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
         "state_schema_semantics_changed": schema_changed,
-        "approved_state_schema_change": "8.17.0 input receipts, paper policy and retired robustness alias" if approved_schema_change else None,
+        "approved_state_schema_change": "8.17.0 input receipts, current-only paper records and retired robustness alias" if approved_schema_change else None,
         "cases": results,
     }
 

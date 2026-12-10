@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import review_receipts as REVIEW
 import review_receipt_consumption as CONSUMPTION
+import claim_consumption as CLAIMS
+from artifact_fingerprint import combined_hash
+from tests.current_paper_fixture import prepare_current_paper
 
 
 def sha256(path: Path) -> str:
@@ -39,14 +42,14 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
         )
         (self.root / "final_latex/main.pdf").write_bytes(b"synthetic PDF identity\n")
         self.state = {
-            "project": {"state_generation": 1},
+            "project": {"state_generation": 1, "evidence_format": "2.0.0"},
             "subproblems": {"Q1": {
                 "semantic_revision": 1, "semantic_identity_hash": "a" * 64,
                 "model_challenge_status": "passed",
                 "human_model_approval_status": "pending",
             }},
             "paper_framework": {"claim_consumption_policy": {
-                "protocol_version": "1.5.0", "mode": "enforce_selected_paper_claim_chain",
+                "protocol_version": "2.0.0",
                 "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
             }},
             "artifacts": {"compiled_pdf": "final_latex/main.pdf", "approved_figures": []},
@@ -55,11 +58,28 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
         self.final_matrix = yaml.safe_load((ROOT / "templates/review/final_review_matrix.yaml").read_text(encoding="utf-8"))
         self.c1_contract = yaml.safe_load((ROOT / "core/review_receipt_contract.yaml").read_text(encoding="utf-8"))
         self.save()
+        self.paper_ready = False
 
     def save(self) -> None:
         (self.root / "state/project_state.yaml").write_text(
             yaml.safe_dump(self.state, allow_unicode=True, sort_keys=False), encoding="utf-8",
         )
+
+    def prepare_paper(self) -> None:
+        if self.paper_ready:
+            return
+        self.state = prepare_current_paper(self.root, self.root / "final_latex/main.tex")
+        self.state["project"].setdefault("state_generation", 1)
+        self.state.setdefault("artifacts", {}).update(
+            compiled_pdf="final_latex/main.pdf", approved_figures=[])
+        self.save()
+        self.paper_ready = True
+
+    def current_paper_gate(self) -> dict:
+        report = CLAIMS.formal_paper_gate(self.root)
+        self.assertEqual(report["status"], "passed", report)
+        self.assertEqual(report["b1_status"], "evidence_checked", report)
+        return report
 
     def requirement(self, gate: str) -> dict:
         if gate == "model_challenge":
@@ -71,18 +91,21 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
         else:
             families = [row["check_family"] for row in self.final_matrix["coverage"]]
             roles = [
-                {"role": role, "check_ids": families}
+                {"role": role, "check_ids": list(families)}
                 for role in ("semantic_reviewer", "final_reviewer")
             ]
             objects = [
                 "paper_source:final_latex/main.tex",
                 "source:final_latex/main.tex",
                 "source:final_latex/body.tex",
+                "source:final_latex/current_evidence.tex",
                 "rendered:final_latex/main.pdf",
             ]
         return {"gate": gate, "questions": ["Q1"], "object_ids": objects, "roles": roles}
 
     def activate(self, gate: str) -> dict:
+        if gate != "model_challenge":
+            self.prepare_paper()
         requirement = self.requirement(gate)
         self.state["review_receipt_policy"] = {
             "protocol_version": "1.0.0", "mode": "enforce_scoped",
@@ -114,10 +137,10 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
                 {"pointer": "/artifacts/compiled_pdf",
                  "sha256": REVIEW.state_field_sha256(self.state["artifacts"]["compiled_pdf"])},
             ])
-            project_paths = ["final_latex/main.tex", "final_latex/body.tex",
-                             "final_latex/main.pdf"]
-            if (self.root / "final_latex/sections/figure.tex").is_file():
-                project_paths.append("final_latex/sections/figure.tex")
+            scan = REVIEW.claim_tex.scan_static_latex(
+                self.root, self.root / "final_latex/main.tex", selected_carrier=True)
+            self.assertEqual(scan["status"], "scanned", scan)
+            project_paths = [*sorted(scan["files"]), "final_latex/main.pdf"]
             approved = self.state["artifacts"]["approved_figures"]
             if approved:
                 fields.append({
@@ -168,12 +191,16 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             "protocol_version": "1.0.0", "records": [first, second],
         }
         self.save()
+        if gate != "model_challenge":
+            self.current_paper_gate()
         return first, second
 
     def inspect(self, gate: str, questions: list[str] | None = None) -> dict:
         return CONSUMPTION.evaluate_gate(self.root, gate, questions=questions)
 
     def isolated_skill_sources(self) -> Path:
+        self.prepare_paper()
+        paper = self.current_paper_gate()
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         skill = Path(temp.name)
@@ -183,6 +210,7 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
             "scripts/safe_yaml.py",
         }
         paths.update(self.c1_contract["required_authority_paths"])
+        paths.update(paper["observed_sources"]["skill"])
         for gate in self.c1_contract["gate_authorities"]:
             paths.update(REVIEW.authority_paths(self.c1_contract, gate, "latex"))
         for relative in sorted(paths):
@@ -261,6 +289,10 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
         result = self.inspect("final_review_and_delivery")
         self.assertEqual(result["status"], "passed", result)
         self.assertEqual(result["final_delivery"], "not_granted")
+        for relative in ("state/project_state.yaml", "final_latex/current_evidence.tex",
+                         self.state["subproblems"]["Q1"]["solution_workbook"]):
+            self.assertEqual(result["observed_sources"]["project"][relative],
+                             sha256(self.root / relative))
         requirement = self.state["review_receipt_policy"]["requirements"][0]
         requirement["object_ids"] = ["paper_source:final_latex/main.tex"]
         self.save()
@@ -384,20 +416,59 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
                     self.assertNotIn(relative, {row["path"] for row in snapshot["authorities"]})
 
     def test_active_approved_figure_requires_both_role_object_coverage(self) -> None:
+        self.prepare_paper()
         image = self.root / "figures/q1.png"
         image.parent.mkdir()
         image.write_bytes(b"synthetic approved Figure identity")
         nested = self.root / "final_latex/sections/figure.tex"
         nested.parent.mkdir()
+        caption = "Scalar result 3 无量纲."
         nested.write_text(
             "\\begin{figure}\\includegraphics{../figures/q1.png}"
-            "\\caption{Result}\\label{fig:q1}\\end{figure}\n"
+            f"\\caption{{{caption}}}\\label{{fig:q1}}\\end{{figure}}\n"
             "See \\ref{fig:q1}.\n", encoding="utf-8",
         )
-        (self.root / "final_latex/main.tex").write_text(
-            "\\documentclass{article}\n\\begin{document}\n"
-            "\\input{sections/figure}\n\\end{document}\n", encoding="utf-8",
-        )
+        main = self.root / "final_latex/main.tex"
+        main.write_text(main.read_text(encoding="utf-8")
+                        .replace("\\begin{document}", "\\usepackage{graphicx}\n\\begin{document}")
+                        .replace("\\end{document}", "\\input{sections/figure}\n\\end{document}"),
+                        encoding="utf-8")
+        script_relative = "问题一求解/q1_plot.m"
+        script = self.root / script_relative
+        script.write_text("function q1_plot\nT = readtable('问题一求解结果.xlsx');\n"
+                          "exportgraphics(gcf, '../figures/q1.png');\nend\n", encoding="utf-8")
+        entry = self.state["subproblems"]["Q1"]
+        entry.update(matlab_script=script_relative, artifacts_stale=False, stale_layers=[])
+        for field in ("artifact_hashes", "validated_artifact_hashes"):
+            entry[field].update(matlab_script=sha256(script), figure_bundle=combined_hash([image], self.root))
+        paper = self.state["paper_framework"]
+        paper["numeric_profile"][0].update(unit="无量纲", figure_caption_decimals=0)
+        paper["claim_evidence"]["claims"][0]["assertion"]["unit"] = "无量纲"
+        fragment = {
+            "id": "paper.figure.q1", "kind": "figure_or_table_claim", "scope": "Q1",
+            "depends_on": ["claim:answer_claim"], "anchor": "Scalar result",
+            "source_file": "final_latex/sections/figure.tex", "status": "current",
+        }
+        paper["paper_fragments"].append(fragment)
+        policy = paper["claim_consumption_policy"]
+        policy["required_consumptions"][0]["fragment_kinds"].append("figure_or_table_claim")
+        policy["figure_bindings"] = [{
+            "figure_id": "Q1_F01", "fragment_id": fragment["id"],
+            "carrier_locator": {"kind": "latex_label", "value": "fig:q1"},
+            "image_path": "figures/q1.png",
+            "source_bindings": [{"source_id": "answer", "sheet": "核心指标", "required_headers": ["数值"]}],
+        }]
+        framework = self.root / "模型论文框架.md"
+        text = framework.read_text(encoding="utf-8").rstrip() + "\n"
+        text += ("| paper.figure.q1 | figure_or_table_claim | Q1 | claim:answer_claim | Scalar result | "
+                 "`final_latex/sections/figure.tex` | current |\n\n")
+        text += ("## 图表证据链\n\n"
+                 "| 图号 | DOCX/LaTeX 图注 | 图型/作用 | 源工作簿 | 工作表/精确唯一表头 | 绘图程序 | 导出文件 | 正文支撑判断 | 正文引用位置 |\n"
+                 "|---|---|---|---|---|---|---|---|---|\n"
+                 f"| Q1_F01 | {caption} | result figure | {entry['solution_workbook']} | 核心指标/数值 | "
+                 f"{script_relative} | figures/q1.png | scalar result | final_latex/sections/figure.tex:2 |\n")
+        framework.write_text(text, encoding="utf-8")
+        self.state["artifacts"]["figures"] = ["figures/q1.png"]
         self.state["artifacts"]["approved_figures"] = ["figures/q1.png"]
         self.install_pair("final_review_and_delivery")
         missing = self.inspect("final_review_and_delivery")

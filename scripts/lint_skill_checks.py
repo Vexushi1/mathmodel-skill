@@ -972,27 +972,18 @@ def check_project_state_and_framework(errors: list[str]) -> None:
     if schema.get("version") != "8.17.0":
         errors.append("v10.18 analysis comparisons require independent schema 8.17.0")
     policy = schema.get("$defs", {}).get("claim_consumption_policy", {})
-    if policy.get("oneOf", [])[:3] != [
-            {"properties": {"protocol_version": {"const": "1.0.0"}, "mode": {"const": "observe"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-            {"properties": {"protocol_version": {"const": "1.1.0"}, "mode": {"const": "propagate"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-            {"properties": {"protocol_version": {"const": "1.2.0"}, "mode": {"const": "enforce_latex_text"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-    ]:
-        errors.append("formal Figure policy must preserve the exact 1.0/1.1/1.2 predecessor pairs")
-    if policy.get("oneOf", [])[5:6] != [{
-        "required": ["paper_source", "figure_bindings"],
-        "properties": {
-            "protocol_version": {"const": "1.5.0"},
-            "mode": {"const": "enforce_selected_paper_claim_chain"},
-            "figure_bindings": {
-                "minItems": 1,
-                "items": {"required": ["carrier_locator", "source_bindings"]},
-            },
-        },
-    }]:
-        errors.append("selected-paper policy must preserve the exact 1.5.0 opt-in shape")
+    policy_fields = policy.get("properties", {})
+    if policy_fields.get("protocol_version") != {"const": "2.0.0"}:
+        errors.append("paper policy must use current record format 2.0.0")
+    if "mode" in policy_fields or "oneOf" in policy or policy.get("additionalProperties") is not False:
+        errors.append("paper policy must reject legacy modes and version dispatch")
+    if not {"protocol_version", "paper_source", "required_consumptions"}.issubset(policy.get("required", [])):
+        errors.append("current paper policy must select one manuscript and its claim obligations")
+    figure_binding = policy_fields.get("figure_bindings", {}).get("items", {})
+    if not {"carrier_locator", "source_bindings"}.issubset(figure_binding.get("required", [])):
+        errors.append("current result Figure bindings require carrier and workbook sources")
+    if "latex_label" in figure_binding.get("properties", {}):
+        errors.append("result Figure identity must use carrier_locator")
     execution_fields = (schema.get("properties", {}).get("execution", {}).get("properties") or {})
     stage_fields = (schema.get("$defs", {}).get("solver_stage_execution", {}).get("properties") or {})
     if not {"solver_backend", "solver_backend_selection_reason"}.issubset(execution_fields):

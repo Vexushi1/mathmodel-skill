@@ -126,6 +126,91 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 TX.commit_project_state(root, state, expected_generation=0)
                 self.assertEqual(TX.require_current_project(root)["project"]["state_generation"], 1)
 
+    def test_current_paper_writers_reject_retired_records_and_wrong_selection_before_recovery(self):
+        import audit_latex_project as audit
+        import latex_delivery as delivery
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            original = prepare(root)
+            main = root / "final_latex/main.tex"
+            main.with_name("other.tex").write_bytes(main.read_bytes())
+            for suffix in (".pdf", ".log", ".fls"):
+                main.with_suffix(suffix).write_bytes(b"existing current evidence")
+            for name in ("latex_audit_report.yaml", "compile_report.yaml"):
+                (main.parent / name).write_bytes(b"existing proof bytes")
+            current = original["paper_framework"]["claim_consumption_policy"]
+            retired = (
+                ("1.0.0", "observe"), ("1.1.0", "propagate"),
+                ("1.2.0", "enforce_latex_text"),
+                ("1.3.0", "enforce_latex_text_and_figure_chain"),
+                ("1.4.0", "enforce_latex_text_and_figure_chain"),
+                ("1.5.0", "enforce_selected_paper_claim_chain"),
+            )
+            cases = [(version, {**current, "protocol_version": version, "mode": mode})
+                     for version, mode in retired]
+            cases.extend((f"mode-{mode}", {**current, "mode": mode})
+                         for mode in (None, "observe", "propagate", "enforce_latex_text",
+                                      "enforce_latex_text_and_figure_chain", "enforce_selected_paper_claim_chain"))
+            cases.extend([
+                ("missing", None), ("null", None), ("partial", {}),
+                ("unknown", {**current, "protocol_version": "9.0.0"}),
+                ("other-main", {**current, "paper_source": {
+                    "format": "latex", "entrypoint": "final_latex/other.tex"}}),
+                ("other-carrier", {**current, "paper_source": {
+                    "format": "docx", "entrypoint": "draft_docx/paper.docx"}}),
+            ])
+            for label, policy in cases:
+                state = deepcopy(original)
+                if label == "missing":
+                    state["paper_framework"].pop("claim_consumption_policy")
+                else:
+                    state["paper_framework"]["claim_consumption_policy"] = policy
+                (root / TX.STATE_RELATIVE_PATH).write_text(
+                    yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+                before = tree_bytes(root)
+                operations = (
+                    ("audit", lambda: audit.write_audit_report(main_file=main, findings=[])),
+                    ("compile", lambda: delivery.write_compile_report(
+                        project=main.parent, main=main, profile="cumcm", engine="xelatex",
+                        bibliography="biber", sequence=["xelatex", "biber", "xelatex", "xelatex"])),
+                )
+                with patch.object(TX, "_check_recovery_identity") as recovery:
+                    for writer, operation in operations:
+                        with self.subTest(policy=label, writer=writer):
+                            with self.assertRaises(TX.ProjectFormatError):
+                                operation()
+                            self.assertEqual(tree_bytes(root), before)
+                    recovery.assert_not_called()
+
+    def test_current_business_failures_can_persist_audit_and_compile_diagnostics(self):
+        import audit_latex_project as audit
+        import latex_delivery as delivery
+        import render_paper as render
+        from tests.production_latex_fixture import prepare
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            prepare(root)
+            main = root / "final_latex/main.tex"
+            render.prepare_profile_files(main.parent, "cumcm")
+            report = audit.write_audit_report(main_file=main,
+                findings=[audit.Finding("blocking", "synthetic_content_issue", "Review this content")],
+                framework_path=root / TX.FRAMEWORK_RELATIVE_PATH)
+            self.assertEqual(report["audit_schema_version"], "2.0.0")
+            self.assertEqual(report["claim_figure_gate"]["status"], "passed", report)
+            self.assertEqual(report["status"], "failed")
+            self.assertTrue((main.parent / "latex_audit_report.yaml").is_file())
+            main.with_suffix(".pdf").write_bytes(b"synthetic PDF for failed compile diagnostic")
+            profile = delivery.current_profile_config("cumcm")
+            compiled = delivery.write_compile_report(project=main.parent, main=main, profile="cumcm",
+                engine="xelatex", bibliography="biber", sequence=profile["sequence"], profile_config=profile)
+            self.assertEqual(compiled["report_schema_version"], "5.0.0")
+            self.assertEqual(compiled["status"], "failed")
+            self.assertTrue(any("latex_audit_report未通过" in issue for issue in compiled["audit_issues"]), compiled)
+            self.assertTrue((main.parent / "compile_report.yaml").is_file())
+
     def test_latex_writers_bind_main_to_working_directory_before_any_write(self):
         import audit_latex_project as audit
         import latex_delivery as delivery
@@ -149,8 +234,10 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 (final / ("main" + suffix)).write_bytes(b"old target evidence")
             profile = render.load_profiles()["cumcm"]
             before = tree_bytes(outer)
+            with self.assertRaisesRegex(SystemExit, "evidence_format=2.0.0"):
+                render.resolve_main(final, str(main))
+            self.assertEqual(tree_bytes(outer), before)
             operations = (
-                lambda: render.resolve_main(final, str(main)),
                 lambda: render.compile_project(final, main, profile, None, None, None),
                 lambda: render.create_audit_attestation(final, main, template_smoke=False),
                 lambda: delivery.write_compile_report(project=final, main=main, profile="cumcm",

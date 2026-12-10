@@ -195,13 +195,13 @@ python scripts/resolve_runtime.py --help
 
 只有原源码、数据、工作簿及执行证据保持且原门允许时，才可复核同一个旧工作簿而不重新执行数值模型。复验不更改工作簿，不伪称新运行或新数学批准；B1本身不执行上述命令。B2的正文定位与失效写入不在本阶段。
 
-## B2：显式论文主张消费与局部失效
+## B2：论文主张与局部失效
 
-`python scripts/claim_consumption.py <项目根目录> --tex-main final_latex/main.tex` 在 `observe/1.0.0` 和 `propagate/1.1.0` 下都只输出观察报告，不写项目状态或授予正式交付资格。缺少策略时不启用 B2 审计。
+`python scripts/claim_consumption.py <项目根目录>` 只读检查当前论文记录。`paper_source` 选择 `final_latex/*.tex` 或 `draft_docx/*.docx`，显式 `--tex-main` 仅用于核对同一 LaTeX 入口。
 
-显式 `propagate/1.1.0` 及后续 enforce 策略通过现有 `python scripts/sync_project.py <项目根目录> --write`，根据当前 `modify/reject` 处置中的同题精确 B1 claim ID，沿 `claim:<id>` 和 fragment ID 依赖将 current 片段置 stale。1.4.0/1.5.0 的结构化核心否证还会按既有 State Transition Authority 回退阶段。旧问题级失效继续生效；Framework 表格与 State 在原项目事务和读集检查内保持一致。
+`python scripts/sync_project.py <项目根目录> --write` 按当前 `modify/reject` 中的同题 B1 claim ID，沿主张和片段依赖更新失效状态，并同步框架。核心答案或模型被否定时，在同一事务中回退阶段。
 
-`1.5.0/enforce_selected_paper_claim_chain` 要求 `paper_source` 选择一个根级 `final_latex/*.tex` 或 `draft_docx/*.docx`。静态单文件/模块化 LaTeX 与有界普通 DOCX 共用 B1、fragment 和 Figure 来源链；LaTeX 的动态包含、动态命名或无界重定义、控制符定义、前言/全局渲染副作用及会改变 claim/Figure 片段的宏失败关闭；DOCX 使用 `scripts/claim_docx.py` 核对正文、同一 bookmark 的内部超链接、规范 DrawingML 图片树与唯一内嵌 media 哈希，并拒绝修订/属性变更、字段、自动编号、图表/SmartArt、图片双表示、DTD/entity、外部关系、非规范 OPC 路径或标识及超预算 ZIP。机器门不评定图形视觉或整段图注语义，`human_semantic_coverage` 始终为 `not_assessed`；DOCX submission 在缺少受支持的渲染证明时失败关闭。
+正式论文检查统一使用 `formal_paper_gate`，核对选定载体、当前工作簿、正文、表格及图表。载体支持范围、读取上限和证明要求见 `core/claim_consumption_contract.yaml`。
 
 ## 案例记忆 D1
 

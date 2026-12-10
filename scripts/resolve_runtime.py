@@ -754,32 +754,26 @@ def resolve_runtime(
             context_conflicts.append(issue)
         paper_framework = state_payload.get("paper_framework")
         policy = paper_framework.get("claim_consumption_policy") if isinstance(paper_framework, dict) else None
-        claim_pair = (policy.get("protocol_version"), policy.get("mode")) if isinstance(policy, dict) else None
-        paper_source = policy.get("paper_source") if isinstance(policy, dict) else None
-        carrier_format = (paper_source.get("format")
-                          if claim_pair in PAPER.SELECTED_FORMATS and isinstance(paper_source, dict)
-                          else None)
-        legacy_enabled = (
-            claim_pair in {("1.2.0", "enforce_latex_text"),
-                           ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                           ("1.4.0", "enforce_latex_text_and_figure_chain")}
-            and plan.get("delivery_scope") in {"latex", "submission"}
-        )
+        paper_source = PAPER.selected_paper_source(state_payload)
+        carrier_format = paper_source[0] if paper_source else None
+        if PAPER.current_policy(policy) and paper_source is None:
+            context_conflicts.append("当前论文记录需要有效 paper_source")
+        if (carrier_format and plan.get("delivery_scope") in {"docx", "latex"}
+                and plan["delivery_scope"] != carrier_format):
+            context_conflicts.append("请求载体与选定 paper_source 不一致")
         selected_enabled = (
-            claim_pair in PAPER.SELECTED_FORMATS
+            PAPER.current_policy(policy)
             and ((carrier_format == "latex" and plan.get("delivery_scope") in {"latex", "submission"})
                  or (carrier_format == "docx" and plan.get("delivery_scope") in {"docx", "submission"}))
         )
-        if ((legacy_enabled or selected_enabled)
+        if (selected_enabled
                 and any(gate.get("name") == "project_sync" for gate in plan.get("pre_delivery_gates", []))):
             resources = ["core/claim_consumption_contract.yaml", "core/claim_evidence_contract.yaml",
-                         "scripts/claim_consumption.py"]
-            figure_policy = claim_pair[0] in {"1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
-            if figure_policy:
-                resources.extend(["modules/04_figure_evidence.md", "scripts/claim_figure.py"])
+                         "scripts/claim_consumption.py", "modules/04_figure_evidence.md",
+                         "scripts/claim_figure.py"]
             if carrier_format == "docx":
                 resources.append("scripts/claim_docx.py")
-            elif figure_policy:
+            else:
                 resources.append("scripts/latex_delivery.py")
             for path in resources:
                 if path not in plan["load_order"]:
@@ -787,24 +781,17 @@ def resolve_runtime(
                 if path.startswith("core/") and path not in plan["contracts"]:
                     plan["contracts"].append(path)
             plan["claim_consumption_integration"] = {
-                "mode": claim_pair[1], "protocol_version": claim_pair[0],
+                "protocol_version": PAPER.CURRENT_FORMAT,
                 "scope": (
                     "declared_bounded_docx_text_and_figure_chain"
                     if carrier_format == "docx"
                     else "declared_static_selected_latex_text_and_figure_chain"
-                    if claim_pair in PAPER.SELECTED_FORMATS
-                    else "declared_static_modular_latex_text_and_figure_chain"
-                    if figure_policy
-                    else "declared_static_modular_latex_text_only"
                 ),
                 "consumer_gates": ["project_sync"], "resources": resources,
                 "human_semantic_coverage": "not_assessed",
+                "carrier_format": carrier_format,
+                "entrypoint": paper_source[1],
             }
-            if claim_pair in PAPER.SELECTED_FORMATS:
-                plan["claim_consumption_integration"].update({
-                    "carrier_format": carrier_format,
-                    "entrypoint": paper_source.get("entrypoint"),
-                })
     dependency = apply_contract_dependency_closure(plan, manifest, assurance_contract)
     # Assurance closure may legitimately add the full writing reasoning contract because
     # old module dependencies still know the v7 authority graph. Apply the v8 compact

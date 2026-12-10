@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, explicitly scoped C2 consumption of current C1 review receipts.
-
-A passed result means only that the declared receipt scope is eligible for an
-existing gate to consume. It cannot approve a model, reproduce a computation,
-accept a workbook, or authorize final delivery.
-"""
+"""Check current review receipts against their declared gate and evidence scope."""
 from __future__ import annotations
 
 import paper_policy as PAPER
@@ -127,6 +122,8 @@ def _active_paper_objects(
             digest = item.get("sha256") if isinstance(item, Mapping) else None
             if not isinstance(digest, str):
                 raise ValueError(f"active LaTeX source has no observed hash: {path}")
+            if path in project_read_set and project_read_set[path] != digest:
+                raise PROJECT_TX.ReadSetConflictError(f"C2 observed different project input: {path}")
             project_read_set[path] = digest
             objects.add(f"source:{path}")
         figures = REVIEW.claim_figure.inspect_static_figures(scan)
@@ -331,16 +328,13 @@ def evaluate_gate(
         active_paper_objects: set[str] = set()
         figure_paths = []
         if gate != "model_challenge":
-            framework = payload.get("paper_framework") or {}
-            policy_format = PAPER.policy_pair(framework.get("claim_consumption_policy"))
-            if PAPER.current_project(payload) or policy_format == PAPER.CURRENT:
-                from claim_consumption import formal_paper_gate
-                from conformance_gate import merge_read_sets
-                current = formal_paper_gate(root)
-                merge_read_sets(observed, current["observed_sources"])
-                figure_paths = current["figure_image_paths"]
-                if current["status"] != "passed":
-                    raise ValueError("选定论文主张核验失败: " + "; ".join(current["issues"][:8]))
+            from claim_consumption import formal_paper_gate
+            from conformance_gate import merge_read_sets
+            current = formal_paper_gate(root)
+            merge_read_sets(observed, current["observed_sources"])
+            figure_paths = current["figure_image_paths"]
+            if current["status"] != "passed":
+                raise ValueError("选定论文主张核验失败: " + "; ".join(current["issues"][:8]))
             paper_source, active_paper_objects = _active_paper_objects(
                 root, payload, gate, observed["project"],
             )

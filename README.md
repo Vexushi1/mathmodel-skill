@@ -54,7 +54,7 @@ v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 L
 
 `python scripts/model_code_conformance.py <项目根> --question Q1 --stage primary` 只读核对当前批准SIB、阶段源码bundle和`implementation_conformance`覆盖声明。`--inventory`只列当前可定位对象与源码锚点，不自动生成已验证映射。范围、状态与限制见`core/model_code_conformance_contract.yaml`；使用说明见`templates/model/formula_code_closure.md`。
 
-`structure_verified`只表示记录/身份/静态引用闭合，不证明约束实际启用、数学等价或数值正确。没有记录为`not_assessed`；未支持结构为`needs_review`；旧记录、冲突或残缺声明阻断本次结构核验。A1 独立入口仍只读；A2 仅对显式启用阶段在现有交付/回执链中消费该结果，未启用项目不增加强制门。B1提供独立只读主张证据核验；B2审计入口仍只读，显式失效与结构化否证回退仅由原项目同步器处理，不改变普通路由门禁。1.3.0/1.4.0 保留模块化 LaTeX Figure 机器门；显式 1.5.0 可选择静态单文件/模块化 LaTeX 或有界 DOCX OOXML，并核对同一 B1、片段、来源、当前批准图片及字面图注。机器通过后图注整体语义、视觉充分性和人工语义覆盖仍为 `not_assessed`。
+`structure_verified` 表示当前批准、源码和覆盖声明的静态对应，数值结果由实际工作簿验收。A2 在已选择的阶段消费结构检查。B1 核对已登记主张的来源；B2 按选定 LaTeX 或 DOCX 核对正文、表格、图注和当前批准图片，失效与退回由项目同步器处理。论文语义和实际成图由审查者复核。
 
 ## 唯一 Authority 导航
 
@@ -98,11 +98,13 @@ v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 L
 
 新增Schema或检查依据会使旧A2绑定要求显式复验，B1仅输出原协调器的命令参数与必要人工判断，不自动续签或执行。详细步骤、旧版本合成证明与限制见 `docs/modeling_intelligence_b1_protocol_decisions.md` 和 `scripts/README.md`；B2正文消费与片段影响由独立只读入口处理。
 
-## B2：显式论文主张消费观察与有限文本门
+## B2：论文主张、图表与局部失效
 
-`python scripts/claim_consumption.py <项目根> --tex-main final_latex/main.tex` 始终只读，观察已登记主张、paper fragment 依赖与选定论文载体中的字面位置。`observe` 1.0.0 不新增 claim 驱动的写入；显式 `propagate` 1.1.0 根据当前 `modify/reject` 处置的精确 B1 claim ID 增加局部失效，State 与 Framework 表行同事务提交。显式 `enforce_latex_text` 1.2.0 继承该失效路径，并只为活动模块化 LaTeX 中已登记的摘要及各问结果文本启用有限机器门。显式 `enforce_latex_text_and_figure_chain` 1.3.0 在同一次只读审计重做 1.2.0 文本条件，并使用 v5 LaTeX/Figure 证明链。1.4.0 继承该证明链，并要求 current `modify/reject` 显式声明影响类别；核心答案和模型有效性否证分别由现有同步事务回退到 `solve_validate` 和 `model_design`，辅助措辞仍只局部失效。1.5.0 继承该回退语义，并要求 `paper_source` 显式选择 LaTeX 或 DOCX；动态包含、由自定义宏生成的相关正文/图注、DOCX 修订/字段/外链及不安全包结构一律保守阻断。旧策略及旧 v4/v5 证明路径的行为不变。
+`python scripts/claim_consumption.py <项目根>` 按 State 的 `paper_source` 读取选定论文，核对主张、片段、工作簿数值和图表来源。当前记录使用 `2.0.0`，由 `core/claim_consumption_contract.yaml` 定义。
 
-可选 `figure_bindings` 在只读审计中核对工作簿驱动结果图的 Figure ID、当前 Framework 登记、State 片段及实际/已批准图片路径。每个绑定可再声明 `source_bindings`，用当前 Figure 关联 claim 的 B1 来源闭包、工作表及精确表头观察来源；同时复核原有已验证脚本/图片 bundle 哈希，并要求本次 scoped Figure bundle 的全部发现路径属于原 `approved_figures`。1.3.0/1.4.0 使用活动模块化 LaTeX 的字面标签、长图注、图片与正文引用；1.5.0 的 `carrier_locator` 使用 LaTeX label 或包含一个内嵌图片和字面图注的 DOCX bookmark，DOCX 内嵌 media 必须与当前批准图片 SHA-256 一致。审计不重新批准图片，不执行绘图脚本，也不证明视觉充分性、整段图注语义或人工审阅通过；DOCX 机器门也不能冒充 PDF/提交证明。具体边界见 `core/claim_consumption_contract.yaml`。
+结果图逐一绑定正文位置、图片与工作簿来源；只有表格时核对实际表值、单位和精度。当前 `modify/reject` 沿主张和片段依赖更新失效状态，核心答案或模型被否定时回到相应阶段。State 与框架在同一项目事务中更新。
+
+正式 LaTeX 交付使用当前主张检查、v2 审计和 v5 编译证明；DOCX 提交需有受支持的渲染证明。旧项目继续使用原固定提交，迁移在副本中完成。
 
 ## C1：可选审查回执只读核验
 

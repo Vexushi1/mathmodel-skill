@@ -250,7 +250,7 @@ def _claim_policy_issues(framework: Mapping[str, Any], schema: Mapping[str, Any]
 
 
 def _current_claim_actions(
-    state: Mapping[str, Any], schema: Mapping[str, Any], *, structured_rejection: bool,
+    state: Mapping[str, Any], schema: Mapping[str, Any],
 ) -> tuple[list[str], list[dict[str, str]]]:
     """Return exact stale targets and explicit structured rejection events."""
     framework = state.get("paper_framework", {}) or {}
@@ -288,12 +288,10 @@ def _current_claim_actions(
             if by_id[target].get("scope") != question:
                 raise ValueError(f"{question}/{disposition.get('id')}: target_claim {target} scope does not match {question}")
             selected.add(target)
-            if not structured_rejection:
-                continue
             impact_scope = disposition.get("impact_scope")
             if not impact_scope:
                 raise ValueError(
-                    f"{question}/{disposition_id}: impact_scope is required by B2 policy 1.4.0"
+                    f"{question}/{disposition_id}: current modify/reject requires impact_scope"
                 )
             if disposition.get("disposition") != "reject" or impact_scope == "auxiliary_wording":
                 continue
@@ -838,14 +836,8 @@ def _approved_figure_issues(
 
 def _latex_artifact_paths(root: Path, state: Mapping[str, Any]) -> tuple[Path, Path, Path]:
     artifacts = state.get("artifacts") or {}
-    framework = state.get("paper_framework") or {}
-    policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    paper_source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    selected = (paper_source.get("entrypoint")
-                if (isinstance(policy, Mapping)
-                    and (policy.get("protocol_version"), policy.get("mode")) in PAPER.SELECTED_FORMATS
-                    and isinstance(paper_source, Mapping)
-                    and paper_source.get("format") == "latex") else None)
+    paper_source = PAPER.selected_paper_source(state)
+    selected = paper_source[1] if paper_source and paper_source[0] == "latex" else None
     source = root / str(selected or artifacts.get("latex_source") or "final_latex/main.tex")
     pdf = (source.with_suffix(".pdf") if selected else
            root / str(artifacts.get("compiled_pdf") or source.with_suffix(".pdf").relative_to(root)))
@@ -861,12 +853,8 @@ def _compile_artifact_issues(root: Path, state: Mapping[str, Any]) -> list[str]:
     if isinstance(declared_source, str) and (root / declared_source).resolve() != source.resolve():
         issues.append("artifacts.latex_source differs from selected B2 paper_source")
     declared_pdf = (state.get("artifacts") or {}).get("compiled_pdf")
-    policy = ((state.get("paper_framework") or {}).get("claim_consumption_policy") or {})
-    paper_source = policy.get("paper_source") or {}
-    selected_latex = (
-        (policy.get("protocol_version"), policy.get("mode")) in PAPER.SELECTED_FORMATS
-        and paper_source.get("format") == "latex"
-    )
+    paper_source = PAPER.selected_paper_source(state)
+    selected_latex = paper_source is not None and paper_source[0] == "latex"
     if (selected_latex and isinstance(declared_pdf, str)
             and (root / declared_pdf).resolve() != pdf.resolve()):
         issues.append("artifacts.compiled_pdf differs from selected B2 paper_source output")
@@ -897,15 +885,8 @@ def _compile_artifact_issues(root: Path, state: Mapping[str, Any]) -> list[str]:
 def _docx_issues(root: Path, state: Mapping[str, Any]) -> list[str]:
     artifacts = state.get("artifacts") or {}
     declared = artifacts.get("docx") or []
-    framework = state.get("paper_framework") or {}
-    policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    paper_source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, Mapping) else (None, None))
-    selected = (paper_source.get("entrypoint")
-                if (pair in PAPER.SELECTED_FORMATS
-                    and isinstance(paper_source, Mapping)
-                    and paper_source.get("format") == "docx") else None)
+    paper_source = PAPER.selected_paper_source(state)
+    selected = paper_source[1] if paper_source and paper_source[0] == "docx" else None
     if isinstance(selected, str):
         selected_path = (root / selected).resolve()
         if (not selected_path.is_relative_to(root.resolve())
@@ -1137,16 +1118,15 @@ def _capture_sync_source(root: Path, read_set: dict[str, str | None], path: Path
 
 
 def _formal_compile_paths(root: Path, state: Mapping[str, Any], scope: str, *,
-                          figure_policy: bool = False,
                           allowed_external_graphics: Mapping[str, Path] | None = None) -> set[Path]:
     """Discover files read by the existing LaTeX compile proof."""
     artifacts = state.get("artifacts") or {}
     source, pdf, report = _latex_artifact_paths(root, state)
     paths = {source, pdf, report, source.with_suffix(".fls"), source.with_suffix(".log"),
              source.parent / "latex_audit_report.yaml"}
-    if source.is_file() and (not figure_policy or allowed_external_graphics):
-        snapshot_options = ({"project_root": root, "allowed_external_graphics": allowed_external_graphics}
-                            if figure_policy else {})
+    if source.is_file():
+        snapshot_options = {"project_root": root,
+                            "allowed_external_graphics": allowed_external_graphics or {}}
         try:
             paths.update(LATEX_DELIVERY.source_bundle_files(source, **snapshot_options))
         except (OSError, ValueError, UnicodeError):
@@ -1157,7 +1137,7 @@ def _formal_compile_paths(root: Path, state: Mapping[str, Any], scope: str, *,
             recorded = {}  # The existing compile verifier reports malformed recorder input.
         for row in recorded.get("actual_input_files", []):
             if isinstance(row, Mapping) and isinstance(row.get("path"), str):
-                paths.add((root if figure_policy else source.parent) / row["path"])
+                paths.add(root / row["path"])
     if report.is_file():
         compiled = load_json_or_yaml(report)
         if not isinstance(compiled, Mapping):
@@ -1575,7 +1555,7 @@ def synchronize(
     claim_rejection_reports: list[dict[str, Any]] = []
     claim_stale_fragments: list[str] = []
     claim_framework_text: str | None = None
-    claim_text_gate: dict[str, Any] | None = None
+    claim_paper_gate: dict[str, Any] | None = None
     review_receipt_policy_present = "review_receipt_policy" in state
     requested_write = write
     review_receipt_gate: dict[str, Any] | None = None
@@ -1592,13 +1572,11 @@ def synchronize(
     initial_framework = state.get("paper_framework") or {}
     selected_policy = (initial_framework.get("claim_consumption_policy")
                        if isinstance(initial_framework, Mapping) else None)
-    selected_pair = ((selected_policy.get("protocol_version"), selected_policy.get("mode"))
-                     if isinstance(selected_policy, Mapping) else (None, None))
     selected_paper_source = (selected_policy.get("paper_source")
                              if isinstance(selected_policy, Mapping) else None)
     selected_paper_format = (selected_paper_source.get("format")
                              if isinstance(selected_paper_source, Mapping) else None)
-    selected_carrier_policy = selected_pair in PAPER.SELECTED_FORMATS
+    selected_carrier_policy = PAPER.current_policy(selected_policy)
     if issue := PAPER.current_issue(state, required=explicit_delivery_scope and scope in {"docx", "latex", "submission"}):
         policy_error = True
         issues.append(issue)
@@ -1617,23 +1595,10 @@ def synchronize(
         and isinstance(initial_framework, Mapping)
         and "claim_consumption_policy" in initial_framework
     )
-    claim_text_gate_requested = (
-        formal_scope_policy_present and isinstance(selected_policy, Mapping)
-        and (selected_policy.get("protocol_version") in {"1.2.0", "1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
-             or selected_policy.get("mode") in {"enforce_latex_text", "enforce_latex_text_and_figure_chain",
-                                                "enforce_selected_paper_claim_chain"})
-        and ((selected_carrier_policy and scope in {"docx", "latex", "submission"})
-             or (not selected_carrier_policy and scope in {"latex", "submission"}))
-    )
-    figure_policy_requested = (
-        claim_text_gate_requested and isinstance(selected_policy, Mapping)
-        and (selected_policy.get("protocol_version") in {"1.3.0", "1.4.0", "1.5.0", PAPER.CURRENT_FORMAT}
-             or selected_policy.get("mode") in {"enforce_latex_text_and_figure_chain",
-                                                "enforce_selected_paper_claim_chain"})
-    )
+    claim_paper_gate_requested = explicit_delivery_scope and scope in {"docx", "latex", "submission"}
     docx_paper_gate_requested = bool(
-        claim_text_gate_requested and selected_carrier_policy and selected_paper_format == "docx")
-    claim_original_state = deepcopy(state) if write and claim_text_gate_requested else None
+        claim_paper_gate_requested and selected_carrier_policy and selected_paper_format == "docx")
+    claim_original_state = deepcopy(state) if write and claim_paper_gate_requested else None
     claim_policy_present = (write and state_present and isinstance(initial_framework, Mapping)
                             and "claim_consumption_policy" in initial_framework)
     if claim_policy_present:
@@ -1644,14 +1609,8 @@ def synchronize(
             policy_error = True
             issues.extend(policy_issues)
         else:
-            policy = initial_framework["claim_consumption_policy"]
             claim_projection_write = True
-            claim_propagate = PAPER.policy_pair(policy) in {
-                ("1.1.0", "propagate"), ("1.2.0", "enforce_latex_text"),
-                ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
-            }
+            claim_propagate = True
             try:
                 if not framework_path.is_file():
                     raise ValueError("claim policy requires 模型论文框架.md")
@@ -1664,16 +1623,7 @@ def synchronize(
                     raise ValueError("paper_framework.sha256 does not match 模型论文框架.md")
                 import claim_consumption as CLAIM_CONSUMPTION
                 CLAIM_CONSUMPTION._check_projection(initial_framework, claim_framework_text)
-                if claim_propagate:
-                    structured_rejection = (
-                        PAPER.policy_pair(policy) in {
-                            ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                            ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
-                        }
-                    )
-                    claim_ids, claim_rejection_events = _current_claim_actions(
-                        state, claim_schema, structured_rejection=structured_rejection,
-                    )
+                claim_ids, claim_rejection_events = _current_claim_actions(state, claim_schema)
             except (ValueError, KeyError, TypeError, UnicodeError) as exc:
                 policy_error = True
                 issues.append(f"claim policy projection: {exc}")
@@ -1905,8 +1855,8 @@ def synchronize(
             if isinstance(entry, Mapping)
         )
         framework = transition_state.setdefault("paper_framework", {})
-        if claim_policy_present and policy_error:
-            header_stale = False  # An invalid opt-in policy cannot enter either stale writer.
+        if policy_error:
+            header_stale = False
         elif _uses_fragment_stale(framework):
             stale_fragments = _mark_paper_fragments_stale(framework, set(stale_questions))
             if claim_propagate and not policy_error:
@@ -1937,28 +1887,25 @@ def synchronize(
     formal_compile_read_set: dict[str, str | None] | None = None
     formal_compile_paths: set[Path] | None = None
     figure_graphics: dict[str, Path] | None = None
-    if claim_text_gate_requested:
+    if claim_paper_gate_requested:
         import claim_consumption as CLAIM_CONSUMPTION
 
-        claim_text_gate = (
-            CLAIM_CONSUMPTION.formal_paper_gate(root) if selected_carrier_policy else
-            CLAIM_CONSUMPTION.formal_figure_gate(root) if figure_policy_requested else
-            CLAIM_CONSUMPTION.formal_text_gate(root)
-        )
-        CONFORMANCE.merge_read_sets(conformance_read_set, claim_text_gate["observed_sources"])
+        gate_options = {"paper_format": scope} if scope in {"docx", "latex"} else {}
+        claim_paper_gate = CLAIM_CONSUMPTION.formal_paper_gate(root, **gate_options)
+        CONFORMANCE.merge_read_sets(conformance_read_set, claim_paper_gate["observed_sources"])
         if sync_read_set is not None:
-            for relative, digest in claim_text_gate["observed_sources"]["project"].items():
+            for relative, digest in claim_paper_gate["observed_sources"]["project"].items():
                 if relative in sync_read_set and sync_read_set[relative] != digest:
                     raise PROJECT_TX.ReadSetConflictError("claim formal gate sync read-set conflict: " + relative)
                 sync_read_set[relative] = digest
-        if figure_policy_requested and claim_text_gate["status"] == "passed":
+        if claim_paper_gate["status"] == "passed":
             figure_graphics = {
                 row["image_token"]: root / row["image_path"]
-                for row in claim_text_gate["figure_graphic_bindings"]
+                for row in claim_paper_gate["figure_graphic_bindings"]
             }
         if not docx_paper_gate_requested and not selected_scope_mismatch:
             formal_compile_paths = _formal_compile_paths(
-                root, transition_state, scope, figure_policy=figure_policy_requested,
+                root, transition_state, scope,
                 allowed_external_graphics=figure_graphics,
             )
             formal_compile_read_set = {}
@@ -1976,11 +1923,11 @@ def synchronize(
     if explicit_delivery_scope and not (claim_policy_present and policy_error):
         issues.extend(_scope_artifact_issues(
             root, scope, transition_state, target_snapshots, output_contract, warnings=warnings,
-            paper_gate=claim_text_gate,
+            paper_gate=claim_paper_gate,
         ))
 
     claim_report_only = bool(
-        write and state_present and claim_text_gate_requested and not policy_error
+        write and state_present and claim_paper_gate_requested and not policy_error
         and transition_state == claim_original_state
     )
     # A no-op scoped sync still refreshes a diagnostic report, but must not
@@ -1991,12 +1938,10 @@ def synchronize(
         and (state.get("artifacts") or {}).get("sync_report") == "sync_report.yaml"
         and (state.get("execution") or {}).get("last_sync_report") == "sync_report.yaml"
     )
-    if write and state_present and not (claim_report_only or scoped_report_only):
+    if write and state_present and not policy_error and not (claim_report_only or scoped_report_only):
         framework["last_sync_scope"] = scope
         framework["last_synced_at"] = datetime.now(timezone.utc).isoformat()
-        if claim_policy_present and policy_error:
-            framework_text_for_write = None
-        elif claim_projection_write and not policy_error:
+        if claim_projection_write:
             try:
                 framework_text_for_write = _framework_fragment_status_text(
                     _framework_header_preserving_layout(claim_framework_text or "", scope, header_stale),
@@ -2019,7 +1964,7 @@ def synchronize(
             if isinstance(entry, Mapping) and entry.get("artifacts_stale"):
                 stale_questions.append(str(key))
         framework = transition_state.get("paper_framework") or {}
-        if _uses_fragment_stale(framework):
+        if isinstance(framework, Mapping) and _uses_fragment_stale(framework):
             stale_fragments = _stale_paper_fragment_ids(framework)
 
     if claim_projection_write and not policy_error:
@@ -2029,51 +1974,41 @@ def synchronize(
             question_scope=observed_qids if scoped else None,
         ))
 
-    if claim_text_gate_requested:
-        if claim_text_gate["status"] == "passed":
+    if claim_paper_gate_requested:
+        if claim_paper_gate["status"] == "passed":
             candidate_fragments = {
                 row.get("id"): row for row in
                 (transition_state.get("paper_framework") or {}).get("paper_fragments", [])
                 if isinstance(row, Mapping) and isinstance(row.get("id"), str)
             }
             changed = sorted(
-                row["id"] for row in claim_text_gate.get("fragment_locations", [])
+                row["id"] for row in claim_paper_gate.get("fragment_locations", [])
                 if row.get("status") == "located"
                 and (candidate_fragments.get(row.get("id")) or {}).get("status") != "current"
             )
             if changed:
-                claim_text_gate["status"] = "failed"
-                claim_text_gate["issues"].append(
-                    "candidate State has non-current active LaTeX fragments after sync: " + ", ".join(changed)
+                claim_paper_gate["status"] = "failed"
+                claim_paper_gate["issues"].append(
+                    "candidate State has non-current active paper fragments after sync: " + ", ".join(changed)
                 )
             elif write and not claim_report_only:
-                claim_text_gate["status"] = "failed"
-                claim_text_gate["issues"].append(
+                claim_paper_gate["status"] = "failed"
+                claim_paper_gate["issues"].append(
                     "candidate State changes during sync require a fresh selected-paper audit"
-                    if selected_carrier_policy else
-                    "candidate State changes during sync require a fresh formal Figure audit"
-                    if figure_policy_requested else
-                    "candidate State changes during sync require a fresh formal text audit"
                 )
-        if claim_text_gate["status"] != "passed":
-            if figure_policy_requested:
-                claim_text_gate["figure_image_paths"] = []
-                claim_text_gate["figure_graphic_bindings"] = []
-            # A failed delivery gate must not suppress the inherited safe stale writer.
-            # A vanished opt-in or conflicted source snapshot cannot enter its transaction.
-            if (claim_text_gate["status"] == "not_applicable"
-                    or any("read-set conflict:" in str(item) for item in claim_text_gate.get("issues", []))):
+        if claim_paper_gate["status"] != "passed":
+            claim_paper_gate["figure_image_paths"] = []
+            claim_paper_gate["figure_graphic_bindings"] = []
+            # Preserve safe stale updates only while the observed sources agree.
+            if (claim_paper_gate["status"] != "failed"
+                    or any("read-set conflict:" in str(item) for item in claim_paper_gate.get("issues", []))):
                 policy_error = True
                 framework_text_for_write = None
-            gate_issues = claim_text_gate.get("issues") or claim_text_gate.get("errors") or []
-            gate_label = (
-                "claim selected-paper gate" if selected_carrier_policy else
-                "claim formal Figure gate" if figure_policy_requested else
-                "claim formal text gate"
-            )
+            gate_issues = claim_paper_gate.get("issues") or claim_paper_gate.get("errors") or []
+            gate_label = "claim selected-paper gate"
             issues.extend(gate_label + ": " + str(item) for item in gate_issues)
             if not gate_issues:
-                issues.append(gate_label + ": " + claim_text_gate["status"])
+                issues.append(gate_label + ": " + claim_paper_gate["status"])
         if docx_paper_gate_requested:
             # The DOCX carrier gate binds OOXML text, media and current project
             # evidence.  It cannot promote a PDF or submission proof.
@@ -2084,7 +2019,7 @@ def synchronize(
             # mid-check TeX or Figure image edit cannot pass.
             issues.extend(_compile_artifact_issues(root, transition_state))
             if _formal_compile_paths(
-                root, transition_state, scope, figure_policy=figure_policy_requested,
+                root, transition_state, scope,
                 allowed_external_graphics=figure_graphics,
             ) != formal_compile_paths:
                 raise PROJECT_TX.ReadSetConflictError("formal compile source discovery changed during sync")
@@ -2159,10 +2094,8 @@ def synchronize(
         report["invalidated_claim_ids"] = claim_ids
         report["claim_stale_fragments"] = claim_stale_fragments
         report["claim_rejection_transitions"] = claim_rejection_reports
-    if claim_text_gate is not None:
-        report[("claim_paper_gate" if selected_carrier_policy else
-                "claim_figure_gate" if figure_policy_requested else
-                "claim_text_gate")] = claim_text_gate
+    if claim_paper_gate is not None:
+        report["claim_paper_gate"] = claim_paper_gate
         report["state_write_performed"] = write and not policy_error and not claim_report_only
     if review_receipt_gate is not None:
         report["review_receipt_gate"] = {

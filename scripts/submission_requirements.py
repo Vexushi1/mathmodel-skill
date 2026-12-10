@@ -95,36 +95,39 @@ def expand_required_allowlist(root: Path, patterns: Iterable[str]) -> list[Path]
 
 def bound_compile_files(root: Path, state: Mapping[str, Any], *,
                         observe: Observer | None = None) -> tuple[set[Path], list[str]]:
-    """Retain current v4/v5 report-bound log/recorder auxiliaries, never all logs."""
+    """Retain the current compile report's log and recorder."""
     root = root.resolve()
+    if issue := PAPER.current_issue(state, required=True):
+        return set(), [issue]
+    paper_source = PAPER.selected_paper_source(state)
+    if paper_source is None:
+        return set(), ["当前论文记录缺少有效paper_source"]
+    if paper_source[0] != "latex":
+        return set(), ["选定DOCX载体缺少可验证的DOCX到正式PDF编译证明"]
     artifacts = state.get("artifacts") or {}
-    selected = selected_latex_entrypoint(state)
     source_raw, pdf_raw, report_raw = latex_artifact_defaults(state)
     issues: list[str] = []
     files: set[Path] = set()
     try:
         expected_source = project_path(root, source_raw)
-        if selected and artifacts.get("latex_source"):
+        if artifacts.get("latex_source"):
             declared_source = project_path(root, artifacts["latex_source"])
             if declared_source != expected_source:
                 raise ValueError("artifacts.latex_source与选定B2 paper_source不一致")
-        if selected and artifacts.get("compiled_pdf"):
+        if artifacts.get("compiled_pdf"):
             declared_pdf = project_path(root, artifacts["compiled_pdf"])
             if declared_pdf != project_path(root, pdf_raw):
                 raise ValueError("artifacts.compiled_pdf与选定B2 paper_source输出不一致")
         report_path = project_path(root, report_raw)
         if not report_path.is_file():
-            return files, issues
+            return files, ["缺少当前compile_report.yaml"]
         report = _read_yaml(report_path, observe)
-        if not isinstance(report, Mapping) or str(report.get("report_schema_version")) not in {"4.0.0", "5.0.0"}:
-            return files, issues  # Historical reports do not acquire a new recorder requirement.
+        if not isinstance(report, Mapping) or str(report.get("report_schema_version")) != "5.0.0":
+            return files, ["compile_report必须使用5.0.0；请重新审计并编译"]
         latex_root = report_path.parent
         main = project_path(latex_root, report.get("main"))
         if main != expected_source:
-            if selected:
-                raise ValueError("compile_report.main与选定B2 paper_source不一致")
-            if artifacts.get("latex_source"):
-                raise ValueError("compile_report.main与当前latex_source不一致")
+            raise ValueError("compile_report.main与选定paper_source不一致")
         recorder = project_path(latex_root, main.with_suffix(".fls"))
         if report.get("recorder") != recorder.name:
             raise ValueError("compile_report.recorder不是当前main绑定的.fls文件名")
@@ -220,6 +223,8 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
     require(source_raw)
     if not current_project(state):
         return required, ["State.project.evidence_format must be 2.0.0"]
+    if issue := PAPER.current_issue(state, required=True):
+        return required, [issue]
     restricted = set()
     try:
         _, included, restricted = package_role_inputs(root, state, observe=observe)
@@ -227,40 +232,32 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
     except (OSError, ValueError, TypeError, KeyError) as exc:
         issues.append(str(exc))
     plot_questions = None
-    policy = (state.get("paper_framework") or {}).get("claim_consumption_policy")
-    if PAPER.policy_pair(policy) == PAPER.CURRENT:
-        from claim_consumption import formal_paper_gate
-        gate = formal_paper_gate(root)
-        if gate["status"] != "passed":
-            issues.extend(gate["issues"])
-        else:
-            plot_questions = {source["question"] for figure in gate["figure_source_checks"]
-                              for source in figure["source_bindings"]}
-            for path in gate.get("mechanism_files", []):
-                require(path)
+    from claim_consumption import formal_paper_gate
+    gate = formal_paper_gate(root)
+    if gate["status"] != "passed":
+        issues.extend(gate["issues"] or ["当前论文消费检查未通过"])
+    else:
+        plot_questions = {source["question"] for figure in gate["figure_source_checks"]
+                          for source in figure["source_bindings"]}
+        for path in gate.get("mechanism_files", []):
+            require(path)
     for path in artifacts.get("approved_figures") or []:
         require(path)
     raw_report = report_raw
     try:
         report_path = project_path(root, raw_report)
-        if artifacts.get("compile_report") or report_path.is_file():
-            require(raw_report)
+        require(raw_report)
         if report_path.is_file():
             report = _read_yaml(report_path, observe)
-            if isinstance(report, Mapping):
-                schema_version = str(report.get("report_schema_version"))
-                is_v4 = schema_version == "4.0.0"
-                is_v5 = schema_version == "5.0.0"
-                audit = report.get("latex_audit_report") or "latex_audit_report.yaml"
-                if is_v4 or is_v5 or report.get("latex_audit_report") or (report_path.parent / audit).is_file():
-                    require(project_path(report_path.parent, audit))
-                if is_v4 or is_v5:
-                    source_root = project_path(report_path.parent, report.get("main")).parent if is_v4 else root
-                    for field in ("source_files", "actual_input_files"):
-                        for record in report.get(field) or []:
-                            if not isinstance(record, Mapping):
-                                raise ValueError(f"compile_report.{field}含非法文件记录")
-                            require(project_path(source_root, record.get("path")))
+            if not isinstance(report, Mapping) or str(report.get("report_schema_version")) != "5.0.0":
+                raise ValueError("compile_report必须使用5.0.0；请重新审计并编译")
+            audit = report.get("latex_audit_report") or "latex_audit_report.yaml"
+            require(project_path(report_path.parent, audit))
+            for field in ("source_files", "actual_input_files"):
+                for record in report.get(field) or []:
+                    if not isinstance(record, Mapping):
+                        raise ValueError(f"compile_report.{field}含非法文件记录")
+                    require(project_path(root, record.get("path")))
     except (ValueError, OSError, yaml.YAMLError) as exc:
         issues.append(f"无法解析当前编译证明必需文件: {exc}")
     bound, bound_issues = bound_compile_files(root, state, observe=observe)

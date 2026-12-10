@@ -75,7 +75,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         self.assertEqual(audit['status'], 'passed', audit)
         (self.latex / 'main.pdf').write_bytes(b'%PDF-synthetic-B2b4-proof-fixture')
         (self.latex / 'main.log').write_text('This is XeTeX\n', encoding='utf-8')
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
         options = {'project_root': self.root, 'allowed_external_graphics': {
             row['image_token']: self.root / row['image_path']
@@ -96,7 +96,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         return audit, report
 
     def test_v5_audit_compile_and_submission_replay(self):
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
         self.assertEqual(gate['human_semantic_coverage'], 'not_assessed')
         self.assertEqual(gate['figure_image_paths'], ['figures/q1_f01.png'])
@@ -167,7 +167,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
     def test_image_change_invalidates_the_entire_formal_chain(self):
         audit, report = self._proof()
         (self.root / 'figures/q1_f01.png').write_bytes(b'replaced after proof')
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.assertTrue(delivery.verify_audit_report(
             project=self.latex, main=self.latex / 'main.tex', report=audit))
         self.assertTrue(delivery.verify_compile_report(
@@ -191,7 +191,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
             entry['artifacts_stale'] = False
             entry['stale_layers'] = []
         self.save_projection()
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         audit, compile_report = self._proof()
         state_before = (self.root / 'state/project_state.yaml').read_bytes()
         framework_before = (self.root / '模型论文框架.md').read_bytes()
@@ -232,7 +232,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
             encoding='utf-8')
         apply_cumcm_class(main)
         self.save_projection()
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         audit = latex_audit.write_audit_report(
             main_file=main, findings=[], framework_path=self.root / '模型论文框架.md')
         self.assertEqual(audit['status'], 'passed', audit)

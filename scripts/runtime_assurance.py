@@ -50,19 +50,6 @@ STRUCTURED_IDENTITY_FIELDS = {
     "approved_semantic_identity_hash",
     "semantic_text_hash",
 }
-STRUCTURED_REJECTION_POLICY = ("1.4.0", "enforce_latex_text_and_figure_chain")
-SELECTED_PAPER_CLAIM_POLICY = ("1.5.0", "enforce_selected_paper_claim_chain")
-STRUCTURED_REJECTION_POLICIES = {
-    PAPER.CURRENT,
-    STRUCTURED_REJECTION_POLICY,
-    SELECTED_PAPER_CLAIM_POLICY,
-}
-LEGACY_CLAIM_CONSUMPTION_POLICIES = {
-    ("1.0.0", "observe"),
-    ("1.1.0", "propagate"),
-    ("1.2.0", "enforce_latex_text"),
-    ("1.3.0", "enforce_latex_text_and_figure_chain"),
-}
 STRUCTURED_DISPOSITION_FIELDS = {
     "id", "method_or_source", "target_claim", "disposition", "impact_scope",
     "return_stage", "key_finding", "required_action", "paper_or_figure_anchor", "status",
@@ -74,7 +61,7 @@ def _unique(items: Iterable[str | None]) -> list[str]:
 
 
 def _structured_disposition_issue(row: dict[str, Any]) -> str | None:
-    """Validate the runtime-relevant exact-1.4 shape for current modify/reject rows."""
+    """Validate the current modify/reject fields and required return stage."""
     required = {
         "id", "method_or_source", "target_claim", "disposition",
         "impact_scope", "key_finding", "required_action",
@@ -167,15 +154,11 @@ def _dependency_shape_issue(subproblems: Any) -> str | None:
 def _current_structured_rejections(
     state: dict[str, Any], questions: Iterable[str],
 ) -> dict[str, dict[str, Any]]:
-    """Return fail-closed runtime effects for current structured B2 policies."""
+    """Apply current rejection effects to model and result qualification."""
     framework = state.get("paper_framework")
     policy_present = isinstance(framework, dict) and "claim_consumption_policy" in framework
     policy = framework.get("claim_consumption_policy") if policy_present else None
-    pair = (
-        (policy.get("protocol_version"), policy.get("mode"))
-        if isinstance(policy, dict) else None
-    )
-    active = PAPER.current_project(state) or pair in STRUCTURED_REJECTION_POLICIES
+    active = PAPER.current_project(state) or PAPER.current_policy(policy)
     policy_error = None
     if "paper_framework" in state and not isinstance(framework, dict):
         policy_error = "paper_framework is malformed"
@@ -183,14 +166,10 @@ def _current_structured_rejections(
         policy_error = "paper_framework.claim_consumption_policy is malformed"
     elif issue := PAPER.current_issue(state):
         policy_error = issue
-    elif policy_present and pair not in (LEGACY_CLAIM_CONSUMPTION_POLICIES
-                                         | STRUCTURED_REJECTION_POLICIES):
-        policy_error = f"claim-consumption policy pair is unsupported or incomplete: {pair!r}"
     elif active and policy_present:
         policy_issues = _exact_structured_policy_issues(policy)
         if policy_issues:
-            label = pair[0][:-2]
-            policy_error = f"exact B2 {label} claim-consumption policy is malformed: " + "; ".join(policy_issues)
+            policy_error = "current claim-consumption policy is malformed: " + "; ".join(policy_issues)
     requested = [str(question) for question in questions]
     results: dict[str, dict[str, Any]] = {}
     subproblems = state.get("subproblems", {})
@@ -239,7 +218,7 @@ def _current_structured_rejections(
                             if isinstance(entry, dict) and COMPARISON.present(entry)} if isinstance(subproblems, dict) else set()
     if not active and not comparison_questions:
         return results
-    b2_label = (pair or PAPER.CURRENT)[0][:-2] if active else "analysis-comparison 1.0"
+    b2_label = "2.0" if active else "analysis-comparison 1.0"
 
     for question in sorted(known_questions):
         result = result_for(question)

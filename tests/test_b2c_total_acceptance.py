@@ -7,6 +7,7 @@ exercised against live B1 evidence instead of mocked gate reports.
 from __future__ import annotations
 
 from copy import deepcopy
+import hashlib
 from pathlib import Path
 import sys
 import unittest
@@ -21,10 +22,28 @@ import claim_consumption as claims  # noqa: E402
 import runtime_assurance  # noqa: E402
 import sync_project  # noqa: E402
 from tests import test_b2b4_formal_figure_gate as legacy_fixture  # noqa: E402
-from tests.test_model_code_conformance import save  # noqa: E402
+from tests.test_model_code_conformance import bytes_in, save  # noqa: E402
 
 
-SELECTED_PAIR = ("2.0.0", None)
+CURRENT_FORMAT = "2.0.0"
+
+
+def assert_carrier_mismatch(testcase, root, requested, selected):
+    before = bytes_in(root)
+    state_digest = hashlib.sha256((root / "state/project_state.yaml").read_bytes()).hexdigest()
+    report = sync_project.synchronize(root, write=False, delivery_scope=requested)
+    testcase.assertEqual(report["status"], "failed", report)
+    gate = report["claim_paper_gate"]
+    testcase.assertEqual(gate["status"], "failed", report)
+    testcase.assertIn("请求载体与选定 paper_source 不一致", gate["issues"])
+    testcase.assertTrue(any(f"conflicts with selected B2 paper_source format {selected}" in issue
+                            for issue in report["issues"]), report)
+    testcase.assertEqual(gate["policy_protocol_version"], CURRENT_FORMAT)
+    testcase.assertEqual(gate["human_semantic_coverage"], "not_assessed")
+    testcase.assertEqual(gate["figure_image_paths"], [])
+    testcase.assertEqual(gate["figure_graphic_bindings"], [])
+    testcase.assertEqual(gate["observed_sources"]["project"]["state/project_state.yaml"], state_digest)
+    testcase.assertEqual(bytes_in(root), before)
 
 
 class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
@@ -45,7 +64,7 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         legacy_fixture.B2b4FormalFigureGateTests.setUp(self)
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
-            protocol_version=SELECTED_PAIR[0],
+            protocol_version=CURRENT_FORMAT,
             paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
         )
         self.binding = policy["figure_bindings"][0]
@@ -90,7 +109,8 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         self.assertEqual(audit["paper_scan"]["status"], "scanned", audit)
         self.assertGreaterEqual(len(audit["paper_scan"]["active_files"]), 4, audit)
         self.assertEqual(gate["status"], "passed", gate)
-        self.assertEqual((gate["policy_protocol_version"], gate["mode"]), SELECTED_PAIR)
+        self.assertEqual(gate["policy_protocol_version"], CURRENT_FORMAT)
+        self.assertNotIn("mode", gate)
         self.assertEqual(gate["figure_image_paths"], ["figures/q1_f01.png"])
         self.assertEqual(audit["human_semantic_coverage"], "not_assessed")
         self.assertEqual(gate["human_semantic_coverage"], "not_assessed")
@@ -139,11 +159,8 @@ class B2cSelectedLatexAcceptanceTests(unittest.TestCase):
         self.assertEqual(coverage[("answer_claim", "question_result_text")], "gap", audit)
         self.assert_failed_without_human_approval(claims.formal_paper_gate(self.root))
 
-    def test_latex_selection_rejects_explicit_docx_scope_after_running_same_gate(self):
-        report = sync_project.synchronize(self.root, write=False, delivery_scope="docx")
-        self.assertEqual(report["claim_paper_gate"]["status"], "passed", report)
-        self.assertTrue(any("conflicts with selected B2 paper_source format latex" in issue
-                            for issue in report["issues"]), report)
+    def test_latex_selection_rejects_explicit_docx_scope(self):
+        assert_carrier_mismatch(self, self.root, "docx", "latex")
 
     def test_dynamic_include_and_macro_generated_caption_fail_closed(self):
         main = self.latex / "main.tex"
@@ -609,7 +626,7 @@ class B2cSelectedDocxAcceptanceTests(unittest.TestCase):
         self.image_bytes = (self.root / "figures/q1_f01.png").read_bytes()
         policy = self.state["paper_framework"]["claim_consumption_policy"]
         policy.update(
-            protocol_version=SELECTED_PAIR[0],
+            protocol_version=CURRENT_FORMAT,
             paper_source={"format": "docx", "entrypoint": self.docx_relative},
         )
         self.binding = policy["figure_bindings"][0]
@@ -799,11 +816,8 @@ class B2cSelectedDocxAcceptanceTests(unittest.TestCase):
                         identity)
         self.assert_failed_without_human_approval(claims.formal_paper_gate(self.root))
 
-    def test_docx_selection_rejects_explicit_latex_scope_after_running_same_gate(self):
-        report = sync_project.synchronize(self.root, write=False, delivery_scope="latex")
-        self.assertEqual(report["claim_paper_gate"]["status"], "passed", report)
-        self.assertTrue(any("conflicts with selected B2 paper_source format docx" in issue
-                            for issue in report["issues"]), report)
+    def test_docx_selection_rejects_explicit_latex_scope(self):
+        assert_carrier_mismatch(self, self.root, "latex", "docx")
 
     def test_arbitrary_unique_text_cannot_satisfy_docx_body_reference(self):
         self.binding["carrier_locator"]["body_reference"] = "Answer:"

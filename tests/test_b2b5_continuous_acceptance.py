@@ -174,7 +174,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.assertEqual(baseline['status'], 'passed', baseline['issues'])
         self.assertEqual(baseline['stale_questions'], [])
         self.reload()
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         self.assert_accepted()
         self.numerical_before = self.numerical_snapshot()
 
@@ -270,7 +270,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
             (self.latex / 'main.pdf').write_bytes(b'%PDF-synthetic-B12-proof-fixture')
             (self.latex / 'main.log').write_text('This is XeTeX\nSynthetic B12 recorder fixture.\n',
                                                 encoding='utf-8')
-            gate = claims.formal_figure_gate(self.root)
+            gate = claims.formal_paper_gate(self.root)
             options = {'project_root': self.root, 'allowed_external_graphics': {
                 row['image_token']: self.root / row['image_path'] for row in gate['figure_graphic_bindings']}}
             inputs = delivery.source_bundle_files(main, **options)
@@ -322,7 +322,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
             {'disposition_id': 'E12', 'question': 'Q1', 'disposition': action, 'path': list(path)}
             for path in paths
         ])
-        rejected = claims.formal_figure_gate(self.root)
+        rejected = claims.formal_paper_gate(self.root)
         self.assertEqual(rejected['status'], 'failed', rejected)
         self.assertEqual(rejected['figure_image_paths'], [])
         self.assertEqual(bytes_in(self.root), before)
@@ -348,7 +348,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.assertEqual(resolved['status'], 'passed', resolved['issues'])
         self.reload()
         self.assertEqual(self.statuses(), expected)
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.assert_numerical_unchanged()
 
         # Explicit synthetic author review: revise the wording and confirm all
@@ -363,7 +363,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
             if row['id'] in affected:
                 row['status'] = 'current'
         self.save_projection()
-        repaired = claims.formal_figure_gate(self.root)
+        repaired = claims.formal_paper_gate(self.root)
         self.assertEqual(repaired['status'], 'passed', repaired)
         self.assertEqual(repaired['human_semantic_coverage'], 'not_assessed')
         self.assert_old_proof_rejected(old_audit, old_compile)
@@ -392,7 +392,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         affected = ['paper.aux.abstract', 'paper.aux.body', 'paper.aux.context']
         self.disposition('modify')
         before = bytes_in(self.root)
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertEqual(gate['figure_image_paths'], [])
         self.assertEqual(bytes_in(self.root), before)
@@ -419,7 +419,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         original = self.statuses()
         affected = ['paper.abstract.q1', 'paper.figure.q1', 'paper.result.q1']
         self.disposition('reject', target='answer_claim')
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed')
         self.assertEqual(gate['figure_image_paths'], [])
         report = synchronizer.synchronize(self.root, write=True)
@@ -430,7 +430,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.statuses(), {
             key: ('stale' if key in affected else value) for key, value in original.items()
         })
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_b11_same_selected_value_drift_preserves_original_artifact_invalidation(self):
         self.disposition('reject')
@@ -454,7 +454,7 @@ class B2b5ContinuousAcceptanceTests(unittest.TestCase):
         self.reload()
         self.assertTrue(self.state['subproblems']['Q1']['artifacts_stale'])
         self.assertTrue(all(status == 'stale' for status in self.statuses().values()))
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.assertNotIn('accepted_solution_workbook',
                          runtime_assurance.hydrate_project_context(self.root)['verified_artifacts'])
 

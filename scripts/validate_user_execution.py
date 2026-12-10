@@ -97,12 +97,7 @@ def question_key(problem: str) -> str:
 def _uses_structured_rejection_policy(state: Mapping[str, Any]) -> bool:
     framework = state.get("paper_framework")
     policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, Mapping) else None)
-    return PAPER.current_project(state) or pair in {
-        ("1.4.0", "enforce_latex_text_and_figure_chain"),
-        ("1.5.0", "enforce_selected_paper_claim_chain"), PAPER.CURRENT,
-    }
+    return PAPER.current_project(state) or PAPER.current_policy(policy)
 
 
 def as_bool(value: Any) -> bool | None:
@@ -910,6 +905,8 @@ def validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool,
         return [str(exc)]
     if not current_project(state):
         return ["State.project.evidence_format 必须为 2.0.0；旧项目按原提交运行"]
+    if issue := PAPER.current_issue(state):
+        return [issue]
     try:
         workbook = _workbook_path(root, workbook)
         if not workbook.is_relative_to(root):
@@ -1417,6 +1414,8 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
     PROJECT_TX.require_current_project(root)
     state_path = PROJECT_TX._guarded_path(root, PROJECT_TX.STATE_RELATIVE_PATH)
     preflight = ProjectStateSnapshot(root, state_path.read_bytes())
+    if issue := PAPER.current_issue(preflight.payload()):
+        return [issue]
     _reject_retired_workbook_config(root, preflight.payload(), official)
     raw = _workbook_bytes(path)
     problem, stage, issues = workbook_identity(root, official)
@@ -1436,6 +1435,10 @@ def promote_candidate(root: Path, path: Path, *, write: bool) -> list[str]:
         PROJECT_TX.recover_project_transaction(root)
     snapshot = ProjectStateSnapshot.capture(root)
     state = snapshot.payload()
+    if not current_project(state):
+        return ["State.project.evidence_format 必须为 2.0.0；旧项目按原提交运行"]
+    if issue := PAPER.current_issue(state):
+        return [issue]
     relative = official.relative_to(root).as_posix()
     problem, stage, issues = workbook_identity(root, official)
     if issues:

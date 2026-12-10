@@ -1,4 +1,5 @@
-"""B2's opt-in inspection route must leave ordinary delivery plans unchanged."""
+"""Current paper inspection stays read-only and formal resources follow selection."""
+from copy import deepcopy
 from pathlib import Path
 import sys
 import tempfile
@@ -45,23 +46,57 @@ class ClaimConsumptionRouteTests(unittest.TestCase):
         gate = manifest["utility_gates"]["claim_consumption"]
         self.assertEqual(gate["path"], "scripts/claim_consumption.py")
         self.assertEqual(gate["outputs"], ["claim_consumption_report"])
-        self.assertIn("--tex-main final_latex/main.tex", gate["command"])
+        self.assertNotIn("--tex-main", gate["command"])
         self.assertNotIn("--write", gate["command"])
 
-    def test_enforced_resources_are_conditional_on_exact_policy_and_formal_scope(self):
+    def test_selected_audit_plans_do_not_inject_a_default_latex_entrypoint(self):
         example = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "state").mkdir()
+            for carrier, entrypoint in (("latex", "final_latex/paper.tex"),
+                                        ("docx", "draft_docx/paper.docx")):
+                with self.subTest(carrier=carrier):
+                    state = deepcopy(example)
+                    state["paper_framework"]["claim_consumption_policy"] = {
+                        "protocol_version": "2.0.0",
+                        "paper_source": {"format": carrier, "entrypoint": entrypoint},
+                        "required_consumptions": [{"claim_id": "answer",
+                                                   "fragment_kinds": ["question_result_text"]}],
+                    }
+                    (root / "state/project_state.yaml").write_text(
+                        yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+                    plan = resolve_runtime("claim_consumption_audit", project_root=root)
+                    command = plan["pre_delivery_gates"][0]["command"]
+                    self.assertNotIn("--tex-main", command)
+                    self.assertNotIn("final_latex/main.tex", command)
+                    self.assertFalse(plan["task_code_execution_allowed"])
+
+    def test_formal_resources_require_current_record_and_selected_scope(self):
+        example = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
+        current = {
+            "protocol_version": "2.0.0",
+            "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
+            "required_consumptions": [{"claim_id": "answer", "fragment_kinds": ["question_result_text"]}],
+            "figure_bindings": [],
+        }
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             (project / "state").mkdir()
             state_path = project / "state/project_state.yaml"
             for policy in (
                 None,
-                {"protocol_version": "1.0.0", "mode": "observe"},
-                {"protocol_version": "1.2.0", "mode": "enforce_latex_text"},
-                {"protocol_version": "1.3.0", "mode": "enforce_latex_text_and_figure_chain"},
-                {"protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain"},
+                current,
+                {**current, "protocol_version": "1.0.0", "mode": "observe"},
+                {**current, "protocol_version": "1.1.0", "mode": "propagate"},
+                {**current, "protocol_version": "1.2.0", "mode": "enforce_latex_text"},
+                {**current, "protocol_version": "1.3.0", "mode": "enforce_latex_text_and_figure_chain"},
+                {**current, "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain"},
+                {**current, "protocol_version": "1.5.0", "mode": "enforce_selected_paper_claim_chain"},
+                {**current, "protocol_version": "9.0.0"},
+                {**current, "mode": None},
             ):
-                state = yaml.safe_load(yaml.safe_dump(example, allow_unicode=True))
+                state = deepcopy(example)
                 if policy is not None:
                     state["paper_framework"]["claim_consumption_policy"] = policy
                 state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
@@ -69,26 +104,19 @@ class ClaimConsumptionRouteTests(unittest.TestCase):
                 gates = [gate["name"] for gate in plan["pre_delivery_gates"]]
                 self.assertIn("project_sync", gates)
                 self.assertNotIn("claim_consumption", gates)
-                pair = ((policy or {}).get("protocol_version"), (policy or {}).get("mode"))
-                enabled = pair in {
-                    ("1.2.0", "enforce_latex_text"),
-                    ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                    ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                }
+                enabled = policy == current
                 self.assertEqual("claim_consumption_integration" in plan, enabled)
                 self.assertEqual("core/claim_consumption_contract.yaml" in plan["load_order"], enabled)
                 self.assertEqual("scripts/claim_consumption.py" in plan["load_order"], enabled)
                 if enabled:
                     self.assertEqual(plan["claim_consumption_integration"]["human_semantic_coverage"],
                                      "not_assessed")
-                    figure_policy = pair[0] in {"1.3.0", "1.4.0"}
-                    if figure_policy:
-                        self.assertIn("modules/04_figure_evidence.md", plan["load_order"])
-                        self.assertIn("scripts/latex_delivery.py", plan["load_order"])
+                    self.assertNotIn("mode", plan["claim_consumption_integration"])
+                    self.assertIn("modules/04_figure_evidence.md", plan["load_order"])
+                    self.assertIn("scripts/latex_delivery.py", plan["load_order"])
                     self.assertEqual(
                         plan["claim_consumption_integration"]["scope"],
-                        ("declared_static_modular_latex_text_and_figure_chain"
-                         if figure_policy else "declared_static_modular_latex_text_only"),
+                        "declared_static_selected_latex_text_and_figure_chain",
                     )
                     figures = resolve_runtime("figures", project_root=project)
                     self.assertNotIn("claim_consumption_integration", figures)

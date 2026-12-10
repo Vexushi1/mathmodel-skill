@@ -102,8 +102,8 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         before = bytes_in(self.root)
         report = audit.inspect_project(self.root)
         self.assertEqual(report["status"], "observed", report)
-        self.assertEqual((report["policy_protocol_version"], report["mode"]),
-                         ("2.0.0", None))
+        self.assertEqual(report["policy_protocol_version"], "2.0.0")
+        self.assertNotIn("mode", report)
         self.assertEqual(report["b1_status"], "evidence_checked", report)
         self.assertEqual({item["status"] for item in report["numeric_checks"]}, {"matched"})
         self.assertEqual({item["expected_value"] for item in report["numeric_checks"]},
@@ -135,7 +135,8 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         for policy in (None, {}, {"mode": "observe"},
                        {**original, "mode": "propagate"},
                        {**original, "protocol_version": "1.1.0"},
-                       {**original, "mode": "future"}):
+                       {**original, "mode": "future"},
+                       {**original, "mode": None}):
             with self.subTest(policy=policy):
                 self.state["paper_framework"]["claim_consumption_policy"] = policy
                 save(self.root, self.state)
@@ -205,8 +206,8 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         with patch.object(audit.claim_evidence, "inspect_project", side_effect=AssertionError("B1 called")):
             with patch.object(audit, "scan_static_latex", side_effect=AssertionError("TeX scanned")):
                 report = audit.inspect_project(self.root)
-        self.assertEqual(report["status"], "blocked", report)
-        self.assertIsNone(report["mode"])
+        self.assertEqual(report["status"], "not_assessed", report)
+        self.assertNotIn("mode", report)
         self.assertEqual(report["b1_status"], "not_assessed")
         self.assertEqual(bytes_in(self.root), before)
 
@@ -240,7 +241,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
                          {'unregistered_global_optimality',
                           'unregistered_broad_robustness'})
         self.assertFalse(report['unregistered_wording_overflow'])
-        self.assertEqual(audit.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(audit.formal_paper_gate(self.root)['status'], 'failed')
         self.assertEqual(bytes_in(self.root), before)
 
     def test_global_abstract_inherits_linked_q1_wording_limits(self):

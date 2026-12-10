@@ -269,12 +269,30 @@ class DownstreamInputIdentityTests(unittest.TestCase):
     def test_mixed_history_cannot_be_accepted_as_current_project(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            state = source_project_fixture(root, ("python", "matlab"))
+            state = project_fixture(root, ("python", "python"))
+            package_fixture(root, state)
+            gate = formal_paper_gate(root)
+            self.assertEqual(gate["status"], "passed", gate["issues"])
+            required, issues = reproducibility_requirements(root, state)
+            self.assertEqual(issues, [], issues)
+            workbooks = {}
+            for entry in state["subproblems"].values():
+                self.assertEqual(entry["primary_execution_status"], "accepted")
+                self.assertIn(entry["code"], required)
+                self.assertIn(entry["solution_workbook"], required)
+                workbooks[entry["solution_workbook"]] = (root / entry["solution_workbook"]).read_bytes()
+
+            # Register a conflicting source without executing or accepting MATLAB.
+            stage_fixture(root, state["subproblems"]["Q2"], "Q2", "matlab", "primary", ["input.json"])
+            save_state(root, state)
             report = sync.synchronize(root)
-            self.assertEqual(report["status"], "failed")
-            self.assertTrue(any("Q2.primary" in item and "suffix" in item for item in report["issues"]))
+            self.assertEqual(report["status"], "failed", report["issues"])
+            self.assertTrue(any("Q2.primary" in item and "suffix" in item for item in report["issues"]),
+                            report["issues"])
             _, issues = reproducibility_requirements(root, state)
-            self.assertTrue(any("项目数值后端" in item for item in issues))
+            self.assertTrue(any("项目数值后端" in item for item in issues), issues)
+            for relative, original in workbooks.items():
+                self.assertEqual((root / relative).read_bytes(), original)
 
     def test_actual_raw_and_upstream_workbook_changes_invalidate_correct_inputs(self):
         for changed, expected in (("input.json", {"Q1", "Q2"}), ("问题一求解/问题一求解结果.xlsx", {"Q2"})):
@@ -325,7 +343,16 @@ class DownstreamInputIdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             state = project_fixture(root, analysis=True)
+            package_fixture(root, state)
+            gate = formal_paper_gate(root)
+            self.assertEqual(gate["status"], "passed", gate["issues"])
+            required, issues = reproducibility_requirements(root, state)
+            self.assertEqual(issues, [], issues)
             entry = state["subproblems"]["Q1"]
+            self.assertIn(entry["result_analysis_code"], required)
+            self.assertIn(entry["result_analysis_workbook"], required)
+            primary_workbook = root / entry["solution_workbook"]
+            original_primary = primary_workbook.read_bytes()
             (root / "analysis.json").write_text("{}", encoding="utf-8")
             state["data"]["sources"].append({"name": "analysis_model", "path": "analysis.json", "role": "changed analysis input"})
             code = root / entry["result_analysis_code"]
@@ -340,6 +367,7 @@ class DownstreamInputIdentityTests(unittest.TestCase):
             self.assertEqual(entry["primary_execution_status"], "accepted")
             _, issues = reproducibility_requirements(root, state)
             self.assertTrue(any("analysis" in item for item in issues), issues)
+            self.assertEqual(primary_workbook.read_bytes(), original_primary)
 
     def test_project_level_observation_binds_the_accepted_bytes_and_read_table(self):
         with tempfile.TemporaryDirectory() as temp:

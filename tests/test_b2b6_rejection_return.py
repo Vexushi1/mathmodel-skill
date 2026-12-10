@@ -25,11 +25,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class B2b6SchemaTests(unittest.TestCase):
-    def test_schema_preserves_historical_shape_and_current_structured_dispositions(self):
+    def test_schema_requires_current_paper_and_structured_dispositions(self):
         schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
         policy = schema["$defs"]["claim_consumption_policy"]
-        self.assertIn("1.4.0", policy["properties"]["protocol_version"]["enum"])
-        self.assertIn("2.0.0", policy["properties"]["protocol_version"]["enum"])
+        self.assertEqual(policy["properties"]["protocol_version"], {"const": "2.0.0"})
+        self.assertNotIn("mode", policy["properties"])
         validator = Draft202012Validator({
             "$ref": "#/$defs/analysis_evidence_entry", "$defs": schema["$defs"],
         })
@@ -224,7 +224,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         import claim_consumption
         import latex_delivery
 
-        gate = claim_consumption.formal_figure_gate(self.root)
+        gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
         self.assertEqual(gate["policy_protocol_version"], "2.0.0")
         options = latex_delivery._v5_live_figure_options(self.latex / "main.tex")
@@ -263,7 +263,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         state_issues = validate_project_state.validate_state_file(
             self.root / "state/project_state.yaml", project_root=self.root)
         self.assertEqual(state_issues, [])
-        self.assertEqual(claim_consumption.formal_figure_gate(self.root)["status"], "failed")
+        self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
         self.assert_old_proof_rejected(old_audit, old_compile)
         self.assertEqual(package_validator.validate_package(self.root, old_package)["status"], "failed")
         context, plan = self.runtime_plan()
@@ -288,7 +288,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         state_issues = validate_project_state.validate_state_file(
             self.root / "state/project_state.yaml", project_root=self.root)
         self.assertEqual(state_issues, [])
-        self.assertEqual(claim_consumption.formal_figure_gate(self.root)["status"], "failed")
+        self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
         context, plan = self.runtime_plan()
         self.assertNotIn("locked_model_spec", context["verified_artifacts"])
         self.assert_result_qualification_revoked(context)

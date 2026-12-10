@@ -62,11 +62,11 @@ class ReviewReceiptTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.state = {
-            "project": {"state_generation": 3, "competition": "synthetic"},
+            "project": {"state_generation": 3, "competition": "synthetic", "evidence_format": "2.0.0"},
             "subproblems": {"Q1": {"semantic_revision": 3,
                                    "semantic_identity_hash": "a" * 64}},
             "paper_framework": {"claim_consumption_policy": {
-                "protocol_version": "1.5.0", "mode": "enforce_selected_paper_claim_chain",
+                "protocol_version": "2.0.0",
                 "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"}}},
             "artifacts": {"compiled_pdf": "final_latex/main.pdf", "approved_figures": []},
         }

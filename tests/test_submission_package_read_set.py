@@ -21,12 +21,12 @@ from tests.test_audit_package_completeness import (
     PACK, VALIDATOR, archive, compile_fixture, complete_project, profile, save_state,
 )
 import project_transaction
+import review_receipt_consumption
 import submission_requirements
+from claim_consumption import formal_paper_gate
 
 
 def copy_observed_authority(root, destination):
-    from claim_consumption import formal_paper_gate
-
     gate = formal_paper_gate(root)
     if gate["status"] != "passed":
         raise AssertionError(gate["issues"])
@@ -317,16 +317,24 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)
+            model = yaml.safe_load((ROOT / "core/model_approval_contract.yaml").read_bytes())
+            requirement = {
+                "gate": "model_challenge", "questions": ["Q1"], "object_ids": ["Q1:model"],
+                "roles": [{"role": role, "check_ids": model["model_challenge"][pass_name]["must_check"]}
+                          for role, pass_name in review_receipt_consumption.MODEL_ROLES.items()],
+            }
             state["review_receipt_policy"] = {"protocol_version": "1.0.0", "mode": "enforce_scoped",
-                                              "requirements": []}
+                                              "requirements": [requirement]}
             save_state(root, state)
+            compile_fixture(root, state)
             package = archive(root)
+            stable = VALIDATOR.validate_package(root, package)
+            self.assertEqual(stable["status"], "passed", stable["issues"])
             path = root / "模型论文框架.md"
-            first = hashlib.sha256(path.read_bytes()).hexdigest()
-            state_hash = hashlib.sha256((root / "state/project_state.yaml").read_bytes()).hexdigest()
-            claim = {"status": "not_enabled", "issues": [], "observed_sources": {
-                "project": {"state/project_state.yaml": state_hash, str(path.resolve()): first}, "skill": {},
-            }}
+            claim = formal_paper_gate(root)
+            self.assertEqual(claim["status"], "passed", claim["issues"])
+            observed = claim["observed_sources"]["project"]
+            observed[str(path.resolve())] = observed.pop(path.relative_to(root).as_posix())
 
             def changed_review(*_args, **_kwargs):
                 path.write_bytes(b"C2 consumed a changed source")
@@ -335,7 +343,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
                     "skill": {},
                 }}
 
-            with (patch("claim_consumption.formal_text_gate", return_value=claim),
+            with (patch("claim_consumption.formal_paper_gate", return_value=claim),
                   patch("review_receipt_consumption.evaluate_gate", side_effect=changed_review)):
                 report = VALIDATOR.validate_package(root, package)
             self.assertTrue(any("首次观察与后续读集冲突" in item and path.name in item
@@ -411,13 +419,10 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
             state = complete_project(root)
             report_path, _report = compile_fixture(root, state)
             package = archive(root)
-            state_hash = hashlib.sha256((root / "state/project_state.yaml").read_bytes()).hexdigest()
-            gate = {"status": "passed", "issues": [], "observed_sources": {
-                "project": {"state/project_state.yaml": state_hash}, "skill": {},
-            }}
+            gate = formal_paper_gate(root)
+            self.assertEqual(gate["status"], "passed", gate["issues"])
             report_path.write_bytes(b"source_files: [")
-            with patch("claim_consumption.formal_text_gate", return_value=gate):
-                report = VALIDATOR.validate_package(root, package)
+            report = VALIDATOR.validate_package(root, package)
             self.assertEqual(report["status"], "failed", report)
             self.assertTrue(any("B2编译证明输入无法复核" in item
                                 for item in report["issues"]), report["issues"])
