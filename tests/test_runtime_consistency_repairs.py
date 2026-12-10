@@ -20,7 +20,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import read_stage
 from reading_plan import validate_chunk_coverage
 from resolve_runtime import resolve_runtime
-import resolve_workflow
+import workflow_plan
 import plot_backend
 import sync_project
 from reading_plan_cases import build_project
@@ -53,8 +53,8 @@ class ActionAndProjectionTests(unittest.TestCase):
         plan = resolve_runtime(request="不审稿，生成 Word 草稿")
         self.assertEqual(plan["intents"], ["docx"])
         router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
-        self.assertFalse(resolve_workflow.review_only_request("不修改模型，只调整图例", router))
-        self.assertFalse(resolve_workflow.review_only_request("审查后同步项目状态", router))
+        self.assertFalse(workflow_plan.review_only_request("不修改模型，只调整图例", router))
+        self.assertFalse(workflow_plan.review_only_request("审查后同步项目状态", router))
         scoring_model = resolve_runtime("full_solution", request="求解评分模型", solver_backend="auto")
         self.assertEqual(scoring_model["intents"], ["full_solution"])
 
@@ -66,24 +66,21 @@ class ActionAndProjectionTests(unittest.TestCase):
             "请按完整流程，先审题，再分析变量、假设、目标函数和约束，最后终审",
             "请按全流程，先审题，再梳理变量、假设、目标函数和约束",
         ):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["full_workflow"])
-                    self.assertEqual(plan["pause_state"], "awaiting_model_approval")
-                    self.assertNotIn("modules/06_review_delivery.md", plan["modules"])
-                    self.assertFalse(plan["task_code_execution_allowed"])
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["full_workflow"])
+                self.assertEqual(plan["pause_state"], "awaiting_model_approval")
+                self.assertNotIn("modules/06_review_delivery.md", plan["modules"])
+                self.assertFalse(plan["task_code_execution_allowed"])
 
     def test_full_workflow_request_preserves_explicit_intent_contracts(self):
         request = "请按全流程，先审题，最后终审"
-        for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-            with self.subTest(resolver=resolver.__name__):
-                plan = resolver("full_workflow", request=request)
-                self.assertEqual(plan["intents"], ["full_workflow"])
-                self.assertEqual(plan["pause_state"], "awaiting_model_approval")
+        plan = resolve_runtime("full_workflow", request=request)
+        self.assertEqual(plan["intents"], ["full_workflow"])
+        self.assertEqual(plan["pause_state"], "awaiting_model_approval")
         self.assertEqual(resolve_runtime("problem_analysis", request=request)["intents"],
                          ["problem_analysis"])
-        self.assertEqual(resolve_workflow.resolve_workflow("problem_analysis", request=request)["intents"],
+        self.assertEqual(resolve_runtime(["problem_analysis", "full_workflow"], request=request)["intents"],
                          ["problem_analysis", "full_workflow"])
 
     def test_review_of_a_workflow_does_not_request_its_execution(self):
@@ -98,31 +95,26 @@ class ActionAndProjectionTests(unittest.TestCase):
             "按完整流程，为什么要先审题和终审？",
             "最后终审",
         ):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["review"])
-                    self.assertIn("review_report", plan["terminal_outputs"])
-                    self.assertFalse(any("--write" in gate["command"] for gate in plan["pre_delivery_gates"]))
-        for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-            with self.subTest(resolver=resolver.__name__):
-                with self.assertRaisesRegex(ValueError, "review-only"):
-                    resolver("full_workflow", request="只审查全流程，不修改")
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["review"])
+                self.assertIn("review_report", plan["terminal_outputs"])
+                self.assertFalse(any("--write" in gate["command"] for gate in plan["pre_delivery_gates"]))
+        with self.assertRaisesRegex(ValueError, "review-only"):
+            resolve_runtime("full_workflow", request="只审查全流程，不修改")
 
     def test_a_request_limited_to_problem_analysis_stops_after_that_stage(self):
         for request in ("不要执行全流程，只审题", "请按完整流程，只做审题"):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["problem_analysis"])
-                    self.assertIsNone(plan["pause_state"])
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["problem_analysis"])
+                self.assertIsNone(plan["pause_state"])
 
     def test_workflow_descriptions_do_not_introduce_inference_keywords(self):
         for request in ("完整流程", "比赛流程", "我运行一个数学建模比赛主要的大致流程是什么"):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    with self.assertRaisesRegex(ValueError, "no workflow intent resolved"):
-                        resolver(request=request)
+            with self.subTest(request=request):
+                with self.assertRaisesRegex(ValueError, "no workflow intent resolved"):
+                    resolve_runtime(request=request)
 
     def test_workflow_mention_preserves_existing_independent_action_pairs(self):
         cases = (
@@ -132,7 +124,7 @@ class ActionAndProjectionTests(unittest.TestCase):
         for request, expected in cases:
             with self.subTest(request=request):
                 self.assertEqual(resolve_runtime(request=request)["intents"], expected)
-                self.assertCountEqual(resolve_workflow.resolve_workflow(request=request)["intents"], expected)
+                self.assertEqual(resolve_runtime(expected, request=request)["intents"], expected)
 
     def test_python_and_matlab_plot_requests(self):
         for text in ("Python绘图", "Python 绘图", "请用Python绘图", "python  绘图", "MATLAB绘图"):
@@ -210,14 +202,14 @@ class ActionAndProjectionTests(unittest.TestCase):
                 self.assertNotIn("packs/competition/cumcm.md", plan["load_order"])
                 self.assertIn("packs/competition/auto.md", plan["load_order"])
                 self.assertTrue(plan["resource_fallbacks"])
-        with mock.patch.object(resolve_workflow, "resolve_competition_pack", return_value="../unsafe.md"):
+        with mock.patch.object(workflow_plan, "resolve_competition_pack", return_value="../unsafe.md"):
             with self.assertRaisesRegex(ValueError, "escapes"):
-                resolve_workflow.available_competition_pack("CUMCM", {})
+                workflow_plan.available_competition_pack("CUMCM", {})
         with tempfile.TemporaryDirectory(dir=ROOT / "packs/competition") as directory:
             relative = Path(directory).relative_to(ROOT).as_posix()
-            with mock.patch.object(resolve_workflow, "resolve_competition_pack", return_value=relative):
+            with mock.patch.object(workflow_plan, "resolve_competition_pack", return_value=relative):
                 with self.assertRaisesRegex(ValueError, "not a file"):
-                    resolve_workflow.available_competition_pack("CUMCM", {})
+                    workflow_plan.available_competition_pack("CUMCM", {})
 
 
 class CurrentPlanReaderTests(unittest.TestCase):

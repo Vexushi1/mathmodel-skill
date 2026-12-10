@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_resolver():
-    path = ROOT / "scripts/resolve_workflow.py"
+    path = ROOT / "scripts/workflow_plan.py"
     spec = importlib.util.spec_from_file_location("contract_closure_resolver", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -36,7 +36,7 @@ class TestContractClosure(unittest.TestCase):
     def test_initial_full_workflow_closes_at_primary_user_execution_boundary(self):
         available = set(self.manifest["modules"]["model_design"]["outputs"])
         available.add("locked_model_spec")
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "full_workflow",
             objective="optimization",
             structures=["stochastic"],

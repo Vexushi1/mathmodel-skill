@@ -39,7 +39,7 @@ REQUIRED = [
     "templates/figure/mechanism_drawio_spec.yaml", "templates/figure/mechanism_drawio_patterns.md",
     "templates/matlab/data_process.m", "templates/latex/cumcm/hsk/hsk_main.tex",
     "scripts/instantiate_latex_project.py", "templates/writing/caption_explanation.md",
-    "scripts/resolve_runtime.py", "scripts/runtime_assurance.py", "scripts/resolve_workflow.py", "scripts/project_solver_backend.py", "scripts/validate_semantic_governance.py", "scripts/validate_model_approval.py", "scripts/sync_project.py",
+    "scripts/resolve_runtime.py", "scripts/runtime_assurance.py", "scripts/workflow_plan.py", "scripts/project_solver_backend.py", "scripts/validate_semantic_governance.py", "scripts/validate_model_approval.py", "scripts/sync_project.py",
     "scripts/validate_code_delivery.py", "scripts/validate_user_execution.py", "scripts/validate_numerical_evidence.py", "scripts/audit_latex_project.py",
     "scripts/audit_paper_prose.py", "scripts/audit_v8_writing_surface.py", "scripts/validate_template_manifest.py", "scripts/latex_delivery.py",
     "scripts/generate_mechanism_drawio.py", "scripts/validate_drawio_figure.py",
@@ -259,8 +259,6 @@ def check_repository_references(errors: list[str]) -> None:
         for field in ("load", "then"):
             for index, value in enumerate(route.get(field, [])):
                 _check_repo_reference(errors, value, f"router.{route_name}.{field}[{index}]")
-        conditional = route.get("conditional_stage") or {}
-        _check_repo_reference(errors, conditional.get("module"), f"router.{route_name}.conditional_stage.module")
     for segment_name, segment in (router.get("runtime_segments") or {}).items():
         for field in ("required_load", "final_load"):
             for index, value in enumerate(segment.get(field, [])):
@@ -268,7 +266,6 @@ def check_repository_references(errors: list[str]) -> None:
 
     manifest = load_structured(ROOT / "core/module_manifest.yaml") or {}
     _check_repo_reference(errors, manifest.get("routing_authority"), "manifest.routing_authority")
-    _check_repo_reference(errors, (manifest.get("workflow_profile_compatibility") or {}).get("authority"), "manifest.workflow_profile_compatibility.authority")
     for key, value in (manifest.get("contracts") or {}).items():
         _check_repo_reference(errors, value, f"manifest.contracts.{key}")
     for name, spec in (manifest.get("modules") or {}).items():
@@ -318,7 +315,7 @@ def check_repository_references(errors: list[str]) -> None:
 
 
 def check_resolver_smoke(errors: list[str]) -> None:
-    resolver = load_module("lint_resolver_smoke", ROOT / "scripts/resolve_workflow.py")
+    resolver = load_module("lint_planner_smoke", ROOT / "scripts/workflow_plan.py")
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     manifest = load_structured(ROOT / "core/module_manifest.yaml") or {}
     available = set(manifest.get("external_artifacts", [])) | set(manifest.get("artifact_catalog", {}))
@@ -338,7 +335,7 @@ def check_resolver_smoke(errors: list[str]) -> None:
     for route_name in (router.get("routing") or {}):
         decision = "project_level" if route_name == "data_preprocessing" else "not_needed"
         try:
-            plan = resolver.resolve_workflow(
+            plan = resolver.build_plan(
                 route_name,
                 objective="optimization",
                 structures=["stochastic"],
@@ -353,7 +350,7 @@ def check_resolver_smoke(errors: list[str]) -> None:
     competitions = load_structured(ROOT / "config/competition_profiles.yaml") or {}
     for name in (competitions.get("profiles") or {}):
         try:
-            plan = resolver.resolve_workflow(
+            plan = resolver.build_plan(
                 "model_selection",
                 objective="optimization",
                 competition=name,
@@ -493,6 +490,15 @@ def check_router(errors: list[str]) -> None:
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     routes = router.get("routing", {})
     execution = router.get("execution_contract", {})
+    planner = load_module("lint_route_gates", ROOT / "scripts/workflow_plan.py")
+
+    def effective_gates(name: str) -> list[str]:
+        try:
+            return planner.route_pre_delivery_gates(routes.get(name, {}), router)
+        except ValueError as exc:
+            errors.append(f"router gates invalid for {name}: {exc}")
+            return []
+
     order = execution.get("workflow_order", [])
     for name in ("data_preprocessing", "solve_validate", "result_analysis", "figure_evidence"):
         if name not in order:
@@ -504,6 +510,8 @@ def check_router(errors: list[str]) -> None:
         errors.append("data_preprocessing must be declared conditional")
     if execution.get("formal_delivery_gates") != ["semantic_governance", "project_sync"]:
         errors.append("formal delivery must declare semantic_governance then project_sync")
+    if execution.get("code_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+        errors.append("code delivery must declare semantic governance, model approval and code delivery in order")
     if execution.get("task_code_execution_allowed") is not False:
         errors.append("router must forbid assistant task-code execution")
     segments = router.get("runtime_segments", {}) or {}
@@ -532,15 +540,14 @@ def check_router(errors: list[str]) -> None:
     loaded = list(full.get("load", [])) + list(full.get("then", []))
     if full.get("pause_for_user_execution") is not True:
         errors.append("full_workflow must pause at the user execution gate")
-    if full.get("delivery_scope") != "code" or full.get("pre_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+    if full.get("delivery_scope") != "code" or effective_gates("full_workflow") != ["semantic_governance", "model_approval", "code_delivery"]:
         errors.append("full_workflow initial segment must use semantic and code-delivery gates")
     if "modules/03_solve_validate.md" not in loaded:
         errors.append("full_workflow initial segment must load primary solve code generation")
     if "modules/03_data_preprocessing.md" in loaded:
         errors.append("full_workflow must not unconditionally load project-level preprocessing")
-    conditional = full.get("conditional_stage", {})
-    if conditional.get("when") != "preprocessing_decision == project_level":
-        errors.append("full_workflow must condition preprocessing on project_level decision")
+    if (segments.get("preprocessing") or {}).get("preprocessing_decision") != "project_level":
+        errors.append("preprocessing segment must declare the project_level decision")
     if any(item in loaded for item in ("modules/03_result_analysis.md", "modules/04_figure_evidence.md", "modules/05_writing/latex.md")):
         errors.append("full_workflow must not cross a user execution gate in its initial segment")
     if "modules/05_writing/docx.md" in loaded:
@@ -550,7 +557,7 @@ def check_router(errors: list[str]) -> None:
         errors.append("result_analysis route must load the dedicated module")
     if "result_analysis_code" not in analysis_route.get("terminal_outputs", []):
         errors.append("result_analysis route must deliver independent result_analysis_code")
-    if analysis_route.get("pre_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+    if effective_gates("result_analysis") != ["semantic_governance", "model_approval", "code_delivery"]:
         errors.append("result_analysis must pass semantic governance before code delivery")
     returned = routes.get("returned_workbook_validation", {})
     if returned.get("pre_delivery_gates") != ["semantic_governance", "user_execution_receipt"]:
@@ -559,11 +566,12 @@ def check_router(errors: list[str]) -> None:
     if "modules/03_result_analysis.md" not in validation_route.get("load", []):
         errors.append("validation route must use result-analysis module")
     algorithm_route = routes.get("algorithm_presentation", {})
+    algorithm_keywords = algorithm_route.get("infer_keywords", algorithm_route.get("triggers", []))
     if "packs/artifact/algorithm_flow.md" not in algorithm_route.get("load", []):
         errors.append("algorithm_presentation route must load the dedicated algorithm-flow pack")
-    if "算法" in algorithm_route.get("infer_keywords", []):
+    if "算法" in algorithm_keywords:
         errors.append("algorithm_presentation inference must use precise paper-algorithm triggers, not plain 算法")
-    if not {"算法流程", "伪代码", "论文算法"}.issubset(set(algorithm_route.get("infer_keywords", []))):
+    if not {"算法流程", "伪代码", "论文算法"}.issubset(set(algorithm_keywords)):
         errors.append("algorithm_presentation route lacks precise pseudocode/algorithm-flow triggers")
     for route_name in ("full_workflow", "docx", "latex", "review", "full_submission"):
         if "packs/artifact/algorithm_flow.md" not in (routes.get(route_name, {}) or {}).get("load", []):
@@ -574,7 +582,7 @@ def check_router(errors: list[str]) -> None:
     explicit_docx = routes.get("docx", {})
     if explicit_docx.get("delivery_scope") != "docx" or "modules/05_writing/docx.md" not in explicit_docx.get("load", []):
         errors.append("explicit DOCX route must remain available")
-    resolver = read_text(ROOT / "scripts/resolve_workflow.py")
+    resolver = read_text(ROOT / "scripts/workflow_plan.py")
     for token in ("pre_delivery_gates", "available_after_modules", "available_after_plan", "gate_plan", "runtime_segment", "route_boundary_roles", "apply_preprocessing_boundary", "preprocessing_decision"):
         if token not in resolver:
             errors.append(f"resolver lacks declarative gate-closure token: {token}")
@@ -611,9 +619,10 @@ def check_manifest(errors: list[str]) -> None:
     rank = {name: index for index, name in enumerate(order)}
     if "workflow_order" in manifest or "workflow_profiles" in manifest:
         errors.append("manifest must not duplicate router workflow order/profile semantics")
-    compat = manifest.get("workflow_profile_compatibility", {}) or {}
-    if compat.get("authority") != "core/workflow_router.yaml" or compat.get("runtime_consumed") is not False:
-        errors.append("manifest workflow-profile compatibility must be a non-runtime router alias view")
+    if manifest.get("routing_authority") != "core/workflow_router.yaml":
+        errors.append("manifest must reference the current routing authority")
+    if "workflow_profile_compatibility" in manifest:
+        errors.append("manifest must not retain retired workflow-profile aliases")
     producers: dict[str, list[str]] = {}
     for name, spec in modules.items():
         path = spec.get("path")

@@ -99,9 +99,9 @@ jobs:
           name: static-lint-diagnostics
           path: static-lint.log
       - name: Resolve representative assured workflow
-        run: python scripts/resolve_runtime.py full_solution --primary mechanism --secondary optimization --competition CUMCM
-      - name: Legacy resolver compatibility smoke
-        run: python scripts/resolve_workflow.py problem_analysis --primary mechanism --competition CUMCM
+        run: python scripts/resolve_runtime.py full_solution --objective optimization --structures physical_mechanism --competition CUMCM
+      - name: Resolve explicit problem audit
+        run: python scripts/resolve_runtime.py problem_analysis --objective explanation --structures physical_mechanism --competition CUMCM
       - name: Verify public volumes and same-task reading budgets
         run: python .github/maintenance/v12_reading_baseline.py . --candidate-commit "$HSK_SOURCE_SHA"
 

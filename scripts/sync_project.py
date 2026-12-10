@@ -1067,7 +1067,7 @@ def _scope_artifact_issues(
             required.difference_update({"preprocessing_matlab_script", "preprocessing_python_plot_script"})
     issues = _formal_state_issues(required, state)
     issues.extend(_preprocessing_artifact_issues(root, required, state))
-    if required.intersection({"python_code", "primary_code"}) and not all(snapshot.get("primary_code") for snapshot in snapshots.values()):
+    if "primary_code" in required and not all(snapshot.get("primary_code") for snapshot in snapshots.values()):
         issues.append("正式交付缺少标准主求解脚本")
     if "plot_scripts" in required:
         for key, snapshot in snapshots.items():

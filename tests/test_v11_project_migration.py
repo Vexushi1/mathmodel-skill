@@ -78,14 +78,19 @@ class ProjectMigrationTests(unittest.TestCase):
                 self.assertTrue(legacy.APPROVAL.validate_question("Q1", question))
             self.assertEqual(bytes_in(root), before)
 
-    def test_old_cli_and_default_new_project_use_the_selected_source(self):
+    def test_current_cli_and_default_new_project_use_the_selected_source(self):
         head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
         with tempfile.TemporaryDirectory() as tmp:
-            command = [sys.executable, str(ROOT / "scripts/resolve_workflow.py"), "problem_analysis",
-                       "--primary", "optimization"]
-            old = yaml.safe_load(subprocess.check_output(command, cwd=tmp))
-            self.assertEqual(old["classification"]["objective"], "optimization")
-            self.assertNotIn("startup_reading", old)
+            command = [sys.executable, str(ROOT / "scripts/resolve_runtime.py"), "problem_analysis",
+                       "--objective", "optimization"]
+            current = yaml.safe_load(subprocess.check_output(command, cwd=tmp))
+            self.assertEqual(current["classification"]["objective"], "optimization")
+            self.assertEqual(current["assurance"]["intent_resolution"]["mode"], "explicit")
+            obsolete = subprocess.run(command[:3] + ["--primary", "optimization"], cwd=tmp,
+                                      capture_output=True, text=True)
+            self.assertNotEqual(obsolete.returncode, 0)
+            self.assertIn("--primary", obsolete.stderr)
+            self.assertEqual(bytes_in(Path(tmp)), {})
             args = dict(project_root=Path(tmp), source_commit=head)
             result = legacy.RESOLVER.resolve_runtime("problem_analysis", **args)
             self.assertEqual(result["startup_reading"]["profile"], "formal")

@@ -13,7 +13,16 @@ import safe_yaml
 import stage_code as STAGE_CODE
 import question_scheduler as QUESTION_SCHEDULER
 
-from resolve_workflow import TAXONOMY_PATH, add_solver_resources, code_artifact_projection, competition_profile, paper_template, legacy_to_axes, resolve_workflow, review_only_request, route_boundary_roles
+from workflow_plan import (
+    add_solver_resources,
+    build_plan,
+    competition_profile,
+    figure_request_outputs,
+    paper_template,
+    review_only_request,
+    route_boundary_roles,
+    validate_artifact_roles,
+)
 from reading_plan import build_reading_plan, changing_scope, framework_event
 from state_transitions import dependency_cycles, dependency_edges
 from runtime_assurance import (
@@ -204,7 +213,7 @@ def _solver_context(
         raise ValueError(f"unknown solver backend: {requested}")
     candidate = requested if requested in {"python", "matlab"} else None
     if not project_root_supplied and requested is None:
-        return None, None, []  # Stateless legacy planning keeps its old projection.
+        return None, None, []
     if not project_root_supplied or not hydration.get("loaded"):
         scope = "stateless" if not project_root_supplied else "project"
         source = "explicit_candidate" if candidate else "unresolved"
@@ -538,8 +547,6 @@ def resolve_runtime(
     objective: str | None = None,
     structures: Iterable[str] | None = None,
     capabilities: Iterable[str] | None = None,
-    primary: str | None = None,
-    secondary: Iterable[str] = (),
     competition: str | None = None,
     available_artifacts: Iterable[str] | None = None,
     preprocessing_decision: str | None = None,
@@ -568,10 +575,9 @@ def resolve_runtime(
     selected_intents, intent_diagnostics = resolve_intent_assurance(
         explicit_intents, action_request, router
     )
+    available_artifacts = validate_artifact_roles(available_artifacts)
     state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
     startup = bootstrap["startup_contract"]
-    if available_artifacts is not None:
-        available_artifacts = tuple(available_artifacts)
     ongoing = _project_underway(state_snapshot, available_artifacts or ())
     event = startup_event or _startup_event(startup, router, selected_intents, action_request, question, ongoing, consultation)
     delivery_contract = assurance_contract["reading_plan"]["formal_rule_delivery"]
@@ -650,22 +656,14 @@ def resolve_runtime(
                 f"explicit preprocessing_decision {preprocessing_decision} differs from project state {state_decision}"
             )
 
-    secondary = list(secondary)
-    legacy_requested = bool(primary or secondary)
-    legacy_objective, legacy_structures, _ = (
-        legacy_to_axes(primary, secondary, load_yaml(TAXONOMY_PATH))
-        if legacy_requested else (None, [], [])
-    )
     explicit_fields = {
-        "objective": objective is not None or legacy_objective is not None,
-        "structures": structures is not None or legacy_requested,
+        "objective": objective is not None,
+        "structures": structures is not None,
         "capabilities": capabilities is not None,
     }
     hydrated_classification = hydration.get("classification", {}) or {}
-    objective = objective if objective is not None else legacy_objective or hydrated_classification.get("objective")
-    structures = list(structures) if structures is not None else (
-        legacy_structures if legacy_requested else hydrated_classification.get("structures", []) or []
-    )
+    objective = objective if objective is not None else hydrated_classification.get("objective")
+    structures = list(structures) if structures is not None else hydrated_classification.get("structures", []) or []
     capabilities = list(capabilities) if capabilities is not None else hydrated_classification.get("capabilities", []) or []
     if any(explicit_fields.values()) or hydrated_classification:
         field_provenance["classification"] = "explicit" if any(explicit_fields.values()) else "project_state"
@@ -685,21 +683,28 @@ def resolve_runtime(
             state_snapshot, hydration, question, context_conflicts,
         )
 
-    plan = resolve_workflow(
+    figure_outputs = None
+    if set(selected_intents) <= {"figures", "editable_mechanism_diagram"}:
+        figure_outputs = figure_request_outputs(request or "", router.get("figure_delivery_policy", {}))
+    if figure_outputs:
+        # Keep the explicit request in diagnostics while qualifying each physical output.
+        selected_intents = list(selected_intents)
+        if "figures" not in selected_intents:
+            selected_intents.append("figures")
+        if (figure_outputs[0] == "separate" and "editable_mechanism_diagram" not in selected_intents
+                and re.search(router["figure_delivery_policy"]["editable_backend"], request or "", re.IGNORECASE)):
+            selected_intents.append("editable_mechanism_diagram")
+
+    plan = build_plan(
         selected_intents,
-        request=None,
         objective=objective,
         structures=structures,
         capabilities=capabilities,
-        primary=primary,
-        secondary=secondary,
         competition=competition,
         available_artifacts=base_available,
         preprocessing_decision=preprocessing_decision,
-        # Backend projection follows the actual resumed stage, not the request intent.
-        solver_backend=None,
         project_result_prerequisites=project_result_prerequisites,
-        figure_request=request,
+        figure_outputs=figure_outputs,
         paper_request=request,
     )
     if "figure_composition" in plan:
@@ -718,8 +723,6 @@ def resolve_runtime(
     )
     context_conflicts = _unique([*context_conflicts, *solver_conflicts])
     if solver_context is not None:
-        aliases = load_yaml(ROOT / "core/output_contract.yaml").get("solver_artifact_aliases", {})
-        plan = code_artifact_projection(plan, aliases)
         plan["solver_backend"] = solver_context
         field_provenance["solver_backend"] = solver_context["source"]
         if solver_context["selection_complete"]:
@@ -926,8 +929,6 @@ def main() -> int:
     parser.add_argument("--objective")
     parser.add_argument("--structures", nargs="*")
     parser.add_argument("--capabilities", nargs="*")
-    parser.add_argument("--primary", help="legacy compatibility label")
-    parser.add_argument("--secondary", nargs="*", default=[], help="legacy compatibility labels")
     parser.add_argument("--competition")
     parser.add_argument("--available-artifacts", nargs="*", default=None)
     parser.add_argument(
@@ -949,8 +950,6 @@ def main() -> int:
             objective=args.objective,
             structures=args.structures,
             capabilities=args.capabilities,
-            primary=args.primary,
-            secondary=args.secondary,
             competition=args.competition,
             available_artifacts=args.available_artifacts,
             preprocessing_decision=args.preprocessing_decision,

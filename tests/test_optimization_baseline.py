@@ -36,9 +36,10 @@ class MeasurementUnitTests(unittest.TestCase):
     def test_unknown_case_fields_are_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cases.yaml"
-            path.write_text("schema_version: 1\ncases:\n- id: x\n  typo: true\n", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                BASELINE.load_cases(path)
+            for field in ("typo", "primary", "secondary"):
+                path.write_text(f"schema_version: 1\ncases:\n- id: x\n  {field}: mechanism\n", encoding="utf-8")
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Unknown case fields"):
+                    BASELINE.load_cases(path)
 
     def test_duplicate_case_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -72,15 +72,3 @@ capabilities:
   requires_leakage_check: 必须检查目标泄漏、时间穿越或预处理泄漏。
   requires_calibration_check: 概率输出或风险评分必须检查校准。
   requires_identifiability_check: 参数、因果效应或潜变量需要可识别性论证。
-
-legacy_mapping:
-  mechanism: {objective: explanation, structures: [physical_mechanism]}
-  optimization: {objective: optimization, structures: []}
-  prediction: {objective: prediction, structures: [temporal]}
-  evaluation: {objective: evaluation, structures: []}
-  statistics_ml: {objective: inference, structures: [static_tabular]}
-  simulation: {objective: simulation, structures: [stochastic]}
-  spatial: {objective: inference, structures: [spatial]}
-  graph_network: {objective: optimization, structures: [network]}
-  scheduling: {objective: optimization, structures: [scheduling]}
-  game_decision: {objective: optimization, structures: [game]}

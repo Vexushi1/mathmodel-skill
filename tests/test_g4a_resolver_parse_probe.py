@@ -15,14 +15,14 @@ class G4AResolverParseProbeTests(unittest.TestCase):
     def test_duplicate_read_accounting_does_not_change_source_identity(self) -> None:
         path = PROBE.CONTRACTS[0]
         observations = [
-            ("assured", path), ("legacy", path),
+            ("assured", path), ("planner", path),
             ("assured", PROBE.CONTRACTS[1]),
         ]
         counts = PROBE.count_contract_reads(observations)
         self.assertEqual(counts["per_contract"][path], 2)
         self.assertEqual(counts["duplicate_contract_reads"], 1)
         self.assertEqual(counts["total_tracked_yaml_file_reads"], 3)
-        self.assertEqual(counts["per_role"]["legacy"][path], 1)
+        self.assertEqual(counts["per_role"]["planner"][path], 1)
 
     def test_unknown_mode_and_out_of_scope_root_fail_closed(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown measurement mode"):
@@ -47,6 +47,8 @@ class G4AResolverParseProbeTests(unittest.TestCase):
             self.assertEqual(len(signatures), 1)
             for mode in PROBE.MODES:
                 self.assertGreater(row[mode]["loads"]["total_tracked_yaml_file_reads"], 0)
+                for path in PROBE.CONTRACTS:
+                    self.assertGreater(row[mode]["loads"]["per_role"]["planner"][path], 0)
                 self.assertGreaterEqual(row[mode]["parser_calls"], 0)
                 self.assertGreaterEqual(row[mode]["safe_yaml_deep_copies"], 0)
 

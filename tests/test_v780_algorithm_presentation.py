@@ -47,9 +47,10 @@ class TestV780AlgorithmPresentation(unittest.TestCase):
 
     def test_router_uses_precise_paper_algorithm_triggers(self):
         route = self.router["routing"]["algorithm_presentation"]
+        keywords = route.get("infer_keywords", route.get("triggers", []))
         for token in ("算法流程", "伪代码", "论文算法", "算法步骤"):
-            self.assertIn(token, route["infer_keywords"])
-        self.assertNotIn("算法", route["infer_keywords"])
+            self.assertIn(token, keywords)
+        self.assertNotIn("算法", keywords)
         self.assertIn("packs/artifact/algorithm_flow.md", route["load"])
         self.assertIn("core/writing_reasoning_contract.yaml", route["load"])
         self.assertIn("modules/05_writing/latex.md", route["load"])

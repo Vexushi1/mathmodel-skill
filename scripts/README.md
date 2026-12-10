@@ -23,12 +23,12 @@ python scripts/resolve_runtime.py problem_analysis --objective explanation
 
 普通比赛按 `core/model_approval_contract.yaml` 和 `core/user_execution_contract.yaml#result_handoff` 接续。以下命令用于显式机器检查。
 
-- `resolve_runtime.py`：assured runtime 工具入口。在兼容旧 plan 字段及 `objective / structures / capabilities` 分类轴的基础上，可选读取 `--project-root` / `--question` 恢复 current project state，先检查全题项目后端策略，再按本次问题及实际恢复阶段验证 artifact hash，输出 intent provenance、ambiguity、declarative contract closure、authority fingerprint 与 `runtime_plan/assurance`；`auto` 或无状态兼容默认不写入项目选择。
+- `resolve_runtime.py`：公开路由入口，使用 `objective / structures / capabilities` 分类。传入项目时，先检查全题后端策略，再按本问及实际恢复阶段核验产物，返回当前计划、读取安排及其来源。后端未选定时使用 `auto`，由项目后端入口完成选择。
   已有项目传入 `--project-root`，定位小问时另传 `--question`。例如，从完整资源根只读解析当前问题的审题动作可用 `python scripts/resolve_runtime.py problem_analysis --project-root <项目根> --question Q1`。
   Q2 所需的 Q1 结果尚未就绪时，解析器仍可返回计划，并在 `assurance.context.dependency_diagnostics` 列出缺项；`assurance.status=pass` 表示解析完成。普通接续核对 Q2 实际需要的参数或工作簿记录：批准模型中的参数按定义、值和来源读取，求解结果按表、键、字段和单位读取。显式机器交付由 `code_delivery` 检查对应依赖。
 - `reading_plan.py`：由默认 resolver 调用，使用同一次 hydration 的原始状态快照生成带文件哈希与行范围的初始读取、条件资料和工具接口清单；读取选择服从 `core/workflow_router.yaml#reading_policy`，不改旧计划、不执行校验门、不写项目。
 - `read_stage.py`：只读消费现有 resolver 读取计划或写作阶段来源，返回指定文件的实际正文块、源身份和缺口；不裁决条件、不执行 gate、不写项目，使用边界见下节。
-- `resolve_workflow.py`：保留的无状态兼容 resolver；仍可直接解析显式 intent/classification/artifact-name 输入，但不负责 project-state hydration 或 artifact hash assurance。
+- `workflow_plan.py`：内部 `build_plan` 接收已确定的意图、分类和产物声明，按 Router 组装模块、有序门及暂停点；请求解析和项目核验由公开入口完成。
 - `validate_semantic_governance.py`：检查 Problem Contract、题面—数学—代码—输出语义闭环、Complexity Sanity Check、semantic revision、跨问 typed dependency 与 paper-fragment stale；不运行赛题代码，也不恢复数值有效性。
 - `validate_model_approval.py`：在项目级预处理或主求解代码交付前，检查 `model_challenge_status=passed`、`human_model_approval_status=approved`，并要求 approved semantic revision / structured identity 与当前 semantic revision / structured identity 完全一致；旧 approved 记录发生语义漂移后只能作为 provenance，不能继续授权新主求解。
 - `sync_project.py`：按当前 data source 和显式 delivery scope 发现产物、校验 Schema、计算分层哈希并传播 stale；不自动生成模型语义、数值结果或 `passed` 状态。显式终审回执策略激活时须先同步再终审，之后提交阶段即使传入 `--write` 也只读重验，并报告 `write_requested=true`、`write=false`，不改写被回执绑定的 `sync_report` 和框架；未激活时维持原写入行为。

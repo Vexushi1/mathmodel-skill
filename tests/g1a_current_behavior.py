@@ -13,6 +13,10 @@ import yaml
 
 REFERENCE = "514acfda7edd1b1f27ee749406a4b0d3fd418446"
 STATE_SCHEMA = "core/project_state.schema.yaml"
+RUNTIME_ASSURANCE = "core/runtime_assurance_contract.yaml"
+LEGACY_PLANNER = "scripts/resolve_workflow.py"
+CURRENT_PLANNER = "scripts/workflow_plan.py"
+RUNTIME_TRANSITION = ("2.5.0", "3.0.0")
 GROUPS = ("read_now", "conditional")
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -41,8 +45,9 @@ class VerifiedCheckout:
                 if mode in {"100644", "100755"} and kind == "blob":
                     self.blobs[path] = oid
         self.observed = {}
-        contract = yaml.load(self.source("core/runtime_assurance_contract.yaml"), Loader=LOADER)
+        contract = yaml.load(self.source(RUNTIME_ASSURANCE), Loader=LOADER)
         self.authorities = contract["authority_fingerprint"]["ordered_sources"]
+        self.runtime_version = contract.get("version")
         self.skill_version = yaml.load(self.source("core/bootstrap.yaml"), Loader=LOADER)["skill_version"]
 
     def source(self, path):
@@ -74,6 +79,31 @@ class VerifiedCheckout:
         if aggregate.hexdigest() != aggregate_sha256:
             raise ValueError("aggregate authority fingerprint differs")
         return paths
+
+
+def planner_authority_paths(before, after, reference, candidate):
+    """Replace one verified planner path without changing its ordered position."""
+    if before != reference.authorities or after != candidate.authorities:
+        raise ValueError("authority paths differ from their verified Git contracts")
+    versions = (reference.runtime_version, candidate.runtime_version)
+    if versions[0] != versions[1] and versions != RUNTIME_TRANSITION:
+        raise ValueError("planner authority migration has an unregistered runtime version")
+    if (candidate.runtime_version == RUNTIME_TRANSITION[1]
+            and (CURRENT_PLANNER not in candidate.blobs or LEGACY_PLANNER in candidate.blobs)):
+        raise ValueError("current planner Git tree must contain workflow_plan.py and omit resolve_workflow.py")
+    if before == after:
+        if versions[0] != versions[1]:
+            raise ValueError("planner authority version change requires the registered path replacement")
+        if candidate.runtime_version == RUNTIME_TRANSITION[1] and LEGACY_PLANNER in after:
+            raise ValueError("current authority fingerprint retains the retired planner")
+        return list(before)
+    expected = [CURRENT_PLANNER if path == LEGACY_PLANNER else path for path in before]
+    if (versions != RUNTIME_TRANSITION
+            or before.count(LEGACY_PLANNER) != 1 or CURRENT_PLANNER in before
+            or after.count(CURRENT_PLANNER) != 1 or LEGACY_PLANNER in after
+            or after != expected):
+        raise ValueError("planner authority migration changes version, membership or order")
+    return expected
 
 
 def yaml_identity(raw):

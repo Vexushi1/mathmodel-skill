@@ -59,7 +59,7 @@ class SelectedCarrierRuntimeTests(unittest.TestCase):
         contract = yaml.safe_load(
             (ROOT / "core/runtime_assurance_contract.yaml").read_text(encoding="utf-8")
         )
-        self.assertEqual(contract["version"], "2.5.0")
+        self.assertEqual(contract["version"], "3.0.0")
         self.assertEqual(contract["runtime_context"]["state_path"], "state/project_state.yaml")
         analysis_module = (ROOT / "modules/03_result_analysis.md").read_text(encoding="utf-8")
         self.assertIn("core/claim_consumption_contract.yaml#activation", analysis_module)

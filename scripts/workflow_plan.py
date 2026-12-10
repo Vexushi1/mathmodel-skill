@@ -1,13 +1,10 @@
-#!/usr/bin/env python3
-"""Resolve one or more user intents into an ordered HSK execution plan."""
+"""Build an ordered HSK execution plan from explicit current intents."""
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 import re
 from typing import Any, Iterable
 
-import yaml
 import safe_yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +14,6 @@ MANIFEST_PATH = ROOT / "core" / "module_manifest.yaml"
 TAXONOMY_PATH = ROOT / "core" / "task_taxonomy.yaml"
 COMPETITION_PATH = ROOT / "config" / "competition_profiles.yaml"
 EXECUTION_PATH = ROOT / "core" / "user_execution_contract.yaml"
-OUTPUT_PATH = ROOT / "core" / "output_contract.yaml"
 SCOPE_RANK = {"design": 0, "mechanism": 0.5, "code": 1, "results": 2, "figures": 3, "docx": 4, "latex": 5, "submission": 6}
 VALID_PREPROCESSING_DECISIONS = {"not_needed", "question_local", "project_level"}
 
@@ -32,15 +28,16 @@ def unique(items: Iterable[str | None]) -> list[str]:
     return list(dict.fromkeys(str(item) for item in items if item and str(item).strip()))
 
 
-def code_artifact_projection(value: Any, aliases: dict[str, str]) -> Any:
-    """Project exact artifact tokens, never paths or free-text implementation names."""
-    if isinstance(value, str):
-        return aliases.get(value, value)
-    if isinstance(value, list):
-        return [code_artifact_projection(item, aliases) for item in value]
-    if isinstance(value, dict):
-        return {key: code_artifact_projection(item, aliases) for key, item in value.items()}
-    return value
+def validate_artifact_roles(artifacts: Iterable[str] | None) -> tuple[str, ...] | None:
+    """Keep an omitted artifact set distinct from an explicitly empty one."""
+    if artifacts is None:
+        return None
+    values = tuple(artifacts)
+    for artifact in values:
+        if artifact in {"python_code", "stage_python_code"}:
+            current = "primary_code" if artifact == "python_code" else "stage_code"
+            raise ValueError(f"retired artifact role {artifact}; use {current}")
+    return values
 
 
 def add_solver_resources(plan: dict[str, Any], backends: Iterable[str]) -> None:
@@ -169,7 +166,7 @@ def available_competition_pack(token: str | None, profiles: dict[str, Any]) -> t
 
 
 def matched_inference_keywords(request: str, router: dict[str, Any]) -> dict[str, list[str]]:
-    """Apply the router's bounded paper-carrier rule before either resolver scores."""
+    """Apply the router's bounded paper-carrier rule before runtime scoring."""
     text, workflow = workflow_request_scope(request.strip().lower(), router)
     text = re.sub(r"(python|matlab)\s+(?=绘图)", r"\1 ", text)
     if not text:
@@ -337,40 +334,6 @@ def figure_delivery_plan(composition, router, manifest, preprocessing_decision):
         })
     return {"layout": layout, "deliveries": deliveries, "gate_execution": "not_assessed_by_router",
             "completion": "each_requested_output_requires_its_own_applicable_evidence_and_checks"}
-
-
-def infer_intents(request: str, router: dict[str, Any]) -> list[str]:
-    matches: list[tuple[int, str]] = []
-    for name, keywords in matched_inference_keywords(request, router).items():
-        score = len(keywords)
-        if score:
-            matches.append((score, name))
-    if not matches:
-        return []
-    selected = [name for _, name in sorted(matches, key=lambda item: (-item[0], item[1]))]
-    if "full_workflow" in selected:
-        return ["full_workflow"]
-    return unique(selected)
-
-
-def legacy_to_axes(
-    primary: str | None,
-    secondary: Iterable[str],
-    taxonomy: dict[str, Any],
-) -> tuple[str | None, list[str], list[str]]:
-    labels = unique(([primary] if primary else []) + list(secondary))
-    mapping = taxonomy.get("legacy_mapping", {})
-    objective: str | None = None
-    structures: list[str] = []
-    packs: list[str] = []
-    for label in labels:
-        if label not in mapping:
-            raise ValueError(f"unknown legacy task label: {label}")
-        item = mapping[label]
-        objective = objective or item.get("objective")
-        structures.extend(item.get("structures", []))
-        packs.append(label)
-    return objective, unique(structures), unique(packs)
 
 
 def axes_to_packs(
@@ -565,6 +528,22 @@ def remove_named_modules(paths: Iterable[str], manifest: dict[str, Any], names: 
     return [item for item in paths if item not in blocked]
 
 
+def route_pre_delivery_gates(route: dict[str, Any], router: dict[str, Any]) -> list[str]:
+    """Use an explicit gate list, or the shared default for code delivery."""
+    if "pre_delivery_gates" in route:
+        value = route["pre_delivery_gates"]
+        source = "pre_delivery_gates"
+    elif route.get("delivery_scope") == "code":
+        contract = router.get("execution_contract")
+        value = contract.get("code_delivery_gates") if isinstance(contract, dict) else None
+        source = "execution_contract.code_delivery_gates"
+    else:
+        return []
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+        raise ValueError(f"{source} must be a list of nonempty gate names")
+    return list(value)
+
+
 def runtime_segment(name: str, router: dict[str, Any]) -> dict[str, Any]:
     segment = dict((router.get("runtime_segments", {}) or {}).get(name, {}) or {})
     if not segment:
@@ -577,6 +556,11 @@ def runtime_segment(name: str, router: dict[str, Any]) -> dict[str, Any]:
         for key in ("terminal_outputs", "pre_delivery_gates", "delivery_scope", "formal_delivery", "pause_for_user_execution"):
             if key not in segment and key in route:
                 segment[key] = route[key]
+    if name == "preprocessing" or "preprocessing_decision" in segment:
+        decision = segment.get("preprocessing_decision")
+        if not isinstance(decision, str) or decision != "project_level":
+            raise ValueError(f"runtime_segments.{name}.preprocessing_decision must be project_level")
+    segment["pre_delivery_gates"] = route_pre_delivery_gates(segment, router)
     return segment
 
 
@@ -645,7 +629,7 @@ def apply_preprocessing_boundary(
     stage_path = module_path(manifest, str(segment["stage_module"]))
     if decision in {"not_needed", "question_local"}:
         return [item for item in paths if item != stage_path], outputs, scopes, gates, formal_delivery, pause
-    if decision != "project_level" or "preprocessing" not in route_boundary_roles(intents, router):
+    if decision != segment["preprocessing_decision"] or "preprocessing" not in route_boundary_roles(intents, router):
         return paths, outputs, scopes, gates, formal_delivery, pause
     if artifact_condition_met(available, segment.get("satisfied_when")):
         return [item for item in paths if item != stage_path], outputs, scopes, gates, formal_delivery, pause
@@ -719,34 +703,32 @@ def apply_user_execution_boundary(
     return paths, outputs, scopes, gates, formal_delivery, pause
 
 
-def resolve_workflow(
-    intents: str | Iterable[str] | None = None,
+def build_plan(
+    intents: str | Iterable[str],
     *,
-    request: str | None = None,
     objective: str | None = None,
     structures: Iterable[str] = (),
     capabilities: Iterable[str] = (),
-    primary: str | None = None,
-    secondary: Iterable[str] = (),
     competition: str | None = None,
     available_artifacts: Iterable[str] | None = None,
     preprocessing_decision: str | None = None,
-    solver_backend: str | None = None,
     project_result_prerequisites: tuple[str, ...] = (),
-    figure_request: str | None = None,
+    figure_outputs: tuple[str, list[tuple[str, str, str | None]]] | None = None,
     paper_request: str | None = None,
     router_path: Path = ROUTER_PATH,
     manifest_path: Path = MANIFEST_PATH,
     taxonomy_path: Path = TAXONOMY_PATH,
     competition_path: Path = COMPETITION_PATH,
 ) -> dict[str, Any]:
+    if intents is None:
+        raise ValueError("intents must be explicit and nonempty")
+    resolved_intents = unique([intents] if isinstance(intents, str) else intents)
+    if not resolved_intents:
+        raise ValueError("intents must be explicit and nonempty")
+    available_artifacts = validate_artifact_roles(available_artifacts)
     bootstrap = load_yaml(BOOTSTRAP_PATH)
     router = load_yaml(router_path)
     manifest = load_yaml(manifest_path)
-    backend_contract = load_yaml(EXECUTION_PATH).get("solver_backends", {})
-    if solver_backend is not None and solver_backend not in backend_contract.get("request_values", []):
-        raise ValueError(f"unknown solver backend: {solver_backend}")
-    code_aliases = load_yaml(OUTPUT_PATH).get("solver_artifact_aliases", {})
     workflow_order = list((router.get("execution_contract", {}) or {}).get("workflow_order", []))
     if not workflow_order:
         raise ValueError("router execution_contract.workflow_order is required")
@@ -758,26 +740,6 @@ def resolve_workflow(
             taxonomy = load_yaml(taxonomy_path)
         return taxonomy
 
-    explicit_intents = [intents] if isinstance(intents, str) else list(intents or [])
-    inferred_intents = infer_intents(request or "", router)
-    paper_routes = set((router.get("paper_carrier_disambiguation", {}) or {}).get("explicit_keywords", {}))
-    if paper_routes.intersection(explicit_intents):
-        inferred_intents = [name for name in inferred_intents
-                            if name not in paper_routes or name in explicit_intents]
-    resolved_intents = unique(explicit_intents + inferred_intents)
-    if review_only_request(request or "", router) and set(explicit_intents) - {"review"}:
-        raise ValueError("explicit intent conflicts with review-only request; resolve review without write actions")
-    if not resolved_intents:
-        raise ValueError("no workflow intent resolved; pass an intent or --request")
-    figure_text = figure_request or request or ""
-    figure_outputs = None
-    if set(resolved_intents) <= {"figures", "editable_mechanism_diagram"}:
-        figure_outputs = figure_request_outputs(figure_text, router.get("figure_delivery_policy", {}))
-    if figure_outputs and "figures" not in resolved_intents:
-        resolved_intents.append("figures")
-    if (figure_outputs and figure_outputs[0] == "separate" and "editable_mechanism_diagram" not in resolved_intents
-            and re.search(router["figure_delivery_policy"]["editable_backend"], figure_text, re.IGNORECASE)):
-        resolved_intents.append("editable_mechanism_diagram")
     unknown_intents = [name for name in resolved_intents if name not in router.get("routing", {})]
     if unknown_intents:
         valid = ", ".join(sorted(router.get("routing", {})))
@@ -785,15 +747,12 @@ def resolve_workflow(
     if preprocessing_decision is not None and preprocessing_decision not in VALID_PREPROCESSING_DECISIONS:
         raise ValueError(f"unknown preprocessing decision: {preprocessing_decision}")
 
-    secondary_list = list(secondary)
     structure_inputs = list(structures)
     capability_inputs = list(capabilities)
-    classification_requested = bool(primary or secondary_list or objective or structure_inputs or capability_inputs)
+    classification_requested = bool(objective or structure_inputs or capability_inputs)
     if classification_requested:
         taxonomy_data = get_taxonomy()
-        legacy_objective, legacy_structures, legacy_packs = legacy_to_axes(primary, secondary_list, taxonomy_data)
-        objective = objective or legacy_objective
-        structures = unique([*legacy_structures, *structure_inputs])
+        structures = unique(structure_inputs)
         max_structures = int(taxonomy_data.get("classification_contract", {}).get("structures_max_items", 3))
         if len(structures) > max_structures:
             raise ValueError(f"at most {max_structures} structures are allowed")
@@ -802,7 +761,7 @@ def resolve_workflow(
         unknown_capabilities = sorted(set(capability_list) - allowed_capabilities)
         if unknown_capabilities:
             raise ValueError(f"unknown capabilities: {unknown_capabilities}")
-        task_packs = unique([*legacy_packs, *axes_to_packs(objective, structures, taxonomy_data)])
+        task_packs = axes_to_packs(objective, structures, taxonomy_data)
         task_pack_budget = classification_task_pack_budget(router)
         if len(task_packs) > task_pack_budget:
             raise ValueError(
@@ -814,7 +773,7 @@ def resolve_workflow(
         capability_list = []
         task_packs = []
 
-    available_set = {code_aliases.get(item, item) for item in (available_artifacts or ())}
+    available_set = set(available_artifacts or ())
     if "accepted_preprocessing_workbook" in available_set:
         available_set.add("preprocessing_workbook")
     paths: list[str] = ["core/bootstrap.yaml"]
@@ -833,7 +792,7 @@ def resolve_workflow(
         formal_delivery = formal_delivery or bool(route.get("formal_delivery"))
         if route.get("delivery_scope"):
             route_scopes.append(route["delivery_scope"])
-        explicit_gates.extend(route.get("pre_delivery_gates", []))
+        explicit_gates.extend(route_pre_delivery_gates(route, router))
         pause_for_user_execution = pause_for_user_execution or bool(route.get("pause_for_user_execution"))
         if route.get("load_competition_pack"):
             pack, fallback = available_competition_pack(competition, load_yaml(competition_path))
@@ -888,10 +847,11 @@ def resolve_workflow(
             manifest,
             workflow_order,
         )
+        preprocessing = runtime_segment("preprocessing", router)
         preprocessing_pause = (
-            preprocessing_decision == "project_level"
-            and "modules/03_data_preprocessing.md" in paths
-            and not {"accepted_preprocessing_workbook", "preprocessing_workbook"}.intersection(available_set)
+            preprocessing_decision == preprocessing["preprocessing_decision"]
+            and module_path(manifest, str(preprocessing["stage_module"])) in paths
+            and not artifact_condition_met(available_set, preprocessing.get("satisfied_when"))
         )
         if not preprocessing_pause:
             paths, module_terminal_outputs, route_scopes, explicit_gates, formal_delivery, pause_for_user_execution = apply_user_execution_boundary(
@@ -965,7 +925,6 @@ def resolve_workflow(
         "classification": {
             "objective": objective,
             "structures": structures,
-            "legacy_task_packs": task_packs,
             "capabilities": capability_list,
         },
         "competition": competition,
@@ -992,7 +951,7 @@ def resolve_workflow(
         profiles = load_yaml(competition_path)
         supported = profiles.get("default_latex_template", {}).get("supported_intents", [])
         explicit = router["paper_carrier_disambiguation"]["explicit_keywords"]
-        carrier_request = (paper_request or request or "").casefold()
+        carrier_request = (paper_request or "").casefold()
         word_only = any(re.search(r"(?<![a-z0-9_])" + re.escape(token.casefold()) + r"(?![a-z0-9_])", carrier_request)
                         for token in explicit["docx"]) and not any(token.casefold() in carrier_request for token in explicit["latex"])
         if set(supported).intersection(resolved_intents) and not (word_only and "latex" not in resolved_intents):
@@ -1001,55 +960,4 @@ def resolve_workflow(
         plan["figure_composition"] = composition
     if resource_fallbacks:
         plan["resource_fallbacks"] = resource_fallbacks
-    if solver_backend is None:
-        return code_artifact_projection(plan, {value: key for key, value in code_aliases.items()})
-    plan["solver_backend"] = {
-        "request": solver_backend,
-        "resolved": solver_backend if solver_backend in backend_contract.get("resolved_values", []) else None,
-        "source": "explicit",
-        "environment_verified": False,
-    }
-    if solver_backend == "auto":
-        if any(module in module_paths for module in ("modules/03_solve_validate.md", "modules/03_result_analysis.md")):
-            plan["missing_prerequisites"] = unique([*plan["missing_prerequisites"], "solver_backend_selection"])
-    else:
-        add_solver_resources(plan, [solver_backend])
     return plan
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("intents", nargs="*")
-    parser.add_argument("--request")
-    parser.add_argument("--objective")
-    parser.add_argument("--structures", nargs="*", default=[])
-    parser.add_argument("--capabilities", nargs="*", default=[])
-    parser.add_argument("--primary", help="legacy compatibility label")
-    parser.add_argument("--secondary", nargs="*", default=[], help="legacy compatibility labels")
-    parser.add_argument("--competition")
-    parser.add_argument("--available-artifacts", nargs="*", default=None)
-    parser.add_argument("--preprocessing-decision", choices=sorted(VALID_PREPROCESSING_DECISIONS))
-    parser.add_argument("--solver-backend", choices=["auto", "python", "matlab"])
-    args = parser.parse_args()
-    try:
-        plan = resolve_workflow(
-            args.intents,
-            request=args.request,
-            objective=args.objective,
-            structures=args.structures,
-            capabilities=args.capabilities,
-            primary=args.primary,
-            secondary=args.secondary,
-            competition=args.competition,
-            available_artifacts=args.available_artifacts,
-            preprocessing_decision=args.preprocessing_decision,
-            solver_backend=args.solver_backend,
-        )
-    except (ValueError, FileNotFoundError) as exc:
-        raise SystemExit(str(exc)) from exc
-    print(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

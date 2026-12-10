@@ -11,7 +11,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from resolve_runtime import resolve_runtime
-from resolve_workflow import resolve_workflow
+from workflow_plan import build_plan
 
 AUTHORITY = "core/literature_research_contract.yaml"
 PACK = "packs/artifact/literature_research.md"
@@ -51,7 +51,7 @@ class LiteratureModelIntakeTests(unittest.TestCase):
                 self.assertNotIn("modules/03_solve_validate.md", p["modules"])
 
     def test_already_locked_code_route_keeps_original_code_gate_without_search(self):
-        p = resolve_workflow("code_and_solution", available_artifacts=["locked_model_spec"])
+        p = build_plan("code_and_solution", available_artifacts=["locked_model_spec"])
         self.assertNotIn(AUTHORITY, p["load_order"])
         self.assertNotIn(PACK, p["load_order"])
         self.assertEqual(p["pause_state"], "awaiting_user_execution")
@@ -68,7 +68,7 @@ class LiteratureModelIntakeTests(unittest.TestCase):
 
     def test_model_selection_and_advanced_method_load_literature_even_when_approved(self):
         for intent in ("model_selection", "advanced_method"):
-            p = resolve_workflow(intent, available_artifacts=["locked_model_spec"])
+            p = build_plan(intent, available_artifacts=["locked_model_spec"])
             self.assertIn(AUTHORITY, p["load_order"])
             self.assertIn(PACK, p["load_order"])
             self.assertEqual(p["delivery_scope"], "design")

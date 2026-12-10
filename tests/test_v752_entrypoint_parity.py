@@ -125,7 +125,7 @@ class EntrypointParityTests(unittest.TestCase):
         self.assertEqual((ROOT / "scripts/README.md").read_text(encoding="utf-8").splitlines()[0], "# Scripts")
         legacy = (ROOT / "legacy/README.md").read_text(encoding="utf-8")
         self.assertIn("不属于当前默认运行链路", legacy)
-        resolver = (ROOT / "scripts/resolve_workflow.py").read_text(encoding="utf-8")
+        resolver = (ROOT / "scripts/workflow_plan.py").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"HSK v\d+\.\d+\.\d+ execution plan", resolver))
 
     def test_one_shot_v752_migration_files_are_absent(self):

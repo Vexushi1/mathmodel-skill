@@ -68,7 +68,7 @@ class TestV700TwoStageQuestionFolder(unittest.TestCase):
     def test_nested_plugin_paths_resolve(self):
         skill_dir = ROOT / "skills/mathmodel-skill"
         self.assertTrue((skill_dir / "../../core/bootstrap.yaml").resolve().is_file())
-        self.assertTrue((skill_dir / "../../scripts/resolve_workflow.py").resolve().is_file())
+        self.assertTrue((skill_dir / "../../scripts/resolve_runtime.py").resolve().is_file())
 
 
 if __name__ == "__main__":

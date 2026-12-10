@@ -380,7 +380,7 @@ excluded:
   - scripts/reading_plan.py
   - scripts/render_paper.py
   - scripts/resolve_runtime.py
-  - scripts/resolve_workflow.py
+  - scripts/workflow_plan.py
   - scripts/review_receipt_consumption.py
   - scripts/review_receipts.py
   - scripts/rule_corpus.py

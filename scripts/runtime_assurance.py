@@ -28,7 +28,7 @@ from execution_protocol import current_project
 import stage_code as STAGE_CODE
 import state_transitions as STATE_TRANSITIONS
 from project_transaction import JOURNAL_RELATIVE_PATH, STATE_RELATIVE_PATH, ProjectTransactionError, state_generation
-from resolve_workflow import matched_inference_keywords, workflow_request_scope
+from workflow_plan import matched_inference_keywords, workflow_request_scope
 
 FRAMEWORK_RELATIVE_PATH = "模型论文框架.md"
 QUALIFIED_ARTIFACT_ALIASES = {

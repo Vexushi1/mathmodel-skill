@@ -90,8 +90,9 @@ class TestV713FigureEnhancement(unittest.TestCase):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("Resolve representative assured workflow", ci)
         self.assertIn("python scripts/resolve_runtime.py full_solution", ci)
-        self.assertIn("Legacy resolver compatibility smoke", ci)
-        self.assertIn("python scripts/resolve_workflow.py problem_analysis", ci)
+        self.assertIn("Resolve explicit problem audit", ci)
+        self.assertIn("python scripts/resolve_runtime.py problem_analysis --objective explanation", ci)
+        self.assertNotIn("scripts/resolve_workflow.py", ci)
 
 
 if __name__ == "__main__":

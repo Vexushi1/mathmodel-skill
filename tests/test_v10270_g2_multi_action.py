@@ -1,4 +1,4 @@
-"""G2 bounded Assured multi-action route fix; legacy and Gate semantics remain unchanged."""
+"""Bounded independent actions preserve current route and gate semantics."""
 from __future__ import annotations
 
 import sys
@@ -10,7 +10,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from resolve_runtime import resolve_runtime
-from resolve_workflow import resolve_workflow
 from runtime_assurance import _bounded_independent_action_intents, resolve_intent_assurance
 
 ROUTER = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
@@ -92,11 +91,11 @@ class G2BoundedMultiActionTests(unittest.TestCase):
                 self.assertNotEqual(set(selected), {"validation", "latex"})
                 self.assertNotIn("two separately expressed", diagnostic["selection_reason"])
 
-    def test_historical_word_latex_carrier_contract_and_read_only_review(self):
+    def test_word_latex_specificity_and_read_only_review(self):
         request = "用 Word 和 LaTeX 写论文草稿"
         self.assertEqual(resolve_runtime(request=request, competition="CUMCM")["intents"], ["latex"])
-        self.assertEqual(set(resolve_workflow(request=request, competition="CUMCM")["intents"]),
-                         {"docx", "latex"})
+        self.assertEqual(resolve_runtime(["docx", "latex"], request=request, competition="CUMCM")["intents"],
+                         ["docx", "latex"])
         for review in (
             "只审查 LaTeX 论文，不修改",
             "审稿 Word 论文，只给修改建议，不修改文件",
@@ -120,11 +119,11 @@ class G2BoundedMultiActionTests(unittest.TestCase):
                 self.assertFalse({"docx", "latex"}.issubset(set(raw)))
 
     def test_unrelated_single_action_remains_unmodified(self):
-        for request in ("Python绘图", "MATLAB绘图", "请写论文草稿", "开始求解"):
+        for request, intent in (("Python绘图", "figures"), ("MATLAB绘图", "figures"),
+                                ("请写论文草稿", "latex"), ("开始求解", "code_and_solution")):
             with self.subTest(request=request):
-                base = resolve_workflow(request=request, competition="CUMCM")
                 current = resolve_runtime(request=request, competition="CUMCM")
-                self.assertEqual(current["intents"], base["intents"])
+                self.assertEqual(current["intents"], [intent])
 
 
 if __name__ == "__main__":

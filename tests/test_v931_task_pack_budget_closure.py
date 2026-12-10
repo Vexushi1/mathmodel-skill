@@ -18,7 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 def load_resolver():
     spec = importlib.util.spec_from_file_location(
-        "resolve_workflow_v931_budget", SCRIPTS / "resolve_workflow.py"
+        "workflow_plan_v931_budget", SCRIPTS / "workflow_plan.py"
     )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -69,7 +69,7 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
         self.assertEqual(maximum, 4)
 
     def test_valid_objective_plus_three_structures_resolves_all_four_unique_packs(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "model_selection",
             objective="optimization",
             structures=["spatial", "network", "stochastic"],
@@ -85,6 +85,9 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
             self.assertIn(path, plan["packs"])
         positions = [plan["packs"].index(path) for path in expected]
         self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("legacy_task_packs", plan["classification"])
+        self.assertEqual(plan["classification"]["objective"], "optimization")
+        self.assertEqual(plan["classification"]["structures"], ["spatial", "network", "stochastic"])
 
         self.assertIn("modules/02_model_design.md", plan["modules"])
         self.assertTrue(plan["pause_for_model_approval"])
@@ -115,7 +118,7 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
         self.assertEqual(plan["pause_state"], "awaiting_model_approval")
 
     def test_duplicate_pack_mappings_are_deduplicated_before_budget_check(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "model_selection",
             objective="simulation",
             structures=["stochastic", "spatial", "network"],
@@ -159,7 +162,7 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
 
     def test_structure_count_above_taxonomy_limit_still_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "at most 3 structures are allowed"):
-            self.resolver.resolve_workflow(
+            self.resolver.build_plan(
                 "model_selection",
                 objective="optimization",
                 structures=["spatial", "network", "stochastic", "scheduling"],

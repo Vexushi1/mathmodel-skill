@@ -69,15 +69,34 @@ class TestA7EntryConsistency(unittest.TestCase):
             plan = self.run_plan(Path(tmp), competition="MCM")
             self.assertTrue(any("competition" in value for value in plan["assurance"]["context"]["conflicts"]))
 
-    def test_legacy_labels_are_compared_after_mapping_and_keep_capabilities(self):
+    def test_explicit_current_axes_are_compared_and_keep_capabilities(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plan = self.run_plan(Path(tmp), primary="prediction")
-            equivalent = self.run_plan(Path(tmp), primary="optimization", secondary=["prediction", "simulation"])
+            plan = self.run_plan(Path(tmp), objective="prediction", structures=["temporal"])
+            equivalent = self.run_plan(Path(tmp), objective="optimization", structures=["temporal", "stochastic"])
         self.assertEqual(plan["classification"]["objective"], "prediction")
         self.assertEqual(plan["classification"]["structures"], ["temporal"])
         self.assertEqual(len(plan["classification"]["capabilities"]), 2)
         self.assertTrue(plan["assurance"]["context"]["conflicts"])
         self.assertEqual(equivalent["assurance"]["context"]["conflicts"], [])
+
+    def test_retired_classification_api_parameters_are_rejected_even_when_empty(self):
+        for field, value in (("primary", None), ("primary", "mechanism"),
+                             ("secondary", []), ("secondary", ["prediction"])):
+            with self.subTest(field=field, value=value):
+                with self.assertRaisesRegex(TypeError, field):
+                    runtime.resolve_runtime("problem_analysis", **{field: value})
+
+    def test_retired_classification_cli_flags_are_rejected(self):
+        for arguments in (("--primary", "mechanism"), ("--secondary", "prediction"), ("--secondary",)):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts/resolve_runtime.py"), "problem_analysis", *arguments],
+                    cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unrecognized arguments", result.stderr)
+                self.assertIn(arguments[0], result.stderr)
+                self.assertEqual(result.stdout.strip(), "")
 
     def test_generators_are_consumed_once(self):
         plan = runtime.resolve_runtime("problem_analysis",
