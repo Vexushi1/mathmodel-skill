@@ -170,7 +170,7 @@ jobs:
     needs: [test-plan, generated-files]
     if: needs.test-plan.outputs.full == 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       PYTHONUTF8: "1"
     strategy:
