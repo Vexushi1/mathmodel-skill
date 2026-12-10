@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import sync_project
 from submission_requirements import reproducibility_requirements
 from validate_model_paper_framework import _implementation_anchor_issues
+from tests.test_model_code_conformance import bytes_in
 from tests.test_sync_project import framework_text, write_solution, write_state
 from tests.test_solver_backend_downstream_identity import package_fixture, project_fixture
 
@@ -114,19 +115,30 @@ class RetiredArtifactIsolationTests(unittest.TestCase):
     def test_legacy_policy_conflict_does_not_write_or_promote_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            state = _fixture(root)
+            state = _fixture(root, delivered=True)
+            required, issues = reproducibility_requirements(root, state)
+            self.assertEqual(issues, [])
+            retired = {
+                "问题一求解/q1_solver.m", "问题一求解/q1_analysis.m",
+                "问题一求解/问题一结果深化分析.py", "问题一求解/问题一结果深化分析.xlsx",
+            }
+            self.assertTrue(retired.isdisjoint(required), required)
             state["subproblems"]["Q1"]["solver_execution"] = {
                 "primary": {"backend": "matlab", "selection_reason": "retired v9 choice"},
             }
             _save(root, state)
             before = (root / "state/project_state.yaml").read_bytes()
+            before_files = bytes_in(root)
             report = sync_project.synchronize(root, write=True)
             self.assertEqual(report["status"], "failed")
             self.assertFalse(report["write_performed"])
+            self.assertTrue(any("项目数值后端" in issue for issue in report["issues"]), report)
             self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
             self.assertFalse((root / "sync_report.yaml").exists())
-            _, issues = reproducibility_requirements(root, state)
-            self.assertTrue(any("项目数值后端" in issue for issue in issues))
+            required, issues = reproducibility_requirements(root, state)
+            self.assertTrue(any("项目数值后端" in issue for issue in issues), issues)
+            self.assertTrue(retired.isdisjoint(required), required)
+            self.assertEqual(bytes_in(root), before_files)
 
     def test_registered_workbook_needs_standard_path_and_validated_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:

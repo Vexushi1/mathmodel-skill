@@ -21,6 +21,7 @@ from tests.test_audit_package_completeness import (
     PACK, VALIDATOR, archive, compile_fixture, complete_project, profile, save_state,
 )
 import project_transaction
+import review_receipt_consumption
 import submission_requirements
 from claim_consumption import formal_paper_gate
 
@@ -316,8 +317,14 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)
+            model = yaml.safe_load((ROOT / "core/model_approval_contract.yaml").read_bytes())
+            requirement = {
+                "gate": "model_challenge", "questions": ["Q1"], "object_ids": ["Q1:model"],
+                "roles": [{"role": role, "check_ids": model["model_challenge"][pass_name]["must_check"]}
+                          for role, pass_name in review_receipt_consumption.MODEL_ROLES.items()],
+            }
             state["review_receipt_policy"] = {"protocol_version": "1.0.0", "mode": "enforce_scoped",
-                                              "requirements": []}
+                                              "requirements": [requirement]}
             save_state(root, state)
             compile_fixture(root, state)
             package = archive(root)

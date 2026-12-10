@@ -11,6 +11,7 @@ from unittest.mock import patch
 import yaml
 
 from tests.current_paper_fixture import attest_current_paper, prepare_current_paper
+from tests.current_package_fixture import complete_project
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -340,16 +341,8 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
 
     def test_official_package_positive_path_uses_verified_exact_allowlist(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            final = root / "final_latex"
-            final.mkdir()
-            pdf = final / "main.pdf"
-            pdf.write_bytes(b"official-pdf")
-            state_dir = root / "state"
-            state_dir.mkdir()
-            (state_dir / "project_state.yaml").write_text(
-                yaml.safe_dump({"artifacts": {"compiled_pdf": "final_latex/main.pdf"}}), encoding="utf-8"
-            )
+            root = Path(temp).resolve()
+            complete_project(root, questions=1)
             profiles_path = root / "competition_profiles.yaml"
             profiles_path.write_text(
                 yaml.safe_dump(
@@ -376,6 +369,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 self.package_validator, "COMPETITION_PROFILES", profiles_path
             ):
                 files, metadata = self.pack.official_files(root, "DEMO")
+                self.assertEqual(files, [root / "final_latex/main.pdf"])
                 manifest = self.pack.build_manifest(root, files, kind="official", metadata=metadata)
                 with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
                     for path in files:
@@ -383,6 +377,9 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                     archive.writestr("submission_manifest.yaml", yaml.safe_dump(manifest, allow_unicode=True))
                 report = self.package_validator.validate_package(root, package, competition="DEMO")
             self.assertEqual(report["status"], "passed", report)
+            with zipfile.ZipFile(package) as archive:
+                self.assertEqual(set(archive.namelist()),
+                                 {"final_latex/main.pdf", "submission_manifest.yaml"})
 
     def test_declared_package_path_refuses_ambiguous_zip_selection(self):
         with tempfile.TemporaryDirectory() as temp:

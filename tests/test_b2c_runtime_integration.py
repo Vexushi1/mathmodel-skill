@@ -598,8 +598,9 @@ class SelectedPolicyStructuredSyncTests(unittest.TestCase):
             "recorder": "other.fls",
             "log": "other.log",
         }), encoding="utf-8")
-        _, issues = bound_compile_files(self.root, self.state)
-        self.assertTrue(any("选定B2 paper_source" in issue for issue in issues), issues)
+        files, issues = bound_compile_files(self.root, self.state)
+        self.assertEqual(files, set())
+        self.assertIn("无法保留当前编译证明: compile_report.main与选定paper_source不一致", issues)
 
     def test_selected_entrypoint_fixes_pdf_identity_despite_conflicting_artifact(self):
         self.state.setdefault("artifacts", {})["compiled_pdf"] = "final_latex/other.pdf"

@@ -234,8 +234,10 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 (final / ("main" + suffix)).write_bytes(b"old target evidence")
             profile = render.load_profiles()["cumcm"]
             before = tree_bytes(outer)
+            with self.assertRaisesRegex(SystemExit, "evidence_format=2.0.0"):
+                render.resolve_main(final, str(main))
+            self.assertEqual(tree_bytes(outer), before)
             operations = (
-                lambda: render.resolve_main(final, str(main)),
                 lambda: render.compile_project(final, main, profile, None, None, None),
                 lambda: render.create_audit_attestation(final, main, template_smoke=False),
                 lambda: delivery.write_compile_report(project=final, main=main, profile="cumcm",

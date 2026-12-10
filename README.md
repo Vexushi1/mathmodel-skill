@@ -54,7 +54,7 @@ v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 L
 
 `python scripts/model_code_conformance.py <项目根> --question Q1 --stage primary` 只读核对当前批准SIB、阶段源码bundle和`implementation_conformance`覆盖声明。`--inventory`只列当前可定位对象与源码锚点，不自动生成已验证映射。范围、状态与限制见`core/model_code_conformance_contract.yaml`；使用说明见`templates/model/formula_code_closure.md`。
 
-`structure_verified`只表示记录/身份/静态引用闭合，不证明约束实际启用、数学等价或数值正确。没有记录为`not_assessed`；未支持结构为`needs_review`；旧记录、冲突或残缺声明阻断本次结构核验。A1 独立入口仍只读；A2 仅对显式启用阶段在现有交付/回执链中消费该结果，未启用项目不增加强制门。B1提供独立只读主张证据核验；B2审计入口仍只读，显式失效与结构化否证回退仅由原项目同步器处理，不改变普通路由门禁。1.3.0/1.4.0 保留模块化 LaTeX Figure 机器门；显式 1.5.0 可选择静态单文件/模块化 LaTeX 或有界 DOCX OOXML，并核对同一 B1、片段、来源、当前批准图片及字面图注。机器通过后图注整体语义、视觉充分性和人工语义覆盖仍为 `not_assessed`。
+`structure_verified` 表示当前批准、源码和覆盖声明的静态对应，数值结果由实际工作簿验收。A2 在已选择的阶段消费结构检查。B1 核对已登记主张的来源；B2 按选定 LaTeX 或 DOCX 核对正文、表格、图注和当前批准图片，失效与退回由项目同步器处理。论文语义和实际成图由审查者复核。
 
 ## 唯一 Authority 导航
 

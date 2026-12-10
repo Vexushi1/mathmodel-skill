@@ -13,7 +13,9 @@ from pathlib import Path
 import yaml
 import openpyxl
 
-from current_reading_behavior import VerifiedCheckout, compare, compare_case, release_differences
+from current_reading_behavior import (
+    VerifiedCheckout, authority_differences, compare, compare_case, release_differences,
+)
 from reading_plan_observer import worker
 from shared_template_expectations import (
     CHART, RESULT_QA, CURRENT_FALLBACK_TRIGGERS, FIGURE, MATLAB_README, MECHANISM_REVIEW, PRIOR_FALLBACK_TRIGGERS,
@@ -23,6 +25,65 @@ from shared_template_expectations import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class AuthorityVersionTransitionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temporary = tempfile.TemporaryDirectory(prefix="p2-authority-versions-")
+        cls.addClassCleanup(temporary.cleanup)
+        cls.checkouts = {}
+        for version in ("1.8.0", "2.0.0", "9.0.0"):
+            root = Path(temporary.name) / version
+            (root / "core").mkdir(parents=True)
+            sources = {
+                "bootstrap.yaml": {"skill_version": "fixture"},
+                "runtime_assurance_contract.yaml": {"authority_fingerprint": {"ordered_sources": []}},
+                "project_state.schema.yaml": {"version": "8.17.0"},
+                "claim_consumption_contract.yaml": {"version": version},
+            }
+            for name, payload in sources.items():
+                (root / "core" / name).write_text(yaml.safe_dump(payload), encoding="utf-8", newline="\n")
+            git = ["git", "-C", str(root), "-c", "core.autocrlf=false",
+                   "-c", "user.name=Test", "-c", "user.email=test@example.org"]
+            subprocess.check_output([*git, "init", "--quiet"])
+            subprocess.check_output([*git, "add", "core"])
+            subprocess.check_output([*git, "commit", "--quiet", "-m", "Freeze authority version fixture"])
+            pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            cls.checkouts[version] = VerifiedCheckout(root, pin)
+
+    @staticmethod
+    def versions(claim_version):
+        return {"skill": "fixture", "project_state": "8.17.0", "claim_consumption": claim_version,
+                "state_transition": "1.7.0"}
+
+    def test_only_the_approved_claim_transition_is_removed(self):
+        for before, after in (("1.8.0", "2.0.0"), ("2.0.0", "2.0.0")):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(authority_differences(self.versions(before), self.versions(after),
+                    self.checkouts[before], self.checkouts[after]), [])
+        for before, after in (("1.8.0", "9.0.0"), ("9.0.0", "2.0.0"), ("2.0.0", "1.8.0")):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(authority_differences(self.versions(before), self.versions(after),
+                    self.checkouts[before], self.checkouts[after]), ["claim_consumption"])
+        changed = self.versions("2.0.0")
+        changed["state_transition"] = "2.0.0"
+        self.assertEqual(authority_differences(self.versions("1.8.0"), changed,
+            self.checkouts["1.8.0"], self.checkouts["2.0.0"]), ["state_transition"])
+
+    def test_observed_claim_versions_must_match_both_git_authorities(self):
+        for old, new in (("2.0.0", "2.0.0"), ("1.8.0", "1.8.0"), ("9.0.0", "9.0.0"),
+                         (None, "2.0.0"), ("1.8.0", None)):
+            with self.subTest(old=old, new=new):
+                before, after = self.versions(old), self.versions(new)
+                for record in (before, after):
+                    if record["claim_consumption"] is None:
+                        del record["claim_consumption"]
+                self.assertIn("claim_consumption", authority_differences(before, after,
+                    self.checkouts["1.8.0"], self.checkouts["2.0.0"]))
+        self.assertIn("claim_consumption", authority_differences(
+            self.versions("1.8.0"), self.versions("2.0.0"),
+            self.checkouts["2.0.0"], self.checkouts["2.0.0"]))
 
 
 class CurrentReadingBehaviorTests(unittest.TestCase):
@@ -507,6 +568,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                     for name, (path, key) in sources.items()}
         self.assertEqual(self.original["authority_versions"], expected)
         for field, value in (("skill", "unregistered"), ("project_state", "8.16.0"),
+                             ("claim_consumption", "1.8.0"),
                              ("runtime_assurance", None),
                              ("case_memory_retrieval", "unregistered")):
             with self.subTest(field=field):

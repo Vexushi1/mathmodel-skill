@@ -23,7 +23,8 @@ from tests.current_receipt_fixture import (
     replace_config, run_python_stage, save_state,
 )
 from tests.current_receipt_smoke import prepare as prepare_native_source, prepare_project
-from tests.current_package_fixture import complete_project
+from tests.current_package_fixture import attach_package_paper, compile_fixture, complete_project
+from tests.current_paper_fixture import scalar_approval, scalar_framework, scalar_identity
 from tests.test_audit_package_completeness import archive, VALIDATOR
 from tests.test_v900_state_transitions import state_with_dependency
 
@@ -331,9 +332,21 @@ class SolverBackendIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             state = qualified_fixture(root, helper=True)
+            identity = scalar_identity()
+            state["subproblems"]["Q1"].update(scalar_approval(identity))
+            member, = state["subproblems"]["Q1"]["solver_execution"]["primary"]["input_members"]
+            member["distributable"] = True
+            (root / "模型论文框架.md").write_text(scalar_framework(identity), encoding="utf-8")
+            save_state(root, state)
+            state = attach_package_paper(root, questions=1)
+            compile_fixture(root, state)
             entry = state["subproblems"]["Q1"]
             code = root / entry["code"]
             helper = code.parent / "helper.py"
+            required, issues = reproducibility_requirements(root, state)
+            self.assertEqual(issues, [])
+            self.assertIn(helper.relative_to(root).as_posix(), required)
+
             entry.pop("solver_execution")
             save_state(root, state)
             required, issues = reproducibility_requirements(root, state)

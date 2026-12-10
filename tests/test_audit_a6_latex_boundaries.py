@@ -119,9 +119,12 @@ class TestA6LatexBoundaries(unittest.TestCase):
                 findings = project_audit.audit_project(main)
                 formal = project_audit.write_audit_report(main_file=main, findings=findings, mode="formal")
                 self.assertEqual(formal["status"], "failed")
+                self.assertEqual(formal["claim_figure_gate"]["policy_protocol_version"], "2.0.0")
+                self.assertEqual(formal["claim_figure_gate"]["carrier_format"], "latex")
+                self.assertIn("latex_formal_assembly_incomplete", {item.code for item in findings})
                 smoke.write_text(base.replace("{}", declaration, 1))
                 preview = project_audit.write_audit_report(main_file=smoke,
-                    findings=project_audit.audit_project(smoke), mode="template_smoke")
+                    findings=project_audit.audit_project(smoke, formal=False), mode="template_smoke")
                 self.assertEqual(preview["status"], "passed")
             main.write_text(base.replace("{}", "% " + r"\includeonly{q1}", 1))
             prepare_current_paper(root.parent, main)

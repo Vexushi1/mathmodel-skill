@@ -126,56 +126,87 @@ class ProjectPlotBackendTests(unittest.TestCase):
     def test_submission_python_figure_source_must_be_canonical_and_validated(self):
         # Package collection is not Figure approval, but it must not accept an
         # arbitrary Python file or a changed source under an old Figure hash.
-        import hashlib
+        import artifact_fingerprint
         from submission_requirements import reproducibility_requirements
+        from tests.current_package_fixture import complete_project, compile_fixture
+        from tests.current_receipt_fixture import file_hash, save_state
 
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
+            state = complete_project(root, questions=1)
             directory = root / "问题一求解"
-            directory.mkdir()
             script = directory / "q1_plot.py"
-            script.write_text("print('Figure only')\n", encoding="utf-8")
+            source = (
+                "from pathlib import Path\n"
+                "from openpyxl import load_workbook\n"
+                "import matplotlib.pyplot as plt\n"
+                "EXPORT_FILE = 'q1_f01.png'\n"
+                "directory = Path(__file__).resolve().parent\n"
+                "book = load_workbook(directory / '问题一求解结果.xlsx', read_only=True, data_only=True)\n"
+                "value = dict(book['核心指标'].values)['解']\n"
+                "book.close()\n"
+                "fig, ax = plt.subplots()\n"
+                "ax.bar(['解'], [value])\n"
+                "ax.set_ylabel('无量纲')\n"
+                "out = (directory / EXPORT_FILE).resolve()\n"
+                "fig.savefig(out)\n"
+                "plt.close(fig)\n"
+            )
+            script.write_text(source, encoding="utf-8", newline="\n")
             relative = "问题一求解/q1_plot.py"
-            digest = hashlib.sha256(script.read_bytes()).hexdigest()
-            state = {
-                "project": {"evidence_format": "2.0.0"},
-                "plotting": {"backend": "python", "selection_reason": "whole-project Figure"},
-                "execution": {"solver_backend": "python"},
-                "preprocessing": {"decision": "not_needed"},
-                "paper_framework": {"path": "模型论文框架.md"},
-                "artifacts": {},
-                "subproblems": {
-                    "Q1": {
-                        "plot_script": relative,
-                        "validated_artifact_hashes": {"plot_script": digest},
-                    },
-                },
-            }
+            digest = file_hash(script)
+            state["plotting"] = {"backend": "python", "selection_reason": "whole-project Figure"}
+            entry = state["subproblems"]["Q1"]
+            old_script = entry.pop("matlab_script")
+            entry["plot_script"] = relative
+            binding = state["paper_framework"]["claim_consumption_policy"]["figure_bindings"][0]
+            old_image = binding["image_path"]
+            image = directory / "q1_f01.png"
+            (root / old_image).replace(image)
+            binding["image_path"] = image.relative_to(root).as_posix()
+            for field in ("figures", "approved_figures"):
+                state["artifacts"][field] = [binding["image_path"] if path == old_image else path
+                                             for path in state["artifacts"][field]]
+            for field in ("artifact_hashes", "validated_artifact_hashes"):
+                entry[field].pop("matlab_script")
+                entry[field].update(plot_script=digest,
+                                    figure_bundle=artifact_fingerprint.combined_hash([image], root))
+            framework = root / "模型论文框架.md"
+            framework.write_text(framework.read_text(encoding="utf-8").replace(old_script, relative)
+                                 .replace(old_image, binding["image_path"]), encoding="utf-8", newline="\n")
+            fragment = root / "final_latex/figure_q1.tex"
+            fragment.write_text(fragment.read_text(encoding="utf-8").replace(old_image, binding["image_path"]),
+                                encoding="utf-8", newline="\n")
+            save_state(root, state)
+            compile_fixture(root, state)
             observed = []
             required, issues = reproducibility_requirements(
                 root, state, observe=lambda path, raw: observed.append(path.resolve())
             )
+            self.assertEqual(issues, [])
             self.assertIn(relative, required)
             self.assertIn(script.resolve(), observed)
-            self.assertFalse([issue for issue in issues if "plot_script" in issue], issues)
 
-            script.write_text("print('Changed Figure')\n", encoding="utf-8")
+            script.write_text(source + "# Changed Figure source\n", encoding="utf-8", newline="\n")
             _, issues = reproducibility_requirements(root, state)
             self.assertTrue(any("plot_script" in issue and "SHA-256" in issue for issue in issues), issues)
-            script.write_text("print('Figure only')\n", encoding="utf-8")
+            script.write_text(source, encoding="utf-8", newline="\n")
 
             del state["subproblems"]["Q1"]["validated_artifact_hashes"]["plot_script"]
+            save_state(root, state)
             _, issues = reproducibility_requirements(root, state)
             self.assertTrue(any("plot_script" in issue and "缺少已验收" in issue for issue in issues), issues)
             state["subproblems"]["Q1"]["validated_artifact_hashes"]["plot_script"] = digest
 
             state["subproblems"]["Q1"]["plot_script"] = "问题一求解/other.py"
             (directory / "other.py").write_text("print('Unrelated')\n", encoding="utf-8")
+            save_state(root, state)
             _, issues = reproducibility_requirements(root, state)
             self.assertTrue(any("plot_script" in issue and "当前身份不合法" in issue for issue in issues), issues)
             state["subproblems"]["Q1"]["plot_script"] = relative
 
             script.unlink()
+            save_state(root, state)
             _, issues = reproducibility_requirements(root, state)
             self.assertTrue(any("plot_script" in issue and "不存在" in issue for issue in issues), issues)
 

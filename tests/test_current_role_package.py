@@ -11,6 +11,8 @@ import yaml
 
 from tests.current_receipt_smoke import prepare
 from tests.current_receipt_fixture import replace_config, run_python_stage
+from tests.current_package_fixture import attach_package_paper, compile_fixture
+from tests.current_paper_fixture import scalar_approval, scalar_framework, scalar_identity
 from tests.test_current_receipt import run_preprocessing
 import validate_code_delivery as delivery
 import validate_user_execution as receipts
@@ -36,6 +38,11 @@ class CurrentRolePackageTests(unittest.TestCase):
             self.assertEqual(receipts.promote_candidate(root, candidate, write=True), [])
             state = receipts.load_yaml(state_path)
             state["project"]["current_phase"] = "solve_validate"
+            identity = scalar_identity(input_source=PREPROCESSED, preprocessing="project_level")
+            identity["research_object"] = "Conversion factor x from (mass_kg / 1 kg) * x = mass_g / 1 g"
+            identity["data_scope"][0]["role"] = "模型输入 row 2: a = mass_kg / (1 kg), b = mass_g / (1 g)"
+            state["subproblems"]["Q1"].update(scalar_approval(identity))
+            (root / "模型论文框架.md").write_text(scalar_framework(identity), encoding="utf-8")
             save_state(root, state)
 
             # Solve mass_kg * x = mass_g on the independently accepted table.
@@ -59,11 +66,15 @@ class CurrentRolePackageTests(unittest.TestCase):
             state["subproblems"]["Q1"].update(result_analysis_status="not_required",
                                               result_analysis_requirement_reason="Direct conversion of supplied units.")
             save_state(root, state)
-            for name in ("模型论文框架.md", "final_latex/main.pdf", "final_latex/main.tex",
-                         "问题一求解/q1_plot.m", "数据预处理/data_process.m"):
-                path = root / name
-                path.parent.mkdir(exist_ok=True)
-                path.write_bytes(b"package collection fixture")
+            (root / "数据预处理/data_process.m").write_text(
+                "% Synthetic input-audit renderer; native rendering is not asserted.\n"
+                "function data_process\n"
+                "T = readtable('数据预处理结果.xlsx', 'Sheet', '模型输入');\n"
+                "bar(T.mass_g);\n"
+                "exportgraphics(gcf, 'input_audit.png');\nend\n",
+                encoding="utf-8", newline="\n")
+            state = attach_package_paper(root, questions=1, value="1000")
+            compile_fixture(root, state)
             (root / ".hsk-inputs.local.json").write_text("{}", encoding="utf-8")
             command = [sys.executable, str(PACK), str(root), "--mode", "reproducibility"]
             result = subprocess.run(command, capture_output=True)

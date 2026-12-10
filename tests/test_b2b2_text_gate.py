@@ -447,7 +447,10 @@ class B2b2TextGateTests(unittest.TestCase):
         self.save_projection()
         gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
-        self.assertTrue(any('outside the formal Figure gate' in issue for issue in gate['issues']), gate)
+        self.assertIn('claim-linked fragment kind is outside the formal paper gate: paper.caption.q1',
+                      gate['issues'])
+        self.assertIn('required fragment kind is outside the formal paper gate: answer_claim/paper_section',
+                      gate['issues'])
 
     def test_formal_audit_binds_b2_read_set_and_rejects_changed_state(self):
         main = self.latex / 'main.tex'

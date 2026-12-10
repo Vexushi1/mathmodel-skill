@@ -75,14 +75,18 @@ def release_differences(left, right, key, old_version, new_version):
 
 def authority_differences(before, after, baseline, candidate):
     deltas = release_differences(before, after, "skill", baseline.skill_version, candidate.skill_version)
-    actual = (before.get("project_state"), after.get("project_state"))
-    expected = tuple(yaml.load(checkout.source(STATE_SCHEMA), Loader=LOADER)["version"]
-                     for checkout in (baseline, candidate))
-    if actual != expected:
-        if "project_state" not in deltas:
-            deltas.append("project_state")
-    elif actual == ("8.16.0", "8.17.0"):
-        deltas.remove("project_state")
+    for field, path, approved in (
+        ("project_state", STATE_SCHEMA, ("8.16.0", "8.17.0")),
+        ("claim_consumption", "core/claim_consumption_contract.yaml", ("1.8.0", "2.0.0")),
+    ):
+        actual = (before.get(field), after.get(field))
+        expected = tuple(yaml.load(checkout.source(path), Loader=LOADER)["version"]
+                         for checkout in (baseline, candidate))
+        if actual != expected:
+            if field not in deltas:
+                deltas.append(field)
+        elif actual == approved:
+            deltas.remove(field)
     return deltas
 
 
