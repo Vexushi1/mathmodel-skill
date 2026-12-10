@@ -1113,7 +1113,7 @@ def check_templates(errors: list[str]) -> None:
         if token not in plot:
             errors.append(f"q1_plot.m lacks required token: {token}")
     semantic = read_text(ROOT / "scripts/validate_semantic_governance.py")
-    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "depends_on", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "mark_paper_fragments_stale"):
+    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "dependency_edges", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "mark_paper_fragments_stale"):
         if token not in semantic:
             errors.append(f"semantic governance validator lacks token: {token}")
     transition_engine = read_text(ROOT / "scripts/state_transitions.py")
