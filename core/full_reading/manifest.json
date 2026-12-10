@@ -2,8 +2,8 @@
   "schema_version": 1,
   "registry": {
     "path": "core/rule_corpus_sources.yaml",
-    "git_blob_sha1": "579d88610966e4ec3aaaf67bb854a4f8b7866d86",
-    "sha256": "e5a77141ad025130d13f78bbe57a06cd834a3f2284832b9f8e9aaf8449f94295"
+    "git_blob_sha1": "677718dbda07d1a2efe26052c683109b14055137",
+    "sha256": "1013a857c1ff0b849cd79cf37f811470c278f8357d82a2880a930169bfdf552d"
   },
   "offsets": "zero-based half-open raw UTF-8 bytes; original file line numbers are one-based",
   "volumes": [
@@ -70,9 +70,9 @@
       "path": "core/bootstrap.yaml",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5204,
-      "sha256": "6aeedb6588729110e5a383b0b9b4c6d73b45fca190d38b54a7579ea646055195",
-      "git_blob_sha1": "80e9f0237d37e33e69f7d439600128673d450e3f",
+      "bytes": 5068,
+      "sha256": "80227cbebba33d4468858b19a3bb7d47ba5e76fbdcc9a096c24b8b4abd35df56",
+      "git_blob_sha1": "d6c7212fd21bcac7096699b8935eb0483ac0d1e8",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",

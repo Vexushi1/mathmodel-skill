@@ -195,7 +195,6 @@
 - `scripts/reading_plan.py`
 - `scripts/render_paper.py`
 - `scripts/resolve_runtime.py`
-- `scripts/resolve_workflow.py`
 - `scripts/review_receipt_consumption.py`
 - `scripts/review_receipts.py`
 - `scripts/rule_corpus.py`
@@ -219,6 +218,7 @@
 - `scripts/validate_submission_package.py`
 - `scripts/validate_template_manifest.py`
 - `scripts/validate_user_execution.py`
+- `scripts/workflow_plan.py`
 - `skills/mathmodel-skill/SKILL.md`
 - `state/project_state.example.yaml`
 - `templates/code/current/README.md`
