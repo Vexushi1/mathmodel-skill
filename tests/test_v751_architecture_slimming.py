@@ -11,7 +11,7 @@ REASONING = "core/writing_reasoning_contract.yaml"
 
 
 def load_resolver():
-    path = ROOT / "scripts/resolve_workflow.py"
+    path = ROOT / "scripts/workflow_plan.py"
     spec = importlib.util.spec_from_file_location("v751_resolver", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -80,7 +80,7 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
             return original(path)
 
         resolver.load_yaml = traced
-        plan = resolver.resolve_workflow("figures")
+        plan = resolver.build_plan("figures")
         self.assertNotIn(resolver.TAXONOMY_PATH, calls)
         self.assertNotIn(REASONING, plan["load_order"])
         self.assertIn("modules/04_figure_evidence.md", plan["load_order"])
@@ -88,7 +88,7 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
         calls.clear()
         taxonomy = yaml.safe_load(resolver.TAXONOMY_PATH.read_text(encoding="utf-8"))
         objective = next(iter(taxonomy["objectives"]))
-        plan = resolver.resolve_workflow("model_selection", objective=objective)
+        plan = resolver.build_plan("model_selection", objective=objective)
         self.assertIn(resolver.TAXONOMY_PATH, calls)
         self.assertIn(REASONING, plan["load_order"])
 

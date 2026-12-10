@@ -17,8 +17,8 @@ import yaml
 HERE = Path(__file__).resolve()
 DEFAULT_CASES = HERE.parent / "fixtures" / "skill_optimization_cases.yaml"
 CALL_FIELDS = {
-    "intents", "request", "objective", "structures", "capabilities", "primary",
-    "secondary", "competition", "available_artifacts", "preprocessing_decision",
+    "intents", "request", "objective", "structures", "capabilities",
+    "competition", "available_artifacts", "preprocessing_decision",
 }
 BEHAVIOR_FIELDS = (
     "intents", "modules", "delivery_scope", "pause_state", "formal_delivery",

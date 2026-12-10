@@ -70,10 +70,16 @@ class TestV7101ReadPathClosure(unittest.TestCase):
         for token in ("proposed_model_spec", "Model Reviewer", "Devil's Advocate", "awaiting_model_approval", "locked_model_spec"):
             self.assertIn(token, project, token)
             self.assertIn(token, runtime, token)
-        self.assertLess(runtime.index("Model Reviewer"), runtime.index("Devil's Advocate"))
-        self.assertLess(runtime.index("Devil's Advocate"), runtime.index("awaiting_model_approval"))
-        self.assertLess(runtime.index("awaiting_model_approval"), runtime.index("locked_model_spec"))
-        self.assertLess(runtime.index("locked_model_spec"), runtime.index("solve_validate"))
+        workflows = re.findall(
+            r"^## 概念上的完整工作流\n(.*?)(?=^## |\Z)", runtime, re.MULTILINE | re.DOTALL,
+        )
+        self.assertEqual(len(workflows), 1)
+        workflow = workflows[0]
+        self.assertLess(workflow.index("proposed_model_spec"), workflow.index("Model Reviewer"))
+        self.assertLess(workflow.index("Model Reviewer"), workflow.index("Devil's Advocate"))
+        self.assertLess(workflow.index("Devil's Advocate"), workflow.index("awaiting_model_approval"))
+        self.assertLess(workflow.index("awaiting_model_approval"), workflow.index("locked_model_spec"))
+        self.assertLess(workflow.index("locked_model_spec"), workflow.index("solve_validate"))
 
         self.assertIn("core/model_approval_contract.yaml", repository_index)
         self.assertIn("scripts/validate_model_approval.py", repository_index)

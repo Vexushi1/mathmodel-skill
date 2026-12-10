@@ -128,7 +128,7 @@ class TestV701StageBoundaryClosure(unittest.TestCase):
                                       for p in root.rglob("*")}, files)
 
     def test_resolver_docstring_is_versionless_to_avoid_release_drift(self):
-        text = (ROOT / "scripts/resolve_workflow.py").read_text(encoding="utf-8")
+        text = (ROOT / "scripts/workflow_plan.py").read_text(encoding="utf-8")
         self.assertIn("ordered HSK execution plan", text)
         self.assertIsNone(re.search(r"HSK v\d+\.\d+\.\d+ execution plan", text))
 

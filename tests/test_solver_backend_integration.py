@@ -13,7 +13,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import project_snapshot as snapshot
 import sync_project as sync
 from resolve_runtime import resolve_runtime
-from resolve_workflow import resolve_workflow
 from runtime_assurance import hydrate_project_context
 from analysis_prerequisites import primary_issues
 from submission_requirements import reproducibility_requirements
@@ -145,15 +144,44 @@ class SolverBackendIntegrationTests(unittest.TestCase):
             self.assertEqual(issues, [])
             self.assert_retired_receipts_unqualified(root, state, "preprocessing")
 
-    def test_legacy_omission_and_explicit_auto_have_distinct_output_contracts(self):
+    def test_omitted_and_auto_backend_share_current_neutral_output_roles(self):
         kwargs = {"objective": "optimization", "available_artifacts": ["locked_model_spec"]}
-        old = resolve_workflow("code_and_solution", **kwargs)
-        new = resolve_workflow("code_and_solution", solver_backend="auto", **kwargs)
-        self.assertIn("python_code", old["terminal_outputs"])
-        self.assertIn("primary_code", new["terminal_outputs"])
-        self.assertNotIn("python_code", new["terminal_outputs"])
-        self.assertIn("solver_backend_selection", new["missing_prerequisites"])
-        self.assertFalse(any("templates/code/matlab" in path for path in new["load_order"]))
+        omitted = resolve_runtime("code_and_solution", **kwargs)
+        explicit = resolve_runtime("code_and_solution", solver_backend="auto", **kwargs)
+        self.assertEqual(omitted["solver_backend"], explicit["solver_backend"])
+        self.assertEqual(omitted["terminal_outputs"], explicit["terminal_outputs"])
+        for plan in (omitted, explicit):
+            self.assertIn("primary_code", plan["terminal_outputs"])
+            roles = [role for field in ("module_terminal_outputs", "terminal_outputs",
+                                       "available_after_modules", "available_after_plan")
+                     for role in plan[field]]
+            roles.extend(role for gate in plan["pre_delivery_gates"]
+                         for field in ("inputs", "outputs") for role in gate[field])
+            self.assertFalse({"python_code", "stage_python_code"}.intersection(roles))
+            self.assertIn("solver_backend_selection", plan["missing_prerequisites"])
+            self.assertIsNone(plan["solver_backend"]["resolved"])
+            self.assertFalse(plan["solver_backend"]["selection_complete"])
+            for resource in ("templates/code/current/q1_solver.py", "templates/code/current/q1_solver.m"):
+                self.assertNotIn(resource, plan["load_order"])
+
+    def test_retired_python_artifact_roles_are_rejected_before_project_reconciliation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            qualified_fixture(root)
+            self.assertIn("accepted_solution_workbook", hydrate_project_context(root)["verified_artifacts"])
+            before = {path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            for retired, current in (("python_code", "primary_code"), ("stage_python_code", "stage_code")):
+                for project in (None, root):
+                    with self.subTest(role=retired, project=project):
+                        with self.assertRaises(ValueError) as caught:
+                            resolve_runtime("code_and_solution", project_root=project,
+                                            question="Q1" if project else None,
+                                            available_artifacts=iter(["locked_model_spec", retired]))
+                        self.assertIn(retired, str(caught.exception))
+                        self.assertIn(current, str(caught.exception))
+            self.assertEqual(before, {path.relative_to(root).as_posix(): path.read_bytes()
+                                      for path in root.rglob("*") if path.is_file()})
 
     def test_selected_matlab_loads_only_the_current_stage_template(self):
         plan = resolve_runtime("code_and_solution", objective="optimization", solver_backend="matlab",

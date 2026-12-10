@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import sys
 import tempfile
@@ -36,7 +37,7 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         cls.state_schema = yaml.safe_load(
             (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")
         )
-        cls.resolver = load_module("resolver_723", "scripts/resolve_workflow.py")
+        cls.resolver = load_module("resolver_723", "scripts/workflow_plan.py")
         cls.code_gate = load_module("code_gate_723", "scripts/validate_code_delivery.py")
         cls.execution_gate = load_module("execution_gate_723", "scripts/validate_user_execution.py")
         cls.sync = load_module("sync_723", "scripts/sync_project.py")
@@ -141,7 +142,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         route = self.router["routing"]["full_solution"]
         loaded = [*route.get("load", []), *route.get("then", [])]
         self.assertNotIn("modules/03_data_preprocessing.md", loaded)
-        self.assertEqual(route["conditional_stage"]["when"], "preprocessing_decision == project_level")
+        self.assertNotIn("conditional_stage", route)
+        self.assertEqual(self.router["runtime_segments"]["preprocessing"]["preprocessing_decision"], "project_level")
         self.assertIn("data_preprocessing", self.router["execution_contract"]["conditional_modules"])
 
     def test_manifest_makes_preprocessing_conditional(self):
@@ -168,20 +170,23 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         )
         self.assertIn("preprocessing_workbook", conditional["preprocessing_decision_project_level"]["results"])
 
-    def test_resolver_skips_preprocessing_for_clean_shared_data_decision(self):
-        plan = self.resolver.resolve_workflow(
-            "full_solution",
-            objective="optimization",
-            preprocessing_decision="not_needed",
-            available_artifacts=["locked_model_spec"],
-        )
-        self.assertNotIn("modules/03_data_preprocessing.md", plan["modules"])
-        self.assertIn("modules/03_solve_validate.md", plan["modules"])
-        self.assertIn("python_code", plan["terminal_outputs"])
-        self.assertEqual(plan["preprocessing_decision"], "not_needed")
+    def test_resolver_skips_preprocessing_without_a_project_level_decision(self):
+        for decision in (None, "not_needed", "question_local"):
+            with self.subTest(decision=decision):
+                plan = self.resolver.build_plan(
+                    "full_solution",
+                    objective="optimization",
+                    preprocessing_decision=decision,
+                    available_artifacts=["locked_model_spec"],
+                )
+                self.assertNotIn("modules/03_data_preprocessing.md", plan["modules"])
+                self.assertIn("modules/03_solve_validate.md", plan["modules"])
+                self.assertIn("primary_code", plan["terminal_outputs"])
+                self.assertEqual(plan["preprocessing_decision"], decision)
+                self.assertEqual(plan["pause_state"], "awaiting_user_execution")
 
     def test_resolver_pauses_at_project_level_preprocessing(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "full_solution",
             objective="optimization",
             preprocessing_decision="project_level",
@@ -192,9 +197,12 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         self.assertIn("preprocessing_code", plan["terminal_outputs"])
         self.assertIn("awaiting_user_preprocessing", plan["terminal_outputs"])
         self.assertTrue(plan["pause_for_user_execution"])
+        self.assertEqual(plan["pause_state"], "awaiting_user_preprocessing")
+        self.assertEqual([gate["name"] for gate in plan["pre_delivery_gates"]],
+                         ["semantic_governance", "model_approval", "code_delivery"])
 
     def test_resolver_continues_after_project_level_workbook_is_accepted(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "full_solution",
             objective="optimization",
             preprocessing_decision="project_level",
@@ -202,8 +210,58 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         )
         self.assertNotIn("modules/03_data_preprocessing.md", plan["modules"])
         self.assertIn("modules/03_solve_validate.md", plan["modules"])
-        self.assertIn("python_code", plan["terminal_outputs"])
+        self.assertIn("primary_code", plan["terminal_outputs"])
         self.assertNotIn("solve_validate:preprocessing_workbook", plan["missing_prerequisites"])
+
+    def test_preprocessing_segment_requires_the_exact_project_level_decision(self):
+        cases = (
+            ("missing", None), ("null", None), ("empty", ""),
+            ("not_needed", "not_needed"), ("question_local", "question_local"),
+            ("unknown", "shared"), ("padded", " project_level"),
+            ("boolean", True), ("list", ["project_level"]), ("mapping", {"value": "project_level"}),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "router.yaml"
+            for label, value in cases:
+                with self.subTest(declaration=label):
+                    router = copy.deepcopy(self.router)
+                    segment = router["runtime_segments"]["preprocessing"]
+                    if label == "missing":
+                        segment.pop("preprocessing_decision")
+                    else:
+                        segment["preprocessing_decision"] = value
+                    path.write_text(yaml.safe_dump(router), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, r"runtime_segments\.preprocessing\.preprocessing_decision"):
+                        self.resolver.build_plan(
+                            "full_solution", available_artifacts=["locked_model_spec"],
+                            preprocessing_decision=None, router_path=path,
+                        )
+
+    def test_preprocessing_stage_and_acceptance_condition_control_the_pause(self):
+        router = copy.deepcopy(self.router)
+        manifest = copy.deepcopy(self.manifest)
+        router["runtime_segments"]["preprocessing"]["satisfied_when"] = {"any": ["reviewed_shared_inputs"]}
+        stage_path = "modules/current_preprocessing.md"
+        manifest["modules"]["data_preprocessing"]["path"] = stage_path
+        with tempfile.TemporaryDirectory() as temporary:
+            router_path = Path(temporary) / "router.yaml"
+            manifest_path = Path(temporary) / "manifest.yaml"
+            router_path.write_text(yaml.safe_dump(router), encoding="utf-8")
+            manifest_path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+            pending = self.resolver.build_plan(
+                "full_solution", available_artifacts=["locked_model_spec"],
+                preprocessing_decision="project_level", router_path=router_path, manifest_path=manifest_path,
+            )
+            accepted = self.resolver.build_plan(
+                "full_solution", available_artifacts=["locked_model_spec", "reviewed_shared_inputs"],
+                preprocessing_decision="project_level", router_path=router_path, manifest_path=manifest_path,
+            )
+        self.assertIn(stage_path, pending["modules"])
+        self.assertNotIn("modules/03_solve_validate.md", pending["modules"])
+        self.assertEqual(pending["pause_state"], "awaiting_user_preprocessing")
+        self.assertNotIn(stage_path, accepted["modules"])
+        self.assertIn("modules/03_solve_validate.md", accepted["modules"])
+        self.assertEqual(accepted["pause_state"], "awaiting_user_execution")
 
     def test_state_schema_supports_conditional_preprocessing_phase(self):
         phases = self.state_schema["properties"]["project"]["properties"]["current_phase"]["enum"]

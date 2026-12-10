@@ -327,7 +327,7 @@ class ContractAndDriftTests(unittest.TestCase):
     def test_natural_language_routing_keeps_drawio_resources_conditional(self):
         def resolve(request: str) -> dict:
             result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts/resolve_workflow.py"), "--request", request],
+                [sys.executable, str(ROOT / "scripts/resolve_runtime.py"), "--request", request],
                 cwd=ROOT,
                 text=True,
                 capture_output=True,

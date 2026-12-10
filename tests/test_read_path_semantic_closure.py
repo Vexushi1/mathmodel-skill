@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_resolver():
-    path = ROOT / "scripts/resolve_workflow.py"
+    path = ROOT / "scripts/workflow_plan.py"
     spec = importlib.util.spec_from_file_location("read_path_resolver", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -43,7 +43,7 @@ class TestReadPathSemanticClosure(unittest.TestCase):
         )
 
     def resolve(self, intent, **kwargs):
-        return self.resolver.resolve_workflow(
+        return self.resolver.build_plan(
             intent,
             available_artifacts=self.available,
             preprocessing_decision=kwargs.pop("preprocessing_decision", "not_needed"),

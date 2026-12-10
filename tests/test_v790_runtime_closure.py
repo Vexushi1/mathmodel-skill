@@ -34,13 +34,13 @@ def load_module(name: str, path: Path):
 class TestV790RuntimeClosure(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.resolver = load_module("resolver_v790_runtime", SCRIPTS / "resolve_workflow.py")
+        cls.resolver = load_module("resolver_v790_runtime", SCRIPTS / "workflow_plan.py")
         cls.audit = load_module("audit_v790_runtime", SCRIPTS / "audit_latex_project.py")
         cls.delivery = load_module("latex_delivery_v790", SCRIPTS / "latex_delivery.py")
         cls.sync = load_module("sync_v790_runtime", SCRIPTS / "sync_project.py")
 
     def test_full_workflow_loads_downstream_artifact_packs_and_final_package(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "full_workflow",
             objective="optimization",
             competition="CUMCM",

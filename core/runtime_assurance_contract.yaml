@@ -1,4 +1,4 @@
-version: 2.5.0
+version: 3.0.0
 introduced_in_skill_version: 10.0.0
 skill_compatibility: '>=10.0.0,<12.0.0'
 purpose: >-
@@ -44,8 +44,7 @@ runtime_context:
   - 数值或模型设计入口未指定具体后端时使用 auto，优先采用当前项目配置；auto 表示尚未选定。非数值路线不预载求解模板。
   - 先检查全项目声明，再筛选 Qn；从 execution.solver_backend 取得唯一当前后端。缺少配置时不能交付数值代码或验收回执，也不默认 Python。
   - 显式指定的 Python/MATLAB 与当前选择冲突时标记 review_required。历史阶段选择仅用于迁移诊断，不充当当前后端或使旧结果在新后端下合格。
-  - 仅旧 resolve_workflow CLI/API 在省略后端时保留 Python 计划投影。新入口即使无项目根目录也使用中性产物名；计划本身不授予数值交付资格。
-  - Python 保留 python_code/stage_python_code 兼容输出；MATLAB 和未决 auto 使用 primary_code/stage_code。
+  - 计划统一使用 primary_code/stage_code；按实际阶段和已选后端加载代码资源，数值交付资格由对应门核验。
   - 提供 project_root 时，从当前 State 补齐竞赛、预处理决定、题型和已核验产物。框架正文用于定位，不能替代已核验数值产物。
   - 显式参数优先；与 State 的冲突写入 assurance.context.conflicts。范围内各问分类一致时才自动补齐题型，否则报告歧义；需要 task pack 的路线须明确分类。
   - 上下文、分析前提、产物核验和读取计划共用同一已验证 ProjectStateSnapshot 的字节与 generation；快照变化时完整重规划，否则停止。
@@ -93,7 +92,7 @@ question_selection:
 
 intent_resolution:
   explicit_intent_priority: true
-  inference_source: core/workflow_router.yaml:routing.*.infer_keywords
+  inference_source: core/workflow_router.yaml:routing.*
   score_meaning: sum_of_matched_keyword_character_lengths_not_probability
   selection_rule: explicit_intents_else_top_specificity_candidates_with_bounded_independent_clauses
   confidence_bands:
@@ -111,6 +110,7 @@ intent_resolution:
   - ambiguity
   - selection_reason
   rules:
+  - 使用路线的 infer_keywords；未声明时使用 triggers，显式空列表保持为空。
   - 确定性推断记录每个候选的命中关键词、数量和 specificity 分数。显式 intent 优先；关键词此时只作来源记录，不增添路线。
   - 评分前执行 Router 的 review_action_policy 和 paper_carrier_disambiguation。仅审查请求只读取指定载体；显式意图冲突时在写作规划前停止。
   - 普通推断选择最高分候选；并列最高分标记歧义。补齐上下文后仍缺必要分类时，由现有 resolver 前提检查停止。
@@ -281,7 +281,7 @@ authority_fingerprint:
   - core/writing_runtime_contract.yaml
   - templates/latex/cumcm/hsk/template_manifest.yaml
   - modules/05_writing/paper_writing_protocol.md
-  - scripts/resolve_workflow.py
+  - scripts/workflow_plan.py
   - scripts/resolve_runtime.py
   - scripts/question_scheduler.py
   - scripts/reading_plan.py
@@ -290,10 +290,6 @@ authority_fingerprint:
   purpose: 将运行计划绑定到实际生成其路由、写作包和核验语义的权威文件。
 
 compatibility:
-  legacy_resolver_entrypoint: scripts/resolve_workflow.py
-  legacy_cli_supported: true
-  new_default_entrypoint: scripts/resolve_runtime.py
-  old_projects_without_state: supported_via_legacy_arguments
   legacy_semantic_hash_read_supported: true
   legacy_semantic_hash_is_read_only_provenance: true
   structured_identity_is_new_write_and_lock_path: true

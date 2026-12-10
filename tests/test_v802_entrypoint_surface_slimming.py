@@ -27,9 +27,9 @@ class TestV802EntrypointSurfaceSlimming(unittest.TestCase):
         policy = (ROOT / sources["global_policy"]).read_text(encoding="utf-8")
         for area in ("numerical_verification", "model_approval", "user_execution", "writing_reasoning"):
             self.assertIn(sources[area], policy)
-        for name in ("resolve", "resolve_legacy"):
-            script = bootstrap["entrypoints"][name].split()[1]
-            self.assertTrue((ROOT / script).is_file())
+        script = bootstrap["entrypoints"]["resolve"].split()[1]
+        self.assertTrue((ROOT / script).is_file())
+        self.assertNotIn("resolve_legacy", bootstrap["entrypoints"])
         for required in ("模型论文框架.md", "state/project_state.yaml", "pre_delivery_gates"):
             self.assertIn(required, policy)
 

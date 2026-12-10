@@ -15,7 +15,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from project_snapshot import _solver_observations
 import stage_code
 from resolve_runtime import resolve_runtime
-from resolve_workflow import resolve_workflow
 from tests.current_receipt_fixture import instantiate_stage, deliver_stage, load_state, save_state
 from tests.test_project_backend_migrate import make_unselected_project, make_current_accepted_project
 from tests.solver_backend_mixed_smoke import python_primary
@@ -114,7 +113,7 @@ class SolverBackendRuntimeResumeTests(unittest.TestCase):
         self.assertEqual(plan["solver_backend"]["resolved"], "python")
         self.assertEqual(plan["assurance"]["status"], "pass")
         self.assertIn("templates/code/current/q1_analysis.py", plan["templates"])
-        native_plan = resolve_workflow("result_analysis", solver_backend="matlab",
+        native_plan = resolve_runtime("result_analysis", solver_backend="matlab",
             available_artifacts=["locked_model_spec", "accepted_solution_workbook"])
         self.assertIn("templates/code/current/q1_analysis.m", native_plan["templates"])
         self.assertNotIn("templates/code/current/q1_solver.m", native_plan["templates"])

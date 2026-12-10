@@ -309,12 +309,6 @@ def lifecycle_navigation(router: dict, *, registered: bool = False) -> list[str]
                 string_list(route, key, source)
             roles = string_list(route, "boundary_roles", source)
             details = [f"roles=`{', '.join(roles)}`"] if roles else []
-            conditional = mapping(route, "conditional_stage")
-            if conditional is not None:
-                if not all(key in conditional for key in ("when", "module", "insert_before")):
-                    raise ValueError(f"navigation source {source}.conditional_stage is incomplete")
-                details.extend(scalar_parts(conditional, ("when", "module", "insert_before", "pause_state"),
-                                            f"{source}.conditional_stage"))
             for key in ("pause_for_user_execution", "load_classified_task_packs",
                         "load_competition_pack", "load_proposition_pack"):
                 details.extend(boolean_part(route, key, source))
@@ -335,6 +329,10 @@ def lifecycle_navigation(router: dict, *, registered: bool = False) -> list[str]
             if not isinstance(segment, dict):
                 raise ValueError(f"navigation source runtime_segments.{name} must be a mapping")
             source = f"runtime_segments.{name}"
+            if name == "preprocessing" or "preprocessing_decision" in segment:
+                decision = segment.get("preprocessing_decision")
+                if not isinstance(decision, str) or decision != "project_level":
+                    raise ValueError(f"navigation source {source}.preprocessing_decision must be project_level")
             for key in ("required_load", "final_load"):
                 string_list(segment, key, source)
             condition = mapping(segment, "satisfied_when")
@@ -345,7 +343,7 @@ def lifecycle_navigation(router: dict, *, registered: bool = False) -> list[str]
                     raise ValueError(f"navigation source {source}.satisfied_when.all_groups must be a list")
                 for group in groups:
                     string_list({"group": group}, "group", f"{source}.satisfied_when.all_groups")
-            details = scalar_parts(segment, ("role", "canonical_route", "stage_module", "stop_before_module",
+            details = scalar_parts(segment, ("role", "preprocessing_decision", "canonical_route", "stage_module", "stop_before_module",
                                              "reset_from_module", "pause_state"), source)
             details.extend(boolean_part(segment, "pause_for_user_execution", source))
             lines.append(f"| `{name}` | `core/workflow_router.yaml#{source}` | {'; '.join(details) or '—'} |")

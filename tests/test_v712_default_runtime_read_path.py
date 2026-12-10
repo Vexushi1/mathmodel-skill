@@ -29,19 +29,15 @@ class DefaultRuntimeReadPathTests(unittest.TestCase):
             data.get("entrypoints", {}).get("resolve"),
             "python scripts/resolve_runtime.py",
         )
-        self.assertEqual(
-            data.get("entrypoints", {}).get("resolve_legacy"),
-            "python scripts/resolve_workflow.py",
-        )
+        self.assertNotIn("resolve_legacy", data["entrypoints"])
 
-    def test_active_navigation_docs_do_not_present_legacy_resolver_as_default(self):
+    def test_active_navigation_uses_current_runtime_and_internal_planner(self):
         skill = read("SKILL.md")
         bootstrap = yaml.safe_load(read("core/bootstrap.yaml"))
         default = bootstrap["startup_contract"]["resolver"]
-        legacy = bootstrap["entrypoints"]["resolve_legacy"].split()[1]
         self.assertIn(default, skill)
-        self.assertNotIn(legacy, skill)
-        self.assertTrue((ROOT / legacy).is_file())
+        self.assertNotIn("scripts/resolve_workflow.py", skill)
+        self.assertFalse((ROOT / "scripts/resolve_workflow.py").exists())
 
         router = read("RUNTIME_ROUTER.md")
         example_block = router.split("## 示例", 1)[1]
@@ -51,13 +47,18 @@ class DefaultRuntimeReadPathTests(unittest.TestCase):
         repo_index = read("REPOSITORY_INDEX.md")
         startup_block = repo_index.split("## 启动", 1)[1].split("## 活动入口", 1)[0]
         self.assertIn("scripts/resolve_runtime.py", startup_block)
-        self.assertIn("scripts/resolve_workflow.py", startup_block)
-        self.assertIn("无状态兼容", startup_block)
+        self.assertNotIn("scripts/resolve_workflow.py", startup_block)
         tools_block = repo_index.split("## 工具", 1)[1]
         self.assertIn("scripts/resolve_runtime.py", tools_block)
-        self.assertIn("默认 assured resolver", tools_block)
-        self.assertIn("scripts/resolve_workflow.py", tools_block)
-        self.assertIn("无状态兼容 resolver", tools_block)
+        self.assertIn("scripts/workflow_plan.py", tools_block)
+        self.assertNotIn("scripts/resolve_workflow.py", tools_block)
+
+    def test_retired_resolver_is_not_importable_from_a_fresh_process(self):
+        proc = subprocess.run(
+            [sys.executable, "-c", "import importlib.util; assert importlib.util.find_spec('resolve_workflow') is None"],
+            cwd=ROOT / "scripts", capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_default_resolver_cli_runs_explicit_intent(self):
         resolver = ROOT / bootstrap()["startup_contract"]["resolver"]

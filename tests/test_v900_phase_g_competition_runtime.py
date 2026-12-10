@@ -112,7 +112,8 @@ class PhaseGCompetitionRuntimeTests(unittest.TestCase):
     def test_nonwriting_and_word_routes_preserve_their_own_carriers(self):
         for intent in ("new_problem_design", "docx", "full_workflow"):
             with self.subTest(intent=intent):
-                plan = runtime.resolve_runtime(intent, primary="mechanism", competition="Synthetic Contest")
+                plan = runtime.resolve_runtime(intent, objective="explanation", structures=["physical_mechanism"],
+                                               competition="Synthetic Contest")
                 self.assertNotIn(MANIFEST, plan["load_order"])
                 self.assertNotIn(ENTRY, plan["load_order"])
                 self.assertNotIn("paper_template", plan)

@@ -8,7 +8,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
-import resolve_workflow
 from resolve_runtime import resolve_runtime
 import sync_project
 import test_runtime_consistency_repairs as fixtures
@@ -48,18 +47,16 @@ class FigureRoutingTests(unittest.TestCase):
 
     def test_independent_editable_gates_use_both_scopes_in_execution_order(self):
         request = "绘制可编辑机理图和预测误差图。"
-        for plan in (resolve_workflow.resolve_workflow(request=request), resolve_runtime(request=request)):
-            with self.subTest(resolver="assurance" in plan):
-                self.assertEqual(plan["figure_composition"]["layout"], "separate")
-                if "assurance" in plan:
-                    self.assertFalse(plan["assurance"]["intent_resolution"]["ambiguity"])
-                gates = plan["pre_delivery_gates"]
-                self.assertEqual([g["name"] for g in gates].count("semantic_governance"), 1)
-                sync = [g for g in gates if g["name"] == "project_sync"]
-                self.assertEqual([g["delivery_scope"] for g in sync], ["mechanism", "figures"])
-                self.assertIn("--mechanism-spec", sync[0]["command"])
-                self.assertNotIn("--write", sync[0]["command"])
-                self.assertNotIn("--mechanism-spec", sync[1]["command"])
+        plan = resolve_runtime(request=request)
+        self.assertEqual(plan["figure_composition"]["layout"], "separate")
+        self.assertFalse(plan["assurance"]["intent_resolution"]["ambiguity"])
+        gates = plan["pre_delivery_gates"]
+        self.assertEqual([g["name"] for g in gates].count("semantic_governance"), 1)
+        sync = [g for g in gates if g["name"] == "project_sync"]
+        self.assertEqual([g["delivery_scope"] for g in sync], ["mechanism", "figures"])
+        self.assertIn("--mechanism-spec", sync[0]["command"])
+        self.assertNotIn("--write", sync[0]["command"])
+        self.assertNotIn("--mechanism-spec", sync[1]["command"])
 
     def test_one_physical_figure_with_numerical_evidence_never_claims_a_separate_mechanism(self):
         for request in (
@@ -79,6 +76,9 @@ class FigureRoutingTests(unittest.TestCase):
                 self.assertIn("accepted_solution_workbook", row["missing_verified_artifacts"])
                 self.assertEqual(row["evidence_status"], "not_verified")
                 self.assertFalse(any(g["delivery_scope"] == "mechanism" for g in plan["pre_delivery_gates"]))
+                diagnostics = plan["assurance"]["intent_resolution"]
+                self.assertEqual(diagnostics["explicit_intents"], ["editable_mechanism_diagram"])
+                self.assertEqual(diagnostics["selected_intents"], plan["intents"])
 
     def test_without_a_physical_pair_existing_scopes_and_review_only_intent_remain(self):
         for intents, request, scope in (

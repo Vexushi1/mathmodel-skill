@@ -59,12 +59,12 @@ classification_contract:
   deprecated_capability_alias: classification.capabilities
   objective_required_for_modeling_routes: true
   structures_max_items: 3
-  legacy_task_labels_supported: true
   task_pack_budget: 4
 
 execution_contract:
   workflow_order: [problem_audit, model_design, data_preprocessing, solve_validate, result_analysis, figure_evidence, writing_latex, ai_cleanup, latex_compile_quality, review_delivery, writing_docx]
   conditional_modules: [data_preprocessing, result_analysis]
+  code_delivery_gates: [semantic_governance, model_approval, code_delivery]
   formal_delivery_gates: [semantic_governance, project_sync]
   task_code_execution_allowed: false
   rules:
@@ -99,6 +99,7 @@ runtime_segments:
 
   preprocessing:
     role: preprocessing
+    preprocessing_decision: project_level
     canonical_route: data_preprocessing
     stage_module: data_preprocessing
     stop_before_module: solve_validate
@@ -135,8 +136,7 @@ runtime_segments:
     pre_delivery_gates: [semantic_governance, project_sync, submission_package_validation]
     formal_delivery: true
 
-# Only disambiguate the paper carriers; other scores and legacy multi-intent
-# inference stay unchanged. Explicit API/CLI intents remain authoritative.
+# Disambiguate paper carriers while preserving explicit runtime intents.
 review_action_policy:
   review_words: [终审, 审稿, 审阅, 审查, 论文检查, 论文评分, 代码评分, 评分报告]
   edit_words: [修改, 改写, 重写, 修订, 修复, 更正, 润色, 生成, 编译, 调整, 创建, 新增, 删除, 补充, 同步]
@@ -155,7 +155,6 @@ paper_carrier_disambiguation:
 routing:
   literature_evidence_audit:
     triggers: [文献研究证据核验, 学术文献方法卡校验]
-    infer_keywords: [文献研究证据核验, 学术文献方法卡校验]
     load: [core/literature_research_contract.yaml, packs/artifact/literature_research.md, scripts/literature_evidence.py]
     terminal_outputs: [literature_evidence_validation_report]
     pre_delivery_gates: []
@@ -163,7 +162,6 @@ routing:
 
   case_memory_retrieve:
     triggers: [案例记忆检索, 结构案例检索, 参考历史建模模式]
-    infer_keywords: [案例记忆检索, 结构案例检索, 参考历史建模模式]
     load: [packs/artifact/case_memory_retrieval.md, core/case_memory_retrieval_contract.yaml]
     terminal_outputs: [case_memory_retrieval_report]
     pre_delivery_gates: []
@@ -171,7 +169,6 @@ routing:
 
   claim_consumption_audit:
     triggers: [论文主张消费核验, 摘要正文数值一致性核验]
-    infer_keywords: [论文主张消费核验, 摘要正文数值一致性核验]
     load: [core/claim_consumption_contract.yaml, core/claim_evidence_contract.yaml, core/project_state.schema.yaml, core/writing_reasoning_contract.yaml, scripts/claim_consumption.py, scripts/claim_tex.py, scripts/claim_docx.py]
     terminal_outputs: [claim_consumption_report]
     pre_delivery_gates: [claim_consumption]
@@ -179,7 +176,6 @@ routing:
 
   claim_evidence_audit:
     triggers: [主张证据核验, 声明数值核验]
-    infer_keywords: [主张证据核验, 声明数值核验]
     load: [core/claim_evidence_contract.yaml, core/project_state.schema.yaml, scripts/claim_evidence.py]
     terminal_outputs: [claim_evidence_report]
     pre_delivery_gates: [claim_evidence]
@@ -187,7 +183,6 @@ routing:
 
   conformance_audit:
     triggers: [模型代码一致性核验, 实现闭环核验]
-    infer_keywords: [模型代码一致性核验, 实现闭环核验]
     load: [core/model_code_conformance_contract.yaml, core/project_state.schema.yaml, templates/model/formula_code_closure.md, scripts/model_code_conformance.py]
     terminal_outputs: [conformance_report]
     pre_delivery_gates: [model_code_conformance]
@@ -231,7 +226,6 @@ routing:
 
   algorithm_presentation:
     triggers: [算法流程, 伪代码, 论文算法, 算法步骤, "Algorithm 1", 求解流程表]
-    infer_keywords: [算法流程, 伪代码, 论文算法, 算法步骤, "Algorithm 1", 求解流程表]
     load: [core/writing_reasoning_contract.yaml, modules/02_model_design.md, modules/05_writing/latex.md, packs/artifact/algorithm_flow.md, templates/model/model_paper_framework.md]
     terminal_outputs: [formula_closure, semantic_closure, formula_reasoning_chain, model_paper_framework]
     formal_delivery: true
@@ -240,12 +234,10 @@ routing:
   data_preprocessing:
     boundary_roles: [model_approval, preprocessing]
     triggers: [数据预处理, 数据清洗, 统一预处理, 数据总表, 统一数据表, 预处理结果]
-    infer_keywords: [数据预处理, 数据清洗, 统一预处理, 数据总表, 统一数据表, 预处理结果]
     load: [core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_data_preprocessing.md, packs/artifact/code.md]
     requires_preprocessing_decision: true
     allowed_when: project_level_or_explicit_user_request_for_unified_workbook
     terminal_outputs: [preprocessing_code, preprocessing_workbook, preprocessing_quality_report, awaiting_user_preprocessing, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -253,18 +245,11 @@ routing:
   full_solution:
     boundary_roles: [model_approval, preprocessing, primary_execution]
     triggers: [完整求解, 全部计算, 求出各问, 完成求解]
-    infer_keywords: [完整求解, 全部计算, 求出各问, 完成求解]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, core/writing_reasoning_contract.yaml, modules/01_problem_audit.md, packs/task/classifier.md]
     then: [modules/02_model_design.md, modules/03_solve_validate.md, packs/artifact/code.md]
     load_classified_task_packs: true
     load_competition_pack: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, proposition_plan, model_paper_framework]
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -272,19 +257,12 @@ routing:
   full_workflow:
     boundary_roles: [model_approval, preprocessing, primary_execution, full_workflow_resume]
     triggers: [全流程, 完整论文, 全套成果, 完整交付]
-    infer_keywords: [全流程, 完整论文, 全套成果, 完整交付]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, core/writing_reasoning_contract.yaml, modules/01_problem_audit.md, packs/task/classifier.md, packs/artifact/algorithm_flow.md]
     then: [modules/02_model_design.md, modules/03_solve_validate.md, packs/artifact/code.md]
     load_classified_task_packs: true
     load_competition_pack: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
     writing_execution_sequence: core/writing_runtime_contract.yaml#template_first_progressive_authoring
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -299,7 +277,6 @@ routing:
   model_selection:
     boundary_roles: [model_approval]
     triggers: [模型比较, 建模路线, 变量, 假设, 公式, 目标函数, 约束]
-    infer_keywords: [模型比较, 建模路线, 变量, 假设, 公式, 目标函数, 约束]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/writing_reasoning_contract.yaml, core/literature_research_contract.yaml, packs/artifact/literature_research.md, modules/02_model_design.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [route_comparison, selected_models, locked_model_spec, preprocessing_decision, formula_closure, semantic_closure, formula_reasoning_chain, complexity_sanity_check, validation_plan, proposition_plan, model_paper_framework]
@@ -323,12 +300,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_solve_validate.md, packs/artifact/code.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -340,7 +311,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_result_analysis.md, packs/artifact/code.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [result_analysis_plan, result_analysis_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -360,7 +330,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_result_analysis.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [result_analysis_code, full_run_config, execution_instructions, awaiting_user_execution, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -387,7 +356,6 @@ routing:
 
   docx:
     triggers: [DOCX, Word]
-    infer_keywords: [DOCX, Word]
     load: [core/writing_reasoning_contract.yaml, modules/05_writing/paper_writing_protocol.md, modules/05_writing/latex.md, modules/05_writing/docx.md, packs/artifact/docx.md, packs/artifact/algorithm_flow.md]
     terminal_outputs: [docx_draft, latex_migration_notes]
     formal_delivery: true
@@ -406,7 +374,6 @@ routing:
 
   full_submission:
     triggers: [复现包, 提交压缩包, 提交包]
-    infer_keywords: [复现包, 提交压缩包, 提交包]
     load: [core/writing_reasoning_contract.yaml, modules/05_writing/latex.md, modules/06_review_delivery.md, packs/artifact/full_submission.md, packs/artifact/algorithm_flow.md]
     load_competition_pack: true
     terminal_outputs: [validated_submission_package]
@@ -421,7 +388,7 @@ routing:
     load_competition_pack: true
     terminal_outputs: [review_report]
 
-# P2 is a content-reading projection only. Legacy route selection/load_order is unchanged.
+# P2 projects content reading; route selection and load_order remain authoritative.
 # Identify the physical outputs before deciding their separately applicable Figure evidence.
 figure_delivery_policy:
   mechanism_figure: '(?:机理|机制|推导|约束关系|临界状态)(?:示意|草|结构|示意草)?图|几何示意图|(?:draw\.io|drawio)(?:机理)?图|mechanism (?:diagram|sketch)'

@@ -11,7 +11,7 @@ import tempfile
 import project_transaction as PROJECT_TX
 
 from prepare_cumcm_class import patch_cumcm_class
-from resolve_workflow import COMPETITION_PATH, ROOT, competition_profile, load_yaml, paper_template
+from workflow_plan import COMPETITION_PATH, ROOT, competition_profile, load_yaml, paper_template
 from validate_template_manifest import validate_template_manifest
 
 

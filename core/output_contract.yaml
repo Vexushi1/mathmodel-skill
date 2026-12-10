@@ -417,7 +417,6 @@ classification_contract:
     classification.capabilities: 若保留必须与顶层capabilities完全一致
     problem_types: 由三轴分类派生的旧Pack兼容字段
     legacy_task_packs: 由三轴分类派生的旧Pack兼容字段
-  legacy_task_labels_supported: true
 proposition_contract:
   optional: true
   authority: core/writing_reasoning_contract.yaml#proposition_governance
@@ -460,7 +459,6 @@ global_preprocessing:
   workbook_is_single_project_data_entry_when_project_level: true
   matlab_reprocessing_forbidden: true
   absent_when: preprocessing_decision in [not_needed, question_local]
-solver_artifact_aliases: {python_code: primary_code, stage_python_code: stage_code}
 per_question:
   question_directory: 问题{中文序号}求解/
   solver_scripts:

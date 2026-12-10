@@ -15,7 +15,6 @@ from tests import test_b2b5_continuous_acceptance as b2b5
 from tests.test_model_code_conformance import save
 import claim_consumption
 import resolve_runtime as runtime_resolver
-import resolve_workflow
 import runtime_assurance
 import sync_project as synchronizer
 import validate_project_state
@@ -202,14 +201,8 @@ class B2b6RejectionReturnTests(unittest.TestCase):
 
     def runtime_plan(self):
         context = runtime_assurance.hydrate_project_context(self.root)
-        entry = self.state["subproblems"]["Q1"]
-        classification = entry["classification"]
-        plan = resolve_workflow.resolve_workflow(
-            "full_workflow",
-            objective=classification["objective"],
-            structures=classification["structures"],
-            available_artifacts=context["verified_artifacts"],
-            preprocessing_decision=self.state["preprocessing"]["decision"],
+        plan = runtime_resolver.resolve_runtime(
+            "full_workflow", project_root=self.root, question="Q1",
         )
         return context, plan
 

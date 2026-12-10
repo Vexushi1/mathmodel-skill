@@ -33,7 +33,7 @@ class PhaseIV9ApplicabilityTests(unittest.TestCase):
 
     def test_redefined_execution_and_runtime_contracts_start_at_v10_and_cover_v11(self):
         for relative, version in (("core/user_execution_contract.yaml", "4.0.0"),
-                                  ("core/runtime_assurance_contract.yaml", "2.5.0")):
+                                  ("core/runtime_assurance_contract.yaml", "3.0.0")):
             with self.subTest(relative=relative):
                 data = self.load(relative)
                 self.assertEqual(data["version"], version)

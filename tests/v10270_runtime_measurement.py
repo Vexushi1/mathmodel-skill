@@ -187,7 +187,7 @@ def compare_current(before, after, reference_root, source_root):
     """Compare live behavior at two measured endpoints without consulting migration history."""
     from g1a_current_behavior import (
         GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, current_stage_output_identity,
-        state_schema_equivalent, yaml_identity,
+        planner_authority_paths, state_schema_equivalent, yaml_identity,
     )
 
     from shared_template_expectations import (
@@ -224,6 +224,7 @@ def compare_current(before, after, reference_root, source_root):
     for old, new in zip(before["cases"], after["cases"]):
         left, old_paths = current_case(old, reference, coverage_cache)
         right, new_paths = current_case(new, candidate, coverage_cache)
+        old_paths = planner_authority_paths(old_paths, new_paths, reference, candidate)
         if new["id"] in {"two_carrier_legacy_protected", "natural_language_two_actions_probe"}:
             left["paper_template"] = expected_cumcm_draft(candidate)
         if "paper_template" in new:

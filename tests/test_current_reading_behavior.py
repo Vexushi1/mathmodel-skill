@@ -14,7 +14,8 @@ import yaml
 import openpyxl
 
 from current_reading_behavior import (
-    VerifiedCheckout, authority_differences, compare, compare_case, release_differences,
+    VerifiedCheckout, authority_differences, compare, compare_case, current_classification,
+    current_runtime_assurance, differences, release_differences,
 )
 from reading_plan_observer import worker
 from shared_template_expectations import (
@@ -33,14 +34,23 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="p2-authority-versions-")
         cls.addClassCleanup(temporary.cleanup)
         cls.checkouts = {}
-        for version in ("1.8.0", "2.0.0", "9.0.0"):
-            root = Path(temporary.name) / version
+        cls.runtime_checkouts = {}
+        versions = [(version, "3.0.0") for version in ("1.8.0", "2.0.0", "9.0.0")]
+        versions.extend(("2.0.0", runtime) for runtime in ("2.5.0", "9.0.0"))
+        for version, runtime in versions:
+            root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}"
             (root / "core").mkdir(parents=True)
             sources = {
                 "bootstrap.yaml": {"skill_version": "fixture"},
-                "runtime_assurance_contract.yaml": {"authority_fingerprint": {"ordered_sources": []}},
+                "runtime_assurance_contract.yaml": {
+                    "version": runtime, "authority_fingerprint": {"ordered_sources": []}},
                 "project_state.schema.yaml": {"version": "8.17.0"},
                 "claim_consumption_contract.yaml": {"version": version},
+                "task_taxonomy.yaml": {
+                    "objectives": {"optimization": {"legacy_pack": "optimization"},
+                                   "explanation": {"legacy_pack": "mechanism"}},
+                    "structures": {"scheduling": {"supplemental_pack": "scheduling"},
+                                   "physical_mechanism": {"supplemental_pack": "mechanism"}}},
             }
             for name, payload in sources.items():
                 (root / "core" / name).write_text(yaml.safe_dump(payload), encoding="utf-8", newline="\n")
@@ -50,12 +60,16 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
             subprocess.check_output([*git, "add", "core"])
             subprocess.check_output([*git, "commit", "--quiet", "-m", "Freeze authority version fixture"])
             pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
-            cls.checkouts[version] = VerifiedCheckout(root, pin)
+            checkout = VerifiedCheckout(root, pin)
+            if runtime == "3.0.0":
+                cls.checkouts[version] = checkout
+            if version == "2.0.0":
+                cls.runtime_checkouts[runtime] = checkout
 
     @staticmethod
-    def versions(claim_version):
+    def versions(claim_version, runtime="3.0.0"):
         return {"skill": "fixture", "project_state": "8.17.0", "claim_consumption": claim_version,
-                "state_transition": "1.7.0"}
+                "state_transition": "1.7.0", "runtime_assurance": runtime}
 
     def test_only_the_approved_claim_transition_is_removed(self):
         for before, after in (("1.8.0", "2.0.0"), ("2.0.0", "2.0.0")):
@@ -84,6 +98,82 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         self.assertIn("claim_consumption", authority_differences(
             self.versions("1.8.0"), self.versions("2.0.0"),
             self.checkouts["2.0.0"], self.checkouts["2.0.0"]))
+
+
+    def test_runtime_metadata_and_envelope_allow_only_the_verified_transition(self):
+        for old, new in (("2.5.0", "3.0.0"), ("3.0.0", "3.0.0")):
+            with self.subTest(before=old, after=new):
+                reference, candidate = (self.runtime_checkouts[version] for version in (old, new))
+                self.assertEqual(authority_differences(self.versions("2.0.0", old),
+                    self.versions("2.0.0", new), reference, candidate), [])
+                before, after = ({"schema_version": version, "status": "pass"} for version in (old, new))
+                current_runtime_assurance(before, after, reference, candidate)
+                self.assertEqual(before, after)
+        for old, new in (("2.5.0", "9.0.0"), ("9.0.0", "3.0.0"), ("3.0.0", "2.5.0")):
+            with self.subTest(before=old, after=new):
+                reference, candidate = (self.runtime_checkouts[version] for version in (old, new))
+                self.assertEqual(authority_differences(self.versions("2.0.0", old),
+                    self.versions("2.0.0", new), reference, candidate), ["runtime_assurance"])
+                with self.assertRaisesRegex(ValueError, "unregistered runtime assurance"):
+                    current_runtime_assurance({"schema_version": old}, {"schema_version": new}, reference, candidate)
+
+    def test_runtime_versions_cannot_be_forged_on_either_surface_or_endpoint(self):
+        reference, candidate = (self.runtime_checkouts[version] for version in ("2.5.0", "3.0.0"))
+        for side in (0, 1):
+            for version in (None, "9.0.0", "3.0.0" if side == 0 else "2.5.0"):
+                metadata = [self.versions("2.0.0", "2.5.0"), self.versions("2.0.0", "3.0.0")]
+                envelopes = [{"schema_version": "2.5.0"}, {"schema_version": "3.0.0"}]
+                if version is None:
+                    del metadata[side]["runtime_assurance"]
+                    del envelopes[side]["schema_version"]
+                else:
+                    metadata[side]["runtime_assurance"] = version
+                    envelopes[side]["schema_version"] = version
+                with self.subTest(side=side, version=version):
+                    self.assertIn("runtime_assurance", authority_differences(*metadata, reference, candidate))
+                    with self.assertRaisesRegex(ValueError, "differs from its Git authority"):
+                        current_runtime_assurance(*envelopes, reference, candidate)
+        before = {"schema_version": "2.5.0", "status": "pass", "dependency_closure": ["required"]}
+        after = {"schema_version": "3.0.0", "status": "review_required", "dependency_closure": []}
+        current_runtime_assurance(before, after, reference, candidate)
+        self.assertEqual(differences(before, after), ["dependency_closure.length", "status"])
+
+    def test_legacy_pack_projection_is_recomputed_from_reference_git_taxonomy(self):
+        reference, candidate = (self.runtime_checkouts[version] for version in ("2.5.0", "3.0.0"))
+        for objective, structures, packs in (
+            ("optimization", ["scheduling"], ["optimization", "scheduling"]),
+            ("explanation", ["physical_mechanism"], ["mechanism"]),
+            (None, [], []),
+        ):
+            with self.subTest(objective=objective):
+                before = {"objective": objective, "structures": structures,
+                          "capabilities": [], "legacy_task_packs": packs}
+                after = {key: deepcopy(value) for key, value in before.items() if key != "legacy_task_packs"}
+                current_classification(before, after, reference, candidate)
+                self.assertEqual(before, after)
+
+    def test_pack_retirement_rejects_forged_reference_and_any_candidate_key(self):
+        reference, candidate = (self.runtime_checkouts[version] for version in ("2.5.0", "3.0.0"))
+        original = {"objective": "optimization", "structures": ["scheduling"],
+                    "capabilities": ["requires_feasibility_check"],
+                    "legacy_task_packs": ["optimization", "scheduling"]}
+        current = {key: deepcopy(value) for key, value in original.items() if key != "legacy_task_packs"}
+        for packs in (None, [], ["mechanism"], ["scheduling", "optimization"],
+                      ["optimization", "scheduling", "scheduling"]):
+            with self.subTest(reference_packs=packs), self.assertRaisesRegex(ValueError, "Git taxonomy projection"):
+                current_classification({**original, "legacy_task_packs": packs}, current, reference, candidate)
+        with self.assertRaisesRegex(ValueError, "Git taxonomy projection"):
+            current_classification(deepcopy(current), current, reference, candidate)
+        for packs in (None, [], False, original["legacy_task_packs"]):
+            with self.subTest(candidate_packs=packs), self.assertRaisesRegex(ValueError, "must omit legacy_task_packs"):
+                current_classification(deepcopy(original), {**current, "legacy_task_packs": packs}, reference, candidate)
+        with self.assertRaisesRegex(ValueError, "no registered retirement"):
+            current_classification(deepcopy(original), current, candidate, candidate)
+        for field, value in (("objective", "explanation"), ("structures", []), ("capabilities", [])):
+            with self.subTest(changed_field=field):
+                before, after = deepcopy(original), {**current, field: value}
+                current_classification(before, after, reference, candidate)
+                self.assertTrue(any(path.startswith(field) for path in differences(before, after)))
 
 
 class CurrentReadingBehaviorTests(unittest.TestCase):
@@ -511,22 +601,26 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertIn("load_order.length", result["resolver_differences"])
 
     def test_both_fingerprints_must_match_git_and_its_order(self):
-        for mutation, expected in (("digest", "differs from Git"), ("order", "membership or order"),
-                                   ("duplicate", "membership or order")):
-            with self.subTest(mutation=mutation):
-                candidate = deepcopy(self.original)
-                plan = candidate["plan"]
-                for projection in (plan["assurance"], plan["reading_plan"]):
-                    rows = projection["authority_fingerprint"]["sources"]
-                    if mutation == "digest":
-                        rows[0]["sha256"] = "0" * 64
-                    elif mutation == "order":
-                        rows.reverse()
-                    else:
-                        rows.insert(1, deepcopy(rows[0]))
-                result = self.observe(candidate)
-                self.assertFalse(result["pass"], result)
-                self.assertIn(expected, result["invalid_observation"])
+        for side in (0, 1):
+            for mutation, expected in (("digest", "differs from Git"), ("aggregate", "aggregate authority"),
+                                       ("order", "membership or order"), ("duplicate", "membership or order")):
+                with self.subTest(side=side, mutation=mutation):
+                    observations = [deepcopy(self.original), deepcopy(self.original)]
+                    plan = observations[side]["plan"]
+                    for projection in (plan["assurance"], plan["reading_plan"]):
+                        fingerprint = projection["authority_fingerprint"]
+                        rows = fingerprint["sources"]
+                        if mutation == "digest":
+                            rows[0]["sha256"] = "0" * 64
+                        elif mutation == "aggregate":
+                            fingerprint["sha256"] = "0" * 64
+                        elif mutation == "order":
+                            rows.reverse()
+                        else:
+                            rows.insert(1, deepcopy(rows[0]))
+                    result = compare_case(*observations, self.checkout, self.checkout)
+                    self.assertFalse(result["pass"], result)
+                    self.assertIn(expected, result["invalid_observation"])
 
     def test_shorter_selected_read_fails_even_with_honest_byte_counts(self):
         candidate = deepcopy(self.original)

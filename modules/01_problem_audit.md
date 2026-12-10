@@ -26,7 +26,7 @@
 
 指出下游究竟使用前问的什么：整理后的数据 `data`、估计参数 `parameter`、模型或约束 `model`、已求得的结果 `result`。在小问依赖图中注明来源、用途和类型；State 中的 `depends_on` 用 `question + kind + note` 记录。结果发生变化时可据此定位需要重验的小问。
 
-按[题型分类](../packs/task/classifier.md)为每问选择一个任务目标和至多三个确实影响模型的结构，分别说明理由与置信度，另列本问所需的验证能力。工具按 `core/task_taxonomy.yaml` 从目标和结构完整派生且去重 `legacy_task_packs`。
+按[题型分类](../packs/task/classifier.md)为每问选择一个任务目标和至多三个确实影响模型的结构，分别说明理由与置信度，另列本问所需的验证能力。工具按 `core/task_taxonomy.yaml` 从目标和结构选择所需任务 Pack。
 
 ## 冻结题意并交给模型设计
 

@@ -17,7 +17,10 @@ import sys
 import yaml
 import openpyxl
 
-from g1a_current_behavior import LOADER, REFERENCE, STATE_SCHEMA, VerifiedCheckout, read_coverage, sha256
+from g1a_current_behavior import (
+    LOADER, REFERENCE, RUNTIME_ASSURANCE, RUNTIME_TRANSITION, STATE_SCHEMA,
+    VerifiedCheckout, planner_authority_paths, read_coverage, sha256,
+)
 from shared_template_expectations import (
     CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS, RUNTIME,
     expected_cumcm_draft, expected_ranges, expected_review_sequence,
@@ -78,6 +81,7 @@ def authority_differences(before, after, baseline, candidate):
     for field, path, approved in (
         ("project_state", STATE_SCHEMA, ("8.16.0", "8.17.0")),
         ("claim_consumption", "core/claim_consumption_contract.yaml", ("1.8.0", "2.0.0")),
+        ("runtime_assurance", RUNTIME_ASSURANCE, RUNTIME_TRANSITION),
     ):
         actual = (before.get(field), after.get(field))
         expected = tuple(yaml.load(checkout.source(path), Loader=LOADER)["version"]
@@ -88,6 +92,45 @@ def authority_differences(before, after, baseline, candidate):
         elif actual == approved:
             deltas.remove(field)
     return deltas
+
+
+def current_runtime_assurance(before, after, reference, candidate):
+    """Check both reported versions before applying the registered envelope change."""
+    actual = (before.get("schema_version"), after.get("schema_version"))
+    versions = (reference.runtime_version, candidate.runtime_version)
+    if actual != versions:
+        raise ValueError("runtime assurance schema version differs from its Git authority")
+    if versions[0] != versions[1]:
+        if versions != RUNTIME_TRANSITION:
+            raise ValueError("unregistered runtime assurance version transition")
+        before["schema_version"] = versions[1]
+
+
+def current_classification(before, after, reference, candidate):
+    """Verify the reference's derived packs from its taxonomy, then retire that key."""
+    key = "legacy_task_packs"
+    if key in after:
+        raise ValueError("current classification must omit legacy_task_packs")
+    if (reference.runtime_version, candidate.runtime_version) != RUNTIME_TRANSITION:
+        if key in before:
+            raise ValueError("legacy_task_packs has no registered retirement transition")
+        return
+    taxonomy = yaml.load(reference.source("core/task_taxonomy.yaml"), Loader=LOADER)
+    objective, structures = before["objective"], before["structures"]
+    if (objective is not None and (not isinstance(objective, str) or objective not in taxonomy["objectives"])):
+        raise ValueError("reference objective differs from its Git taxonomy")
+    if (not isinstance(structures, list) or any(not isinstance(name, str) or name not in taxonomy["structures"]
+                                              for name in structures)
+            or len(structures) != len(set(structures))):
+        raise ValueError("reference structures differ from its Git taxonomy")
+    packs = [] if objective is None else [taxonomy["objectives"][objective]["legacy_pack"]]
+    packs.extend(taxonomy["structures"][name]["supplemental_pack"] for name in structures)
+    if any(not isinstance(name, str) or not name for name in packs):
+        raise ValueError("reference taxonomy pack names must be nonempty strings")
+    expected = list(dict.fromkeys(packs))
+    if before.get(key) != expected:
+        raise ValueError("reference legacy_task_packs differs from its Git taxonomy projection")
+    del before[key]
 
 
 def remove_verified_hash(record, key, path, checkout):
@@ -441,6 +484,14 @@ def compare_case(first, second, baseline, candidate):
     try:
         a, ar, am, ap, ai = checked_behavior(first, baseline, candidate)
         b, br, bm, bp, bi = checked_behavior(second, candidate, baseline)
+        # Both complete raw fingerprints have passed their own Git checks above.
+        paths = planner_authority_paths(a["assurance"]["authority_fingerprint"]["sources"],
+                                        b["assurance"]["authority_fingerprint"]["sources"],
+                                        baseline, candidate)
+        for fingerprint in (a["assurance"]["authority_fingerprint"], ar["authority_fingerprint"]):
+            fingerprint["sources"] = list(paths)
+        current_runtime_assurance(a["assurance"], b["assurance"], baseline, candidate)
+        current_classification(a["classification"], b["classification"], baseline, candidate)
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
             projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],

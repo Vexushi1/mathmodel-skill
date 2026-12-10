@@ -2,11 +2,11 @@
 
 机器路由以 `core/workflow_router.yaml` 为唯一事实源。
 
-## Declarative candidate surface 与 effective resolved plan
+## 候选产物与当前计划
 
-`core/workflow_router.yaml` 的 route `terminal_outputs` 与 `core/module_manifest.yaml` 的 module outputs 描述的是**边界解析前的候选能力/可能产物表面**，不能单独解释为本次调用已经获得这些 current artifacts，更不能据此跳过 Model Approval、条件式预处理或用户执行边界。
+`core/workflow_router.yaml` 和 `core/module_manifest.yaml` 登记各路线、模块可交付的产物。`scripts/resolve_runtime.py` 根据当前批准、预处理和已验收结果给出本次计划。
 
-`scripts/resolve_runtime.py`（兼容层为 `scripts/resolve_workflow.py`）返回的 `modules`、`module_terminal_outputs`、`terminal_outputs`、`pause_state` 与 `pre_delivery_gates` 才是当前调用经过 Model Approval / preprocessing / user-execution boundary 后的 **effective plan**。未完成人工锁模时，effective plan 必须停在 Model Approval 的暂停边界；raw manifest 中即使列有可锁定模型候选产物，也不构成 current locked artifact 或执行授权。正式 consumer 应消费 resolver 返回计划，而不是直接把 raw route/module output 列表当成已批准结果。
+后续工具使用返回的 `modules`、`terminal_outputs`、`pause_state` 和有序 `pre_delivery_gates`。模型待批准时停在 `awaiting_model_approval`；项目级预处理待验收时先交付预处理。内部 `scripts/workflow_plan.py` 只按已确定的意图和当前分类组装计划。
 
 ## 启动
 
@@ -16,7 +16,7 @@
 按固定提交的 core/bootstrap.yaml 完成相应开场读取
 → 调用 scripts/resolve_runtime.py
 → [可选] 从 current project state 恢复缺失上下文与 verified artifacts
-→ 合并显式/推断意图并记录 route provenance / confidence / ambiguity
+→ 优先采用显式意图；缺省时推断并记录来源与歧义
 → 确定 objective / structures / 顶层 capabilities
 → 按 selected module/gate 声明补齐必要 contracts，再加载模块、Pack、模板
 → 到当前用户执行边界或所需模块产物停止
@@ -25,7 +25,7 @@
 
 ## Runtime Assurance
 
-`core/runtime_assurance_contract.yaml` 管理运行时证明层。默认 resolver 保留旧 plan 字段，同时输出 `runtime_plan` 与 `assurance`：context 说明字段来自 explicit input 还是 project state；intent resolution 给出关键词证据与歧义；artifact assurance 记录 scope、accepted/stale 状态、路径和 SHA-256；dependency closure 记录由选中 module/gate 自动补入的 contracts；authority fingerprint 绑定本次计划所依据的配置所列 Authority 文件。旧 `scripts/resolve_workflow.py` 继续用于无状态兼容调用。
+`core/runtime_assurance_contract.yaml` 定义 `runtime_plan` 与 `assurance`：记录上下文来源、意图及歧义、产物范围与核验状态、所需合同和权威文件身份。分类使用 `objective / structures / capabilities`。代码角色统一为 `primary_code / stage_code`，按实际阶段加载已选后端的资源。
 
 ## 项目级、逐问与全题收尾的衔接
 
@@ -45,7 +45,7 @@
 
 `framework_sync` 只有在请求明确限于结果摘要、当前框架已绑定、模型与主结果已验证且依赖可恢复时，才启用事实同步读取。模型变更、语义风险、混合意图或缺证据回退完整路径；事实同步不得修改 SIB、参数、假设、审批或自动消除下游 stale。纯图样式返修还必须具有现有图审批登记、脚本和图束哈希；否则不启用样式快捷路径。
 
-采用共享 LaTeX 模板的写作直接委托现有 progressive authoring 和逐问 preflight，不再定义章节顺序。旧 CLI 与 `load_order`、依赖闭包、校验门、暂停点均保持兼容。`planned_*_bytes` 只是计划初始读取量，不包含后续条件读取，不代表实际 token、运行耗时或整任务节省。
+采用共享 LaTeX 模板的写作按现行分章流程和逐问检查执行。`planned_*_bytes` 记录计划初始读取量，后续条件读取、实际 token 和耗时另行实测。
 
 ## 项目工作记忆
 

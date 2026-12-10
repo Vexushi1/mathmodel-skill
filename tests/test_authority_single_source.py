@@ -16,7 +16,7 @@ FORBIDDEN_RESOLVER_POLICY_CONSTANTS = (
 
 
 def load_resolver():
-    path = ROOT / "scripts/resolve_workflow.py"
+    path = ROOT / "scripts/workflow_plan.py"
     spec = importlib.util.spec_from_file_location("authority_single_source_resolver", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -37,12 +37,11 @@ class TestAuthoritySingleSource(unittest.TestCase):
         self.assertIn("runtime_segments", self.router)
         self.assertNotIn("workflow_order", self.manifest)
         self.assertNotIn("workflow_profiles", self.manifest)
-        compat = self.manifest["workflow_profile_compatibility"]
-        self.assertEqual(compat["authority"], "core/workflow_router.yaml")
-        self.assertFalse(compat["runtime_consumed"])
+        self.assertNotIn("workflow_profile_compatibility", self.manifest)
+        self.assertEqual(self.manifest["routing_authority"], "core/workflow_router.yaml")
 
     def test_resolver_contains_no_embedded_policy_collections(self):
-        text = (ROOT / "scripts/resolve_workflow.py").read_text(encoding="utf-8")
+        text = (ROOT / "scripts/workflow_plan.py").read_text(encoding="utf-8")
         for token in FORBIDDEN_RESOLVER_POLICY_CONSTANTS:
             self.assertNotIn(token, text, token)
         self.assertIn("runtime_segment", text)
@@ -64,7 +63,7 @@ class TestAuthoritySingleSource(unittest.TestCase):
             self.assertEqual(set(self.router["routing"][route]["boundary_roles"]), roles, route)
 
     def test_model_approval_and_execution_boundaries_preserve_plan_semantics(self):
-        no_approval = self.resolver.resolve_workflow(
+        no_approval = self.resolver.build_plan(
             "full_solution", objective="optimization", structures=["stochastic"], preprocessing_decision="not_needed"
         )
         self.assertEqual(no_approval["pause_state"], "awaiting_model_approval")
@@ -72,7 +71,7 @@ class TestAuthoritySingleSource(unittest.TestCase):
 
         design_outputs = set(self.manifest["modules"]["model_design"]["outputs"])
         design_outputs.add("locked_model_spec")
-        primary = self.resolver.resolve_workflow(
+        primary = self.resolver.build_plan(
             "full_solution",
             objective="optimization",
             structures=["stochastic"],
@@ -112,7 +111,7 @@ class TestAuthoritySingleSource(unittest.TestCase):
     def test_full_workflow_resumes_analysis_then_submission_from_router_segments(self):
         all_artifacts = set(self.manifest["artifact_catalog"])
         analysis_pending = all_artifacts - {"accepted_result_analysis_workbook", "result_analysis_workbook", "validated_results"}
-        analysis_plan = self.resolver.resolve_workflow(
+        analysis_plan = self.resolver.build_plan(
             "full_workflow",
             objective="optimization",
             structures=["stochastic"],
@@ -122,7 +121,7 @@ class TestAuthoritySingleSource(unittest.TestCase):
         self.assertEqual(analysis_plan["pause_state"], "awaiting_user_execution")
         self.assertIn("modules/03_result_analysis.md", analysis_plan["modules"])
 
-        final_plan = self.resolver.resolve_workflow(
+        final_plan = self.resolver.build_plan(
             "full_workflow",
             objective="optimization",
             structures=["stochastic"],

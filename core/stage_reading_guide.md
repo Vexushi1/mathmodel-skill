@@ -47,12 +47,12 @@ that route and do not preload their resources or establish qualification.
 | `proposition_proof` | `core/workflow_router.yaml#routing.proposition_proof` | load_proposition_pack=`true` |
 | `algorithm_presentation` | `core/workflow_router.yaml#routing.algorithm_presentation` | — |
 | `data_preprocessing` | `core/workflow_router.yaml#routing.data_preprocessing` | roles=`model_approval, preprocessing`; pause_for_user_execution=`true` |
-| `full_solution` | `core/workflow_router.yaml#routing.full_solution` | roles=`model_approval, preprocessing, primary_execution`; when=`preprocessing_decision == project_level`; module=`modules/03_data_preprocessing.md`; insert_before=`modules/03_solve_validate.md`; pause_state=`awaiting_user_preprocessing`; pause_for_user_execution=`true`; load_classified_task_packs=`true`; load_competition_pack=`true` |
-| `full_workflow` | `core/workflow_router.yaml#routing.full_workflow` | roles=`model_approval, preprocessing, primary_execution, full_workflow_resume`; when=`preprocessing_decision == project_level`; module=`modules/03_data_preprocessing.md`; insert_before=`modules/03_solve_validate.md`; pause_state=`awaiting_user_preprocessing`; pause_for_user_execution=`true`; load_classified_task_packs=`true`; load_competition_pack=`true`; writing_execution_sequence=`core/writing_runtime_contract.yaml#template_first_progressive_authoring` |
+| `full_solution` | `core/workflow_router.yaml#routing.full_solution` | roles=`model_approval, preprocessing, primary_execution`; pause_for_user_execution=`true`; load_classified_task_packs=`true`; load_competition_pack=`true` |
+| `full_workflow` | `core/workflow_router.yaml#routing.full_workflow` | roles=`model_approval, preprocessing, primary_execution, full_workflow_resume`; pause_for_user_execution=`true`; load_classified_task_packs=`true`; load_competition_pack=`true`; writing_execution_sequence=`core/writing_runtime_contract.yaml#template_first_progressive_authoring` |
 | `problem_analysis` | `core/workflow_router.yaml#routing.problem_analysis` | — |
 | `model_selection` | `core/workflow_router.yaml#routing.model_selection` | roles=`model_approval`; load_classified_task_packs=`true` |
 | `advanced_method` | `core/workflow_router.yaml#routing.advanced_method` | roles=`model_approval`; load_classified_task_packs=`true` |
-| `code_and_solution` | `core/workflow_router.yaml#routing.code_and_solution` | roles=`model_approval, preprocessing, primary_execution`; when=`preprocessing_decision == project_level`; module=`modules/03_data_preprocessing.md`; insert_before=`modules/03_solve_validate.md`; pause_state=`awaiting_user_preprocessing`; pause_for_user_execution=`true`; load_classified_task_packs=`true` |
+| `code_and_solution` | `core/workflow_router.yaml#routing.code_and_solution` | roles=`model_approval, preprocessing, primary_execution`; pause_for_user_execution=`true`; load_classified_task_packs=`true` |
 | `result_analysis` | `core/workflow_router.yaml#routing.result_analysis` | roles=`model_approval, analysis_execution`; pause_for_user_execution=`true`; load_classified_task_packs=`true` |
 | `returned_workbook_validation` | `core/workflow_router.yaml#routing.returned_workbook_validation` | — |
 | `validation` | `core/workflow_router.yaml#routing.validation` | roles=`model_approval, analysis_execution`; pause_for_user_execution=`true`; load_classified_task_packs=`true` |
@@ -72,7 +72,7 @@ A declared condition or pause does not prove it was satisfied or that approval o
 | Segment | Original source | Declared stage / stop / pause |
 |---|---|---|
 | `model_approval_pending` | `core/workflow_router.yaml#runtime_segments.model_approval_pending` | role=`model_approval`; stop_before_module=`data_preprocessing`; pause_state=`awaiting_model_approval` |
-| `preprocessing` | `core/workflow_router.yaml#runtime_segments.preprocessing` | role=`preprocessing`; canonical_route=`data_preprocessing`; stage_module=`data_preprocessing`; stop_before_module=`solve_validate` |
+| `preprocessing` | `core/workflow_router.yaml#runtime_segments.preprocessing` | role=`preprocessing`; preprocessing_decision=`project_level`; canonical_route=`data_preprocessing`; stage_module=`data_preprocessing`; stop_before_module=`solve_validate` |
 | `primary_execution` | `core/workflow_router.yaml#runtime_segments.primary_execution` | role=`primary_execution`; canonical_route=`code_and_solution`; stage_module=`solve_validate`; stop_before_module=`result_analysis` |
 | `analysis_execution` | `core/workflow_router.yaml#runtime_segments.analysis_execution` | role=`analysis_execution`; canonical_route=`result_analysis`; stage_module=`result_analysis`; reset_from_module=`solve_validate` |
 | `full_workflow_resume` | `core/workflow_router.yaml#runtime_segments.full_workflow_resume` | role=`full_workflow_resume` |

@@ -1,5 +1,5 @@
 ---
-governance_version: 1.1.1
+governance_version: 1.1.2
 applies_to_skill: ">=6.3.0,<13.0.0"
 status: active
 ---
@@ -102,7 +102,7 @@ status: active
 | 变更对象 | 必查关联 |
 |---|---|
 | Skill 版本 | `core/bootstrap.yaml`、`.codex-plugin/plugin.json`、`core/output_contract.yaml`、lint、Changelog、入口文档 |
-| 路由 | `core/workflow_router.yaml`、`scripts/resolve_runtime.py`、`core/module_manifest.yaml`、现行兼容入口 `scripts/resolve_workflow.py` 及路由测试 |
+| 路由 | `core/workflow_router.yaml`、`scripts/resolve_runtime.py`、`scripts/workflow_plan.py`、`core/module_manifest.yaml` 及路由测试 |
 | 题型分类 | `core/task_taxonomy.yaml`、`packs/task/classifier.md`、状态 Schema、解析器、测试 |
 | 产物或目录 | `core/output_contract.yaml`、Manifest、状态 Schema、同步器、模板、检查器、测试 |
 | 工作簿 | `core/workbook_schema.yaml`、`result_io.py`、产物检查器及 Python、MATLAB 对工作簿的交接测试 |

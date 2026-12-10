@@ -238,8 +238,10 @@ class CurrentG1ATests(unittest.TestCase):
 
     def capture_fixture(self, root, schema_ranges, router_ranges):
         hashes = [hashlib.sha256((root / path).read_bytes()).hexdigest() for path in self.paths]
+        authorities = yaml.safe_load((root / CURRENT.RUNTIME_ASSURANCE).read_bytes())["authority_fingerprint"]["ordered_sources"]
+        authority_hashes = [hashlib.sha256((root / path).read_bytes()).hexdigest() for path in authorities]
         fingerprint = hashlib.sha256()
-        for path, digest in zip(self.paths, hashes):
+        for path, digest in zip(authorities, authority_hashes):
             fingerprint.update(f"{path}\0{digest}\n".encode())
         reads = [{"origin": "skill", "path": path, "resolution": "exact", "when": None,
                   "selectors": selectors, "ranges": ranges}
@@ -255,13 +257,86 @@ class CurrentG1ATests(unittest.TestCase):
                                               "task_code_execution_allowed": False},
                 "source_identity": {
                     "skill_version": "11.4.0", "authority_sha256": fingerprint.hexdigest(),
-                    "sources": [{"path": p, "sha256": h} for p, h in zip(self.paths, hashes)]},
+                    "sources": [{"path": p, "sha256": h} for p, h in zip(authorities, authority_hashes)]},
                 "read_source_sha256": {"read_now": hashes, "conditional": []},
             }],
         }
 
     def compare(self, after):
         return MEASURE.compare_current(self.before, after, self.reference, self.current)
+
+    def test_planner_replacement_requires_both_raw_fingerprints_and_the_same_position(self):
+        old, new = CURRENT.LEGACY_PLANNER, CURRENT.CURRENT_PLANNER
+        original = [self.paths[0], old, self.paths[1]]
+        replacement = [self.paths[0], new, self.paths[1]]
+
+        def capture(root, paths, version, *, retain_old=False):
+            if root == self.current and old not in paths:
+                (root / old).unlink(missing_ok=True)
+                if retain_old:
+                    (root / old).write_text("# Retired entrypoint still present.\n", encoding="utf-8")
+            for path in paths:
+                target = root / path
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("# Independently committed planner fixture.\n", encoding="utf-8")
+            (root / CURRENT.RUNTIME_ASSURANCE).write_text(yaml.safe_dump({
+                "version": version, "authority_fingerprint": {"ordered_sources": paths},
+            }), encoding="utf-8", newline="\n")
+            self.commit(root)
+            return self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+
+        self.before = capture(self.reference, original, "2.5.0")
+        after = capture(self.current, replacement, "3.0.0")
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+            self.assertEqual(self.compare(after)["status"], "pass")
+            for side in (0, 1):
+                for mutation in ("digest", "aggregate", "membership", "order", "duplicate"):
+                    reports = [deepcopy(self.before), deepcopy(after)]
+                    identity = reports[side]["cases"][0]["source_identity"]
+                    rows = identity["sources"]
+                    if mutation == "digest":
+                        rows[1]["sha256"] = "0" * 64
+                    elif mutation == "aggregate":
+                        identity["authority_sha256"] = "0" * 64
+                    elif mutation == "membership":
+                        rows[1]["path"] = new if side == 0 else old
+                    elif mutation == "order":
+                        rows.reverse()
+                    else:
+                        rows.insert(1, deepcopy(rows[1]))
+                    with self.subTest(side=side, mutation=mutation), self.assertRaisesRegex(ValueError, "fingerprint"):
+                        MEASURE.compare_current(*reports, self.reference, self.current)
+            for field, value in (("pause_state", "awaiting_model_approval"),
+                                 ("pre_delivery_gates", [{"name": "extra_gate"}]),
+                                 ("task_code_execution_allowed", True)):
+                changed = deepcopy(after)
+                changed["cases"][0]["behavior"][field] = value
+                with self.subTest(behavior=field):
+                    report = self.compare(changed)
+                    self.assertEqual(report["status"], "blocked")
+                    self.assertEqual([row["path"] for row in report["cases"][0]["behavior_deltas"]], [field])
+            retained = capture(self.current, replacement, "3.0.0", retain_old=True)
+            with self.assertRaisesRegex(ValueError, "Git tree must contain workflow_plan.py and omit resolve_workflow.py"):
+                self.compare(retained)
+            for name, paths, version in (
+                ("moved", [new, *self.paths], "3.0.0"),
+                ("extra", [*replacement, "core/bootstrap.yaml"], "3.0.0"),
+                ("missing", self.paths, "3.0.0"),
+                ("retained", original, "3.0.0"),
+                ("duplicate", [self.paths[0], new, new, self.paths[1]], "3.0.0"),
+                ("other replacement", [self.paths[0], "scripts/other_plan.py", self.paths[1]], "3.0.0"),
+                ("unregistered version", replacement, "9.0.0"),
+                ("unchanged path with unregistered version", original, "9.0.0"),
+            ):
+                rejected = capture(self.current, paths, version)
+                with self.subTest(source_change=name), self.assertRaisesRegex(ValueError, "authority|planner"):
+                    self.compare(rejected)
+            self.before = capture(self.reference, replacement, "2.5.0")
+            unchanged_paths = capture(self.current, replacement, "3.0.0")
+            with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]), \
+                    self.assertRaisesRegex(ValueError, "version change requires the registered path replacement"):
+                self.compare(unchanged_paths)
 
     def test_stage_output_retirement_preserves_every_other_declared_field(self):
         path = "core/output_contract.yaml"

@@ -7,7 +7,7 @@
 | 需要确认什么 | 到哪里查 |
 |---|---|
 | 正式建模、局部工作与恢复的开场范围 | `core/bootstrap.yaml` 的 `startup_contract` |
-| 下一步允许执行的动作、模块与有序交付门 | `core/workflow_router.yaml`；工具和项目材料齐备时由 `scripts/resolve_runtime.py` 给出当前计划，`scripts/resolve_workflow.py` 只保留无状态兼容入口 |
+| 下一步执行的动作、模块与有序交付门 | `core/workflow_router.yaml`；显式机器检查由 `scripts/resolve_runtime.py` 给出当前计划 |
 | 题型，模块和工具的输入输出 | `core/task_taxonomy.yaml`、`core/module_manifest.yaml` |
 | 当前阶段的原文和条件来源 | `core/runtime_assurance_contract.yaml` 的 `reading_plan` 及固定提交的 `core/stage_reading_guide.md` |
 
@@ -61,7 +61,7 @@ CUMCM 固定一级结构只认 `templates/latex/cumcm/hsk/template_manifest.yaml
 |---|---|
 | `core/bootstrap.yaml` | 最小入口、权威源指针与仓库维护入口 |
 | `core/runtime_assurance_contract.yaml` | Runtime context precedence、intent provenance、artifact assurance、module/gate contract dependency closure 与 authority fingerprint 的唯一运行时证明合同 |
-| `core/task_taxonomy.yaml` | 正交分类与旧Pack映射 |
+| `core/task_taxonomy.yaml` | 目标、结构、能力及对应任务 Pack |
 | `core/workflow_router.yaml` | 多意图路由、交付scope与显式同步门槛 |
 | `core/module_manifest.yaml` | 模块输入输出、utility gate及terminal output闭环 |
 | `core/output_contract.yaml` | 目录、写作策略、分层哈希、阶段产物与MATLAB证据链 |
@@ -81,8 +81,8 @@ CUMCM 固定一级结构只认 `templates/latex/cumcm/hsk/template_manifest.yaml
 
 ## 工具
 
-- `scripts/resolve_runtime.py`：默认 assured resolver；在旧 plan 字段之外提供 project-state hydration、intent diagnostics、artifact assurance、declarative contract closure、authority fingerprint 以及 `runtime_plan/assurance`；
-- `scripts/resolve_workflow.py`：无状态兼容 resolver；保留旧 CLI/显式 artifact-name 调用，不作为默认入口；
+- `scripts/resolve_runtime.py`：公开路由入口，恢复项目上下文、确定意图、核验产物，并返回当前计划与读取安排；
+- `scripts/workflow_plan.py`：内部计划构建器，按确定的意图、当前分类和 Router 配置安排模块与交付门；
 - `scripts/validate_semantic_governance.py`：题意口径、语义闭环、复杂度复审、semantic revision 与跨问 stale 门；
 - `scripts/validate_model_approval.py`：项目级预处理或主求解代码前，检查 current Model Challenge、Human Model Approval 与当前 semantic revision / structured identity 是否完全一致；
 - `scripts/validate_code_delivery.py`：静态校验每问必需的已选主求解代码，并在 Analysis Necessity Gate=`required` 时校验条件激活的独立结果深化代码；

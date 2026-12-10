@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import resolve_workflow as resolver
+import workflow_plan as resolver
 
 
 class TestV741SkillClosureHygiene(unittest.TestCase):
@@ -39,10 +39,10 @@ class TestV741SkillClosureHygiene(unittest.TestCase):
         for gate in manifest.get("utility_gates", {}).values():
             available.update(gate.get("outputs", []))
 
-        latex_missing = resolver.resolve_workflow("latex", competition="CUMCM")
+        latex_missing = resolver.build_plan("latex", competition="CUMCM")
         self.assertTrue(latex_missing["missing_prerequisites"])
 
-        latex = resolver.resolve_workflow(
+        latex = resolver.build_plan(
             "latex",
             competition="CUMCM",
             objective="optimization",
@@ -50,7 +50,7 @@ class TestV741SkillClosureHygiene(unittest.TestCase):
             available_artifacts=sorted(available),
             preprocessing_decision="not_needed",
         )
-        figures = resolver.resolve_workflow(
+        figures = resolver.build_plan(
             "figures",
             objective="optimization",
             structures=["stochastic"],

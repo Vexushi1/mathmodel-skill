@@ -2,15 +2,15 @@
   "schema_version": 1,
   "registry": {
     "path": "core/rule_corpus_sources.yaml",
-    "git_blob_sha1": "579d88610966e4ec3aaaf67bb854a4f8b7866d86",
-    "sha256": "e5a77141ad025130d13f78bbe57a06cd834a3f2284832b9f8e9aaf8449f94295"
+    "git_blob_sha1": "677718dbda07d1a2efe26052c683109b14055137",
+    "sha256": "1013a857c1ff0b849cd79cf37f811470c278f8357d82a2880a930169bfdf552d"
   },
   "offsets": "zero-based half-open raw UTF-8 bytes; original file line numbers are one-based",
   "volumes": [
     {
       "path": "core/full_reading/volumes/001.md",
-      "bytes": 12028,
-      "sha256": "d2c8112b6207fcf4e7fee0a9a3dabb512f778f3d83bcf00190df6a04e107312f"
+      "bytes": 12010,
+      "sha256": "582c1c8aba51db5033e84b3d37f07c3fc75c44db9271609a65de89d3e8c43a36"
     },
     {
       "path": "core/full_reading/volumes/002.md",
@@ -70,9 +70,9 @@
       "path": "core/bootstrap.yaml",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5204,
-      "sha256": "6aeedb6588729110e5a383b0b9b4c6d73b45fca190d38b54a7579ea646055195",
-      "git_blob_sha1": "80e9f0237d37e33e69f7d439600128673d450e3f",
+      "bytes": 5068,
+      "sha256": "80227cbebba33d4468858b19a3bb7d47ba5e76fbdcc9a096c24b8b4abd35df56",
+      "git_blob_sha1": "d6c7212fd21bcac7096699b8935eb0483ac0d1e8",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -120,19 +120,19 @@
       "path": "modules/01_problem_audit.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 3811,
-      "sha256": "ddb286f399b61d6b023caec39591f486540278c3cf3446cef4de36a494398ee1",
-      "git_blob_sha1": "19fbcff0c11a78b62c80cc6d0c85013e3d458730",
+      "bytes": 3793,
+      "sha256": "cfdceffbb56e7e7d4e9efa43dea23127e9db5b6a6fdb79449027fd88b6660c49",
+      "git_blob_sha1": "016836d862874233936b09c755280bd97509c98b",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
           "start": 0,
-          "end": 3811,
+          "end": 3793,
           "line_start": 1,
           "line_end": 35,
           "volume_start": 6987,
-          "volume_end": 10798,
-          "sha256": "ddb286f399b61d6b023caec39591f486540278c3cf3446cef4de36a494398ee1"
+          "volume_end": 10780,
+          "sha256": "cfdceffbb56e7e7d4e9efa43dea23127e9db5b6a6fdb79449027fd88b6660c49"
         }
       ]
     },
@@ -150,8 +150,8 @@
           "end": 1128,
           "line_start": 1,
           "line_end": 10,
-          "volume_start": 10900,
-          "volume_end": 12028,
+          "volume_start": 10882,
+          "volume_end": 12010,
           "sha256": "0a6c6d35d48095eaea87c46eb08d219361e43a86a062698d87d9736425e589b2"
         },
         {
