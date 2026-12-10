@@ -1,16 +1,12 @@
 """Synthetic evidence, plotting and paper observations. No contest project or network access."""
 
+from copy import deepcopy
 import json
-import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
-import sys
 
-import openpyxl
 import yaml
 
-from v11_plot_observations import template
 from audit_latex_project import audit_cumcm_2026_compliance
 from audit_paper_prose import audit_bibliography, _audit_cross_references
 from claim_evidence import evaluate, validate_record
@@ -18,32 +14,19 @@ from claim_workbook import Workbook
 from literature_evidence import validate_report
 from score_submission import score_submission
 from tests import claim_fixture, test_literature_evidence, test_literature_snapshot, test_v820_final_review_compliance
+from tests.analysis_comparison_smoke import PAYLOAD, run_valid_case
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def holdout_predictions(reordered):
-    folder = ROOT / "templates/code/starter"
-    with patch.dict(sys.modules, {"comparison_numerics": template(folder / "comparison_numerics.py")}):
-        example = template(folder / "analysis_comparison.py")
-    times = [4, 0, 1, 2, 3] if reordered else [0, 1, 2, 3, 4]
-    inputs = {"train_t": [0, 1, 2, 3], "train_y": [0, 1, 4, 9], "evaluation_t": times,
-              "scenarios": ["holdout" if t == 4 else f"train-{t}" for t in times], "model_difference_threshold": 1}
+    payload = deepcopy(PAYLOAD)
+    if reordered:
+        for key in ("evaluation_t", "scenarios"):
+            payload[key] = payload[key][-1:] + payload[key][:-1]
     with TemporaryDirectory() as tmp:
-        root = Path(tmp).resolve()
-        config = {"tolerance": 1e-10, "primary_workbook": "q.xlsx"}
-        tables = example.primary_tables(config, inputs)
-        example.write_workbook(root / "q.xlsx", tables)
-        comparison = example.analysis_tables(root, config, inputs)
-        book = openpyxl.load_workbook(root / "q.xlsx", read_only=True, data_only=True)
-        try:
-            details = next(row[2] for row in book["状态明细"].values if row[4] == "holdout")
-            core_prediction = next(row[1] for row in book["核心指标"].values if row[0] == "留出预测")
-        finally:
-            book.close()
-        if not math.isclose(details, 16) or not math.isclose(comparison["多模型检验"][1][8], 16):
-            raise ValueError("Expected the holdout observation in the detail table and comparison baseline")
-        return round(core_prediction, 8)
+        report = run_valid_case(Path(tmp), "python", None, payload)
+        return round(report["holdout_observations"]["primary_core"], 8)
 
 
 def checked_claim(candidate_reducer, *, reverse=False):
