@@ -581,6 +581,7 @@
 - `tests/test_v10_recovery_read_boundaries.py`
 - `tests/test_v10_retired_artifact_isolation.py`
 - `tests/test_v11_baseline_packets.py`
+- `tests/test_v11_business_baseline.py`
 - `tests/test_v11_figure_routing.py`
 - `tests/test_v11_project_migration.py`
 - `tests/test_v631_contract_closure.py`
