@@ -55,7 +55,6 @@ artifact_catalog:
   subproblem_map: 小问依赖、边界与依赖类型
   problem_contract: 每问题意对象、量、约束、禁止假设、数据角色和依赖的冻结合同
   classification_by_subproblem: 每问objective、structures、顶层capabilities与置信度
-  problem_types_by_subproblem: 旧版题型标签兼容派生输出
   data_schema: 字段、单位、粒度、键和数据质量口径
   preprocessing_decision: 数据审计后的not_needed/question_local/project_level判定及下游raw/preprocessed事实源
   risks: 审题、数据、模型和交付风险
@@ -135,7 +134,7 @@ modules:
   problem_audit:
     path: modules/01_problem_audit.md
     inputs: [problem_text, attachments, competition, requested_deliverable]
-    outputs: [requirement_map, subproblem_map, problem_contract, classification_by_subproblem, problem_types_by_subproblem, data_schema, risks]
+    outputs: [requirement_map, subproblem_map, problem_contract, classification_by_subproblem, data_schema, risks]
   model_design:
     path: modules/02_model_design.md
     inputs: [requirement_map, problem_contract, data_schema, classification_by_subproblem]
@@ -271,7 +270,7 @@ utility_gates:
     outputs: [semantic_governance_report, project_state]
     rules:
     - For designed-or-later questions, require frozen Problem Contract, passed semantic closure and complexity sanity, and locked preprocessing_decision.
-    - Validate current canonical SIB identity when present; retain legacy model-scope text hashes as read-only provenance and exclude numerical summaries. Semantic changes increment revision and record categories; wording-only edits keep it.
+    - Validate the current canonical SIB for designed questions. Semantic changes increment revision and record categories; wording-only edits keep it. Numerical summaries remain outside model identity.
     - Before accepting a new identity, apply core/state_transition_contract.yaml to typed question dependencies and explicit source_questions/depends_on paper-fragment links. Changes to preprocessing_decision or project-level preprocessing are semantic and invalidate only dependents; this tool neither runs task code nor clears numerical stale.
   model_approval:
     path: scripts/validate_model_approval.py
@@ -281,7 +280,7 @@ utility_gates:
     rules:
     - Read core/model_approval_contract.yaml; require current model_challenge_status=passed and human_model_approval_status=approved before project-level preprocessing or primary code delivery.
     - Require approved_semantic_revision == semantic_revision and semantic_identity_hash == validated_semantic_identity_hash == approved_semantic_identity_hash; partial structured identity state fails closed.
-    - Legacy semantic_hash / approved_semantic_hash remain historical read-only provenance. Restore valid approval or re-review actual model changes under human_approval; this gate never creates approval or changes numerical validity.
+    - Restore saved approval for the same current SIB under human_approval; actual model changes require review and explicit approval.
     - With review_receipt_policy 1.0.0/enforce_scoped, read core/review_receipt_consumption_contract.yaml and consume the current scoped Model Challenge receipts.
   code_delivery:
     path: scripts/validate_code_delivery.py

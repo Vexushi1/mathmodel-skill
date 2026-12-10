@@ -126,7 +126,7 @@ for k = 1:numel(cases)
             statePath = fullfile(project,"state","project_state.yaml");
             index = find(before.paths == statePath);
             assert(isscalar(index),'Missing initial State in the publish-time probe.');
-            expected = uint8(sprintf('project:\n  evidence_format: 1.0.0\n')).';
+            expected = unicode2native(char(item.expected_state_text),'UTF-8').';
             assert(isequal(after.bytes{index},expected),'Unexpected State mutation in the fixture.');
             before.bytes{index} = expected;
         end

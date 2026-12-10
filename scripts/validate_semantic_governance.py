@@ -31,6 +31,10 @@ from semantic_identity import (  # noqa: E402
 import state_transitions as STATE_TRANSITIONS  # noqa: E402
 import project_transaction as PROJECT_TX  # noqa: E402
 import stage_code as STAGE_CODE  # noqa: E402
+from artifact_identity import (  # noqa: E402
+    validate_project_artifact_names,
+    validate_state_mapping_nodes,
+)
 
 SEMANTIC_GOVERNANCE_VERSION = "1.0.0"
 STATE_TRANSITION_CONTRACT_PATH = Path(__file__).resolve().parents[1] / "core" / "state_transition_contract.yaml"
@@ -60,49 +64,10 @@ STATE_TRANSITION_CONTRACT = load_yaml(STATE_TRANSITION_CONTRACT_PATH)
 
 
 def _mark_stale(entry: dict[str, Any]) -> None:
-    """Compatibility helper; the transition policy itself lives in the shared Authority."""
+    """Apply the current local transition policy from the shared Authority."""
     STATE_TRANSITIONS.apply_local_event(
         entry, "semantic_identity_changed", STATE_TRANSITION_CONTRACT
     )
-
-
-def _dependency_hits_question(dependency: str, question: str) -> bool:
-    return dependency == question or dependency.startswith(f"{question}.") or dependency.startswith(f"{question}:")
-
-
-def _mark_paper_fragments_stale(framework: dict[str, Any], affected_questions: set[str]) -> list[str]:
-    """Mark only paper fragments that actually depend on affected questions/fragments."""
-    fragments = framework.get("paper_fragments", []) or []
-    by_id = {
-        str(item.get("id")): item
-        for item in fragments
-        if isinstance(item, dict) and str(item.get("id", "")).strip()
-    }
-    stale_ids: set[str] = set()
-    for fragment_id, fragment in by_id.items():
-        scope = str(fragment.get("scope", ""))
-        dependencies = [str(item) for item in fragment.get("depends_on", []) or []]
-        if scope in affected_questions or any(
-            _dependency_hits_question(dep, question)
-            for dep in dependencies
-            for question in affected_questions
-        ):
-            stale_ids.add(fragment_id)
-
-    changed = True
-    while changed:
-        changed = False
-        for fragment_id, fragment in by_id.items():
-            if fragment_id in stale_ids:
-                continue
-            dependencies = {str(item) for item in fragment.get("depends_on", []) or []}
-            if dependencies & stale_ids:
-                stale_ids.add(fragment_id)
-                changed = True
-
-    for fragment_id in stale_ids:
-        by_id[fragment_id]["status"] = "stale"
-    return sorted(stale_ids)
 
 
 def _gate_issues(key: str, entry: Mapping[str, Any]) -> list[str]:
@@ -151,14 +116,6 @@ def _revision_change_issues(
     return issues
 
 
-def _legacy_write_issue(question: str) -> str:
-    return (
-        f"{question}: legacy semantic_hash / validated_semantic_hash 已转为历史只读兼容；"
-        "--write 需要当前模型框架提供有效SIB。不得刷新legacy semantic hash；"
-        "建立structured identity后，新的task-code delivery仍必须重新通过Model Challenge与显式Human Approval"
-    )
-
-
 def apply_semantic_transitions(
     state: dict[str, Any], sources: Iterable[str], contract: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
@@ -174,7 +131,7 @@ def apply_semantic_transitions(
 
 
 def _semantic_scope_questions(subproblems: Mapping[str, Any], target: str) -> tuple[list[str], list[str]]:
-    """Read target plus necessary incoming model/legacy semantic dependencies.
+    """Read target plus necessary incoming model semantic dependencies.
 
     Result/data/parameter execution sources are qualified by the code delivery
     consumer, not by revalidating unrelated upstream numerical models here.
@@ -184,7 +141,7 @@ def _semantic_scope_questions(subproblems: Mapping[str, Any], target: str) -> tu
     from state_transitions import dependency_edges
     incoming: dict[str, set[str]] = {}
     for edge in dependency_edges(subproblems):
-        if edge["kind"] in {"model", "legacy_untyped"}:
+        if edge["kind"] == "model":
             incoming.setdefault(edge["target"], set()).add(edge["source"])
     visited: set[str] = set()
     pending = [target]
@@ -194,7 +151,7 @@ def _semantic_scope_questions(subproblems: Mapping[str, Any], target: str) -> tu
         if name in visited:
             continue
         if name not in subproblems:
-            issues.append(f"{target}: model/legacy upstream {name} is unregistered")
+            issues.append(f"{target}: model upstream {name} is unregistered")
             continue
         visited.add(name)
         pending.extend(sorted(incoming.get(name, ()), reverse=True))
@@ -207,12 +164,9 @@ def _scoped_global_invariant_issues(state: Mapping[str, Any]) -> list[str]:
     root = Path(__file__).resolve().parents[1]
     schema = load_yaml(root / "core/project_state.schema.yaml")
     result = []
-    # Current M1 projects have a complete requirements roster and must satisfy
-    # the entire State Schema. Older read-compatible states retain the original
-    # *unscoped* gate; lacking a roster must NOT silently downgrade the new
-    # scoped gate to an incomplete schema check.
+    # A scoped gate still requires the complete current requirements roster.
     if "requirements" not in state:
-        result.append("global State schema: scoped governance requires the complete registered requirements roster; use the legacy unscoped gate or explicit State migration")
+        result.append("global State schema: scoped governance requires the complete registered requirements roster")
     else:
         for error in Draft202012Validator(schema).iter_errors(state):
             location = "/".join(str(item) for item in error.path) or "<root>"
@@ -242,8 +196,13 @@ def validate_project(
     if write and state_path.is_file():
         _, state, base_generation = PROJECT_TX.load_state_for_update(root)
     else:
-        state = load_yaml(state_path)
+        text = (scoped_state_bytes.decode("utf-8") if scoped_state_bytes is not None
+                else state_path.read_text(encoding="utf-8") if state_path.is_file() else "")
+        validate_state_mapping_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+        state = yaml.safe_load(text)
+        state = {} if state is None else state
         base_generation = PROJECT_TX.state_generation(state)
+    validate_project_artifact_names(state, project_root=root)
     issues: list[str] = []
     warnings: list[str] = []
     original_state = deepcopy(state) if question is not None else None
@@ -265,8 +224,8 @@ def validate_project(
         else:
             warnings.append(message)
 
-    subproblems = state.get("subproblems", {}) or {}
-    if not isinstance(subproblems, Mapping) or not subproblems:
+    subproblems = state.get("subproblems", {})
+    if not subproblems:
         issues.append("project_state缺少subproblems")
         subproblems = {}
 
@@ -283,7 +242,6 @@ def validate_project(
         issues.append(str(exc))
         sections = {}
         semantic_parse_failed = True
-    semantic_hashes: dict[str, str] = {}
     semantic_identity_hashes: dict[str, str] = {}
     semantic_text_hashes: dict[str, str] = {}
     identity_modes: dict[str, str] = {}
@@ -291,7 +249,7 @@ def validate_project(
     text_changed_sources: set[str] = set()
     invalid_baselines: set[str] = set()
     migration_sources: set[str] = set()
-    legacy_write_blocked_sources: set[str] = set()
+    missing_identity_sources: set[str] = set()
     inspections: dict[str, dict[str, Any]] = {}
 
     for key, raw_entry in subproblems.items():
@@ -321,19 +279,10 @@ def validate_project(
         text_hash = str(inspection["semantic_text_hash"])
         semantic_text_hashes[item_question] = text_hash
 
-        if mode == "legacy_text_hash":
-            # Legacy Markdown hashes remain historical provenance only. Read/diagnose them,
-            # but active writes must migrate to a current SIB first.
-            semantic_hashes[item_question] = text_hash
-            validated_hash = str(entry.get("validated_semantic_hash", "")).strip()
-            changed = bool(validated_hash) and validated_hash != text_hash
-            if changed:
-                changed_sources.add(item_question)
-            issues.extend(_revision_change_issues(item_question, entry, changed=changed))
-            if write:
-                legacy_write_blocked_sources.add(item_question)
-                migration_sources.add(item_question)
-                issues.append(_legacy_write_issue(item_question))
+        if mode == "missing":
+            missing_identity_sources.add(item_question)
+            migration_sources.add(item_question)
+            issues.append(f"{item_question}: 当前模型口径缺少有效SIB；建立并验证当前语义身份后再绑定模型批准")
             continue
 
         current_identity_hash = str(inspection["semantic_identity_hash"])
@@ -378,18 +327,11 @@ def validate_project(
         issues.extend(messages)
     # An ambiguous graph cannot advance even an upstream baseline. Report the typed
     # reach on a copy so that reconciling the declarations can replay the original change.
-    # Preserve the legacy-writer retirement guard verbatim; question-scoped
-    # failures add a separate fail-closed requirement.
-    write_allowed = write and not legacy_write_blocked_sources and not semantic_parse_failed and not conflicts
+    # A missing SIB blocks the complete transaction, including mixed-question writes.
+    write_allowed = write and not missing_identity_sources and not semantic_parse_failed and not conflicts
     if question is not None and issues:
         write_allowed = False
     transition_state = state if write_allowed else deepcopy(state)
-    for conflicted in conflicts:
-        # An unreadable incoming edge list has no usable edges for the diagnostic
-        # traversal. The conflict still seeds its consumer and all known outgoing edges.
-        projected = transition_state["subproblems"][conflicted]
-        if not isinstance(projected.get("depends_on", []), list):
-            projected["depends_on"] = []
     transition_reports = apply_semantic_transitions(
         transition_state, changed_sources | conflicts.keys(), STATE_TRANSITION_CONTRACT
     )
@@ -397,7 +339,7 @@ def validate_project(
     affected = set(merged_transitions["affected_questions"])
     dependency_cycles = (
         merged_transitions["dependency_cycles"]
-        or STATE_TRANSITIONS.dependency_cycles(transition_state.get("subproblems") or {})
+        or STATE_TRANSITIONS.dependency_cycles(transition_state.get("subproblems", {}))
     )
     if dependency_cycles:
         warnings.append("检测到跨问依赖环: " + "; ".join(dependency_cycles))
@@ -405,7 +347,7 @@ def validate_project(
     stale_fragments: list[str] = []
     if write_allowed and changed_sources:
         paper_framework = state.setdefault("paper_framework", {})
-        stale_fragments = _mark_paper_fragments_stale(paper_framework, affected)
+        stale_fragments = STATE_TRANSITIONS.mark_paper_fragments_stale(paper_framework, affected)
         # sync_status means the framework/state record is synchronized, not that every fragment is current.
         paper_framework["sync_status"] = "current"
 
@@ -416,8 +358,7 @@ def validate_project(
                 continue
             mode = str(inspection["mode"])
             text_hash = str(inspection["semantic_text_hash"])
-            if mode == "legacy_text_hash":
-                # write_allowed guarantees this branch is unreachable for active legacy state.
+            if mode != "semantic_identity_v1":
                 continue
 
             current_identity_hash = str(inspection["semantic_identity_hash"])
@@ -444,11 +385,10 @@ def validate_project(
         **({"scoped_questions": scoped_questions, "scope_kind": "question"} if question is not None else {}),
         "semantic_governance_version": governance_version or None,
         "identity_modes": identity_modes,
-        "semantic_hashes": semantic_hashes,
         "semantic_identity_hashes": semantic_identity_hashes,
         "semantic_text_hashes": semantic_text_hashes,
         "migration_sources": sorted(migration_sources),
-        "legacy_write_blocked_sources": sorted(legacy_write_blocked_sources),
+        "missing_identity_sources": sorted(missing_identity_sources),
         "text_changed_sources": sorted(text_changed_sources),
         "changed_sources": sorted(changed_sources),
         "affected_questions": sorted(affected),

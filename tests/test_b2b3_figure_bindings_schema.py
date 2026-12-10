@@ -48,7 +48,7 @@ class FigureBindingsSchemaTests(unittest.TestCase):
         })
 
     def test_optional_closed_identity_rows_require_current_policy(self):
-        self.assertEqual(self.schema["version"], "8.17.0")
+        self.assertEqual(self.schema["version"], "9.0.0")
         base = framework()["claim_consumption_policy"]
         self.assertTrue(self.validator.is_valid(base))
         self.assertTrue(self.validator.is_valid({key: value for key, value in base.items()

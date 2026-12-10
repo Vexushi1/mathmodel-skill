@@ -399,8 +399,10 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                                 issues.append(f"{key}: plot_script当前源码与已验收SHA-256绑定不一致")
                     except (PLOT_BACKEND.PlotBackendError, ValueError, OSError, TypeError) as exc:
                         issues.append(f"{key}: plot_script当前身份不合法: {exc}")
+            elif figure_report["backend"] == "matlab":
+                question_path("matlab_script", per_question["matlab_script"], allow_default=False)
             else:
-                question_path("matlab_script", per_question["matlab_script"], allow_default=True)
+                issues.append(f"{key}: 数值图表须显式选择项目绘图后端")
         status = entry.get("result_analysis_status")
         reason = str(entry.get("result_analysis_requirement_reason") or "").strip()
         if status == "not_required":
@@ -451,9 +453,11 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
             plot_report = PLOT_BACKEND.inspect_plotting(state)
             if plot_report["issues"]:
                 issues.extend("plotting: " + item for item in plot_report["issues"])
-            else:
+            elif plot_report["kind"] == "selected":
                 role = "python_plot_script" if plot_report["backend"] == "python" else "matlab_script"
                 require(layout["directory"] + layout[role])
+            else:
+                issues.append("预处理数值图须显式选择项目绘图后端")
     elif preprocessing.get("decision") not in {"not_needed", "question_local"}:
         issues.append("preprocessing.decision尚未明确，无法确认项目级预处理必需集合；请登记当前决策后重新验证")
     if required & restricted or any(private_package_path(p) for p in required):

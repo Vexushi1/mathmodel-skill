@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import project_transaction as TX
 import project_solver_backend as BACKEND
 import sync_project as SYNC
+import artifact_identity as IDENTITY
 
 
 def tree_bytes(root):
@@ -28,6 +29,36 @@ def current_state():
 
 
 class CurrentProjectWriteTests(unittest.TestCase):
+    def test_current_marker_does_not_allow_retired_or_ambiguous_nested_state(self):
+        snippets = (
+            ("subproblems: {Q1: {model_hash: null}}\n", IDENTITY.ArtifactIdentityError),
+            ("subproblems: {Q1: {classification: {capabilities: {}}}}\n", IDENTITY.ArtifactIdentityError),
+            ("subproblems: {Q1: {depends_on: [Q2]}}\n", IDENTITY.ArtifactIdentityError),
+            ("subproblems: {Q1: {matlab_script: null}}\n", IDENTITY.ArtifactIdentityError),
+            ("paper_framework: {version: v0.7}\n", IDENTITY.ArtifactIdentityError),
+            ("subproblems: {Q1: {model_hash: null}, Q1: {}}\n", TX.ProjectFormatError),
+            ("metadata: &entry\n  artifact_hashes: {model: null}\n  'artifact_hashes': {}\nsubproblems:\n  Q1: *entry\n", TX.ProjectFormatError),
+            ("subproblems: {Q1: {depends_on: [{question: Q2, kind: old, 'kind': data}]}}\n", TX.ProjectFormatError),
+        )
+        for snippet, expected in snippets:
+            with self.subTest(snippet=snippet), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                state_path = root / TX.STATE_RELATIVE_PATH
+                state_path.parent.mkdir()
+                state_path.write_text("project:\n  evidence_format: 2.0.0\n" + snippet, encoding="utf-8")
+                (root / TX.FRAMEWORK_RELATIVE_PATH).write_text("existing framework", encoding="utf-8")
+                before = tree_bytes(root)
+                for operation in (
+                    lambda: TX.commit_project_state(root, current_state(), expected_generation=0),
+                    lambda: TX.load_state_for_update(root),
+                    lambda: TX.recover_project_transaction(root),
+                    lambda: TX.prepare_history_archive(root, "state/history/test", expected_generation=0,
+                        expected_file_hashes={TX.STATE_RELATIVE_PATH: TX.sha256_file(state_path)}),
+                ):
+                    with self.assertRaises(expected):
+                        operation()
+                    self.assertEqual(tree_bytes(root), before)
+
     def test_rejected_formats_do_not_lock_recover_archive_or_write_sync_report(self):
         sources = (
             None, "project: {}\n", "project:\n  evidence_format: 1.4.0\n",
@@ -125,6 +156,29 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 self.assertEqual(tree_bytes(root), {"state": ("directory",), TX.STATE_RELATIVE_PATH: ("file", text.encode("utf-8"))})
                 TX.commit_project_state(root, state, expected_generation=0)
                 self.assertEqual(TX.require_current_project(root)["project"]["state_generation"], 1)
+
+    def test_staged_self_check_and_live_generation_check_keep_raw_mapping_rules(self):
+        for location in ("staged", "live"):
+            with self.subTest(location=location), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                path = root / TX.STATE_RELATIVE_PATH
+                path.parent.mkdir()
+                path.write_text(yaml.safe_dump(current_state()), encoding="utf-8")
+                (root / TX.LOCK_RELATIVE_PATH).write_bytes(b"\0")
+                expected = tree_bytes(root)
+
+                def inject(point):
+                    if point != "after_stage":
+                        return
+                    target = next(path.parent.glob(".project_state.yaml.txn-*.stage")) if location == "staged" else path
+                    raw = target.read_bytes() + b"\nsubproblems: {Q1: {artifact_hashes: {model: null}}}\n"
+                    target.write_bytes(raw)
+                    if location == "live":
+                        expected[TX.STATE_RELATIVE_PATH] = ("file", raw)
+
+                with self.assertRaisesRegex(TX.ProjectFormatError, "subproblems.*duplicate"):
+                    TX.commit_project_state(root, current_state(), expected_generation=0, failure_hook=inject)
+                self.assertEqual(tree_bytes(root), expected)
 
     def test_current_paper_writers_reject_retired_records_and_wrong_selection_before_recovery(self):
         import audit_latex_project as audit
@@ -442,6 +496,7 @@ class CurrentProjectWriteTests(unittest.TestCase):
                     "project:\n  evidence_format: 1.4.0\n",
                     "project:\n  evidence_format: 1.4.0\n  'evidence_format': 2.0.0\n",
                     "project:\n  evidence_format: 9.0.0\n",
+                    "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {artifact_hashes: {model: null}, 'artifact_hashes': {}}}\n",
                 ):
                     target.write_text(source, encoding="utf-8")
                     entry["new_sha256" if copy == "staged" else "old_sha256"] = TX.sha256_file(target)
@@ -470,8 +525,12 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 self.assertEqual(tree_bytes(root), before)
 
     def test_pending_state_copies_are_checked_before_recovery_or_lock(self):
-        for copy in ("live", "staged", "backup"):
-            with self.subTest(copy=copy), tempfile.TemporaryDirectory() as tmp:
+        sources = (
+            "project:\n  evidence_format: 1.4.0\n  evidence_format: 2.0.0\n",
+            "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {capabilities: {}}}, 'Q1': {}}\n",
+        )
+        for copy, source in ((copy, source) for copy in ("live", "staged", "backup") for source in sources):
+            with self.subTest(copy=copy, source=source), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 path = root / TX.STATE_RELATIVE_PATH
                 path.parent.mkdir()
@@ -490,7 +549,7 @@ class CurrentProjectWriteTests(unittest.TestCase):
                 journal = yaml.safe_load(journal_path.read_bytes())
                 entry = next(row for row in journal["entries"] if row["path"] == TX.STATE_RELATIVE_PATH)
                 target = path if copy == "live" else root / entry[copy]
-                target.write_text("project:\n  evidence_format: 1.4.0\n  evidence_format: 2.0.0\n", encoding="utf-8")
+                target.write_text(source, encoding="utf-8")
                 if copy != "live":
                     entry["new_sha256" if copy == "staged" else "old_sha256"] = TX.sha256_file(target)
                     journal_path.write_text(yaml.safe_dump(journal), encoding="utf-8")

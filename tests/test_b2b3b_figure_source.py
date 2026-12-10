@@ -31,6 +31,7 @@ class FigureSourceTests(unittest.TestCase):
 
     def setUp(self):
         figure_fixture.B2b3FigureAuditTests.setUp(self)
+        self.state['plotting'] = {'backend': 'matlab', 'selection_reason': 'Synthetic Figure source audit'}
         entry = self.state['subproblems']['Q1']
         workbook = entry['solution_workbook']
         script_relative = '问题一求解/q1_plot.m'

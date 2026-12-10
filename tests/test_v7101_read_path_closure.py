@@ -97,6 +97,7 @@ class TestV7101ReadPathClosure(unittest.TestCase):
         self.assertEqual(q1["model_challenge_status"], "passed")
         self.assertEqual(q1["human_model_approval_status"], "pending")
         self.assertNotIn("approved_semantic_revision", q1)
+        self.assertNotIn("approved_semantic_identity_hash", q1)
         self.assertNotIn("approved_semantic_hash", q1)
         self.assertEqual(example["next_gate"]["module"], "model_design")
         self.assertIn("awaiting_model_approval", example["next_gate"]["condition"])

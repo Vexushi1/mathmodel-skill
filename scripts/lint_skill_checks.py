@@ -943,7 +943,7 @@ def check_contracts(errors: list[str]) -> None:
     if set(sync.get("artifact_hash_layers", [])) != expected_layers:
         errors.append("project_sync artifact hash layers are incomplete")
     sync_text = read_text(ROOT / "scripts/sync_project.py")
-    for token in ("stage_requirements(", "contract_preflight_issues", "_code_hash_mismatches", "analysis_code_sha256", "result_analysis_code", "active_data_hash", "preprocessing_decision", "_mark_paper_fragments_stale"):
+    for token in ("stage_requirements(", "contract_preflight_issues", "_code_hash_mismatches", "analysis_code_sha256", "result_analysis_code", "active_data_hash", "preprocessing_decision", "mark_paper_fragments_stale"):
         if token not in sync_text:
             errors.append(f"sync_project lacks conditional/two-stage/paper-fragment gate token: {token}")
     workbook = load_structured(ROOT / "core/workbook_schema.yaml") or {}
@@ -978,8 +978,8 @@ def check_contracts(errors: list[str]) -> None:
 def check_project_state_and_framework(errors: list[str]) -> None:
     schema = load_structured(ROOT / "core/project_state.schema.yaml")
     Draft202012Validator.check_schema(schema)
-    if schema.get("version") != "8.17.0":
-        errors.append("v10.18 analysis comparisons require independent schema 8.17.0")
+    if schema.get("version") != "9.0.0":
+        errors.append("current project fields require State schema 9.0.0")
     policy = schema.get("$defs", {}).get("claim_consumption_policy", {})
     policy_fields = policy.get("properties", {})
     if policy_fields.get("protocol_version") != {"const": "2.0.0"}:
@@ -1007,12 +1007,13 @@ def check_project_state_and_framework(errors: list[str]) -> None:
         errors.append("project state example must enable semantic governance v1.0.0")
     subproblem = schema["properties"]["subproblems"]["additionalProperties"]
     required = set(subproblem.get("required", []))
-    if not {"capabilities", "result_quality_status", "result_analysis_status"}.issubset(required):
-        errors.append("project state must require split quality/analysis statuses")
+    if not {"classification", "capabilities", "result_quality_status", "result_analysis_status"}.issubset(required):
+        errors.append("project state must require current classification and split quality/analysis statuses")
     fields = subproblem.get("properties", {})
     semantic_fields = {
         "depends_on", "problem_contract_status", "semantic_closure_status", "complexity_sanity_status",
-        "semantic_revision", "semantic_change_categories", "semantic_hash", "validated_semantic_hash",
+        "semantic_revision", "semantic_change_categories", "semantic_identity_schema_version",
+        "semantic_identity_hash", "validated_semantic_identity_hash", "semantic_text_hash",
     }
     if semantic_fields - set(fields):
         errors.append(f"project state lacks semantic fields: {sorted(semantic_fields - set(fields))}")
@@ -1039,8 +1040,12 @@ def check_project_state_and_framework(errors: list[str]) -> None:
     framework_props = schema["properties"]["paper_framework"]["properties"]
     if framework_props["propositions"].get("maxItems") != 4:
         errors.append("project state proposition entries must respect the body limit")
-    if "proposition_budget_status" not in framework_props:
-        errors.append("project state must preserve legacy budget status for read compatibility")
+    if {"proposition_limit", "proposition_budget_status", "proposition_budget_reason"} & framework_props.keys():
+        errors.append("project state must use the current proposition body limit")
+    if framework_props.get("version") != {"const": "v0.8-project-memory"}:
+        errors.append("project state must declare the current framework version")
+    if {"problem_types", "semantic_hash", "validated_semantic_hash", "approved_semantic_hash", "validation_status"} & fields.keys():
+        errors.append("project state must not expose retired question fields")
     for field in ("terminology_registry", "numeric_profile", "title_claims", "paper_fragments"):
         if field not in framework_props:
             errors.append(f"project state must expose optional v0.8 paper-framework field: {field}")
@@ -1064,7 +1069,7 @@ def check_project_state_and_framework(errors: list[str]) -> None:
     if framework_validator.validate_framework_text(compact, mode="compact"):
         errors.append("minimal compact framework must pass")
     if framework_validator.validate_framework_text(full_text, mode="full"):
-        errors.append("minimal legacy-compatible full framework must pass")
+        errors.append("minimal versionless full prose must pass without State")
 
 
 def check_competition_writing_runtime(errors: list[str]) -> None:
@@ -1108,20 +1113,22 @@ def check_templates(errors: list[str]) -> None:
         if token not in plot:
             errors.append(f"q1_plot.m lacks required token: {token}")
     semantic = read_text(ROOT / "scripts/validate_semantic_governance.py")
-    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "depends_on", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "_mark_paper_fragments_stale"):
+    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "depends_on", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "mark_paper_fragments_stale"):
         if token not in semantic:
             errors.append(f"semantic governance validator lacks token: {token}")
     transition_engine = read_text(ROOT / "scripts/state_transitions.py")
-    for token in ("apply_transition", "apply_local_event", "dependency_cycles", "LEGACY_DEPENDENCY_KIND"):
+    for token in ("apply_transition", "apply_local_event", "dependency_cycles", "dependency_edges", "mark_paper_fragments_stale"):
         if token not in transition_engine:
             errors.append(f"state transition engine lacks token: {token}")
     transition_contract = load_structured(ROOT / "core/state_transition_contract.yaml") or {}
     if transition_contract.get("status") != "active":
         errors.append("state transition contract must be active")
     dependency_rules = transition_contract.get("dependency_rules", {}) or {}
-    for kind in ("data", "parameter", "model", "result", "legacy_untyped"):
+    for kind in ("data", "parameter", "model", "result"):
         if kind not in dependency_rules:
             errors.append(f"state transition contract lacks dependency rule: {kind}")
+    if "legacy_untyped" in dependency_rules:
+        errors.append("state transition contract still accepts untyped dependencies")
     validator = read_text(ROOT / "scripts/validate_code_delivery.py")
     for token in ("QUALITY_CONTRACT", "code_quality_findings", "nonblank_lines", "forbidden_import_roots", "stage_code", "result_analysis_code", "unchanged_accepted", "preprocessing", "数据预处理.py", "current_format_issues"):
         if token not in validator:

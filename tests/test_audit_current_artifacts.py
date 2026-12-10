@@ -94,7 +94,7 @@ def make_current_project(root, *, root_figure=False, questions=1, result_depende
     figures = []
     for number, chinese in enumerate(("一", "二")[:questions], 1):
         entry = state["subproblems"][f"Q{number}"]
-        entry.update(status="validated", result_summary_status="current", validation_status="passed",
+        entry.update(status="validated", result_summary_status="current",
                      evidence=[entry["solution_workbook"], entry["result_analysis_workbook"]])
         old_relative = f"figures/q{number}_f01.png"
         relative = "figures/当前图.png" if root_figure and number == 1 else f"问题{chinese}求解/当前图.png"
@@ -280,6 +280,10 @@ class CurrentArtifactTests(unittest.TestCase):
             figures, issues = SYNC.PROJECT_SNAPSHOT.scoped_figure_files(root, script, {"framework_section": "### Q1"})
             self.assertEqual(issues, [])
             self.assertEqual({path.name for path in figures}, {"line.pdf", "mechanism.svg"})
+            mechanism, issues = SYNC.PROJECT_SNAPSHOT.scoped_figure_files(
+                root, None, {"framework_section": "### Q1"})
+            self.assertEqual(issues, [])
+            self.assertEqual({path.name for path in mechanism}, {"mechanism.svg"})
 
     def test_same_filename_in_other_directory_and_unrelated_picture_do_not_change_bundle(self):
         with tempfile.TemporaryDirectory() as temp:

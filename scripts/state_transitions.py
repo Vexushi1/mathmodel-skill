@@ -12,11 +12,21 @@ from collections import defaultdict, deque
 from collections.abc import Collection, Mapping, MutableMapping
 from typing import Any
 
+from artifact_identity import validate_identity_container_shapes
+
 VALID_DEPENDENCY_KINDS = {"data", "parameter", "model", "result"}
-LEGACY_DEPENDENCY_KIND = "legacy_untyped"
 _EVENT_SIGNAL = "*"
 _CLAIM_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}\Z")
 _FRAGMENT_ID = re.compile(r"paper\.[A-Za-z0-9_.-]+\Z")
+_QUESTION_ID = re.compile(r"Q[1-9][0-9]*\Z")
+
+
+class DependencyShapeError(ValueError):
+    """A malformed current question dependency, with its exact State field."""
+
+    def __init__(self, field: str, detail: str) -> None:
+        self.field = field
+        super().__init__(f"{field}: {detail}")
 
 
 def claim_fragment_stale_closure(
@@ -24,8 +34,8 @@ def claim_fragment_stale_closure(
 ) -> list[str]:
     """Return the bounded fragment closure of exact changed-claim references.
 
-    Only ``claim:<id>`` and fragment-ID dependencies participate. Other legacy
-    dependency tokens belong to the existing question-level transition engine.
+    Only ``claim:<id>`` and fragment-ID dependencies participate. Question
+    dependency tokens belong to the separate question-level fragment closure.
     This helper neither mutates its inputs nor writes project state.
     """
     if not isinstance(fragments, list) or len(fragments) > 512:
@@ -106,46 +116,80 @@ def mark_claim_fragments_stale(state: MutableMapping[str, Any], question: str, f
     return sorted(changed)
 
 
-def _subproblems(state: Mapping[str, Any]) -> Mapping[str, Any]:
-    value = state.get("subproblems", {}) or {}
-    return value if isinstance(value, Mapping) else {}
+def mark_paper_fragments_stale(framework: dict[str, Any], stale_questions: set[str]) -> list[str]:
+    """Mark the existing question and fragment dependency closure in place."""
+    fragments = framework.get("paper_fragments", []) or []
+    by_id = {
+        str(item.get("id")): item
+        for item in fragments
+        if isinstance(item, dict) and str(item.get("id", "")).strip()
+    }
+    stale_ids: set[str] = set()
+    for fragment_id, fragment in by_id.items():
+        scope = str(fragment.get("scope", ""))
+        dependencies = [str(item) for item in fragment.get("depends_on", []) or []]
+        if scope in stale_questions or any(
+            dependency == question or dependency.startswith(f"{question}.")
+            or dependency.startswith(f"{question}:")
+            for dependency in dependencies
+            for question in stale_questions
+        ):
+            stale_ids.add(fragment_id)
+
+    changed = True
+    while changed:
+        changed = False
+        for fragment_id, fragment in by_id.items():
+            if fragment_id in stale_ids:
+                continue
+            dependencies = {str(item) for item in fragment.get("depends_on", []) or []}
+            if dependencies & stale_ids:
+                stale_ids.add(fragment_id)
+                changed = True
+
+    for fragment_id in stale_ids:
+        by_id[fragment_id]["status"] = "stale"
+    return sorted(stale_ids)
 
 
 def dependency_edges(subproblems: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Return deterministic source->target dependency edges, preserving legacy evidence."""
+    """Validate the whole raw question graph and return deterministic typed edges."""
+    if not isinstance(subproblems, Mapping):
+        raise DependencyShapeError("subproblems", "must be a mapping")
+    for question in subproblems:
+        if not isinstance(question, str) or not _QUESTION_ID.fullmatch(question):
+            raise DependencyShapeError("subproblems", "question keys must match Q1, Q2, ...")
     rows: list[dict[str, Any]] = []
-    for target in sorted(str(key) for key in subproblems):
-        entry = subproblems.get(target, {})
+    for target in sorted(subproblems):
+        scope = f"subproblems.{target}"
+        entry = subproblems[target]
         if not isinstance(entry, Mapping):
-            continue
-        for raw in entry.get("depends_on", []) or []:
-            if isinstance(raw, str):
-                source = raw.strip()
-                if source:
-                    rows.append(
-                        {
-                            "source": source,
-                            "target": target,
-                            "kind": LEGACY_DEPENDENCY_KIND,
-                            "declared_kind": None,
-                            "legacy": True,
-                        }
-                    )
-                continue
+            raise DependencyShapeError(scope, "must be a mapping")
+        dependencies = entry.get("depends_on", [])
+        if not isinstance(dependencies, list):
+            raise DependencyShapeError(f"{scope}.depends_on", "must be a list")
+        for index, raw in enumerate(dependencies):
+            field = f"{scope}.depends_on[{index}]"
             if not isinstance(raw, Mapping):
-                continue
-            source = str(raw.get("question", "")).strip()
-            if not source:
-                continue
-            declared = str(raw.get("kind", "")).strip()
-            kind = declared if declared in VALID_DEPENDENCY_KINDS else LEGACY_DEPENDENCY_KIND
+                raise DependencyShapeError(field, "must be a mapping with question and kind")
+            unknown = set(raw) - {"question", "kind", "note"}
+            if unknown:
+                raise DependencyShapeError(field, f"has unknown fields {sorted(unknown, key=str)!r}")
+            source = raw.get("question")
+            if not isinstance(source, str) or not _QUESTION_ID.fullmatch(source):
+                raise DependencyShapeError(f"{field}.question", "must match Q1, Q2, ...")
+            kind = raw.get("kind")
+            if not isinstance(kind, str) or kind not in VALID_DEPENDENCY_KINDS:
+                raise DependencyShapeError(f"{field}.kind", "must be data, parameter, model or result")
+            if "note" in raw and not isinstance(raw["note"], str):
+                raise DependencyShapeError(f"{field}.note", "must be a string")
             rows.append(
                 {
                     "source": source,
                     "target": target,
                     "kind": kind,
-                    "declared_kind": declared or None,
-                    "legacy": kind == LEGACY_DEPENDENCY_KIND,
+                    "declared_kind": kind,
+                    "legacy": False,
                 }
             )
     return sorted(
@@ -171,9 +215,10 @@ def _canonical_cycle(nodes: list[str]) -> tuple[str, ...]:
 
 def dependency_cycles(subproblems: Mapping[str, Any]) -> list[str]:
     """Report dependency cycles deterministically without rejecting or looping."""
+    edges = dependency_edges(subproblems)
     adjacency: dict[str, list[str]] = defaultdict(list)
-    known = {str(key) for key in subproblems}
-    for edge in dependency_edges(subproblems):
+    known = set(subproblems)
+    for edge in edges:
         source = str(edge["source"])
         target = str(edge["target"])
         if source in known and target in known and target not in adjacency[source]:
@@ -291,7 +336,7 @@ def _apply_profile(
     profile = _profile(contract, profile_name)
     layer_set = {str(item) for item in profile.get("stale_layers", []) or []}
     if "matlab_script" in layer_set and entry.get("plot_script"):
-        # Python uses the corresponding current Figure layer; preserve legacy MATLAB otherwise.
+        # Python uses its current Figure layer; MATLAB keeps matlab_script.
         layer_set.remove("matlab_script")
         layer_set.add("plot_script")
     stale_layers = sorted(layer_set)
@@ -346,6 +391,7 @@ def apply_local_event(
     context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Apply only an event's own-question profile to one subproblem entry."""
+    validate_identity_container_shapes(entry, scope="subproblem")
     spec = _event_spec(contract, event)
     if spec.get("restart_phase"):
         raise ValueError(f"event {event!r} requires apply_transition for atomic project restart")
@@ -382,9 +428,12 @@ def apply_transition(
     context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Apply one event plus typed downstream propagation in place and return evidence."""
-    subproblems = state.get("subproblems", {}) or {}
+    subproblems = state.get("subproblems", {})
+    edges = dependency_edges(subproblems)
     if not isinstance(subproblems, MutableMapping):
         raise ValueError("project state subproblems must be a mutable mapping")
+    for question, entry in subproblems.items():
+        validate_identity_container_shapes(entry, scope=f"subproblems.{question}")
     source_question = str(source_question)
     source_entry = subproblems.get(source_question)
     if not isinstance(source_entry, MutableMapping):
@@ -438,7 +487,7 @@ def apply_transition(
     affected = {source_question}
 
     by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for edge in dependency_edges(subproblems):
+    for edge in edges:
         by_source[str(edge["source"])].append(edge)
 
     queue: deque[tuple[str, str]] = deque()
@@ -497,8 +546,6 @@ def apply_transition(
                 project_updates = restarted
             emitted = sorted({str(item) for item in rule.get("emitted_impacts", []) or []})
             reason = str(rule.get("reason", "typed dependency invalidation"))
-            if edge.get("legacy") and edge.get("declared_kind"):
-                reason += f"; unsupported declared kind={edge['declared_kind']!r} treated conservatively"
             transitions.append(
                 {
                     "question": target,

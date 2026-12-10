@@ -98,9 +98,32 @@ assert 'openpyxl' not in sys.modules
         reload_into(state, persisted)
         return issues
 
-    def project(self, root, *, ordinary_methods=()):
+    def project(self, root, *, ordinary_methods=(), model_upstream=None):
         fixture = legacy.UserExecutionContractTests()
         state = smoke.prepare_project(root, "python")
+
+        def bind_upstream():
+            if model_upstream is None:
+                return
+            from tests.test_v900_semantic_governance import framework
+
+            question = model_upstream["question"]
+            digest = smoke.semantic_identity.semantic_identity_hash(model_upstream)
+            state["subproblems"]["Q1"]["depends_on"] = deepcopy(smoke.model_identity()["dependencies"])
+            state["subproblems"][question] = {
+                "status": "designed", "classification": {"objective": "optimization", "structures": []},
+                "capabilities": {}, "depends_on": [],
+                "semantic_identity_schema_version": "1.0.0", "semantic_revision": 1,
+                "validated_semantic_revision": 1, "approved_semantic_revision": 1,
+                "semantic_identity_hash": digest, "validated_semantic_identity_hash": digest,
+                "approved_semantic_identity_hash": digest, "semantic_change_categories": ["objective"],
+                "model_challenge_status": "passed", "human_model_approval_status": "approved",
+            }
+            with (root / "模型论文框架.md").open("a", encoding="utf-8") as stream:
+                stream.write(framework(model_upstream, question=question))
+            fixture.write_state(root, state)
+
+        bind_upstream()
         primary_code, config = smoke.instantiate(root, "python", "primary", state)
         self.assertEqual(legacy.CODE.validate_script(root, primary_code, "primary")[0], [])
         legacy.CODE.update_state(root, config, primary_code)
@@ -108,6 +131,7 @@ assert 'openpyxl' not in sys.modules
         issues, primary, state = promote_stage(root, candidate)
         self.assertEqual(issues, [])
         plan_hash = smoke.activate_comparison(root, state, "python")
+        bind_upstream()  # The comparison author rewrites Q1's complete framework section.
         entry = state["subproblems"]["Q1"]
         plan_hash = gate.COMPARISON.plan_sha256(entry["analysis_comparison"])
         entry["analysis_methods"].extend(ordinary_methods)
@@ -402,28 +426,59 @@ assert 'openpyxl' not in sys.modules
             self.assertNotIn(workbook.resolve().relative_to(root.resolve()).as_posix(), delivery["observed_sources"]["project"])
 
     def test_comparison_uses_captured_upstream_revision_when_caller_supplies_old_state(self):
-        from tests.test_v900_semantic_governance import framework, identity_payload
+        from tests.test_v900_semantic_governance import identity_payload
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            fixture, state, _, _, _ = self.project(root)
-            state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
             upstream = dict(identity_payload(), question="Q2")
-            with (root / "模型论文框架.md").open("a", encoding="utf-8") as stream:
-                stream.write(framework(upstream, question="Q2"))
-            digest = smoke.semantic_identity.semantic_identity_hash(upstream)
-            state["subproblems"]["Q2"] = {
-                "semantic_identity_hash": digest, "validated_semantic_identity_hash": digest,
-                "semantic_revision": 1, "validated_semantic_revision": 1,
-                "semantic_change_categories": ["objective"],
-            }
-            fixture.write_state(root, state)
+            original_identity = smoke.model_identity
+
+            def dependent_identity(degree=2):
+                payload = original_identity(degree)
+                payload["dependencies"] = [{"question": "Q2", "kind": "model"}]
+                return payload
+
+            # Author both SIBs before the real primary/analysis fixture execution.
+            with patch.object(smoke, "model_identity", side_effect=dependent_identity):
+                fixture, state, _, _, _ = self.project(root, model_upstream=upstream)
             self.assertEqual(gate.inspect_gate(root, state, "Q1", boundary="plan")["issues"], [])
             caller = deepcopy(state)
             state["subproblems"]["Q2"]["semantic_revision"] = 2
             fixture.write_state(root, state)
             issues = gate.inspect_gate(root, caller, "Q1", boundary="plan")["issues"]
             self.assertTrue(any("Q2" in issue and "validated_semantic_revision" in issue for issue in issues), issues)
+
+    def test_authorization_context_rejects_retired_fields_instead_of_dropping_them(self):
+        from tests.test_v900_semantic_identity_binding import structured_question
+
+        state = {"subproblems": {"Q1": structured_question()}}
+        expected = deepcopy(state)
+        self.assertEqual(gate.authorization_context(state, "Q1")["question"]["semantic_identity_hash"],
+                         state["subproblems"]["Q1"]["semantic_identity_hash"])
+        for field in ("semantic_hash", "validated_semantic_hash", "approved_semantic_hash"):
+            for value in (None, "", state["subproblems"]["Q1"]["semantic_identity_hash"]):
+                with self.subTest(field=field, value=value):
+                    forged = deepcopy(state)
+                    forged["subproblems"]["Q1"][field] = value
+                    before = deepcopy(forged)
+                    with self.assertRaisesRegex(ValueError, field + ".*已退役"):
+                        gate.authorization_context(forged, "Q1")
+                    with self.assertRaises(ValueError):
+                        gate.assert_authorization_context(forged, forged, "Q1")
+                    self.assertEqual(forged, before)
+        self.assertEqual(state, expected)
+
+    def test_captured_state_duplicate_cannot_hide_retired_fields_at_comparison_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, state, _, _, _ = self.project(root)
+            path = root / "state/project_state.yaml"
+            original = path.read_text(encoding="utf-8")
+            path.write_text("subproblems: {Q1: {semantic_hash: old}}\n" + original, encoding="utf-8")
+            before = path.read_bytes()
+            report = gate.inspect_gate(root, state, "Q1", boundary="plan")
+            self.assertTrue(any("subproblems" in issue and "duplicate" in issue for issue in report["issues"]), report)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_caller_cannot_forge_captured_scope_approval_or_permissions(self):
         with tempfile.TemporaryDirectory() as temporary:

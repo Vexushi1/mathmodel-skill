@@ -171,7 +171,7 @@ class TestV900SemanticIdentity(unittest.TestCase):
         self.assertEqual(first["semantic_identity_hash"], second["semantic_identity_hash"])
         self.assertNotEqual(first["semantic_text_hash"], second["semantic_text_hash"])
 
-    def test_legacy_section_without_markers_remains_explicit_legacy_mode(self):
+    def test_section_without_markers_reports_missing_identity_with_text_provenance(self):
         section = """### Q1：第一问
 #### 当前模型口径
 - 目标：min f(x)
@@ -179,7 +179,7 @@ class TestV900SemanticIdentity(unittest.TestCase):
 待求解。
 """
         inspected = SEMANTIC_IDENTITY.inspect_question_semantics(section, "Q1")
-        self.assertEqual(inspected["mode"], "legacy_text_hash")
+        self.assertEqual(inspected["mode"], "missing")
         self.assertIsNone(inspected["semantic_identity_hash"])
         self.assertEqual(len(inspected["semantic_text_hash"]), 64)
 

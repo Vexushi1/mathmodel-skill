@@ -64,7 +64,7 @@ class ProjectMigrationTests(unittest.TestCase):
             self.assertEqual(updated["Q4"], state["subproblems"]["Q4"])
             self.assertEqual((restored / "observations.xlsx").read_bytes(), original["observations.xlsx"])
 
-    def test_historical_resume_keeps_text_hash_read_only(self):
+    def test_current_reader_rejects_historical_state_without_modifying_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             framework = legacy.legacy_framework()
@@ -73,8 +73,12 @@ class ProjectMigrationTests(unittest.TestCase):
             before = bytes_in(root)
             for _ in range(2):
                 hydration = legacy.ASSURANCE.hydrate_project_context(root, "Q1")
+                self.assertFalse(hydration["loaded"])
+                self.assertTrue(any("semantic_hash" in issue and "已退役" in issue
+                                    for issue in hydration["conflicts"]), hydration)
                 self.assertNotIn("locked_model_spec", hydration["verified_artifacts"])
-                self.assertEqual(legacy.APPROVAL.validate_question("Q1", question, allow_legacy_read_only=True), [])
+                with self.assertRaisesRegex(TypeError, "allow_legacy_read_only"):
+                    legacy.APPROVAL.validate_question("Q1", question, allow_legacy_read_only=True)
                 self.assertTrue(legacy.APPROVAL.validate_question("Q1", question))
             self.assertEqual(bytes_in(root), before)
 

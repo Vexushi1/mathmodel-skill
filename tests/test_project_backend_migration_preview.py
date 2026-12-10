@@ -342,7 +342,7 @@ class MigrationPreviewTests(unittest.TestCase):
 
     def test_absent_dependency_source_is_blocking(self):
         self.change(lambda s: s["subproblems"]["Q1"].update(depends_on=[{"question": "Q99", "kind": "data"}]))
-        self.blocked("absent or malformed source")
+        self.blocked("subproblems.Q1.depends_on[0].question contains an absent source")
 
     def test_cross_question_actual_workbook_requires_numeric_dependency(self):
         python_primary(self.root, "问题二", True)
@@ -403,11 +403,53 @@ class MigrationPreviewTests(unittest.TestCase):
         import state_transitions
         self.assertTrue(state_transitions.dependency_cycles(state["subproblems"]))
 
-    def test_legacy_untyped_edge_keeps_conservative_model_review(self):
-        state = self.graph_state("Q2")
-        state["subproblems"]["Q2"].update(depends_on=["Q1"], human_model_approval_status="approved")
-        candidate, _ = self.retire_graph(state)
-        self.assertEqual(candidate["subproblems"]["Q2"]["human_model_approval_status"], "stale")
+    def test_untyped_or_malformed_dependency_blocks_preview_at_its_original_field(self):
+        base = self.graph_state("Q2")
+        for dependency in (["Q1"], [{"question": "Q1"}], [{"question": "Q1", "kind": "unknown"}],
+                           [None], None, {}):
+            with self.subTest(dependency=dependency):
+                state = deepcopy(base)
+                state["subproblems"]["Q2"].update(
+                    depends_on=dependency, human_model_approval_status="approved")
+                original = deepcopy(state)
+                with self.assertRaisesRegex(ValueError, r"subproblems.Q2.depends_on"):
+                    self.retire_graph(state)
+                self.assertEqual(state, original)
+                save_state(self.root, state)
+                field = "subproblems.Q2.depends_on" + ("[0]" if isinstance(dependency, list) else "")
+                report = self.blocked(field)
+                self.assertFalse(report["coverage_complete"])
+                self.assertEqual(load(self.root)["subproblems"]["Q2"]["human_model_approval_status"], "approved")
+
+    def test_retired_question_fields_block_before_evidence_recheck(self):
+        base = load(self.root)
+        for field in ("problem_types", "model_hash", "validation_status"):
+            with self.subTest(field=field):
+                state = deepcopy(base)
+                state["subproblems"]["Q1"][field] = None
+                save_state(self.root, state)
+                report = self.blocked(f"subproblems.Q1.{field}")
+                self.assertFalse(report["coverage_complete"])
+
+    def test_cli_current_format_errors_are_structured_and_do_not_write(self):
+        self.change(lambda state: state["subproblems"]["Q1"].update(problem_types=None))
+        before = files(self.root)
+        for operation, arguments in (
+            ("inspect", ["--migration-target", "matlab", "--reason", "Reviewed implementation change"]),
+            ("select", ["--backend", "matlab", "--reason", "Reviewed implementation change", "--expected-generation", "0"]),
+        ):
+            with self.subTest(operation=operation):
+                process = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts/project_solver_backend.py"), operation,
+                     "--project-root", str(self.root), *arguments],
+                    capture_output=True, text=True, encoding="utf-8", check=False,
+                )
+                self.assertEqual(process.returncode, 2, process.stdout + process.stderr)
+                report = yaml.safe_load(process.stdout)
+                self.assertEqual(report["status"], "blocked")
+                self.assertTrue(any("subproblems.Q1.problem_types" in issue for issue in report["issues"]), report)
+                self.assertNotIn("Traceback", process.stderr)
+                self.assertEqual(files(self.root), before)
 
     def test_paper_fragment_closure_preserves_unrelated_mechanism(self):
         self.change(lambda s: s.update(paper_framework={"version": "v0.8-project-memory", "paper_fragments": [

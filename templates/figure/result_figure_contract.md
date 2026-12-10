@@ -26,7 +26,7 @@
 | Worksheet | 中文工作表名 |
 | Required headers | 绘图所需精确唯一表头及单位；按实际证据登记真实记录键、配对/排序字段与依据，不造键、不以行序冒充配对 |
 | Expected positions | 可选列号，仅作结构漂移警告 |
-| Plot script / backend | 按项目根 `plotting.backend` 填 `问题X求解/qX_plot.py` 或 `问题X求解/qX_plot.m`；旧 MATLAB script 字段只读兼容 |
+| Plot script / backend | 按项目根已选的 `plotting.backend` 填 `问题X求解/qX_plot.py` 或 `问题X求解/qX_plot.m`；State 分别登记 `plot_script` 或 `matlab_script` |
 | Panel map | a/b/c/d 或其他 axes 的证据职责；无多面板时写单图职责 |
 | Statistics/error | 误差线、区间、样本量和统计口径 |
 | Export files | 未导出时留空；用户实际运行、人工确认并按需导出后登记真实文件，如项目级 `figures/qx_*.pdf`、`.png` 或 `.svg`；预定名称留在图表计划中 |

@@ -14,7 +14,7 @@ import yaml
 import openpyxl
 
 from current_reading_behavior import (
-    VerifiedCheckout, authority_differences, compare, compare_case, current_classification,
+    VerifiedCheckout, authority_differences, compare, compare_case, current_artifact_outputs, current_classification,
     current_runtime_assurance, differences, release_differences,
 )
 from reading_plan_observer import worker
@@ -35,16 +35,25 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.checkouts = {}
         cls.runtime_checkouts = {}
-        versions = [(version, "3.0.0") for version in ("1.8.0", "2.0.0", "9.0.0")]
-        versions.extend(("2.0.0", runtime) for runtime in ("2.5.0", "9.0.0"))
-        for version, runtime in versions:
-            root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}"
+        cls.state_checkouts = {}
+        versions = [(version, "3.0.0", "9.0.0", "2.0.0") for version in ("1.8.0", "2.0.0", "9.0.0")]
+        versions.extend(("2.0.0", runtime, "9.0.0", "2.0.0") for runtime in ("2.5.0", "9.0.0"))
+        versions.extend(("2.0.0", "3.0.0", state, transition)
+                        for state, transition in (("8.16.0", "1.7.0"), ("9.1.0", "2.1.0")))
+        for version, runtime, state, transition in versions:
+            root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}-state-{state}-{transition}"
+            retired = ["problem_types_by_subproblem"] if runtime == "2.5.0" else []
             (root / "core").mkdir(parents=True)
             sources = {
                 "bootstrap.yaml": {"skill_version": "fixture"},
                 "runtime_assurance_contract.yaml": {
                     "version": runtime, "authority_fingerprint": {"ordered_sources": []}},
-                "project_state.schema.yaml": {"version": "8.17.0"},
+                "project_state.schema.yaml": {"version": state},
+                "state_transition_contract.yaml": {"version": transition},
+                "module_manifest.yaml": {
+                    "artifact_catalog": {name: "旧版题型标签兼容派生输出" for name in retired},
+                    "modules": {"problem_audit": {"path": "modules/01_problem_audit.md",
+                        "outputs": ["requirement_map", *retired, "data_schema"]}}},
                 "claim_consumption_contract.yaml": {"version": version},
                 "task_taxonomy.yaml": {
                     "objectives": {"optimization": {"legacy_pack": "optimization"},
@@ -61,15 +70,18 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
             subprocess.check_output([*git, "commit", "--quiet", "-m", "Freeze authority version fixture"])
             pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
             checkout = VerifiedCheckout(root, pin)
-            if runtime == "3.0.0":
-                cls.checkouts[version] = checkout
-            if version == "2.0.0":
-                cls.runtime_checkouts[runtime] = checkout
+            if state == "9.0.0" and transition == "2.0.0":
+                if runtime == "3.0.0":
+                    cls.checkouts[version] = checkout
+                if version == "2.0.0":
+                    cls.runtime_checkouts[runtime] = checkout
+            if version == "2.0.0" and runtime == "3.0.0":
+                cls.state_checkouts[(state, transition)] = checkout
 
     @staticmethod
-    def versions(claim_version, runtime="3.0.0"):
-        return {"skill": "fixture", "project_state": "8.17.0", "claim_consumption": claim_version,
-                "state_transition": "1.7.0", "runtime_assurance": runtime}
+    def versions(claim_version, runtime="3.0.0", state="9.0.0", transition="2.0.0"):
+        return {"skill": "fixture", "project_state": state, "claim_consumption": claim_version,
+                "state_transition": transition, "runtime_assurance": runtime}
 
     def test_only_the_approved_claim_transition_is_removed(self):
         for before, after in (("1.8.0", "2.0.0"), ("2.0.0", "2.0.0")):
@@ -81,9 +93,52 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
                 self.assertEqual(authority_differences(self.versions(before), self.versions(after),
                     self.checkouts[before], self.checkouts[after]), ["claim_consumption"])
         changed = self.versions("2.0.0")
-        changed["state_transition"] = "2.0.0"
+        changed["state_transition"] = "2.1.0"
         self.assertEqual(authority_differences(self.versions("1.8.0"), changed,
             self.checkouts["1.8.0"], self.checkouts["2.0.0"]), ["state_transition"])
+
+    def test_state_and_transition_versions_require_both_git_sources(self):
+        old_key, new_key = ("8.16.0", "1.7.0"), ("9.0.0", "2.0.0")
+        old, new = (self.state_checkouts[key] for key in (old_key, new_key))
+        reports = [self.versions("2.0.0", state=key[0], transition=key[1]) for key in (old_key, new_key)]
+        self.assertEqual(authority_differences(*reports, old, new), [])
+        for side in (0, 1):
+            for field in ("project_state", "state_transition"):
+                changed = deepcopy(reports)
+                changed[side][field] = "unregistered"
+                with self.subTest(side=side, field=field):
+                    self.assertIn(field, authority_differences(*changed, old, new))
+        unsupported = self.state_checkouts[("9.1.0", "2.1.0")]
+        report = self.versions("2.0.0", state="9.1.0", transition="2.1.0")
+        self.assertEqual(set(authority_differences(reports[0], report, old, unsupported)),
+                         {"project_state", "state_transition"})
+
+    def test_retired_output_is_removed_only_for_its_selected_audit_module(self):
+        reference, candidate = (self.runtime_checkouts[v] for v in ("2.5.0", "3.0.0"))
+        retired = "problem_types_by_subproblem"
+        for selected in (False, True):
+            before = {"modules": ["modules/01_problem_audit.md"] if selected else [],
+                      "available_after_modules": ["data_schema", *([retired] if selected else [])],
+                      "available_after_plan": ["data_schema", *([retired] if selected else [])]}
+            after = {"modules": list(before["modules"]), "available_after_modules": ["data_schema"],
+                     "available_after_plan": ["data_schema"]}
+            with self.subTest(selected=selected):
+                current_artifact_outputs(before, after, reference, candidate)
+                self.assertEqual(before, after)
+        base = {"modules": ["modules/01_problem_audit.md"],
+                "available_after_modules": ["data_schema", retired],
+                "available_after_plan": ["data_schema", retired]}
+        current = {**base, "available_after_modules": ["data_schema"], "available_after_plan": ["data_schema"]}
+        for field in ("available_after_modules", "available_after_plan"):
+            for side in (0, 1):
+                rows = [deepcopy(base), deepcopy(current)]
+                rows[side][field].append(retired)
+                with self.subTest(field=field, side=side), self.assertRaises(ValueError):
+                    current_artifact_outputs(*rows, reference, candidate)
+            before, after = deepcopy(base), deepcopy(current)
+            after[field].append("unregistered")
+            current_artifact_outputs(before, after, reference, candidate)
+            self.assertIn(field + ".length", differences(before, after))
 
     def test_observed_claim_versions_must_match_both_git_authorities(self):
         for old, new in (("2.0.0", "2.0.0"), ("1.8.0", "1.8.0"), ("9.0.0", "9.0.0"),

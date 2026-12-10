@@ -101,6 +101,7 @@ def build_project(repo: Path, root: Path, mode: str) -> None:
         text = text.replace(old_payload, yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), 1)
         framework.write_text(text, encoding="utf-8", newline="\n")
     folder = root / "问题一求解"
+    state["plotting"] = {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"}
     script = folder / "q1_plot.m"
     script.write_text("% synthetic rendering source, never executed\n", encoding="utf-8")
     figure = folder / "test.svg"

@@ -15,12 +15,12 @@ python scripts/hsk_pack_submission.py . --mode official --competition <profile-o
 | 范围 | 收集内容 |
 |---|---|
 | 项目 | 当前《模型论文框架.md》、LaTeX 源码、最终 PDF、允许归档的题面和输入、正式图、可编辑机理图、已声明的源码依赖和必要复现说明 |
-| 项目级预处理 | `preprocessing_decision=project_level` 时收集已验收的预处理三文件 |
-| 每问基础 | 在同一 `问题X求解/` 收集主求解入口、主工作簿、绘图入口；分别按数值与绘图后端选代码 |
+| 项目级预处理 | `preprocessing_decision=project_level` 时收集已验收预处理入口、工作簿及依赖；正文采用预处理数值图时加收已选绘图入口 |
+| 每问基础 | 在同一 `问题X求解/` 收集主求解入口、主工作簿及依赖；正文采用数值图时加收项目绘图后端对应的入口，采用机理图时收可编辑源 |
 | 已要求深化 | Gate=`required` 时加收独立的 `问题X结果深化分析.py` 或 `qX_analysis.m` 及 `问题X结果深化分析.xlsx`。核对实际文件、当前状态和声明依赖 |
-| 无需深化 | Gate=`not_required` 且理由非空时，只收本问基础三项及声明依赖。稳定性主张须有实际检验 |
+| 无需深化 | Gate=`not_required` 且理由非空时，收本问基础材料。稳定性主张须有实际检验 |
 
-主簿验收后冻结主入口和已声明依赖，深化用独立入口。旧项目按 `per_question.legacy_compatibility` 解读。用户明确要求完整复现包时，按需把 `run_info.json`、`result_manifest.yaml`、`matlab_figure_handoff.json` 放入 `internal_metadata/`。
+主簿验收后冻结主入口和已声明依赖，深化用独立入口。用户明确要求完整复现包时，按需把 `run_info.json`、`result_manifest.yaml`、`matlab_figure_handoff.json` 放入 `internal_metadata/`。
 
 ```bash
 python scripts/hsk_pack_submission.py . --mode reproducibility --output submission/reproducibility.zip

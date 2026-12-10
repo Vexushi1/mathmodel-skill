@@ -59,7 +59,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
     def test_schema_allows_pure_text_and_requires_each_declared_source_binding(self):
         schema = yaml.safe_load((Path(__file__).resolve().parents[1] /
                                  'core/project_state.schema.yaml').read_text(encoding='utf-8'))
-        self.assertEqual(schema['version'], '8.17.0')
+        self.assertEqual(schema['version'], '9.0.0')
         validator = Draft202012Validator({
             '$ref': '#/$defs/claim_consumption_policy', '$defs': schema['$defs']})
         policy = self.state['paper_framework']['claim_consumption_policy']

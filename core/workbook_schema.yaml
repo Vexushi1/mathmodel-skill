@@ -25,8 +25,7 @@ classification_contract:
   objective_source: subproblem.classification.objective
   structures_source: subproblem.classification.structures
   capabilities_source: subproblem.capabilities
-  legacy_task_profiles_status: deprecated_compatibility_only
-  resolution_order: [objective_profiles, structure_profiles, capability_contract, legacy_task_profiles]
+  resolution_order: [objective_profiles, structure_profiles, capability_contract]
 global_rules:
   worksheet_name_language: Chinese descriptive names
   worksheet_name_max_length: 31
@@ -62,10 +61,6 @@ capability_contract:
     requires_leakage_check: [泄漏检查]
     requires_calibration_check: [校准结果]
     requires_identifiability_check: [可识别性检查]
-  legacy_problem_type_fallback:
-    description: 仅兼容缺少三轴分类的旧项目
-    problem_types: [optimization, scheduling]
-    required_sheets: [约束违反检查]
 solution_workbook:
   filename: 问题{中文序号}求解结果.xlsx
   role: 保存主结果、当前locked model与声明数值方法下的内在正确性证据和主结果质量门；质量门失败时保留失败证据但不得进入下游，不承担结果深化分析
@@ -208,13 +203,6 @@ solution_workbook:
     game: {recommended: [均衡残差]}
     stochastic: {recommended: [不确定性区间]}
     static_tabular: {recommended: [数据审计, 泄漏检查]}
-  task_profiles:
-    status: deprecated_compatibility_only
-    prediction: {required_any: [预测明细, 误差指标, 外样本验证]}
-    evaluation: {required_any: [综合评分, 排序结果]}
-    statistics_ml: {required_any: [模型指标, 预测或分类结果]}
-    spatial: {required_any: [空间诊断, 参数估计]}
-    graph_network: {required_any: [节点结果, 边结果, 路径或流结果]}
 result_analysis_workbook:
   filename: 问题{中文序号}结果深化分析.xlsx
   role: 在主工作簿accepted后，保存按真实主结果风险选择的参数敏感性、阈值/失效边界、压力场景、替代算法/结构、异质性、误差分解或外样本稳定性证据；不承担主计算基本数值有效性验收

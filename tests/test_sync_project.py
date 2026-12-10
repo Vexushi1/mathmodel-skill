@@ -80,7 +80,8 @@ def framework_text() -> str:
     return (
         "# 模型论文框架\n\n> 本文件只保留当前有效版本。\n\n"
         "- 最近同步：`design`\n- 最近同步时间：`x`\n- 当前状态：`current`\n\n"
-        "## 当前有效口径\n\n## 各问模型与结果\n\n### Q1\n\n## 图表证据链\n\n## 待办与缺口\n"
+        "## 当前有效口径\n\n### Terminology Registry\n\n### Numeric Profile\n\n"
+        "## 各问模型与结果\n\n### Q1\n\n## 图表证据链\n\n## 待办与缺口\n"
     )
 
 
@@ -93,6 +94,7 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
         "project": {"competition": "测试", "problem": "A", "current_phase": phase, "evidence_format": "2.0.0"},
         "requirements": {"total": 0, "completed": [], "pending": []},
         "decisions": {},
+        "plotting": {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"},
         "subproblems": {
             "Q1": {
                 "status": status,
@@ -101,7 +103,6 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
                 "capabilities": caps or capabilities(),
                 "result_quality_status": "passed" if solved else "pending",
                 "result_analysis_status": "passed" if analyzed else "pending",
-                "validation_status": "passed" if status in {"validated", "written", "completed"} else "pending",
                 "result_summary_status": "current" if solved else "pending",
                 "result_summary_anchor": "### Q1" if solved else "",
                 "framework_section": "### Q1",
@@ -117,9 +118,11 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
         "variables": {"locked": [], "source": {}},
         "artifacts": {"code": [], "results": [], "figures": [], "papers": []},
         "paper_framework": {
-            "path": "模型论文框架.md", "version": "1", "mode": "compact", "sync_status": "current",
-            "last_sync_scope": "design", "proposition_limit": 4, "proposition_count": 0,
+            "path": "模型论文框架.md", "version": "v0.8-project-memory", "mode": "compact", "sync_status": "current",
+            "last_sync_scope": "design", "proposition_count": 0,
             "proposition_status": "not_assessed", "propositions": [],
+            "paper_fragments": [{"id": "paper.result.q1", "kind": "question_result_text", "scope": "Q1",
+                                 "depends_on": ["Q1.solution_workbook"], "anchor": "### Q1", "status": "current"}],
         },
         "risks": [],
         "next_gate": {"module": "solve_validate", "condition": "test"},
@@ -201,12 +204,13 @@ def setup_project(
     entry = state["subproblems"]["Q1"]
     state["project"]["current_phase"] = phase
     if entry.get("artifacts_stale"):
-        state["paper_framework"]["sync_status"] = "stale"
+        for fragment in state["paper_framework"]["paper_fragments"]:
+            fragment["status"] = "stale"
     entry["status"] = status
     if solved:
         entry.update(result_summary_status="current", result_summary_anchor="### Q1")
     if status in {"validated", "written", "completed"}:
-        entry.update(validation_status="passed", evidence=["evidence"])
+        entry.update(evidence=["evidence"])
     save_state(root, state)
     for enabled, path in ((include_solution, result / "问题一求解结果.xlsx"),
                           (include_analysis, result / "问题一结果深化分析.xlsx"),
@@ -217,6 +221,44 @@ def setup_project(
 
 
 class TestSyncProject(unittest.TestCase):
+    def test_table_only_sync_keeps_plotting_unselected_and_script_hashes_absent(self):
+        syncer = load_syncer()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            setup_project(root, status="designed", phase="solve_validate", include_solution=False,
+                          include_analysis=False, include_analysis_code=False)
+            state = load_state(root)
+            state.pop("plotting")
+            save_state(root, state)
+            report = syncer.synchronize(root, write=True, delivery_scope="code")
+            self.assertEqual(report["issues"], [])
+            updated = load_state(root)
+            self.assertNotIn("plotting", updated)
+            entry = updated["subproblems"]["Q1"]
+            for field in ("matlab_script", "plot_script"):
+                self.assertNotIn(field, entry)
+                self.assertNotIn(field, entry["artifact_hashes"])
+                self.assertNotIn(field, entry["validated_artifact_hashes"])
+
+    def test_direct_preflight_rejects_raw_duplicate_state_before_scoping(self):
+        syncer = load_syncer()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            write_state(root)
+            framework = root / "模型论文框架.md"
+            framework.write_text(framework_text(), encoding="utf-8")
+            path = root / "state/project_state.yaml"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "subproblems:\n", "subproblems: {}\nsubproblems:\n", 1), encoding="utf-8")
+            before = path.read_bytes()
+            output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+            for scope in (None, ["Q1"]):
+                with self.subTest(question_scope=scope):
+                    with self.assertRaisesRegex(ValueError, "subproblems"):
+                        syncer.contract_preflight_issues(root, "design", path, framework, output,
+                                                         question_scope=scope)
+            self.assertEqual(path.read_bytes(), before)
+
     def test_candidate_snapshot_uses_source_ids_after_all_rows_for_one_experiment_are_removed(self):
         from openpyxl import load_workbook
         from tests import test_user_execution_contract as execution

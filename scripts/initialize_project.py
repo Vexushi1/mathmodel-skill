@@ -245,7 +245,6 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
             "result_analysis_status": "pending",
             "primary_execution_status": "pending",
             "analysis_execution_status": "pending",
-            "validation_status": "pending",
             "artifact_hashes": {}, "validated_artifact_hashes": {},
             "stale_layers": [], "artifacts_stale": False,
         }

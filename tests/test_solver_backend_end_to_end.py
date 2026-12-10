@@ -343,6 +343,8 @@ def verify(root: Path, stage: str) -> None:
             candidates = list((folder / "_candidates").glob("*/问题一求解结果.xlsx"))
             assert len(candidates) == int(row["allowed"]) * (2 if row["repeat"] else 1), row["name"]
             assert not (folder / "问题一求解/问题一求解结果.xlsx").exists()
+            if row["state_changes_after_start"]:
+                assert (folder / "state/project_state.yaml").read_bytes() == row["expected_state_text"].encode("utf-8")
         reader_root = root / "reader-artifacts"
         for directory, primary_value, analysis_value in (
             ("current/问题一求解", 11, 23),

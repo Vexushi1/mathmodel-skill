@@ -28,10 +28,8 @@ def _file_issues(root: Path, path: Any, expected: Any, label: str) -> list[str]:
 
 
 def _hashes(entry: Mapping[str, Any]) -> tuple[dict, dict]:
-    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-        entry.get("artifact_hashes"), legacy_primary_fallback=entry.get("model_hash"))
-    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-        entry.get("validated_artifact_hashes"), legacy_primary_fallback=entry.get("validated_model_hash"))
+    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(entry.get("artifact_hashes"))
+    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(entry.get("validated_artifact_hashes"))
     return current, validated
 
 
@@ -39,7 +37,7 @@ def accepted_analysis_workbook_matches(root: Path, entry: Mapping[str, Any], wor
                                        workbook_sha256: str | None = None) -> bool:
     """Check the exact accepted analysis workbook bytes."""
     try:
-        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope="subproblem", project_root=root.resolve())
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
     except ARTIFACT_IDENTITY.ArtifactIdentityError:
         return False
     if entry.get("analysis_execution_status") != "accepted" or entry.get("result_analysis_status") != "passed":
@@ -125,7 +123,7 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
     try:
         current, validated = _hashes(entry)
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
-        return [*issues, f"artifact identity alias conflict: {exc}"]
+        return [*issues, str(exc)]
     for layer in ("data", "primary_code", "solution_workbook"):
         if layer in current and layer in validated and str(current[layer]).lower() != str(validated[layer]).lower():
             issues.append(f"主结果{layer}当前与已验收哈希不一致")
@@ -154,6 +152,10 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
 def analysis_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], *,
                     for_receipt: bool = False, historical_workbook: Path | None = None,
                     data_hash: Any = None, require_project_policy: bool = False) -> list[str]:
+    try:
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues = primary_issues(root, state, entry, require_project_policy=require_project_policy)
     backend, policy_issues = _project_backend(state, required=require_project_policy)
     if policy_issues:

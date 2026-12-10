@@ -87,13 +87,11 @@ class B2b6SchemaTests(unittest.TestCase):
                 "Q3": {"depends_on": [{"question": "Q1", "kind": "result"}]},
                 "Q4": {"depends_on": [{"question": "Q1", "kind": "parameter"}]},
                 "Q5": {"depends_on": [{"question": "Q1", "kind": "data"}]},
-                "Q6": {"depends_on": ["Q1"]},
                 "Q7": model,
                 "Q8": {"depends_on": [{"question": "Q7", "kind": "model"}]},
                 "Q9": {"depends_on": [{"question": "Q7", "kind": "result"}]},
                 "Q10": {"depends_on": [{"question": "Q7", "kind": "parameter"}]},
                 "Q11": {"depends_on": [{"question": "Q7", "kind": "data"}]},
-                "Q12": {"depends_on": ["Q7"]},
                 "Q13": {},
             },
         }
@@ -105,14 +103,27 @@ class B2b6SchemaTests(unittest.TestCase):
             self.assertFalse(scoped[question]["blocks_model"], question)
         self.assertTrue(scoped["Q3"]["blocks_primary"])
         self.assertFalse(scoped["Q3"]["blocks_model"])
-        self.assertTrue(scoped["Q6"]["blocks_primary"])
-        self.assertTrue(scoped["Q6"]["blocks_model"])
-        for question in ("Q8", "Q12"):
+        for question in ("Q8",):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertTrue(scoped[question]["blocks_model"], question)
         for question in ("Q9", "Q10", "Q11"):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertFalse(scoped[question]["blocks_model"], question)
+
+        for question, source in (("Q6", "Q1"), ("Q12", "Q7")):
+            malformed = deepcopy(state)
+            malformed["subproblems"][question] = {"depends_on": [source]}
+            before = deepcopy(malformed)
+            with self.subTest(untyped=question):
+                with self.assertRaisesRegex(runtime_assurance.ProjectStateShapeError,
+                                            question + r"\.depends_on"):
+                    runtime_assurance.validate_consumed_state_shapes(malformed)
+                guarded = runtime_assurance._current_structured_rejections(malformed, malformed["subproblems"])
+                for row in guarded.values():
+                    self.assertTrue(row["blocks_primary"])
+                    self.assertTrue(row["blocks_model"])
+                    self.assertTrue(any(question + ".depends_on" in issue for issue in row["conflicts"]), row)
+                self.assertEqual(malformed, before)
 
         table_only = deepcopy(state)
         table_only["paper_framework"]["claim_consumption_policy"].pop("figure_bindings")

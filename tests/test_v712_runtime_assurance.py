@@ -1,4 +1,3 @@
-import hashlib
 import importlib.util
 import sys
 import tempfile
@@ -8,28 +7,11 @@ from pathlib import Path
 import yaml
 from tests.current_receipt_fixture import save_state
 from tests.test_project_backend_migrate import make_current_accepted_project
+from tests.test_v900_semantic_identity_binding import framework, identity, structured_question
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SEMANTIC_SCOPE = """#### 当前模型口径
-**题意口径合同（Problem Contract）**
-- 原始对象：A
-- 目标：min f(x)
-"""
-FRAMEWORK = f"""# 模型论文框架
-## 当前有效口径
-## 各问模型与结果
-### Q1：第一问
-{SEMANTIC_SCOPE}#### 结果摘要
-待求解。
-## 图表证据链
-## 待办与缺口
-"""
-
-
-def semantic_hash() -> str:
-    normalized = SEMANTIC_SCOPE.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+FRAMEWORK = framework(identity())
 
 
 def load_runtime():
@@ -60,11 +42,11 @@ class TestV712RuntimeAssurance(unittest.TestCase):
         (root / "模型论文框架.md").write_text(FRAMEWORK, encoding="utf-8")
 
     def _base_state(self) -> dict:
-        current_semantic_hash = semantic_hash()
         return {
             "execution": {"solver_backend": "python",
                           "solver_backend_selection_reason": "Synthetic whole-problem review"},
             "project": {
+                "evidence_format": "2.0.0",
                 "competition": "CUMCM",
                 "problem": "A",
                 "current_phase": "solve_validate",
@@ -76,6 +58,7 @@ class TestV712RuntimeAssurance(unittest.TestCase):
             },
             "subproblems": {
                 "Q1": {
+                    **structured_question(),
                     "classification": {
                         "objective": "optimization",
                         "structures": ["stochastic"],
@@ -88,12 +71,6 @@ class TestV712RuntimeAssurance(unittest.TestCase):
                         "requires_discretization_check": False,
                         "requires_convergence_diagnostic": True,
                     },
-                    "model_challenge_status": "passed",
-                    "human_model_approval_status": "approved",
-                    "semantic_revision": 3,
-                    "semantic_hash": current_semantic_hash,
-                    "approved_semantic_revision": 3,
-                    "approved_semantic_hash": current_semantic_hash,
                     "primary_execution_status": "pending",
                     "analysis_execution_status": "pending",
                     "result_quality_status": "pending",
@@ -102,7 +79,7 @@ class TestV712RuntimeAssurance(unittest.TestCase):
             },
         }
 
-    def test_default_runtime_adds_assurance_without_breaking_legacy_plan(self):
+    def test_default_runtime_adds_assurance_to_current_plan(self):
         plan = self.runtime.resolve_runtime("problem_analysis")
         current_version = yaml.safe_load(
             (ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8")
@@ -173,13 +150,11 @@ class TestV712RuntimeAssurance(unittest.TestCase):
         self.assertEqual(plan["preprocessing_decision"], "not_needed")
         self.assertEqual(plan["classification"]["objective"], "optimization")
         self.assertIn("packs/task/optimization.md", plan["packs"])
-        self.assertTrue(plan["pause_for_model_approval"])
-        self.assertEqual(plan["pause_state"], "awaiting_model_approval")
-        self.assertIn("modules/02_model_design.md", plan["modules"])
-        self.assertNotIn("modules/03_solve_validate.md", plan["modules"])
+        self.assertFalse(plan["pause_for_model_approval"])
+        self.assertIn("modules/03_solve_validate.md", plan["modules"])
         assurance = plan["assurance"]
         self.assertTrue(assurance["context"]["project_state_loaded"])
-        self.assertNotIn(
+        self.assertIn(
             "locked_model_spec",
             assurance["artifact_assurance"]["effective_artifacts"],
         )
@@ -188,11 +163,11 @@ class TestV712RuntimeAssurance(unittest.TestCase):
             for item in assurance["artifact_assurance"]["evidence"]
             if item["artifact"] == "locked_model_spec"
         )
-        self.assertEqual(row["status"], "legacy_review_required")
+        self.assertEqual(row["status"], "verified")
         self.assertEqual(row["source"], "framework+project_state")
         self.assertEqual(row["path"], "模型论文框架.md")
-        self.assertEqual(row["expected_sha256"], semantic_hash())
-        self.assertEqual(row["actual_sha256"], semantic_hash())
+        self.assertEqual(row["expected_sha256"], structured_question()["semantic_identity_hash"])
+        self.assertEqual(row["actual_sha256"], structured_question()["semantic_identity_hash"])
 
     def test_missing_current_framework_never_verifies_locked_model(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -329,15 +304,29 @@ class CurrentDependencyApprovalTests(unittest.TestCase):
                 for q in ("Q2", "Q3"):
                     self.assertIn("Q2", locks[q]["reason"])
                     self.assertIn("Q1/model", locks[q]["reason"])
-        target["depends_on"] = ["Q1"]
+        target["depends_on"] = [{"question": "Q1", "kind": "model"}]
         self.check_locks([])
 
     def test_malformed_dependency_structure_blocks_runtime_globally(self):
-        self.entries["Q2"]["depends_on"] = 7
-        locks = self.check_locks(self.entries, approval_blocked=["Q2", "Q3"])
-        for row in locks.values():
-            self.assertIn("project dependency declarations are malformed", row["reason"])
-            self.assertIn("Q2.depends_on", row["reason"])
+        from runtime_assurance import hydrate_project_context, ProjectStateShapeError
+        from validate_model_approval import validate_state
+
+        self.check_locks([])
+        for dependencies in (7, None, ["Q1"], [{"question": "Q1", "kind": "unknown"}]):
+            with self.subTest(dependencies=dependencies):
+                self.entries["Q2"]["depends_on"] = dependencies
+                self.path.write_text(yaml.safe_dump(self.state), encoding="utf-8")
+                before = self.path.read_bytes()
+                hydration = hydrate_project_context(self.root)
+                self.assertFalse(hydration["loaded"])
+                self.assertEqual(hydration["verified_artifacts"], [])
+                self.assertTrue(any("Q2.depends_on" in issue for issue in hydration["conflicts"]), hydration)
+                for questions in ([], ["Q3"], ["Q4"]):
+                    with self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                        validate_state(self.path, questions, project_root=self.root)
+                with self.assertRaises(ProjectStateShapeError):
+                    load_runtime().resolve_runtime("full_solution", project_root=self.root, question="Q4")
+                self.assertEqual(self.path.read_bytes(), before)
 
     def test_scoped_resolver_waits_for_dependent_approval_only(self):
         self.entries["Q2"]["depends_on"] = []

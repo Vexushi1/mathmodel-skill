@@ -36,7 +36,7 @@ TRANSITIONS = load_module("v900_phase_e_transitions", "scripts/state_transitions
 CONTRACT = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8"))
 
 
-class ArtifactAliasReadOnlyTests(unittest.TestCase):
+class CurrentIdentityContainerTests(unittest.TestCase):
     def test_invalid_hash_container_shapes_raise_artifact_identity_error(self):
         for value in (True, False, "broken", 0, "", [], [("primary_code", "a" * 64)]):
             with self.subTest(value=value), self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "mapping"):
@@ -51,44 +51,35 @@ class ArtifactAliasReadOnlyTests(unittest.TestCase):
         for value in (None, [], (), set()):
             with self.subTest(value=value):
                 self.assertEqual(ARTIFACT_IDENTITY.normalize_stale_layers(value), [])
-        self.assertEqual(ARTIFACT_IDENTITY.normalize_stale_layers({"model", "framework"}),
+        self.assertEqual(ARTIFACT_IDENTITY.normalize_stale_layers({"primary_code", "framework"}),
                          ["framework", "primary_code"])
 
-    def test_legacy_model_alias_reads_as_primary_code_for_historical_audit(self):
-        digest = "a" * 64
-        normalized = ARTIFACT_IDENTITY.normalize_artifact_hashes({"model": digest})
-        self.assertEqual(normalized["primary_code"], digest)
-        self.assertNotIn("model", normalized)
+    def test_retired_hash_key_rejects_presence_even_when_empty_or_equal(self):
+        for value in (None, "", "a" * 64, "b" * 64):
+            with self.subTest(value=value), self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "model"):
+                ARTIFACT_IDENTITY.normalize_artifact_hashes({"model": value, "primary_code": "a" * 64})
 
-    def test_equal_old_and_new_alias_is_readable_but_canonicalized_for_audit(self):
-        digest = "a" * 64
-        normalized = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            {"model": digest.upper(), "primary_code": digest}
-        )
-        self.assertEqual(normalized["primary_code"], digest)
-        self.assertNotIn("model", normalized)
+    def test_current_hashes_preserve_values_without_an_alias(self):
+        values = {"primary_code": "A" * 64, "analysis_code": None}
+        self.assertEqual(ARTIFACT_IDENTITY.normalize_artifact_hashes(values), values)
+        self.assertIsNot(ARTIFACT_IDENTITY.normalize_artifact_hashes(values), values)
 
-    def test_conflicting_old_and_new_alias_blocks_even_read_only_migration(self):
-        with self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "conflicts"):
-            ARTIFACT_IDENTITY.normalize_artifact_hashes(
-                {"model": "a" * 64, "primary_code": "b" * 64}
-            )
+    def test_removed_fallback_keyword_is_not_a_current_api(self):
+        for value in (None, "", "a" * 64):
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                ARTIFACT_IDENTITY.normalize_artifact_hashes({}, legacy_primary_fallback=value)
 
-    def test_model_hash_remains_read_only_primary_code_fallback_before_i3b_field_removal(self):
-        digest = "c" * 64
+    def test_state_validator_reports_retired_hashes_without_using_a_fallback(self):
         current, validated, issues = STATE_VALIDATION._normalized_hashes(
-            {"model_hash": digest, "validated_model_hash": digest}
+            {"model_hash": "c" * 64, "validated_model_hash": "c" * 64}
         )
-        self.assertEqual(issues, [])
-        self.assertEqual(current["primary_code"], digest)
-        self.assertEqual(validated["primary_code"], digest)
-        self.assertNotIn("model", current)
+        self.assertTrue(any("model_hash" in issue for issue in issues), issues)
+        self.assertEqual(current, {})
+        self.assertEqual(validated, {})
 
-    def test_stale_model_layer_can_still_be_read_for_migration_diagnostics(self):
-        self.assertEqual(
-            ARTIFACT_IDENTITY.normalize_stale_layers(["model", "framework"]),
-            ["framework", "primary_code"],
-        )
+    def test_stale_model_layer_is_rejected(self):
+        with self.assertRaisesRegex(ARTIFACT_IDENTITY.ArtifactIdentityError, "model"):
+            ARTIFACT_IDENTITY.normalize_stale_layers(["model", "framework"])
 
 
 class StageArtifactNameTests(unittest.TestCase):
@@ -112,7 +103,7 @@ class StageArtifactNameTests(unittest.TestCase):
                     ARTIFACT_IDENTITY.validate_project_artifact_names(state)
                 with self.assertRaisesRegex(RUNTIME.ProjectStateShapeError, "robustness_workbook"):
                     RUNTIME.validate_consumed_state_shapes(state)
-                self.assertTrue(ARTIFACT_IDENTITY.entry_alias_issues(entry))
+                self.assertTrue(ARTIFACT_IDENTITY.entry_issues(entry))
                 self.assertEqual(state, before)
 
     def test_direct_hash_and_stale_readers_reject_retired_analysis_key(self):
@@ -142,7 +133,7 @@ class StageArtifactNameTests(unittest.TestCase):
                     ARTIFACT_IDENTITY.validate_artifact_names(entry, scope="Q1")
                 self.assertEqual(caught.exception.field, f"Q1.{field}")
                 self.assertEqual(entry, {field: path})
-                self.assertTrue(ARTIFACT_IDENTITY.entry_alias_issues(entry))
+                self.assertTrue(ARTIFACT_IDENTITY.entry_issues(entry))
 
     def test_current_outputs_and_independently_named_inputs_remain_usable(self):
         state = {"project": {"evidence_format": "not_checked_here"}, "subproblems": {"Q1": {
@@ -202,7 +193,7 @@ class ActiveAliasRetirementTests(unittest.TestCase):
         before = copy.deepcopy(entry)
         with self.assertRaisesRegex(
             ARTIFACT_IDENTITY.ArtifactIdentityError,
-            "active project write requires canonical artifact identity",
+            "model.*已退役",
         ):
             ARTIFACT_IDENTITY.canonicalize_entry_hashes(entry)
         self.assertEqual(entry, before)
@@ -215,7 +206,7 @@ class ActiveAliasRetirementTests(unittest.TestCase):
                 before = copy.deepcopy(entry)
                 with self.assertRaisesRegex(
                     ARTIFACT_IDENTITY.ArtifactIdentityError,
-                    "historical read-only compatibility",
+                    "已退役",
                 ):
                     ARTIFACT_IDENTITY.canonicalize_entry_hashes(entry)
                 self.assertEqual(entry, before)
@@ -225,7 +216,7 @@ class ActiveAliasRetirementTests(unittest.TestCase):
         before = copy.deepcopy(entry)
         with self.assertRaisesRegex(
             ARTIFACT_IDENTITY.ArtifactIdentityError,
-            "migrate it to 'primary_code'",
+            "已退役层model",
         ):
             ARTIFACT_IDENTITY.canonicalize_entry_hashes(entry)
         self.assertEqual(entry, before)
@@ -249,7 +240,7 @@ class ActiveAliasRetirementTests(unittest.TestCase):
         snapshot = {"key": "Q1", "artifact_hashes": {"primary_code": digest}}
         with self.assertRaisesRegex(
             ARTIFACT_IDENTITY.ArtifactIdentityError,
-            "active project write requires canonical artifact identity",
+            "model.*已退役",
         ):
             SYNC._apply_snapshot_to_state(Path("."), state, snapshot)
         self.assertEqual(state, before)
@@ -265,7 +256,7 @@ class ActiveAliasRetirementTests(unittest.TestCase):
             state_path = root / "state" / "project_state.yaml"
             fixture.write_state(root, state)
             before = state_path.read_text(encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "artifact identity alias conflict"):
+            with self.assertRaisesRegex(ValueError, "model.*已退役"):
                 CODE.update_state(root, fixture.config("primary", "问题一求解结果.xlsx"), script)
             self.assertEqual(state_path.read_text(encoding="utf-8"), before)
 
@@ -311,6 +302,77 @@ class CanonicalWriteTests(unittest.TestCase):
         self.assertNotIn("model", hashes)
 
 
+class CurrentStateNodeTests(unittest.TestCase):
+    def test_retired_question_and_framework_fields_reject_by_presence(self):
+        for field in ("problem_types", "model_hash", "validated_model_hash", "semantic_hash",
+                      "validated_semantic_hash", "approved_semantic_hash", "validation_status"):
+            for value in (None, "", [], {}):
+                state = {"subproblems": {"Q1": {field: value}}}
+                before = copy.deepcopy(state)
+                with self.subTest(field=field, value=value), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError) as caught:
+                    ARTIFACT_IDENTITY.validate_project_artifact_names(state)
+                self.assertEqual(caught.exception.field, f"subproblems.Q1.{field}")
+                self.assertEqual(state, before)
+        for field in ("proposition_limit", "proposition_budget_status", "proposition_budget_reason"):
+            with self.subTest(field=field), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+                ARTIFACT_IDENTITY.validate_project_artifact_names({"paper_framework": {field: None}})
+        for field in ("capabilities", "legacy_task_packs"):
+            with self.subTest(field=field), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+                ARTIFACT_IDENTITY.validate_project_artifact_names({"subproblems": {"Q1": {"classification": {field: {}}}}})
+
+    def test_narrow_current_guard_keeps_pending_fields_and_unrelated_metadata(self):
+        state = {"project": None, "subproblems": {"Q1": {
+            "classification": {"objective": "explanation", "structures": []},
+            "capabilities": {}, "artifact_hashes": None, "stale_layers": None,
+            "depends_on": [{"question": "Q9", "kind": "model", "note": ""}],
+            "model_description": {"model_hash": "ordinary model metadata"},
+        }}, "paper_framework": {"version": "v0.8-project-memory", "paper_fragments": [
+            {"id": "paper.q1", "depends_on": ["claim:answer", "Q1"]}]}}
+        before = copy.deepcopy(state)
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state)
+        self.assertEqual(state, before)
+        for entry in (None, [], "Q1"):
+            with self.subTest(entry=entry), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+                ARTIFACT_IDENTITY.validate_project_artifact_names({"subproblems": entry})
+
+    def test_controlled_mapping_duplicates_are_checked_at_each_semantic_path(self):
+        samples = (
+            ("project: {}\n'project': {}\n", "project"),
+            ("subproblems: {Q1: {}, 'Q1': {}}\n", "subproblems.Q1"),
+            ("subproblems: {Q1: {model_hash: null, 'model_hash': ''}}\n", "subproblems.Q1.model_hash"),
+            ("subproblems: {Q1: {classification: {objective: inference, 'objective': prediction}}}\n", "subproblems.Q1.classification.objective"),
+            ("paper_framework: {version: old, 'version': v0.8-project-memory}\n", "paper_framework.version"),
+            ("plotting: {backend: matlab, 'backend': python}\n", "plotting.backend"),
+            ("subproblems: {Q1: {depends_on: [{question: Q2, kind: data, 'kind': model}]}}\n", "subproblems.Q1.depends_on[0].kind"),
+            ("metadata: &entry\n  artifact_hashes: {model: null}\n  'artifact_hashes': {primary_code: null}\nsubproblems:\n  Q1: *entry\n", "subproblems.Q1.artifact_hashes"),
+            ("subproblems:\n  Q1:\n    classification: &entry\n      artifact_hashes:\n        primary_code: null\n        'primary_code': abc\n  Q2: *entry\n", "subproblems.Q2.artifact_hashes.primary_code"),
+        )
+        for text, field in samples:
+            with self.subTest(field=field), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError) as caught:
+                ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+            self.assertEqual(caught.exception.field, field)
+
+    def test_current_aliases_flow_and_unrelated_merge_are_not_globally_banned(self):
+        text = """metadata:
+  source: &hashes {primary_code: null}
+  words: {model_hash: text}
+  <<: {unused: value}
+subproblems:
+  'Q1':
+    artifact_hashes: *hashes
+    validated_artifact_hashes: *hashes
+    stale_layers: null
+    depends_on: [{question: Q2, kind: model}]
+  Q2: {}
+"""
+        ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+        ARTIFACT_IDENTITY.validate_project_artifact_names(yaml.safe_load(text))
+        for controlled in ("subproblems: {Q1: {<<: {model_hash: null}}}",
+                           "subproblems: {Q1: {artifact_hashes: {1: abc}}}"):
+            with self.subTest(text=controlled), self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+                ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(controlled, Loader=yaml.SafeLoader))
+
+
 class TransitionAndRuntimeTests(unittest.TestCase):
     def _entry(self):
         return {
@@ -322,7 +384,6 @@ class TransitionAndRuntimeTests(unittest.TestCase):
             "analysis_execution_status": "accepted",
             "result_quality_status": "passed",
             "result_analysis_status": "passed",
-            "validation_status": "passed",
             "result_summary_status": "current",
             "artifacts_stale": False,
             "stale_layers": [],
@@ -353,8 +414,8 @@ class TransitionAndRuntimeTests(unittest.TestCase):
             "artifact_hashes": {"model": "a" * 64, "primary_code": "b" * 64},
             "validated_artifact_hashes": {},
         }
-        issues = ARTIFACT_IDENTITY.entry_alias_issues(item, scope="Q1")
-        self.assertTrue(any("conflicts" in issue for issue in issues))
+        issues = ARTIFACT_IDENTITY.entry_issues(item, scope="Q1")
+        self.assertTrue(any("model" in issue and "已退役" in issue for issue in issues))
         self.assertIsNone(RUNTIME._expected_hash(item, "primary_code"))
 
 

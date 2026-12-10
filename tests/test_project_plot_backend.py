@@ -17,10 +17,11 @@ from project_transaction import GenerationConflictError, ReadSetConflictError, J
 
 
 class ProjectPlotBackendTests(unittest.TestCase):
-    def test_legacy_matlab_is_still_current(self):
-        state = {"subproblems": {"Q1": {"matlab_script": "问题一求解/q1_plot.m"}}}
+    def test_explicit_matlab_selection_resolves_current_script(self):
+        state = {"plotting": {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"},
+                 "subproblems": {"Q1": {"matlab_script": "问题一求解/q1_plot.m"}}}
         report = inspect_plotting(state)
-        self.assertEqual(report["kind"], "historical_matlab")
+        self.assertEqual(report["kind"], "selected")
         with tempfile.TemporaryDirectory() as temporary:
             ref = resolve_question_script(temporary, state, "Q1", "问题一", 1)
             self.assertEqual(ref.backend, "matlab")
@@ -34,7 +35,8 @@ class ProjectPlotBackendTests(unittest.TestCase):
             old.parent.mkdir(parents=True)
             old.write_text('readcell("问题一求解结果.xlsx");\n', encoding="utf-8")
             original = old.read_bytes()
-            state = {"subproblems": {"Q1": {}}}
+            state = {"plotting": {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"},
+                     "subproblems": {"Q1": {}}}
             ref = resolve_question_script(root, state, "Q1", "问题一", 1)
             self.assertEqual(ref.relative, "问题一求解/q1_plot.m")
             self.assertFalse(ref.path.exists())
@@ -48,8 +50,7 @@ class ProjectPlotBackendTests(unittest.TestCase):
             self.assertEqual(old.read_bytes(), original)
 
     def test_output_contract_selected_figure_roles_all_solver_combinations(self):
-        # Legacy YAML role names are projected at the actual scope consumer.
-        # All four solver x Figure combinations must select exactly one renderer.
+        # All four solver x Figure combinations select exactly one renderer.
         from sync_project import stage_requirements
 
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
@@ -80,13 +81,16 @@ class ProjectPlotBackendTests(unittest.TestCase):
                         self.assertNotIn("preprocessing_matlab_script", roles)
                         self.assertNotIn("preprocessing_python_plot_script", roles)
 
-        historical = {
+        undeclared = {
             "preprocessing": {"decision": "project_level"},
             "subproblems": {"Q1": {"matlab_script": "问题一求解/q1_plot.m"}},
         }
-        self.assertIn("matlab_scripts", stage_requirements("figures", output, historical))
-        self.assertIn("preprocessing_matlab_script",
-                      stage_requirements("figures", output, historical))
+        with self.assertRaises(PlotBackendError):
+            stage_requirements("figures", output, undeclared)
+        unselected = {"preprocessing": {"decision": "project_level"}, "subproblems": {"Q1": {}}}
+        roles = stage_requirements("figures", output, unselected)
+        self.assertFalse(set(roles) & {"matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
+                                      "preprocessing_python_plot_script"})
 
     def test_plot_backend_not_inferred_from_solver(self):
         state = {"execution": {"solver_backend": "matlab"},
@@ -109,12 +113,27 @@ class ProjectPlotBackendTests(unittest.TestCase):
             with self.assertRaises(PlotBackendError):
                 resolve_question_script(temporary, state, "Q1", "问题一", 1)
 
-    def test_python_source_requires_explicit_project_selection(self):
-        state = {"subproblems": {"Q1": {"plot_script": "问题一求解/q1_plot.py"}}}
-        self.assertEqual(inspect_plotting(state)["kind"], "conflict")
+    def test_source_and_hash_presence_require_explicit_project_selection(self):
+        for field, value in (("plot_script", "问题一求解/q1_plot.py"),
+                             ("matlab_script", "问题一求解/q1_plot.m")):
+            for entry in ({field: value}, {field: None}, {"artifact_hashes": {field: None}},
+                          {"validated_artifact_hashes": {field: "a" * 64}}):
+                with self.subTest(field=field, entry=entry):
+                    self.assertEqual(inspect_plotting({"subproblems": {"Q1": entry}})["kind"], "conflict")
+
+    def test_present_null_plotting_and_opposite_hash_are_conflicts(self):
+        self.assertEqual(inspect_plotting({"plotting": None})["kind"], "conflict")
+        for backend, field in (("python", "matlab_script"), ("matlab", "plot_script")):
+            state = {"plotting": {"backend": backend, "selection_reason": "全题绘图方案"},
+                     "subproblems": {"Q1": {"validated_artifact_hashes": {field: None}}}}
+            self.assertEqual(inspect_plotting(state)["kind"], "conflict")
 
     def test_unselected_project_stays_unselected(self):
-        self.assertEqual(inspect_plotting({"subproblems": {"Q1": {}}})["kind"], "unselected")
+        state = {"subproblems": {"Q1": {"artifact_hashes": {"figure_bundle": "a" * 64}}}}
+        self.assertEqual(inspect_plotting(state)["kind"], "unselected")
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(PlotBackendError, "Choose the project plotting backend"):
+                resolve_question_script(temporary, state, "Q1", "问题一", 1)
 
     def test_wrong_registered_path_is_rejected(self):
         state = {"plotting": {"backend": "python", "selection_reason": "Figure plan"},
@@ -214,7 +233,8 @@ class ProjectPlotBackendTests(unittest.TestCase):
             folder = root / "数据预处理"
             folder.mkdir()
             source = folder / "data_process.py"
-            state = {"preprocessing": {"decision": "project_level"}}
+            state = {"preprocessing": {"decision": "project_level"},
+                     "plotting": {"backend": "python", "selection_reason": "全题数值图采用 Python"}}
             required = {"preprocessing_python_plot_script"}
             source.write_text(
                 '# 数据预处理结果.xlsx in a comment is not evidence of a workbook reference\n'
@@ -263,7 +283,8 @@ class ProjectPlotBackendTests(unittest.TestCase):
             self.assertIn("数据预处理结果.xlsx", refs)
             self.assertEqual(exports, ["data_process_evidence.svg"])
             required = {"preprocessing_python_plot_script"}
-            state = {"preprocessing": {"decision": "project_level"}}
+            state = {"preprocessing": {"decision": "project_level"},
+                     "plotting": {"backend": "python", "selection_reason": "全题数值图采用 Python"}}
             missing = _preprocessing_artifact_issues(root, required, state)
             self.assertTrue(any("声明导出的图不存在" in issue for issue in missing), missing)
             (folder / "data_process_evidence.svg").write_text("<svg/>", encoding="utf-8")
@@ -352,7 +373,8 @@ class ProjectPlotBackendTests(unittest.TestCase):
             )
             problems = _preprocessing_artifact_issues(
                 root, {"preprocessing_python_plot_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "python", "selection_reason": "全题数值图采用 Python"}},
             )
             self.assertTrue(any("越出项目根目录" in issue for issue in problems), problems)
 
@@ -372,7 +394,8 @@ class ProjectPlotBackendTests(unittest.TestCase):
             )
             issues = _preprocessing_artifact_issues(
                 root, {"preprocessing_python_plot_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "python", "selection_reason": "全题数值图采用 Python"}},
             )
             self.assertTrue(any("fillna" in issue for issue in issues), issues)
 

@@ -56,7 +56,6 @@ project_memory_contract:
 classification_contract:
   axes: [objective, structures, capabilities]
   capability_source: subproblem.capabilities
-  deprecated_capability_alias: classification.capabilities
   objective_required_for_modeling_routes: true
   structures_max_items: 3
   task_pack_budget: 4

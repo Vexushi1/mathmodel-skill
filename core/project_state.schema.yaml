@@ -1,7 +1,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://example.local/hsk/project_state.schema.yaml
 title: HSK 数学建模项目状态
-version: 8.17.0
+version: 9.0.0
 type: object
 additionalProperties: false
 required: [project, requirements, decisions, subproblems, variables, paper_framework, artifacts, risks, next_gate]
@@ -529,9 +529,6 @@ $defs:
         - properties:
             stage:
               const: analysis
-  legacy_task_label:
-    type: string
-    enum: [mechanism, optimization, prediction, evaluation, statistics_ml, simulation, spatial, graph_network, scheduling, game_decision]
   objective:
     type: string
     enum: [explanation, inference, prediction, evaluation, optimization, simulation]
@@ -570,20 +567,6 @@ $defs:
   preprocessing_source_mode:
     type: string
     enum: [raw, preprocessed]
-  problem_types:
-    type: object
-    additionalProperties: false
-    required: [primary, secondary]
-    properties:
-      primary: {$ref: '#/$defs/legacy_task_label'}
-      secondary:
-        type: array
-        maxItems: 2
-        uniqueItems: true
-        items: {$ref: '#/$defs/legacy_task_label'}
-      confidence:
-        type: object
-        additionalProperties: {type: number, minimum: 0, maximum: 1}
   capabilities:
     type: object
     additionalProperties: false
@@ -620,14 +603,6 @@ $defs:
       confidence:
         type: object
         additionalProperties: {type: number, minimum: 0, maximum: 1}
-      capabilities:
-        description: 兼容别名；若存在必须与小问顶层capabilities一致
-        $ref: '#/$defs/capabilities'
-      legacy_task_packs:
-        description: 由objective/structures派生的旧Pack兼容字段；数量不在Schema重复设限，必须由分类事实确定并通过语义校验保持一致
-        type: array
-        uniqueItems: true
-        items: {$ref: '#/$defs/legacy_task_label'}
   artifact_hashes:
     type: object
     additionalProperties: false
@@ -1498,10 +1473,6 @@ properties:
         type: integer
         minimum: 0
         default: 0
-      problem_types:
-        type: array
-        uniqueItems: true
-        items: {$ref: '#/$defs/legacy_task_label'}
       objectives:
         type: array
         uniqueItems: true
@@ -1513,7 +1484,7 @@ properties:
         description: Optional four-digit contest year; historical projects may omit it.
       updated_at: {type: string, format: date-time}
   plotting:
-    description: Project-wide Figure rendering backend; absent in older MATLAB projects.
+    description: Project-wide backend selected before numerical Figure code is registered.
     type: object
     additionalProperties: false
     required: [backend, selection_reason]
@@ -1605,10 +1576,7 @@ properties:
     additionalProperties:
       type: object
       additionalProperties: false
-      required: [status, selected_model, capabilities, result_quality_status, result_analysis_status, framework_section, result_summary_status]
-      anyOf:
-      - required: [classification]
-      - required: [problem_types]
+      required: [status, selected_model, classification, capabilities, result_quality_status, result_analysis_status, framework_section, result_summary_status]
       dependentRequired:
         semantic_identity_hash: [semantic_identity_schema_version, semantic_text_hash]
         validated_semantic_identity_hash: [semantic_identity_schema_version, semantic_identity_hash]
@@ -1619,7 +1587,6 @@ properties:
           enum: [pending, audited, designed, solved, analyzed, validated, written, completed]
         selected_model: {type: string}
         classification: {$ref: '#/$defs/classification'}
-        problem_types: {$ref: '#/$defs/problem_types'}
         capabilities: {$ref: '#/$defs/capabilities'}
         framework_section: {type: string, minLength: 1}
         result_summary_status: {type: string, enum: [pending, current, stale]}
@@ -1649,24 +1616,12 @@ properties:
         model_challenge_status: {$ref: '#/$defs/model_challenge_status'}
         human_model_approval_status: {$ref: '#/$defs/human_model_approval_status'}
         approved_semantic_revision: {type: integer, minimum: 1}
-        approved_semantic_hash:
-          description: v8 legacy Markdown semantic-scope approval hash；C3迁移窗口内只读兼容。
-          type: string
-          pattern: '^[0-9a-fA-F]{64}$'
         semantic_revision: {type: integer, minimum: 1}
         validated_semantic_revision: {type: integer, minimum: 1}
         semantic_change_categories:
           type: array
           uniqueItems: true
           items: {$ref: '#/$defs/semantic_change_category'}
-        semantic_hash:
-          description: v8 legacy Markdown semantic-scope hash；历史只读。显式机器验收使用 current SIB。
-          type: string
-          pattern: '^[0-9a-fA-F]{64}$'
-        validated_semantic_hash:
-          description: v8 legacy validated Markdown semantic-scope hash；历史只读。显式机器验收使用 current SIB。
-          type: string
-          pattern: '^[0-9a-fA-F]{64}$'
         semantic_identity_schema_version:
           description: SIB canonical identity schema；仅structured semantic identity项目存在。
           type: string
@@ -1738,10 +1693,6 @@ properties:
           description: Analysis Necessity Gate的当前理由；not_required必须有理由，当前required计划以非空理由和analysis_methods共同表示，pending单独不表示已激活。主结果或数据语义失效后须重新裁决；不等价于稳健性已通过。
           type: string
           minLength: 1
-        validation_status:
-          description: 旧项目兼容汇总字段
-          type: string
-          enum: [pending, passed, failed, not_applicable]
         analysis_methods:
           description: 当前required计划的方法；须与非空result_analysis_requirement_reason共同解释，单独的方法列表不授权分析执行。
           type: array
@@ -1769,7 +1720,7 @@ properties:
     required: [path, version, sync_status, last_sync_scope, proposition_count, proposition_status, propositions]
     properties:
       path: {type: string, const: 模型论文框架.md}
-      version: {type: string, minLength: 1}
+      version: {const: v0.8-project-memory}
       mode: {type: string, enum: [compact, full], default: compact}
       sync_status:
         description: v7.7+仅表示框架文件已同步记录当前项目状态；局部paper fragment可单独为stale。
@@ -1792,18 +1743,7 @@ properties:
       paper_fragments:
         type: array
         items: {$ref: '#/$defs/paper_fragment_entry'}
-      proposition_limit:
-        description: 旧项目兼容字段；v7.5.3起不再作为硬上限
-        type: integer
-        minimum: 0
       proposition_default_budget: {type: integer, const: 4, default: 4}
-      proposition_budget_status:
-        description: 旧项目预算状态只读兼容，justified 不再豁免当前正文上限
-        type: string
-        enum: [within_default_budget, justification_required, justified]
-      proposition_budget_reason:
-        description: 旧项目预算说明只读兼容，不得用于当前正文超限放行
-        type: string
       proposition_count: {type: integer, minimum: 0, maximum: 4}
       proposition_status: {type: string, enum: [not_assessed, planned, current, stale]}
       propositions:

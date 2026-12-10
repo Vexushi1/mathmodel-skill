@@ -69,7 +69,6 @@ def framework(payload: dict | None = None, *, prose: str = "当前模型说明�
 
 
 def base_state() -> dict:
-    legacy_hash = "a" * 64
     return {
         "project": {"evidence_format": "2.0.0"},
         "semantic_governance_version": "1.0.0",
@@ -88,12 +87,9 @@ def base_state() -> dict:
                 "model_challenge_status": "passed",
                 "human_model_approval_status": "approved",
                 "approved_semantic_revision": 1,
-                "approved_semantic_hash": legacy_hash,
                 "semantic_revision": 1,
                 "validated_semantic_revision": 1,
                 "semantic_change_categories": ["initial_design"],
-                "semantic_hash": legacy_hash,
-                "validated_semantic_hash": legacy_hash,
                 "artifact_hashes": {},
                 "validated_artifact_hashes": {},
                 "stale_layers": [],
@@ -101,7 +97,6 @@ def base_state() -> dict:
                 "result_summary_status": "current",
                 "result_quality_status": "passed",
                 "result_analysis_status": "passed",
-                "validation_status": "passed",
                 "artifacts_stale": False,
                 "primary_execution_status": "accepted",
                 "analysis_execution_status": "accepted",
@@ -172,7 +167,7 @@ class TestV900SemanticGovernance(unittest.TestCase):
             self.assertEqual(report["status"], "failed", report)
             self.assertTrue(any("key" in item and "collision" in item for item in report["issues"]), report)
             self.assertEqual(state_path.read_bytes(), before)
-            self.assertNotIn("Q1", report["semantic_hashes"])
+            self.assertNotIn("semantic_hashes", report)
             self.assertNotIn("Q1", report["semantic_identity_hashes"])
 
     def test_schema_accepts_complete_identity_state_and_rejects_partial_identity_state(self):
@@ -204,7 +199,7 @@ class TestV900SemanticGovernance(unittest.TestCase):
         partial["subproblems"]["Q1"]["semantic_identity_hash"] = "b" * 64
         self.assertTrue(list(validator.iter_errors(partial)))
 
-    def test_legacy_framework_is_read_only_and_write_requires_sib(self):
+    def test_missing_sib_cannot_pass_read_only_or_write_governance(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = base_state()
@@ -225,13 +220,13 @@ class TestV900SemanticGovernance(unittest.TestCase):
             after_text = state_path.read_text(encoding="utf-8")
             saved = yaml.safe_load(after_text)["subproblems"]["Q1"]
 
-        self.assertEqual(historical["identity_modes"], {"Q1": "legacy_text_hash"})
-        self.assertEqual(historical["status"], "passed", historical)
+        self.assertEqual(historical["identity_modes"], {"Q1": "missing"})
+        self.assertEqual(historical["status"], "failed", historical)
         self.assertEqual(report["status"], "failed", report)
-        self.assertEqual(report["identity_modes"], {"Q1": "legacy_text_hash"})
+        self.assertEqual(report["identity_modes"], {"Q1": "missing"})
         self.assertEqual(report["migration_sources"], ["Q1"])
-        self.assertEqual(report["legacy_write_blocked_sources"], ["Q1"])
-        self.assertTrue(any("历史只读兼容" in item and "有效SIB" in item for item in report["issues"]), report)
+        self.assertEqual(report["missing_identity_sources"], ["Q1"])
+        self.assertTrue(any("缺少有效SIB" in item for item in report["issues"]), report)
         self.assertEqual(before_text, after_text)
         self.assertNotIn("semantic_hash", saved)
         self.assertNotIn("validated_semantic_hash", saved)
@@ -242,7 +237,6 @@ class TestV900SemanticGovernance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = base_state()
-            legacy_hash = state["subproblems"]["Q1"]["semantic_hash"]
             state_path = write_project(root, state, framework(identity_payload()))
 
             before = SEMANTIC.validate_project(root, write=False, strict=True)
@@ -254,13 +248,13 @@ class TestV900SemanticGovernance(unittest.TestCase):
 
         self.assertEqual(migrated["status"], "passed", migrated)
         self.assertEqual(migrated["identity_modes"], {"Q1": "semantic_identity_v1"})
-        self.assertEqual(migrated["legacy_write_blocked_sources"], [])
+        self.assertEqual(migrated["missing_identity_sources"], [])
         self.assertEqual(saved["semantic_identity_schema_version"], "1.0.0")
         self.assertEqual(saved["semantic_identity_hash"], saved["validated_semantic_identity_hash"])
         self.assertEqual(saved["semantic_identity_hash"], migrated["semantic_identity_hashes"]["Q1"])
         self.assertEqual(saved["semantic_text_hash"], migrated["semantic_text_hashes"]["Q1"])
-        self.assertEqual(saved["semantic_hash"], legacy_hash)
-        self.assertEqual(saved["validated_semantic_hash"], legacy_hash)
+        self.assertNotIn("semantic_hash", saved)
+        self.assertNotIn("validated_semantic_hash", saved)
         self.assertNotIn("approved_semantic_identity_hash", saved)
         self.assertFalse(saved["artifacts_stale"])
 
@@ -330,7 +324,6 @@ class TestV900SemanticGovernance(unittest.TestCase):
             ([], ["Q1/model"]),
             ([{"question": "Q1", "kind": "result"}], ["Q1/model", "Q1/result"]),
             ([{"question": "Q4", "kind": "model"}], ["Q1/model", "Q4/model"]),
-            (17, ["depends_on must be a list"]),
         ):
             with self.subTest(declarations=declarations), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -473,13 +466,10 @@ class TestV900SemanticGovernance(unittest.TestCase):
                     self.assertEqual(rows["Q1"]["validated_semantic_revision"], 1)
                     self.assertEqual(rows["Q4"]["human_model_approval_status"], "approved")
 
-    def test_legacy_string_and_missing_revision_baseline_keep_compatibility(self):
+    def test_missing_revision_baseline_initializes_without_approval_and_keeps_typed_propagation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             path = dependency_project(root)
-            state = yaml.safe_load(path.read_bytes())
-            state["subproblems"]["Q2"]["depends_on"] = ["Q1"]
-            path.write_text(yaml.safe_dump(state), encoding="utf-8")
             initial = SEMANTIC.validate_project(root, write=True, strict=True)
             self.assertEqual(initial["status"], "passed", initial)
             state = yaml.safe_load(path.read_bytes())
@@ -497,7 +487,7 @@ class TestV900SemanticGovernance(unittest.TestCase):
             updated = SEMANTIC.validate_project(root, write=True, strict=True)
             self.assertEqual(updated["status"], "passed", updated)
             state = yaml.safe_load(path.read_bytes())
-            self.assertEqual(state["subproblems"]["Q2"]["depends_on"], ["Q1"])
+            self.assertEqual(state["subproblems"]["Q2"]["depends_on"], [{"question": "Q1", "kind": "model"}])
             self.assertEqual(state["subproblems"]["Q2"]["human_model_approval_status"], "stale")
 
     def test_malformed_sib_markers_fail_closed(self):
@@ -518,8 +508,39 @@ question: Q1
 
         self.assertEqual(report["status"], "failed", report)
         self.assertTrue(any("Semantic Identity Block" in item for item in report["issues"]), report)
-        self.assertNotIn("Q1", report["semantic_hashes"])
+        self.assertNotIn("semantic_hashes", report)
         self.assertNotIn("Q1", report["semantic_identity_hashes"])
+
+    def test_malformed_dependency_graph_is_rejected_before_any_baseline_write(self):
+        for declarations in (None, 17, ["Q1"], [{"question": "Q1"}],
+                             [{"question": "Q1", "kind": "unknown"}]):
+            with self.subTest(declarations=declarations), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = dependency_project(root)
+                self.assertEqual(SEMANTIC.validate_project(root, write=True, strict=True)["status"], "passed")
+                state = yaml.safe_load(path.read_bytes())
+                state["subproblems"]["Q2"]["depends_on"] = declarations
+                path.write_text(yaml.safe_dump(state), encoding="utf-8")
+                before = path.read_bytes()
+                for write in (False, True):
+                    with self.assertRaisesRegex(ValueError, r"subproblems\.Q2\.depends_on"):
+                        SEMANTIC.validate_project(root, write=write, strict=True)
+                    self.assertEqual(path.read_bytes(), before)
+
+    def test_read_only_state_nodes_reject_hidden_retired_fields(self):
+        for declarations in (
+            'subproblems: {Q1: {semantic_hash: old}}\nsubproblems: {Q1: {status: pending}}\n',
+            'subproblems: {Q1: {status: pending}}\nsubproblems: {Q1: {semantic_hash: old}}\n',
+            'old: &old {semantic_hash: old}\nsubproblems: {Q1: {<<: *old, status: pending}}\n',
+        ):
+            with self.subTest(declarations=declarations), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = write_project(root, base_state(), framework(identity_payload()))
+                path.write_text(declarations, encoding="utf-8")
+                before = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "duplicate|merge"):
+                    SEMANTIC.validate_project(root, write=False, strict=True)
+                self.assertEqual(path.read_bytes(), before)
 
 
 if __name__ == "__main__":

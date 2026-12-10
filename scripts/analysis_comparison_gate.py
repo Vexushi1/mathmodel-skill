@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import safe_yaml
+import yaml
+import artifact_identity
 import analysis_comparison as COMPARISON
 import conformance_gate as CONFORMANCE
 import model_code_conformance as BOUNDED
@@ -35,12 +37,13 @@ AUTHORITIES = (
     "scripts/validate_model_approval.py", "scripts/semantic_identity.py", "scripts/run_config_parser.py",
     "scripts/stage_code.py", "scripts/stage_inputs.py", safe_yaml.SOURCE_RELATIVE_PATH,
     "scripts/state_transitions.py", "scripts/validate_semantic_governance.py", "core/state_transition_contract.yaml",
+    "scripts/artifact_identity.py", "scripts/plot_backend.py",
     "templates/code/hsk_pipeline/workbook_validation.py",
 )
 AUTHORIZATION_FIELDS = (
     "semantic_identity_schema_version", "semantic_revision", "validated_semantic_revision", "approved_semantic_revision",
     "semantic_identity_hash", "validated_semantic_identity_hash", "approved_semantic_identity_hash", "semantic_text_hash",
-    "semantic_hash", "approved_semantic_hash", "model_challenge_status", "human_model_approval_status",
+    "model_challenge_status", "human_model_approval_status",
     "problem_contract_status", "semantic_closure_status", "complexity_sanity_status",
     "analysis_comparison", "analysis_methods", "result_analysis_requirement_reason", "analysis_evidence_dispositions",
     "implementation_conformance_policy", "implementation_conformance", "depends_on",
@@ -49,6 +52,7 @@ AUTHORIZATION_FIELDS = (
 
 def authorization_context(state: Mapping[str, Any], question: str) -> dict:
     """Freeze permissions and declarations while allowing receipt-batch execution updates."""
+    artifact_identity.validate_project_artifact_names(state)
     if not isinstance(state, Mapping) or not isinstance(state.get("subproblems"), Mapping):
         raise ValueError("comparison authorization State/subproblems must be mappings")
     entry = state["subproblems"].get(question)
@@ -322,6 +326,7 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, *, boundar
         if not result["enabled"]:
             return result
         state_bytes = BOUNDED._read(root, "state/project_state.yaml", 2 * 1024 * 1024, observed["project"])
+        artifact_identity.validate_state_mapping_nodes(yaml.compose(state_bytes, Loader=yaml.SafeLoader))
         captured_state = safe_yaml.safe_load(state_bytes)
         assert_authorization_context(state, captured_state, question)
         captured_entry = captured_state["subproblems"][question]
@@ -439,7 +444,7 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, *, boundar
                         result["issues"].append("comparison actions have no exact existing claim/fragment anchor: " + ", ".join(closure["unbound_ids"]))
         assert_authorization_context(state, captured_state, question)
         CONFORMANCE.assert_observed(root, observed)
-    except (OSError, ValueError, TypeError, KeyError, SyntaxError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, TypeError, KeyError, SyntaxError, yaml.YAMLError, zipfile.BadZipFile) as exc:
         result["issues"].append(f"analysis comparison: {exc}")
     result["issues"] = list(dict.fromkeys(result["issues"]))
     return result

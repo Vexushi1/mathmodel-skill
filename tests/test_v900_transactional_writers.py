@@ -101,7 +101,7 @@ class TransactionalWriterContractTests(unittest.TestCase):
             )
             report = SEMANTIC.validate_project(root, write=True, strict=True)
             self.assertEqual(report["status"], "passed", report)
-            self.assertEqual(report["legacy_write_blocked_sources"], [])
+            self.assertEqual(report["missing_identity_sources"], [])
             updated = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             self.assertEqual(updated["project"]["state_generation"], 1)
             self.assertIn("semantic_identity_hash", updated["subproblems"]["Q1"])

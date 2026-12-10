@@ -294,16 +294,13 @@ class StructuredApprovalTests(unittest.TestCase):
             "semantic_revision": 2,
             "approved_semantic_revision": 2,
             "semantic_identity_hash": digest,
-            "semantic_hash": digest,
-            "approved_semantic_hash": digest,
         }
         errors = APPROVAL.validate_question("Q1", spec)
         self.assertTrue(any("semantic_identity_schema_version" in item for item in errors))
         self.assertTrue(any("validated_semantic_identity_hash" in item for item in errors))
         self.assertTrue(any("approved_semantic_identity_hash" in item for item in errors))
-        self.assertFalse(any("legacy semantic_hash approval is read-only" in item for item in errors))
 
-    def test_legacy_approval_is_readable_but_pre_code_gate_requires_migration(self):
+    def test_retired_semantic_fields_and_read_only_api_are_rejected(self):
         digest = "b" * 64
         spec = {
             "model_challenge_status": "passed",
@@ -314,11 +311,27 @@ class StructuredApprovalTests(unittest.TestCase):
             "approved_semantic_hash": digest,
         }
         errors = APPROVAL.validate_question("Q1", spec)
-        self.assertTrue(any("read-only compatibility" in item for item in errors))
-        self.assertEqual(
-            APPROVAL.validate_question("Q1", spec, allow_legacy_read_only=True),
-            [],
-        )
+        self.assertTrue(any("semantic_hash" in item and "已退役" in item for item in errors), errors)
+        for field in ("semantic_hash", "validated_semantic_hash", "approved_semantic_hash"):
+            for value in (None, "", structured_question()["semantic_identity_hash"]):
+                with self.subTest(field=field, value=value):
+                    current = structured_question()
+                    current[field] = value
+                    self.assertTrue(any(field in item and "已退役" in item
+                                        for item in APPROVAL.validate_question("Q1", current)))
+        for enabled in (False, True):
+            with self.assertRaisesRegex(TypeError, "allow_legacy_read_only"):
+                APPROVAL.validate_question("Q1", structured_question(), allow_legacy_read_only=enabled)
+
+    def test_direct_question_approval_requires_typed_declared_edges(self):
+        for dependencies in (["Q2"], None, [{"question": "Q2"}], [{"question": "Q2", "kind": "unknown"}]):
+            with self.subTest(dependencies=dependencies):
+                current = structured_question()
+                current["depends_on"] = dependencies
+                before = deepcopy(current)
+                issues = APPROVAL.validate_question("Q1", current)
+                self.assertTrue(any("Q1.depends_on" in item for item in issues), issues)
+                self.assertEqual(current, before)
 
 
 class RuntimeIdentityEvidenceTests(unittest.TestCase):
@@ -448,7 +461,7 @@ class RuntimeIdentityEvidenceTests(unittest.TestCase):
         self.assertEqual(row["status"], "malformed")
         self.assertNotIn("locked_model_spec", hydration["verified_artifacts"])
 
-    def test_legacy_lock_is_review_required_not_verified(self):
+    def test_legacy_lock_is_rejected_without_state_changes(self):
         text = legacy_framework()
         section = SEMANTIC.question_sections(text)["Q1"]
         digest = SEMANTIC.inspect_question_semantics(section, "Q1")["semantic_text_hash"]
@@ -463,12 +476,42 @@ class RuntimeIdentityEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_project(root, state_question=legacy, framework_text=text)
+            before = (root / "state/project_state.yaml").read_bytes()
             hydration = RUNTIME.hydrate_project_context(root, "Q1")
-        row = locked_row(hydration)
-        self.assertEqual(row["status"], "legacy_review_required")
-        self.assertEqual(row["expected_sha256"], digest)
-        self.assertEqual(row["actual_sha256"], digest)
+            self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
+        self.assertFalse(hydration["loaded"])
+        self.assertTrue(any("semantic_hash" in item and "已退役" in item for item in hydration["conflicts"]), hydration)
         self.assertNotIn("locked_model_spec", hydration["verified_artifacts"])
+
+    def test_pending_current_question_without_sib_is_missing_not_approved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_project(root, state_question={"status": "pending"}, framework_text=legacy_framework())
+            hydration = RUNTIME.hydrate_project_context(root, "Q1")
+        self.assertTrue(hydration["loaded"])
+        row = locked_row(hydration)
+        self.assertEqual((row["status"], row["identity_mode"]), ("missing", "missing"))
+        self.assertIsNone(row["expected_sha256"])
+        self.assertIsNone(row["actual_sha256"])
+        self.assertNotIn("locked_model_spec", hydration["verified_artifacts"])
+
+    def test_snapshot_payload_checks_original_mapping_nodes_before_construction(self):
+        bad_states = (
+            'subproblems: {Q1: {semantic_hash: old}}\nsubproblems: {Q1: {status: pending}}\n',
+            'subproblems: {Q1: {status: pending}}\nsubproblems: {Q1: {semantic_hash: old}}\n',
+            'subproblems: {Q1: {semantic_hash: old}, Q1: {status: pending}}\n',
+            'subproblems: {Q1: {artifact_hashes: {model: old}, artifact_hashes: {}}}\n',
+            'old: &old {semantic_hash: old}\nsubproblems: {Q1: {<<: *old, status: pending}}\n',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for text in bad_states:
+                with self.subTest(text=text):
+                    snapshot = RUNTIME.ProjectStateSnapshot(root, text.encode("utf-8"))
+                    with self.assertRaises(RUNTIME.ProjectStateShapeError):
+                        snapshot.payload()
+            raw = '\ufeff"project": null\r\n"subproblems": {"Q1": {"status": pending}}\r\n'.encode("utf-8")
+            self.assertEqual(RUNTIME.ProjectStateSnapshot(root, raw).payload()["subproblems"], {"Q1": {"status": "pending"}})
 
 
 class PhaseCPlanSurfaceTests(unittest.TestCase):
@@ -480,7 +523,7 @@ class PhaseCPlanSurfaceTests(unittest.TestCase):
         self.assertNotIn("HSK_SEMANTIC_IDENTITY_BEGIN", text)
         self.assertNotIn("HSK_SEMANTIC_IDENTITY_END", text)
 
-    def test_model_design_documents_structured_binding_and_legacy_migration(self):
+    def test_model_design_documents_current_structured_approval_binding(self):
         text = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
         self.assertIn("core/model_approval_contract.yaml#human_approval", text)
         self.assertIn("SIB", text)
@@ -489,7 +532,8 @@ class PhaseCPlanSurfaceTests(unittest.TestCase):
         self.assertEqual(approval["binding"]["scope"], "explicit_machine_validation")
         self.assertTrue(approval["binding"]["structured_identity"]["approved_semantic_identity_hash_must_equal_current"])
         self.assertIn("validated SIB first", approval["machine_binding_rule"])
-        self.assertIn("historical read-only provenance", approval["machine_binding_rule"])
+        self.assertEqual(approval["identity_mode_selection"]["principle"], "current_structured_identity")
+        self.assertNotIn("dual_read", approval["identity_mode_selection"])
 
 
 if __name__ == "__main__":

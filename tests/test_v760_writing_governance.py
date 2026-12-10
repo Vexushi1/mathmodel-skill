@@ -147,8 +147,9 @@ class TestV760WritingGovernance(unittest.TestCase):
         framework = schema["properties"]["paper_framework"]["properties"]
         self.assertEqual(framework["proposition_count"]["maximum"], 4)
         self.assertEqual(framework["propositions"]["maxItems"], 4)
-        self.assertIn("proposition_budget_status", framework)
-        self.assertIn("proposition_budget_reason", framework)
+        self.assertNotIn("proposition_budget_status", framework)
+        self.assertNotIn("proposition_budget_reason", framework)
+        self.assertEqual(framework["proposition_default_budget"]["const"], 4)
         refs = schema["properties"]["subproblems"]["additionalProperties"]["properties"]["proposition_refs"]
         self.assertNotIn("maxItems", refs)
 

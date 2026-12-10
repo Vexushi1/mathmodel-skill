@@ -388,11 +388,11 @@ def _dependency_diagnostics(
     artifact_evidence: Iterable[dict[str, Any]],
 ) -> dict[str, Any]:
     """Observe scoped result dependencies without inferring execution requirements."""
-    subproblems = snapshot.payload().get("subproblems") or {}
-    incoming: dict[str, set[tuple[str, str]]] = {}
+    subproblems = snapshot.payload().get("subproblems", {})
+    incoming: dict[str, set[str]] = {}
     for edge in dependency_edges(subproblems):
-        if edge["kind"] in {"result", "legacy_untyped"}:
-            incoming.setdefault(edge["target"], set()).add((edge["source"], edge["kind"]))
+        if edge["kind"] == "result":
+            incoming.setdefault(edge["target"], set()).add(edge["source"])
 
     results = {
         row["scope"]: row for row in artifact_evidence
@@ -401,18 +401,14 @@ def _dependency_diagnostics(
     pending = [question] if question is not None else sorted(subproblems, reverse=True)
     visited: set[str] = set()
     observations = []
-    legacy = []
     unresolved: dict[str, Any] = {}
     while pending:
         target = pending.pop()
         if target in visited:
             continue
         visited.add(target)
-        for upstream, kind in sorted(incoming.get(target, ())):
+        for upstream in sorted(incoming.get(target, ())):
             edge = {"question": target, "upstream": upstream}
-            if kind == "legacy_untyped":
-                legacy.append(edge)
-                continue
             if upstream not in subproblems:
                 observations.append({**edge, "status": "unregistered",
                                      "reason": "upstream question is not registered in project state"})
@@ -431,13 +427,12 @@ def _dependency_diagnostics(
                 )
                 pending.append(upstream)
 
-    if not observations and not legacy:
+    if not observations:
         return {}
     return {
         "stage": stage,
         "result_dependencies": observations,
         "unresolved_result_cycles": dependency_cycles(unresolved),
-        "legacy_dependencies": legacy,
     }
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import safe_yaml
+import yaml
 from jsonschema import Draft202012Validator
 
 import artifact_identity as ARTIFACT_IDENTITY
@@ -24,7 +25,6 @@ import execution_provenance as EXECUTION_PROVENANCE
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "core/project_state.schema.yaml"
-TAXONOMY_PATH = ROOT / "core/task_taxonomy.yaml"
 SOLVED_STATUSES = {"solved", "analyzed", "validated", "written", "completed"}
 ANALYZED_STATUSES = {"analyzed", "validated", "written", "completed"}
 VALIDATED_STATUSES = {"validated", "written", "completed"}
@@ -41,7 +41,7 @@ CURRENT_PROPOSITION_REQUIRED_FIELDS = (
     "failure_boundary", "framework_anchor",
 )
 ARTIFACT_LAYERS = {
-    "data", "model", "primary_code", "analysis_code", "solution_workbook",
+    "data", "primary_code", "analysis_code", "solution_workbook",
     "result_analysis_workbook", "matlab_script", "plot_script",
     "figure_bundle", "framework",
 }
@@ -109,11 +109,6 @@ def _validate_backend_history(
     return issues
 
 
-def _uses_fragment_stale(framework: Mapping[str, Any]) -> bool:
-    version = str(framework.get("version", "")).strip()
-    return version.startswith("v0.8") or "paper_fragments" in framework
-
-
 def _validate_propositions(
     framework: Mapping[str, Any], *, framework_sync: Any,
 ) -> tuple[list[str], set[str], bool]:
@@ -132,9 +127,6 @@ def _validate_propositions(
             f"paper_framework has {count} propositions, exceeding the full-paper body limit "
             f"{PROPOSITION_DEFAULT_BUDGET}; old budget justification does not authorize an exception"
         )
-    elif framework.get("proposition_budget_status") == "justification_required":
-        issues.append("paper_framework.proposition_budget_status cannot remain justification_required within the body limit")
-
     ids: list[str] = []
     has_stale = status == "stale"
     for index, entry in enumerate(entries):
@@ -731,40 +723,6 @@ def _validate_structured_rejection_profile(
     return issues
 
 
-def _derived_legacy_packs(classification: Mapping[str, Any], taxonomy: Mapping[str, Any]) -> list[str]:
-    packs: list[str] = []
-    objective = classification.get("objective")
-    if objective in taxonomy.get("objectives", {}):
-        packs.append(taxonomy["objectives"][objective].get("legacy_pack"))
-    for structure in classification.get("structures", []) or []:
-        if structure in taxonomy.get("structures", {}):
-            packs.append(taxonomy["structures"][structure].get("supplemental_pack"))
-    return list(dict.fromkeys(item for item in packs if item))
-
-
-def _validate_classification_aliases(
-    name: str, state: Mapping[str, Any], taxonomy: Mapping[str, Any],
-) -> list[str]:
-    issues: list[str] = []
-    classification = state.get("classification") or {}
-    capabilities = state.get("capabilities") or {}
-    deprecated_capabilities = classification.get("capabilities")
-    if deprecated_capabilities is not None and deprecated_capabilities != capabilities:
-        issues.append(f"{name}.classification.capabilities must equal top-level capabilities while deprecated alias exists")
-    if classification:
-        derived = _derived_legacy_packs(classification, taxonomy)
-        declared = classification.get("legacy_task_packs")
-        if declared is not None and list(declared) != derived:
-            issues.append(f"{name}.classification.legacy_task_packs must be derived as {derived}")
-        problem_types = state.get("problem_types")
-        if problem_types:
-            old = [problem_types.get("primary"), *(problem_types.get("secondary", []) or [])]
-            old = list(dict.fromkeys(item for item in old if item))
-            if old != derived[:3]:
-                issues.append(f"{name}.problem_types must match derived compatibility packs {derived[:3]}")
-    return issues
-
-
 def _framework_section_hash(path: Path, anchor: str) -> str | None:
     if not path.is_file() or not anchor.strip():
         return None
@@ -793,20 +751,11 @@ def _framework_section_hash(path: Path, anchor: str) -> str | None:
 
 
 def _normalized_hashes(state: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], list[str]]:
-    issues = ARTIFACT_IDENTITY.entry_alias_issues(state)
-    try:
-        current = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            state.get("artifact_hashes"), legacy_primary_fallback=state.get("model_hash")
-        )
-        validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            state.get("validated_artifact_hashes"),
-            legacy_primary_fallback=state.get("validated_model_hash"),
-        )
-    except ARTIFACT_IDENTITY.ArtifactIdentityError:
-        # The detailed issue is already recorded. Keep deterministic partial maps so the
-        # caller can report other state problems without silently selecting a winner.
-        current = {key: value for key, value in dict(state.get("artifact_hashes", {}) or {}).items() if key != "model"}
-        validated = {key: value for key, value in dict(state.get("validated_artifact_hashes", {}) or {}).items() if key != "model"}
+    issues = ARTIFACT_IDENTITY.entry_issues(state)
+    if issues:
+        return {}, {}, issues
+    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(state.get("artifact_hashes"))
+    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(state.get("validated_artifact_hashes"))
     if "data" not in current and state.get("data_hash"):
         current["data"] = state["data_hash"]
     if "data" not in validated and state.get("validated_data_hash"):
@@ -857,12 +806,12 @@ def _validate_hashes(
     allow_read_only_source_drift: bool = False,
 ) -> list[str]:
     try:
-        ARTIFACT_IDENTITY.validate_artifact_names(state, scope=name)
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(state, scope=name)
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
         return [str(exc)]
     issues: list[str] = []
-    current, validated, alias_issues = _normalized_hashes(state)
-    issues.extend(f"{name}.{item}" for item in alias_issues)
+    current, validated, identity_issues = _normalized_hashes(state)
+    issues.extend(f"{name}.{item}" for item in identity_issues)
     stale_value = state.get("stale_layers", []) or []
     if isinstance(stale_value, list):
         invalid_items = [repr(item) for item in stale_value if not isinstance(item, str)]
@@ -929,7 +878,7 @@ def _validate_hashes(
 
 def validate_state_payload(
     payload: Mapping[str, Any], *, project_root: Path,
-    schema_path: Path = SCHEMA_PATH, taxonomy_path: Path = TAXONOMY_PATH,
+    schema_path: Path = SCHEMA_PATH,
     framework_path_override: Path | None = None,
     framework_text_override: str | None = None,
     report_path_overrides: Mapping[str, Path] | None = None,
@@ -938,6 +887,10 @@ def validate_state_payload(
 ) -> list[str]:
     if not isinstance(payload, Mapping):
         return ["schema <root>: project state must be a mapping"]
+    try:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(payload, project_root=project_root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues: list[str] = []
     scoped = set(question_scope) if question_scope is not None else None
     if scoped is not None:
@@ -945,7 +898,6 @@ def validate_state_payload(
         if not isinstance(registered, Mapping) or not scoped or not scoped.issubset(registered):
             return ["question-scoped State validation requires registered subproblem keys"]
     schema = load_yaml(schema_path)
-    taxonomy = load_yaml(taxonomy_path)
     transition_contract = load_yaml(ROOT / "core/state_transition_contract.yaml")
     validator = Draft202012Validator(schema)
     for error in sorted(validator.iter_errors(payload), key=lambda item: list(item.path)):
@@ -981,8 +933,6 @@ def validate_state_payload(
 
     plot_report = PLOT_BACKEND.inspect_plotting(payload)
     issues.extend("project Figure backend: " + item for item in plot_report["issues"])
-    # Old MATLAB projects without plotting remain fully readable and writable.
-    # New Python Figure scripts require a single explicit project-wide selection.
     requirements = payload.get("requirements", {})
     completed = set(requirements.get("completed", []))
     pending = set(requirements.get("pending", []))
@@ -993,7 +943,6 @@ def validate_state_payload(
 
     project = payload.get("project", {}) or {}
     framework = payload.get("paper_framework", {}) or {}
-    fragment_mode = _uses_fragment_stale(framework)
     phase = str(project.get("current_phase", ""))
     # A transaction validator must inspect the staged companion framework that
     # belongs to this candidate, not the previous live framework bytes.
@@ -1009,7 +958,7 @@ def validate_state_payload(
         if actual_framework_hash.lower() != str(expected_framework_hash).lower():
             issues.append("paper_framework.sha256 does not match the current framework file")
 
-    proposition_issues, proposition_ids, proposition_stale = _validate_propositions(
+    proposition_issues, proposition_ids, _ = _validate_propositions(
         framework, framework_sync=framework_sync
     )
     issues.extend(proposition_issues)
@@ -1080,7 +1029,6 @@ def validate_state_payload(
         framework_section = str(state.get("framework_section", "")).strip()
         quality_status = state.get("result_quality_status")
         analysis_status = state.get("result_analysis_status")
-        issues.extend(_validate_classification_aliases(name, state, taxonomy))
         issues.extend(_validate_hashes(
             name, state, status,
             allow_read_only_source_drift=allow_read_only_source_drift,
@@ -1187,8 +1135,6 @@ def validate_state_payload(
         if status in VALIDATED_STATUSES:
             if not state.get("evidence"):
                 issues.append(f"{name}.evidence must be non-empty when status is {status}")
-            if state.get("validation_status") not in {None, "passed"}:
-                issues.append(f"{name}.validation_status must be passed when status is {status}")
             if state.get("artifacts_stale") is True:
                 issues.append(f"{name} cannot be {status} while artifacts_stale is true")
             if capabilities.get("has_explicit_constraints"):
@@ -1205,17 +1151,10 @@ def validate_state_payload(
             if paper and not _artifact_exists(project_root, paper):
                 issues.append(f"{name}.paper_source does not exist")
 
-    if fragment_mode:
-        if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current":
-            issues.append(f"paper_framework.sync_status must be current in phase {phase}; local stale belongs in paper_framework.paper_fragments")
-        if phase in {"review_delivery", "completed"} and has_stale_fragments:
-            issues.append(f"paper_framework.paper_fragments contains stale items in phase {phase}")
-    else:
-        legacy_any_stale = any_subproblem_stale or proposition_stale
-        if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current" and not legacy_any_stale:
-            issues.append(f"paper_framework.sync_status must be current in phase {phase}")
-        if legacy_any_stale and framework_sync == "current":
-            issues.append("paper_framework.sync_status cannot remain current while a legacy subproblem or proposition is stale")
+    if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current":
+        issues.append(f"paper_framework.sync_status must be current in phase {phase}; local stale belongs in paper_framework.paper_fragments")
+    if phase in {"review_delivery", "completed"} and has_stale_fragments:
+        issues.append(f"paper_framework.paper_fragments contains stale items in phase {phase}")
 
     if phase == "completed":
         if any_subproblem_stale:
@@ -1243,8 +1182,14 @@ def validate_state_file(
             return issues
         except RUNTIME_ASSURANCE.ProjectStateReadError as exc:
             return [str(exc)]
+    try:
+        state_text = path.read_text(encoding="utf-8")
+        ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(state_text, Loader=yaml.SafeLoader))
+        payload = safe_yaml.safe_load(state_text)
+    except (OSError, UnicodeError, yaml.YAMLError, ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
+        return [str(exc)]
     return validate_state_payload(
-        load_yaml(path), project_root=root,
+        payload, project_root=root,
         allow_read_only_source_drift=allow_read_only_source_drift,
     )
 

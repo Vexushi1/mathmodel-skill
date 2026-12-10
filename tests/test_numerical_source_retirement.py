@@ -23,7 +23,7 @@ def record(dependencies=()):
             'human_model_approval_status': 'approved', 'semantic_identity_hash': 'a'*64,
             'primary_execution_status': 'accepted', 'analysis_execution_status': 'accepted',
             'result_quality_status': 'passed', 'result_analysis_status': 'passed',
-            'validation_status': 'passed', 'result_summary_status': 'current',
+            'result_summary_status': 'current',
             'artifacts_stale': False, 'stale_layers': [],
             'solver_execution': {'primary': {'bundle_sha256': 'b'*64, 'validated_bundle_sha256': 'b'*64},
                                  'analysis': {'bundle_sha256': 'c'*64, 'validated_bundle_sha256': 'c'*64}}}
@@ -38,7 +38,7 @@ class NumericalSourceRetirementTests(unittest.TestCase):
         return ST.apply_transition(state, event=event, source_question=source, contract=CONTRACT)
 
     def test_two_retirement_events_reuse_existing_profiles(self):
-        self.assertEqual(CONTRACT['version'], '1.7.0')
+        self.assertEqual(CONTRACT['version'], '2.0.0')
         for event, profile in ((PRIMARY, 'primary_result'), (ANALYSIS, 'analysis_result')):
             with self.subTest(event=event):
                 spec = CONTRACT['transition_events'][event]
@@ -114,15 +114,15 @@ class NumericalSourceRetirementTests(unittest.TestCase):
                 self.assertEqual(report['affected_questions'], ['Q1'])
                 self.assertFalse(state['subproblems']['Q2']['artifacts_stale'])
 
-    def test_legacy_and_unknown_dependencies_remain_conservative(self):
+    def test_legacy_and_unknown_dependencies_reject_before_retirement(self):
         for event in (PRIMARY, ANALYSIS):
             for kind in (None, 'unknown-kind'):
                 with self.subTest(event=event, kind=kind):
                     state = {'subproblems': {'Q1': record(), 'Q2': record([dependency('Q1', kind)])}}
-                    report = self.transition(state, event)
-                    self.assertEqual(report['affected_questions'], ['Q1', 'Q2'])
-                    self.assertEqual(state['subproblems']['Q2']['human_model_approval_status'], 'stale')
-                    self.assertEqual(report['transitions'][1]['dependency_kind'], 'legacy_untyped')
+                    before = deepcopy(state)
+                    with self.assertRaisesRegex(ValueError, r'Q2\.depends_on'):
+                        self.transition(state, event)
+                    self.assertEqual(state, before)
 
     def test_typed_chains_and_diamond_keep_edge_provenance(self):
         state = {'subproblems': {

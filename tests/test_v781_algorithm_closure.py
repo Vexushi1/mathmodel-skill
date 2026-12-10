@@ -78,6 +78,15 @@ class TestV781AlgorithmClosure(unittest.TestCase):
             sections.append(current)
         return shared + "## 各问模型与结果\n\n" + "".join(sections) + "## 图表证据链" + tail
 
+    @staticmethod
+    def current_framework(text: str) -> str:
+        return text.replace(
+            "## 当前有效口径\n\n",
+            "- 框架版本：`v0.8-project-memory`\n\n## 当前有效口径\n\n"
+            "### Terminology Registry\n\n### Numeric Profile\n\n",
+            1,
+        )
+
     def test_legacy_role_python_header_and_unregistered_free_anchor_remain_readable(self):
         text = self.framework("stepwise", "A1", "stepwise")
         self.assertIn("| 作用 |", text)
@@ -104,7 +113,7 @@ class TestV781AlgorithmClosure(unittest.TestCase):
 
     def test_shared_algorithm_requires_each_solved_questions_own_binding(self):
         state = {
-            "paper_framework": {"mode": "compact"},
+            "paper_framework": {"mode": "compact", "version": "v0.8-project-memory", "sync_status": "current"},
             "subproblems": {
                 question: {
                     "status": "solved", "framework_section": f"### {question}：测试",
@@ -113,9 +122,9 @@ class TestV781AlgorithmClosure(unittest.TestCase):
                 for question in ("Q1", "Q2")
             },
         }
-        text = self.shared_framework({"Q1": "solve_q1()", "Q2": "solve_q2()"})
+        text = self.current_framework(self.shared_framework({"Q1": "solve_q1()", "Q2": "solve_q2()"}))
         self.assertEqual([], self.validator.validate_framework_text(text, state=state))
-        text = self.shared_framework({"Q1": "solve_q1()"})
+        text = self.current_framework(self.shared_framework({"Q1": "solve_q1()"}))
         issues = self.validator.validate_framework_text(text, state=state, question_scope={"Q2"})
         self.assertTrue(any("implementation code anchor" in issue for issue in issues), issues)
         state["subproblems"]["Q2"]["status"] = "designed"
@@ -152,9 +161,9 @@ class TestV781AlgorithmClosure(unittest.TestCase):
         self.assertTrue(any("not_needed but still links" in issue for issue in issues))
 
     def test_solved_trace_requires_code_anchor_with_legacy_python_header(self):
-        text = self.framework("stepwise", "A1", "stepwise", python_anchor="")
+        text = self.current_framework(self.framework("stepwise", "A1", "stepwise", python_anchor=""))
         state = {
-            "paper_framework": {"mode": "compact"},
+            "paper_framework": {"mode": "compact", "version": "v0.8-project-memory", "sync_status": "current"},
             "subproblems": {
                 "Q1": {
                     "status": "solved",
@@ -170,9 +179,9 @@ class TestV781AlgorithmClosure(unittest.TestCase):
         self.assertTrue(any("requires an implementation code anchor" in issue for issue in issues))
 
     def test_stale_summary_is_pending_only_at_numeric_acceptance(self):
-        text = self.framework("not_needed")
+        text = self.current_framework(self.framework("not_needed"))
         state = {
-            "paper_framework": {"mode": "compact"},
+            "paper_framework": {"mode": "compact", "version": "v0.8-project-memory", "sync_status": "current"},
             "subproblems": {
                 "Q1": {
                     "status": "analyzed",

@@ -131,20 +131,18 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
             self.router["classification_contract"]["task_pack_budget"],
         )
 
-    def test_compatibility_state_alias_does_not_duplicate_loading_budget(self):
+    def test_current_state_omits_the_derived_pack_alias(self):
         schema = yaml.safe_load(
             (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")
         )
-        legacy = schema["$defs"]["classification"]["properties"]["legacy_task_packs"]
-        self.assertNotIn("maxItems", legacy)
-        self.assertTrue(legacy["uniqueItems"])
+        self.assertNotIn("legacy_task_packs", schema["$defs"]["classification"]["properties"])
 
         audit = (ROOT / "modules/01_problem_audit.md").read_text(encoding="utf-8")
         self.assertIn("core/task_taxonomy.yaml", audit)
         self.assertIn("一个任务目标和至多三个", audit)
         self.assertNotIn("legacy_task_packs", audit)
 
-    def test_project_state_schema_accepts_derived_four_pack_compatibility_alias(self):
+    def test_project_state_accepts_four_packs_from_axes_and_rejects_any_old_alias(self):
         schema = yaml.safe_load(
             (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")
         )
@@ -155,11 +153,14 @@ class TaskPackBudgetClosureV931Tests(unittest.TestCase):
         classification = candidate["subproblems"]["Q1"]["classification"]
         classification["objective"] = "optimization"
         classification["structures"] = ["spatial", "network", "stochastic"]
-        classification["legacy_task_packs"] = [
-            "optimization", "spatial", "graph_network", "simulation"
-        ]
         errors = list(Draft202012Validator(schema).iter_errors(candidate))
         self.assertEqual(errors, [])
+        for retired in (None, [], ["optimization", "spatial", "graph_network", "simulation"]):
+            classification["legacy_task_packs"] = retired
+            with self.subTest(alias=retired):
+                errors = list(Draft202012Validator(schema).iter_errors(candidate))
+                self.assertTrue(any(error.validator == "additionalProperties" and
+                                    "legacy_task_packs" in error.message for error in errors))
 
     def test_structure_count_above_taxonomy_limit_still_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "at most 3 structures are allowed"):

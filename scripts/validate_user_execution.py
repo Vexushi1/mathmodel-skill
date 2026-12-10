@@ -599,6 +599,10 @@ def _workbook_schema_issues(captured_workbook: bytes, entry: Mapping[str, Any], 
     schema_path = Path(SCRIPT_DIR).parent / "core/workbook_schema.yaml"
     schema_bytes = schema_path.read_bytes()
     observed["skill"]["core/workbook_schema.yaml"] = hashlib.sha256(schema_bytes).hexdigest()
+    try:
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem")
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [f"工作簿结构Schema未通过: {exc}"], False
     binding_issues = []
     try:
         schema = yaml.safe_load(schema_bytes)
@@ -614,26 +618,20 @@ def _workbook_schema_issues(captured_workbook: bytes, entry: Mapping[str, Any], 
             )
             return binding_issues, True
         classification = entry.get("classification")
-        legacy_types = entry.get("problem_types")
         capabilities = entry.get("capabilities")
-        for field, value in (("classification", classification), ("problem_types", legacy_types),
-                             ("capabilities", capabilities), ("analysis_comparison", entry.get("analysis_comparison"))):
+        for field, value in (("classification", classification), ("capabilities", capabilities),
+                             ("analysis_comparison", entry.get("analysis_comparison"))):
             if value is not None and not isinstance(value, Mapping):
                 return [f"工作簿结构Schema未通过: subproblem.{field}必须为mapping"], False
         classification = classification or {}
-        legacy_types = legacy_types or {}
         structures = classification.get("structures")
-        secondary = legacy_types.get("secondary")
         methods = entry.get("analysis_methods")
-        for field, value in (("classification.structures", structures), ("problem_types.secondary", secondary),
-                             ("analysis_methods", methods)):
+        for field, value in (("classification.structures", structures), ("analysis_methods", methods)):
             if value is not None and not isinstance(value, (list, tuple)):
                 return [f"工作簿结构Schema未通过: subproblem.{field}必须为列表"], False
-        problem_types = tuple(item for item in (
-            legacy_types.get("primary"), *(secondary or [])) if item)
         WORKBOOK_VALIDATION.validate_workbook_file(
             captured_workbook, "solution" if stage == "primary" else "result_analysis",
-            schema=schema, problem_types=problem_types,
+            schema=schema,
             capabilities=capabilities, objective=classification.get("objective"),
             structures=structures or (), require_quality_passed=False,
             analysis_methods=methods or (), comparison_plan=entry.get("analysis_comparison"),
@@ -1161,7 +1159,7 @@ def _validate_captured_receipt(
         try:
             ARTIFACT_IDENTITY.canonicalize_entry_hashes(entry)
         except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
-            issues.append(f"artifact identity alias conflict: {exc}")
+            issues.append(str(exc))
         if modern:
             execution = entry.get("solver_execution")
             selection = execution.get(stage) if isinstance(execution, Mapping) else None

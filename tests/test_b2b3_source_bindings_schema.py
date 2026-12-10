@@ -33,7 +33,7 @@ class FigureSourceBindingsSchemaTests(unittest.TestCase):
         })
 
     def test_current_typed_rows_require_sources_on_each_declared_figure(self):
-        self.assertEqual(self.schema["version"], "8.17.0")
+        self.assertEqual(self.schema["version"], "9.0.0")
         base = with_sources()["claim_consumption_policy"]
         self.assertTrue(self.validator.is_valid(base))
         missing = deepcopy(base)

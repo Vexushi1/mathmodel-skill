@@ -139,12 +139,12 @@ def inspect(
     current = snapshot if snapshot is not None else ProjectStateSnapshot.capture(root)
     current.assert_current(root)
     state = current.payload()
-    entries = state.get("subproblems") or {}
-    if not isinstance(entries, Mapping) or question not in entries:
+    entries = state.get("subproblems", {})
+    edges = TRANSITIONS.dependency_edges(entries)
+    if question not in entries:
         return {"status": "failed", "question": question,
                 "issues": [f"{question}: missing registered question"],
                 "checked_edges": [], "observed_sources": {"project": {}}}
-    edges = TRANSITIONS.dependency_edges(entries)
     incoming: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for edge in edges:
         incoming[edge["target"]].append(edge)
@@ -186,11 +186,7 @@ def inspect(
                     continue
                 if row.get("artifact") == "locked_model_spec" and row.get("scope") == name:
                     original = identity().get(name) or {}
-                    mode = original.get("mode")
-                    original_semantics = original.get(
-                        "semantic_identity_hash" if mode == "semantic_identity_v1"
-                        else "semantic_text_hash"
-                    )
+                    original_semantics = original.get("semantic_identity_hash")
                     if row.get("status") == "verified" and original_semantics != row.get("actual_sha256"):
                         issues.append(f"{name}: 模型论文框架.md changed during qualification")
                 elif row.get("artifact") in {
@@ -231,8 +227,6 @@ def inspect(
             reason = None
             if upstream not in entries:
                 reason = "unregistered upstream question"
-            elif kind not in KINDS:
-                reason = "legacy or unknown dependency kind requires explicit reconciliation"
             elif kind == "model":
                 if "locked_model_spec" not in source(upstream)["verified_artifacts"]:
                     reason = "upstream current approved model is not file-backed verified"

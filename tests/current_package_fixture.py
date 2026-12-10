@@ -164,6 +164,7 @@ def attach_package_paper(root, questions, *, value="3"):
     main.write_text("\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n"
                     "Synthetic scalar results.\n\\end{document}\n", encoding="utf-8", newline="\n")
     state = bind_current_paper(root, main, value=value)
+    state["plotting"] = {"backend": "matlab", "selection_reason": "Synthetic package Figure source"}
     paper = state["paper_framework"]
     record, policy = paper["claim_evidence"], paper["claim_consumption_policy"]
     paper["numeric_profile"][0].update(unit="无量纲", figure_caption_decimals=0)

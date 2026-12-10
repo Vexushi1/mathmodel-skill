@@ -88,21 +88,19 @@ class W3PropositionBodyLimitTests(unittest.TestCase):
         self.assertIn("正文正式命题总数不超过4个", plan)
         self.assertIn("core/writing_reasoning_contract.yaml#proposition_governance", plan)
 
-    def test_state_count_rejects_five_even_with_legacy_justification(self):
+    def test_current_state_count_accepts_zero_one_four_and_rejects_five(self):
         for count in (0, 1, 4):
             with self.subTest(count=count):
                 st = "planned" if count else "not_assessed"
                 framework = {
                     "proposition_count": count, "proposition_status": st,
-                    "propositions": entries(count), "proposition_budget_status": "within_default_budget",
+                    "propositions": entries(count), "proposition_default_budget": 4,
                 }
                 issues, _, _ = STATE._validate_propositions(framework, framework_sync="current")
                 self.assertFalse(issues, issues)
         five = {
             "proposition_count": 5, "proposition_status": "planned",
             "propositions": entries(5),
-            "proposition_budget_status": "justified",
-            "proposition_budget_reason": "历史上认为不可替代",
         }
         issues, _, _ = STATE._validate_propositions(five, framework_sync="current")
         self.assertTrue(any("exceeding the full-paper body limit" in issue for issue in issues), issues)

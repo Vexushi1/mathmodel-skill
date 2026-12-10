@@ -266,7 +266,7 @@ class QuestionScopedSyncTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before_state,
                              "concurrent source drift must not commit new State")
 
-    def test_untyped_dependency_may_be_diagnosed_but_never_written_as_current(self):
+    def test_untyped_dependency_is_rejected_before_scoped_sync_writes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             path = three_question_project(root)
@@ -275,11 +275,21 @@ class QuestionScopedSyncTests(unittest.TestCase):
             path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False),
                             encoding="utf-8")
             original = path.read_bytes()
-            report = SYNC.synchronize(root, write=True, delivery_scope="design", question="Q2")
-            self.assertEqual(report["status"], "failed")
-            self.assertTrue(any("legacy_untyped" in issue for issue in report["issues"]), report)
-            self.assertFalse(report["write_performed"])
+            with self.assertRaisesRegex(SYNC.ARTIFACT_IDENTITY.ArtifactIdentityError, r"Q2\.depends_on\[0\]"):
+                SYNC.synchronize(root, write=True, delivery_scope="design", question="Q2")
             self.assertEqual(path.read_bytes(), original)
+
+    def test_malformed_unrelated_dependency_blocks_before_scoped_mutation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = three_question_project(root)
+            state = yaml.safe_load(path.read_text(encoding="utf-8"))
+            state["subproblems"]["Q3"]["depends_on"] = [{"question": "Q2", "kind": "unknown"}]
+            path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            with self.assertRaisesRegex(SYNC.ARTIFACT_IDENTITY.ArtifactIdentityError, r"Q3\.depends_on\[0\]"):
+                SYNC.synchronize(root, write=True, delivery_scope="design", question="Q1")
+            self.assertEqual({p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}, before)
 
     def test_project_level_preprocessing_stays_project_scoped(self):
         with tempfile.TemporaryDirectory() as temp:

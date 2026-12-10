@@ -99,6 +99,7 @@ assert(file.isFile() && ~java.nio.file.Files.isSymbolicLink(file.toPath()) && ..
 text = state_text(state);
 lines = visible_state_lines(text);
 require_state_marker(lines);
+require_current_state(lines,root);
 end
 
 function require_state_marker(lines)
@@ -121,7 +122,7 @@ end
 function fields = direct_state_fields(lines)
 fields = cell(0,3); inProject = false; seenChild = false; listIndent = -1;
 for k = 1:size(lines,1)
-    indent = lines{k,1}; line = lines{k,2};
+    indent = lines{k,1}; line = regexp(lines{k,2},'^[^\n]*','match','once');
     if isempty(line), continue; end
     assert(~(inProject && indent > 2 && ~seenChild),'HSK:ProjectContext','Unsupported project State indentation.');
     if indent == 0 || (inProject && indent == 2)
@@ -168,25 +169,34 @@ end
 
 function lines = visible_state_lines(text)
 rawLines = strsplit(text,newline,'CollapseDelimiters',false);
-quote = ''; flow = ''; block = -1; lines = cell(0,2);
+quote = ''; flow = ''; block = -1; lines = cell(0,3);
 for k = 1:numel(rawLines)
     raw = rawLines{k};
     indent = numel(raw) - numel(regexprep(raw,'^ *',''));
     prefix = regexp(raw,'^\s*','match','once');
     assert(~any(raw == char(13) | raw == char(0)) && ~contains(prefix,char(9)), ...
         'HSK:ProjectContext','Unsupported project State text.');
-    if isempty(strtrim(raw)) || startsWith(strtrim(raw),'#'), continue; end
     if block >= 0
-        if indent > block, continue; end
+        if isempty(strtrim(raw)) || indent > block
+            lines{end,3} = [lines{end,3},raw,newline]; %#ok<AGROW>
+            continue
+        end
         block = -1;
     end
+    if isempty(strtrim(raw)) || startsWith(strtrim(raw),'#'), continue; end
     continued = ~isempty(quote) || ~isempty(flow);
     [line,quote,flow] = scan_state_line(raw,quote,flow);
-    if continued, continue; end
-    if isempty(quote) && isempty(flow) && ~isempty(regexp(line,'(?:^|[:\-])\s*[|>][0-9+\-]*$','once'))
-        block = indent;
+    if continued
+        lines{end,2} = [lines{end,2},newline,line]; %#ok<AGROW>
+        continue
     end
-    lines(end+1,:) = {indent,line}; %#ok<AGROW>
+    literal = [];
+    if isempty(quote) && isempty(flow) && ~isempty(regexp(line,'(?:^|[:\-])\s*[|>][0-9+\-]*$','once'))
+        dash = regexp(line,'^(?:-\s+)+','match','once');
+        block = indent + numel(dash); % A list-item note ends before its sibling keys.
+        literal = '';
+    end
+    lines(end+1,:) = {indent,line,literal}; %#ok<AGROW>
 end
 assert(isempty(quote) && isempty(flow),'HSK:ProjectContext','Unclosed project State value.');
 end
@@ -215,6 +225,341 @@ while i <= numel(raw)
     i = i+1;
 end
 line = strtrim(raw(1:last));
+end
+
+function require_current_state(lines,root)
+% Inspect only consumed State containers; unrelated descriptions stay opaque.
+state = state_mapping(state_value('',lines,[]));
+project = state_mapping(state_field(state,'project'));
+[kind,marker] = state_scalar(state_field(project,'evidence_format'));
+assert(strcmp(kind,'string') && strcmp(marker,'2.0.0'),'HSK:ProjectContext','Use the exact current project marker.');
+reject_state_fields(project,{'problem_types'});
+declared = strings(0,1);
+[questions,present] = state_field(state,'subproblems');
+if present
+    questions = state_mapping(questions);
+    for k = 1:size(questions,1)
+        declared = [declared; state_question(questions{k,1},questions{k,2},root)]; %#ok<AGROW>
+    end
+end
+[framework,present] = state_field(state,'paper_framework');
+if present
+    framework = state_mapping(framework);
+    reject_state_fields(framework,{'proposition_limit','proposition_budget_status','proposition_budget_reason'});
+    [version,present] = state_field(framework,'version');
+    if present
+        [kind,value] = state_scalar(version);
+        assert(strcmp(kind,'string') && strcmp(value,'v0.8-project-memory'), ...
+            'HSK:ProjectContext','Use the current model framework version.');
+    end
+end
+selected = "";
+[plotting,present] = state_field(state,'plotting');
+if present
+    plotting = state_mapping(plotting);
+    [kind,value] = state_scalar(state_field(plotting,'backend'));
+    assert(strcmp(kind,'string') && ismember(string(value),["python","matlab"]), ...
+        'HSK:ProjectContext','Choose python or matlab for project plotting.');
+    selected = string(value);
+    [kind,value] = state_scalar(state_field(plotting,'selection_reason'));
+    assert(strcmp(kind,'string') && ~isempty(strtrim(value)), ...
+        'HSK:ProjectContext','Project plotting requires a nonempty selection reason.');
+end
+assert(isempty(declared) || (selected ~= "" && all(declared == selected)), ...
+    'HSK:ProjectContext','Figure source/hash declarations require one matching project plotting backend.');
+end
+
+function declared = state_question(question,node,root)
+assert(~isempty(question) && strcmp(regexp(question,'^Q[1-9][0-9]*','match','once'),question), ...
+    'HSK:ProjectContext','State question keys must be Q1, Q2, ...');
+entry = state_mapping(node);
+declared = strings(0,1);
+reject_state_fields(entry,{'problem_types','model_hash','validated_model_hash', ...
+    'semantic_hash','validated_semantic_hash','approved_semantic_hash', ...
+    'validation_status','robustness_workbook'});
+[classification,found] = state_field(entry,'classification');
+if found
+    reject_state_fields(state_mapping(classification),{'capabilities','legacy_task_packs'});
+end
+for field = ["artifact_hashes","validated_artifact_hashes"]
+    [hashes,found] = state_field(entry,char(field));
+    if ~found || state_is_null(hashes), continue; end
+    hashes = state_mapping(hashes);
+    reject_state_fields(hashes,{'model','robustness_workbook'});
+    for h = 1:size(hashes,1)
+        [kind,~] = state_scalar(hashes{h,2});
+        assert(ismember(string(kind),["string","null"]),'HSK:ProjectContext', ...
+            'State artifact hashes must be strings or null.');
+    end
+    declared = [declared; state_plot_declarations(hashes,false)]; %#ok<AGROW>
+end
+[stale,found] = state_field(entry,'stale_layers');
+if found && ~state_is_null(stale)
+    layers = state_sequence(stale);
+    for h = 1:numel(layers)
+        [kind,value] = state_scalar(layers{h});
+        assert(strcmp(kind,'string') && ~ismember(string(value),["model","robustness_workbook"]), ...
+            'HSK:ProjectContext','Use current string stale layers.');
+    end
+end
+state_dependencies(entry);
+declared = [declared; state_plot_declarations(entry,true)]; %#ok<AGROW>
+for field = ["code","result_analysis_code","solution_workbook","result_analysis_workbook", ...
+             "matlab_script","plot_script","result_analysis_report"]
+    [value,found] = state_field(entry,char(field));
+    if found && isempty(value.rows) && (ischar(value.literal) || ...
+            ~startsWith(strtrim(value.text),{'{','['}))
+        [kind,relative] = state_scalar(value);
+        if strcmp(kind,'string'), require_current_artifact_path(relative,root); end
+    end
+end
+end
+
+function state_dependencies(entry)
+[dependencies,found] = state_field(entry,'depends_on');
+if found
+    edges = state_sequence(dependencies);
+    for h = 1:numel(edges)
+        edge = state_mapping(edges{h});
+        assert(all(ismember(edge(:,1),{'question','kind','note'})), ...
+            'HSK:ProjectContext','State dependency has unknown fields.');
+        [kind,source] = state_scalar(state_field(edge,'question'));
+        assert(strcmp(kind,'string') && ~isempty(source) && ...
+            strcmp(regexp(source,'^Q[1-9][0-9]*','match','once'),source), ...
+            'HSK:ProjectContext','State dependency question must be Q1, Q2, ...');
+        [kind,value] = state_scalar(state_field(edge,'kind'));
+        assert(strcmp(kind,'string') && ismember(string(value),["data","parameter","model","result"]), ...
+            'HSK:ProjectContext','State dependencies require one current typed kind.');
+        [note,found] = state_field(edge,'note');
+        if found
+            [kind,~] = state_scalar(note);
+            assert(strcmp(kind,'string'),'HSK:ProjectContext','State dependency note must be a string.');
+        end
+    end
+end
+end
+
+function declared = state_plot_declarations(fields,checkPath)
+declared = strings(0,1);
+names = {'plot_script','python','.py';'matlab_script','matlab','.m'};
+for k = 1:size(names,1)
+    [value,present] = state_field(fields,names{k,1});
+    if ~present, continue; end
+    declared(end+1,1) = string(names{k,2}); %#ok<AGROW>
+    if checkPath
+        [kind,relative] = state_scalar(value);
+        assert(strcmp(kind,'string') && endsWith(relative,names{k,3}), ...
+            'HSK:ProjectContext','Figure source must name a file for its declared backend.');
+    end
+end
+end
+
+function reject_state_fields(fields,names)
+assert(~any(ismember(fields(:,1),names)),'HSK:ProjectContext', ...
+    'Retired State fields cannot authorize a current numerical producer.');
+end
+
+function value = state_value(text,rows,literal)
+value = struct('text',text,'rows',{rows},'literal',literal);
+end
+
+function [value,present] = state_field(fields,name)
+index = find(strcmp(fields(:,1),name));
+present = ~isempty(index);
+value = state_value('',cell(0,3),[]);
+if present, value = fields{index,2}; end
+end
+
+function fields = state_mapping(value)
+assert(~ischar(value.literal),'HSK:ProjectContext','A consumed State field must be a mapping.');
+text = strtrim(value.text); rows = value.rows; fields = cell(0,2);
+if startsWith(text,'{') && endsWith(text,'}') && isempty(rows)
+    parts = state_flow_parts(text(2:end-1));
+    for k = 1:numel(parts)
+        [key,rest] = state_pair(parts{k});
+        fields(end+1,:) = {key,state_value(rest,cell(0,3),[])}; %#ok<AGROW>
+    end
+else
+    assert(isempty(text) && ~isempty(rows),'HSK:ProjectContext', ...
+        'A consumed State field must be a mapping without aliases or tags.');
+    base = rows{1,1}; k = 1;
+    while k <= size(rows,1)
+        assert(rows{k,1} == base && isempty(regexp(rows{k,2},'^-(?:\s|$)','once')), ...
+            'HSK:ProjectContext','Unsupported consumed State mapping indentation.');
+        [key,rest] = state_pair(rows{k,2});
+        next = k+1;
+        while next <= size(rows,1)
+            sequence = ~isempty(regexp(rows{next,2},'^-(?:\s|$)','once'));
+            if rows{next,1} > base || (rows{next,1} == base && sequence && isempty(rest))
+                next = next+1;
+            else, break; end
+        end
+        fields(end+1,:) = {key,state_value(rest,rows(k+1:next-1,:),rows{k,3})}; %#ok<AGROW>
+        k = next;
+    end
+end
+keys = fields(:,1);
+assert(numel(unique(keys)) == numel(keys) && ~any(strcmp(keys,'<<')), ...
+    'HSK:ProjectContext','Consumed State mappings require unique string keys without merges.');
+end
+
+function values = state_sequence(value)
+assert(~ischar(value.literal),'HSK:ProjectContext','A consumed State field must be a list.');
+text = strtrim(value.text); rows = value.rows; values = cell(0,1);
+if startsWith(text,'[') && endsWith(text,']') && isempty(rows)
+    parts = state_flow_parts(text(2:end-1));
+    for k = 1:numel(parts), values{end+1,1} = state_value(parts{k},cell(0,3),[]); end %#ok<AGROW>
+    return
+end
+assert(isempty(text) && ~isempty(rows),'HSK:ProjectContext','A consumed State field must be a list.');
+base = rows{1,1}; k = 1;
+while k <= size(rows,1)
+    dash = regexp(rows{k,2},'^-(?:\s+|$)','match','once');
+    assert(rows{k,1} == base && ~isempty(dash),'HSK:ProjectContext','Unsupported consumed State list.');
+    rest = strtrim(rows{k,2}(numel(dash)+1:end)); next = k+1;
+    while next <= size(rows,1) && rows{next,1} > base, next = next+1; end
+    children = rows(k+1:next-1,:);
+    if ~isempty(state_separators(rest,':'))
+        children = [{base+numel(dash),rest,rows{k,3}}; children];
+        values{end+1,1} = state_value('',children,[]); %#ok<AGROW>
+    else
+        values{end+1,1} = state_value(rest,children,rows{k,3}); %#ok<AGROW>
+    end
+    k = next;
+end
+end
+
+function [key,rest] = state_pair(text)
+indices = state_separators(text,':');
+assert(numel(indices) == 1,'HSK:ProjectContext','Consumed State mappings require one string key/value pair.');
+index = indices(1);
+[kind,key] = state_scalar(state_value(strtrim(text(1:index-1)),cell(0,3),[]));
+assert(strcmp(kind,'string'),'HSK:ProjectContext','Consumed State mapping keys must be strings.');
+rest = strtrim(text(index+1:end));
+end
+
+function parts = state_flow_parts(text)
+if isempty(strtrim(text)), parts = cell(0,1); return; end
+indices = [0,state_separators(text,','),numel(text)+1]; parts = cell(0,1);
+for k = 1:numel(indices)-1
+    item = strtrim(text(indices(k)+1:indices(k+1)-1));
+    if k == numel(indices)-1 && isempty(item), continue; end % YAML permits a trailing comma.
+    assert(~isempty(item),'HSK:ProjectContext','Empty consumed State flow item.');
+    parts{end+1,1} = item; %#ok<AGROW>
+end
+end
+
+function indices = state_separators(text,delimiter)
+indices = []; quote = ''; flow = ''; previous = ''; k = 1;
+while k <= numel(text)
+    ch = text(k);
+    if ~isempty(quote)
+        if quote == '"' && ch == '\', k = k+2; continue; end
+        if ch == quote
+            if quote == '''' && k < numel(text) && text(k+1) == '''', k = k+2; continue; end
+            quote = '';
+        end
+    elseif ismember(ch,['"','''']) && (isempty(previous) || ismember(previous,':,[{-?'))
+        quote = ch;
+    elseif ismember(ch,'[{')
+        flow(end+1) = ch; %#ok<AGROW>
+    elseif ismember(ch,']}')
+        assert(~isempty(flow) && ismember(string([flow(end),ch]),["[]","{}"]), ...
+            'HSK:ProjectContext','Malformed consumed State flow container.');
+        flow(end) = [];
+    elseif ch == delimiter && isempty(flow)
+        prefix = strtrim(text(1:k-1));
+        if delimiter ~= ':' || k == numel(text) || isspace(text(k+1)) || ...
+                ismember(text(k+1),'[]{},') || (~isempty(prefix) && ismember(prefix(end),['"','''']))
+            indices(end+1) = k; %#ok<AGROW>
+        end
+    end
+    if ~isspace(ch), previous = ch; end
+    k = k+1;
+end
+assert(isempty(quote) && isempty(flow),'HSK:ProjectContext','Unclosed consumed State value.');
+end
+
+function yes = state_is_null(value)
+yes = isempty(value.rows) && ~ischar(value.literal) && ...
+    ismember(string(strtrim(value.text)),["","~","null","Null","NULL"]);
+end
+
+function [kind,value] = state_scalar(node)
+assert(isempty(node.rows),'HSK:ProjectContext','Expected a consumed State scalar.');
+if ischar(node.literal), kind = 'string'; value = state_block_text(node); return; end
+text = strtrim(node.text); value = text;
+if state_is_null(node), kind = 'null'; return; end
+assert(~ismember(text(1),'!&*?{}[]|>@`%'),'HSK:ProjectContext', ...
+    'Unsupported consumed State scalar, alias or tag.');
+if ismember(text(1),['"',''''])
+    assert(numel(text) >= 2 && text(end) == text(1),'HSK:ProjectContext','Unclosed State string.');
+    text = regexprep(text,'\n[ ]*',' ');
+    if text(1) == ''''
+        body = text(2:end-1);
+        pair = [char(39),char(39)];
+        assert(~contains(strrep(body,pair,''),char(39)), ...
+            'HSK:ProjectContext','Invalid quoted State string.');
+        value = strrep(body,pair,char(39));
+    else
+        try, value = jsondecode(text);
+        catch, error('HSK:ProjectContext','Unsupported quoted State escape.'); end
+        assert(ischar(value),'HSK:ProjectContext','Expected a State string.');
+    end
+    kind = 'string'; return
+end
+kind = 'string';
+number = ['^(?:[-+]?(?:0b[01_]+|0[0-7_]+|0|[1-9][0-9_]*|0x[0-9a-fA-F_]+|[1-9][0-9_]*(?::[0-5]?[0-9])+)', ...
+    '|[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?|\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?', ...
+    '|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$'];
+timestamp = ['^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}', ...
+    '(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?)$'];
+booleans = ["true","True","TRUE","false","False","FALSE","yes","Yes","YES", ...
+    "no","No","NO","on","On","ON","off","Off","OFF"];
+if ismember(string(text),booleans) || ~isempty(regexp(text,number,'once')) || ...
+        ~isempty(regexp(text,timestamp,'once'))
+    kind = 'other';
+end
+end
+
+function text = state_block_text(node)
+rows = strsplit(node.literal,newline,'CollapseDelimiters',false);
+if ~isempty(rows) && isempty(rows{end}), rows(end) = []; end
+padding = Inf;
+for k = 1:numel(rows)
+    if ~isempty(strtrim(rows{k}))
+        padding = min(padding,numel(rows{k})-numel(regexprep(rows{k},'^ *','')));
+    end
+end
+if isinf(padding), padding = 0; end
+for k = 1:numel(rows), rows{k} = rows{k}(min(padding,numel(rows{k}))+1:end); end
+separator = newline;
+if startsWith(node.text,'>'), separator = ' '; end
+text = regexprep(strjoin(rows,separator),'\n+$','');
+if ~contains(node.text,'-') && ~isempty(rows), text = [text,newline]; end
+end
+
+function require_current_artifact_path(relative,root)
+relative = strrep(relative,'\','/'); root = strrep(char(root),'\','/');
+parts = strsplit(relative,'/'); normalized = cell(0,1);
+for k = 1:numel(parts)
+    item = parts{k};
+    if isempty(item) || strcmp(item,'.'), continue; end
+    if strcmp(item,'..') && ~isempty(normalized) && ~strcmp(normalized{end},'..')
+        normalized(end) = [];
+    else, normalized{end+1,1} = item; end %#ok<AGROW>
+end
+folded = strjoin(normalized,'/');
+if startsWith(relative,'/'), folded = ['/',folded]; end
+for spelling = {relative,folded}
+    path = spelling{1};
+    if startsWith(path,[root,'/']), path = path(numel(root)+2:end); end
+    parts = strsplit(path,'/');
+    retired = strcmp(parts{1},'结果数据表') || ...
+        (numel(parts) == 1 && ~isempty(regexp(path,'^问题[一二三四五六七八九十]+(?:求解|结果深化分析)\.py$','once'))) || ...
+        ~isempty(regexp(parts{end},'^问题[一二三四五六七八九十]+敏感性与鲁棒性结果\.xlsx$','once'));
+    assert(~retired,'HSK:ProjectContext','Use current question artifact directories and workbook names.');
+end
 end
 
 function identity = check_source(root, entrypoint, config)

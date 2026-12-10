@@ -10,7 +10,7 @@ import unittest
 
 import openpyxl
 
-from tests.current_producer_fixture import context_cases, extra_cases, full_machine_state, prepare_case
+from tests.current_producer_fixture import changed_state_text, context_cases, extra_cases, full_machine_state, prepare_case
 from tests.current_receipt_fixture import instantiate_stage, replace_config, run_python_stage
 from tests.current_receipt_smoke import prepare_project
 
@@ -66,7 +66,7 @@ class CurrentProducerTests(unittest.TestCase):
                         after = snapshot(parent)
                         if case.get("after_start"):
                             key = (root / "state/project_state.yaml").relative_to(parent).as_posix()
-                            before[key] = ("file", b"project:\n  evidence_format: 1.0.0\n")
+                            before[key] = ("file", changed_state_text(case).encode("utf-8"))
                         self.assertEqual(after, before)
                         self.assertFalse((root / "_candidates").exists())
                     self.assertFalse(list(root.rglob("__pycache__")))
@@ -119,19 +119,40 @@ class CurrentProducerTests(unittest.TestCase):
                 self.assertEqual(snapshot(root), before)
 
     def test_publish_guard_runs_before_custom_serializer(self):
+        for case in [case for case in extra_cases() if case.get("after_start")]:
+            with self.subTest(case=case["name"]), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                code, model = prepare_case(root, "python", case)
+                source = code.read_text(encoding="utf-8")
+                source = source.replace("    return run.write(tables)",
+                    "    def serializer(tables):\n        (run.root / 'serializer-called').write_text('called')\n        return b'bytes'\n"
+                    "    return run.write(tables, serializer=serializer)")
+                code.write_text(source, encoding="utf-8")
+                process = execute(code, model)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertFalse((root / "serializer-called").exists())
+                self.assertFalse((root / "_candidates").exists())
+
+    def test_serializer_cannot_publish_after_retiring_the_current_state(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            case = {"name": "state_change", "allowed": False, "after_start": True,
+            case = {"name": "serializer_state_change", "allowed": True,
                     "state_text": "project:\n  evidence_format: 2.0.0\n"}
             code, model = prepare_case(root, "python", case)
-            source = code.read_text(encoding="utf-8")
-            source = source.replace("    return run.write(tables)",
-                "    def serializer(tables):\n        (run.root / 'serializer-called').write_text('called')\n        return b'bytes'\n"
+            changed = (case["state_text"] + "subproblems: {Q1: {semantic_hash: null}}\n").encode("utf-8")
+            source = code.read_text(encoding="utf-8").replace(
+                "    return run.write(tables)",
+                "    def serializer(tables):\n"
+                f"        (run.root / 'state/project_state.yaml').write_bytes(bytes.fromhex({changed.hex()!r}))\n"
+                "        return b'bytes'\n"
                 "    return run.write(tables, serializer=serializer)")
             code.write_text(source, encoding="utf-8")
+            before = snapshot(root)
             process = execute(code, model)
             self.assertNotEqual(process.returncode, 0)
-            self.assertFalse((root / "serializer-called").exists())
+            self.assertIn("ValueError", process.stderr)
+            before["state/project_state.yaml"] = ("file", changed)
+            self.assertEqual(snapshot(root), before)
             self.assertFalse((root / "_candidates").exists())
 
     def test_current_configuration_rejects_retired_declarations(self):
