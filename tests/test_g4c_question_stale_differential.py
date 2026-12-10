@@ -184,9 +184,19 @@ class QuestionFragmentClosureTests(unittest.TestCase):
             TRANSITIONS.claim_fragment_stale_closure(fragments, {"X"})
 
     def test_sync_semantic_and_backend_consumers_use_the_shared_entrypoint(self):
-        self.assertIs(SYNC.STATE_TRANSITIONS, TRANSITIONS)
         self.assertIs(SEMANTIC.STATE_TRANSITIONS, TRANSITIONS)
+        shared = TRANSITIONS.mark_paper_fragments_stale
         for module in (SYNC, SEMANTIC):
+            consumer = module.STATE_TRANSITIONS.mark_paper_fragments_stale
+            self.assertEqual(Path(inspect.getsourcefile(consumer)).resolve(),
+                             Path(inspect.getsourcefile(shared)).resolve())
+            self.assertEqual(consumer.__code__.co_firstlineno, shared.__code__.co_firstlineno)
+            self.assertEqual(inspect.getsource(consumer), inspect.getsource(shared))
+            fragments = [fragment("paper.q1", "Q1"),
+                         fragment("paper.abstract", deps=["paper.q1"]),
+                         fragment("paper.q10", "Q10")]
+            self.assertEqual(observation(consumer, fragments, {"Q1"}),
+                             observation(shared, fragments, {"Q1"}))
             self.assertFalse(hasattr(module, "_mark_paper_fragments_stale"))
             self.assertIn("STATE_TRANSITIONS.mark_paper_fragments_stale(", inspect.getsource(module))
         source = inspect.getsource(BACKEND._retirement_candidate)

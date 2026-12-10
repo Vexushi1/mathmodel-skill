@@ -155,7 +155,7 @@ class TestTooling(unittest.TestCase):
             ("paper_framework.version", "paper_framework:\n  version: '1'\n  version: v0.8-project-memory\n"),
         )
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             state_path = root / "custom-state.yaml"
             framework_path = root / "模型论文框架.md"
             framework_path.write_text("# 模型论文框架\n", encoding="utf-8")

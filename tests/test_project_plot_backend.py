@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from plot_backend import (PlotBackendError, inspect_plotting, resolve_question_script, select_project_plot_backend, preview_project_plot_backend_migration)
 from project_transaction import GenerationConflictError, ReadSetConflictError, JOURNAL_RELATIVE_PATH
+from runtime_assurance import ProjectStateShapeError
 
 
 class ProjectPlotBackendTests(unittest.TestCase):
@@ -628,13 +629,18 @@ class ProjectPlotBackendTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state_path, _, state = self.selection_fixture(root)
+            before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
             with self.assertRaisesRegex(PlotBackendError, "No active"):
                 preview_project_plot_backend_migration(root, target_backend="python")
+            self.assertEqual({path: path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
             state["plotting"] = {"backend": "python", "selection_reason": "whole project"}
             state["subproblems"]["Q1"]["matlab_script"] = "问题一求解/q1_plot.m"
             state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
-            with self.assertRaisesRegex(PlotBackendError, "conflicts"):
+            before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+            with self.assertRaisesRegex(ProjectStateShapeError, "current Figure script/hash conflicts with project backend") as caught:
                 preview_project_plot_backend_migration(root, target_backend="matlab")
+            self.assertEqual(caught.exception.field, "plotting")
+            self.assertEqual({path: path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
 
 
 if __name__ == "__main__":

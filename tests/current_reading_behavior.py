@@ -29,10 +29,6 @@ from shared_template_expectations import (
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from validate_model_approval import validate_question
-
-
 MODEL_SYNC_HEADINGS = ["## 把模型和结果写入框架", "## 修订模型并更新依赖"]
 REFERENCE_MODEL_SYNC_HEADINGS = ["## 8. 模型语义修订、审批失效与跨问传播", "## 10. `模型论文框架.md`"]
 
@@ -342,7 +338,25 @@ def checked_project_materials(record, checkout):
     return files, state, digests, business, identities
 
 
-def check_project_qualification(row, state):
+def model_approval_errors(checkout, question, entry):
+    """Validate captured State with the same Git endpoint that qualified its plan."""
+    checkout.source("scripts/validate_model_approval.py")
+    try:
+        result = subprocess.run([
+            sys.executable, "-X", "utf8", str(Path(__file__).with_name("reading_plan_observer.py")),
+            "--model-approval", str(checkout.root), question,
+        ], input=json.dumps(entry, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("observed model approval validator did not complete") from exc
+    if result.returncode:
+        raise ValueError(f"observed model approval validator failed: {result.stderr.strip()}")
+    errors = json.loads(result.stdout)
+    if not isinstance(errors, list) or any(not isinstance(error, str) for error in errors):
+        raise ValueError("observed model approval validator returned no issue list")
+    return errors
+
+
+def check_project_qualification(row, state, checkout):
     if row.get("status") != "verified":
         return
     artifact = row.get("artifact")
@@ -353,7 +367,7 @@ def check_project_qualification(row, state):
     if artifact == "locked_model_spec" or artifact in statuses:
         entry = state["subproblems"][row["scope"]]
         if artifact == "locked_model_spec":
-            if (validate_question(row["scope"], entry)
+            if (model_approval_errors(checkout, row["scope"], entry)
                     or row["expected_sha256"] != entry["semantic_identity_hash"]
                     or row["actual_sha256"] != entry["semantic_identity_hash"]):
                 raise ValueError("verified model qualification conflicts with captured State approval")
@@ -393,7 +407,7 @@ def check_project_rows(record, checkout, plan, reading):
                     identity["planned_representation_bytes"] += planned
     for rows in (plan["assurance"]["artifact_assurance"]["evidence"], reading["project_sources"]):
         for row in rows:
-            check_project_qualification(row, state)
+            check_project_qualification(row, state, checkout)
             if row.get("artifact") not in {"accepted_solution_workbook", "accepted_result_analysis_workbook"}:
                 continue
             field = row["artifact"].removeprefix("accepted_")

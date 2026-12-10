@@ -417,6 +417,9 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
 
     def test_active_approved_figure_requires_both_role_object_coverage(self) -> None:
         self.prepare_paper()
+        self.state["plotting"] = {
+            "backend": "matlab", "selection_reason": "Synthetic approved Figure uses q1_plot.m",
+        }
         image = self.root / "figures/q1.png"
         image.parent.mkdir()
         image.write_bytes(b"synthetic approved Figure identity")

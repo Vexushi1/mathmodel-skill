@@ -397,12 +397,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         save(self.root, self.state)
         dependent["depends_on"] = [{"question": "q2", "kind": "result"}]
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependency = runtime_assurance.hydrate_project_context(self.root, "Q1")
+        self.assertFalse(malformed_dependency["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependency["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependency)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependency["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on[0].question" in item
+            for item in malformed_dependency["conflicts"]
         ), malformed_dependency)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
 
         dependent["depends_on"] = [{"question": "Q2", "kind": "result"}]
         save(self.root, self.state)
@@ -486,12 +492,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
             "question": "Q2", "kind": "result",
         }
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependencies = runtime_assurance.hydrate_project_context(self.root)
+        self.assertFalse(malformed_dependencies["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependencies["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependencies)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependencies["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on: must be a list" in item
+            for item in malformed_dependencies["conflicts"]
         ), malformed_dependencies)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
         self.state["subproblems"]["Q1"].pop("depends_on")
 
         row["disposition"] = "modify"

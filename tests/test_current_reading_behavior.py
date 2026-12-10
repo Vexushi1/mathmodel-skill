@@ -15,7 +15,7 @@ import openpyxl
 
 from current_reading_behavior import (
     VerifiedCheckout, authority_differences, compare, compare_case, current_artifact_outputs, current_classification,
-    current_runtime_assurance, differences, release_differences,
+    current_runtime_assurance, differences, model_approval_errors, release_differences,
 )
 from reading_plan_observer import worker
 from shared_template_expectations import (
@@ -311,6 +311,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
     def test_rebound_state_cannot_keep_forged_qualified_plan(self):
         for field, value in (("human_model_approval_status", "revoked"),
                              ("approved_semantic_identity_hash", "0" * 64),
+                             ("validation_status", "pending"),
                              ("primary_execution_status", "rejected"), ("result_quality_status", "failed"),
                              ("analysis_execution_status", "rejected"), ("result_analysis_status", "failed")):
             with self.subTest(field=field):
@@ -335,6 +336,37 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 result = compare_case(record, record, self.checkout, self.checkout)
                 self.assertFalse(result["pass"], result)
                 self.assertIn("qualification conflicts with captured State", result["invalid_observation"])
+
+    def test_model_qualification_uses_each_observed_checkout(self):
+        state = yaml.safe_load(base64.b64decode(
+            self.original["project_evidence"]["files"]["state/project_state.yaml"]))
+        entry = state["subproblems"]["Q1"]
+        original = deepcopy(entry)
+        self.assertEqual(model_approval_errors(self.checkout, "Q1", entry), [])
+        with tempfile.TemporaryDirectory(prefix="p2-model-approval-") as directory:
+            current = Path(directory) / "current"
+            subprocess.check_output([
+                "git", "-c", "core.autocrlf=false", "clone", "--quiet", "--local", str(ROOT), str(current),
+            ])
+            path = "scripts/validate_model_approval.py"
+            source = current / path
+            raw = source.read_bytes()
+            before, after = b'APPROVED = "approved"', b'APPROVED = "explicitly_approved"'
+            self.assertEqual(raw.count(before), 1)
+            source.write_bytes(raw.replace(before, after, 1))
+            git = ["git", "-C", str(current), "-c", "core.autocrlf=false",
+                   "-c", "user.name=Test", "-c", "user.email=test@example.org"]
+            subprocess.check_output([*git, "add", path])
+            subprocess.check_output([*git, "commit", "--quiet", "-m", "test endpoint approval policy"])
+            pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            errors = model_approval_errors(VerifiedCheckout(current, pin), "Q1", entry)
+            self.assertEqual(errors, [
+                "Q1: human_model_approval_status must be 'explicitly_approved', got 'approved'"])
+            source.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "working source differs from measured Git tree"):
+                model_approval_errors(VerifiedCheckout(current, pin), "Q1", entry)
+        self.assertEqual(entry, original)
+        self.assertEqual(model_approval_errors(self.checkout, "Q1", entry), [])
 
     def test_style_startup_selection_and_other_actions(self):
         expected_ids = {9: "style_current", 10: "style_unscoped", 12: "style_figure_drift", 13: "style_no_approval"}
