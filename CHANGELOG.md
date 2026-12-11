@@ -1,6 +1,15 @@
 # Changelog
 
-## 11.6.4
+## 12.0.0
+
+- 启动通读公共业务原文，换阶段按当前动作取得完整条款；共享规则集中维护，专项条件留在对应阶段或 Pack。
+- 模型设计、结果检验、绘图和论文写作正文精简；审题按逐问产物权威规划文件与工作簿，写作按实际证据和所选载体交付。
+- 公开机器入口统一为 `resolve_runtime.py`。当前项目使用 State Schema 9.0.0、项目证据格式 2.0.0、RUN_RECEIPT 2.0.0 和角色输入；阶段工件按 `output_contract` 的逐问目录保存。
+- 退役旧启动策略、配置名、阶段路径、State 别名、旧回执及论文消费记录。工作簿离线字段由 Schema 生成；发行号、独立协议号与来源历史分别维护。
+- 原主结果或分析候选重复验收保留已取得的后续状态；新运行继续更新身份并使依赖失效。无 PQS 的已批准 SIB 也执行框架读集重检。
+- 旧项目沿原固定提交重放；显式迁移保留完整旧副本，在新副本重新验收数值工件和受影响交付。入口映射、兼容边界和回滚步骤见 [v12 迁移说明](docs/v12_0_0_migration.md)。
+
+## Previous release: 11.6.4
 
 自 v11.5.0 以来，16 批精简已完成。
 
@@ -9,14 +18,14 @@
 - 国赛 LaTeX 逐问写作时，给已有证明调编号、分页，或给已有算法调缩进、行号，按动作读取所需条款。新建或修改数学内容、遇到证据冲突时，读取完整推理规则。
 - 16 批结案时，正式通读较 v11.5.0 由 124 卷减至 110 卷，正文少读 10.57%。与最后一批修改前相比，已有证明排版少读 27.12%，分步算法和伪代码各少读 26.04%。[分批验收记录](.github/maintenance/core-skill-dedup-plan.md)
 
-## Previous development version (unreleased): 11.6.3
+### Previous development version (unreleased): 11.6.3
 
 维护版本，尚未发布。
 
 - 主张推导的十种运算按五种输入结构组织，合并同形分支；字段、参数边界和验证结果保持。
 - 现有对照增加 Schema 结构等价与 B1/C2 双端消费检查；State 格式、状态转移和项目来源绑定保持。
 
-## Previous development version (unreleased): 11.6.2
+### Previous development version (unreleased): 11.6.2
 
 维护版本，尚未发布。
 
@@ -24,7 +33,7 @@
 - 独立审稿、草审和终审取得完整 Publication Rendering Grammar；机理审查补读完整 A 类与 QA，MATLAB 设计和样式修改按需读取接口说明。
 - 保留图数据来源、数值与非数值分流、实际渲染和人工确认，以及现有项目接口。
 
-## Previous development version (unreleased): 11.6.1
+### Previous development version (unreleased): 11.6.1
 
 维护版本，尚未发布。
 
@@ -32,7 +41,7 @@
 - 独立审稿读取完整图表正文规则，覆盖各赛事、未知赛事和 Word；修正 Protocol 重复编号。
 - 保留原有数学与证据要求、逐问预检、完整规则触发、模块化审查和旧项目来源。
 
-## Previous development version (unreleased): 11.6.0
+### Previous development version (unreleased): 11.6.0
 
 维护版本，尚未发布。
 
@@ -40,14 +49,14 @@
 - 多问共用算法定义时，分别绑定各问代码；逐问读取补齐共享事实，校验按实际消费范围检查完成度。
 - 兼容旧表与旧框架位置；已有项目保留原模型、批准和版本，扩展 full 时保留现有事实。
 
-## Previous development version (unreleased): 11.5.1
+### Previous development version (unreleased): 11.5.1
 
 维护版本，尚未发布。
 
 - 统一“运行配置”“分析设计”“结论稳定性汇总”的公共定义，普通实验校验读取合并后的 Schema。
 - 保留旧 Schema 的专项覆盖、可选列读写和独立复制包；工作簿格式版本保持 2.4.0。
 
-## Previous development version (unreleased): 11.3.0
+### Previous development version (unreleased): 11.3.0
 
 - R1：正式比赛读齐同版本 Skill 后直接审题，开场取消字节、哈希及机器 PASS 核验。
 - 模型完成双审及用户批准后，将批准原话、来源、小问和修订号保存在现有框架；跨会话从当前模型与批准记录接续。
@@ -55,39 +64,39 @@
 - 数值程序不再读取框架文字作为启动条件；全题已审、首问已有模型时即可登记项目后端，其余问题继续逐问设计。
 - 复用既有项目字段、文件和 CLI；旧项目保留原固定版本，升级后可沿用仍对应当前模型的人工批准。合并 #359 的依赖诊断与 A2 工具说明。
 
-## Previous development version (unreleased): 10.35.3
+### Previous development version (unreleased): 10.35.3
 
 - 文献检索累计 30 条不同的可用元数据后，若仍有待执行查询，停止原因和未解决问题会列出这些查询。尝试清单按实际发出的请求记录。
 
-## Previous development version (unreleased): 10.35.2
+### Previous development version (unreleased): 10.35.2
 
 - 明确要求开展全流程时，从现有入口推进到模型批准与用户执行。后续终审作为全流程阶段处理，仅审查流程的请求继续采用只读路线。
 
-## Previous development version (unreleased): 10.35.1
+### Previous development version (unreleased): 10.35.1
 
 - 深化分析验收逐项核对已登记的普通方法。标准方法的底层表须至少提供一条完整证据，普通压力表沿用自身字段，比较实验继续使用独立证据要求。
 
-## Previous development version (unreleased): 10.35.0
+### Previous development version (unreleased): 10.35.0
 
 - 正式运行可选择在交付时记录可核验的规模承诺。回执逐项核对固定数量、最低数量及实际成员。启用自适应停止时，主结果还须以已批准的质量判据和停止证据说明结束条件。
 
-## Previous development version (unreleased): 10.34.0
+### Previous development version (unreleased): 10.34.0
 
 - 主结果验收可核对模型批准时冻结的质量判据。回传工作簿沿用原有独立复算，并核对必做条目、判定方向和阈值是否与批准记录一致。历史项目继续使用原验收语义。
 
-## Previous development version (unreleased): 10.33.0
+### Previous development version (unreleased): 10.33.0
 
 - 解析项目内单问求解时，列出 `result` 依赖缺少的当前工作簿证据，并指出由尚无有效结果的小问形成的候选闭环。已核验的现有结果可提供起点。诊断供确认真实先后顺序及联合求解或迭代方案，暂不改变代码和回执门的审批规则。
 
-## Previous development version (unreleased): 10.32.2
+### Previous development version (unreleased): 10.32.2
 
 - 修复全流程处理中单问与整题共用交付范围造成的推进错误。当前小问的批准、代码交付和执行验收使用该问及当前阶段的证据。全题进入写作和复核前重新检查各必需小问的主结果及适用的深化结果。
 
-## Previous development version (unreleased): 10.32.1
+### Previous development version (unreleased): 10.32.1
 
 - 修复项目级预处理已验收后，默认代码交付命令再次发现同一脚本会撤销验收、阻塞后续主求解交付的问题。重复交付核对原始输入、已交付源码和已验收工作簿的身份，沿用现有预处理回执与项目事务。
 
-## Previous development version (unreleased): 10.31.0
+### Previous development version (unreleased): 10.31.0
 
 - 新增 P4 显式、逐问研究证据快照；在正式模型框架建立前可由确认过的当前 Problem Contract 文件和研究报告 JSON 建立受原始字节哈希绑定的可恢复证据副本。
 - 提供 scripts/literature_snapshot.py 的 preview、record、inspect。record 需明确 --write 与两份原始 SHA-256；严格限制项目路径并拒绝覆盖已存在文件。inspect 重新核对来源，变动则 stale，不凭文件存在认定当前可靠。
@@ -95,14 +104,14 @@
 - literature_research_contract 1.3.0 定义快照权限、来源绑定和降级；研究报告协议 1.0.0 保持不变。项目事务、数值求解、MATLAB/Figure/LaTeX 运行和原 Human Model Approval 门保持不变。
 - 新增离线 P4 正反例测试，包括只读预览、原文哈希变化、原报告变化、覆盖保护、跨问伪关联、快照篡改、symlink/目录越界及非授权范围。
 
-## Previous development version (unreleased): 10.30.0
+### Previous development version (unreleased): 10.30.0
 
 - 新增可独立运行且必须显式授权联网的 Crossref/OpenAlex 元数据检索适配器，支持有限 Research Brief、短检索词、年份下界、来源去重和拒绝重定向；真实结果仅归类为 E0 书目候选。
 - 研究证据合同升级至 1.2.0，在原 JSON 报告协议 1.0.0 下兼容增补来源出版年、期刊/出版物、提供者身份和时间字段；不将元数据误称原文方法核实。
 - 适配器默认不联网，不发送题目原文或附件，只接受经授权的少量关键词；无匹配、网络失败和未授权严格区分，报告只可写入显式选定且不存在的新文件，不写 Project State、SIB、Approval 或 Accepted 数值。
 - 模拟 Provider 的离线回归覆盖 Crossref/OpenAlex 解析、检索开关、网络主机边界、报告一致性、错误降级和拒绝覆盖写入。下一阶段单独论证项目证据持久化与跨聊天恢复。
 
-## Previous development version (unreleased): 10.29.0
+### Previous development version (unreleased): 10.29.0
 
 - 在新赛题或实质性模型重设计中，Module 01 完成题意冻结后向 Module 02 交接检索疑问，Module 02 于正式选定最小充分主模型前执行有条件、真实工具驱动的近期相关文献研究、原文核验、迁移性判断和独立结构推理。
 - 扩展 literature_research_contract 1.1.0 的设计阶段行为边界；通过原 Router 的模型设计/待批准路线加载研究规则，不增加独立顶层阶段、项目状态字段或研究批准门。
@@ -110,7 +119,7 @@
 - 澄清 Problem Contract 审题输出与 model_paper_framework.create_after=proposed_model_spec 的次序：早期疑问不自动生成正式框架；文献元数据不改变 SIB/accepted 数值资格。
 - 原有代码、工作簿、Figure、LaTeX 和正式交付 Gate 保持不变；新增行为通过模型设计路由与独立测试验证，Provider 真正执行仍取决于会话已授权工具，不使用已有知识冒充检索。
 
-## Previous development version (unreleased): 10.28.0
+### Previous development version (unreleased): 10.28.0
 
 - 新增文献研究 P1 基础能力：有界、只读的来源证据等级、方法卡、检索状态与迁移决定记录合同，以及显式 literature_evidence_audit 入口。
 - 新增 core/literature_research_contract.yaml、packs/artifact/literature_research.md、scripts/literature_evidence.py 和独立负例测试；校验 PASS 只说明报告结构与有限一致性合法，不证明真实学术检索、原文真实性、数学可迁移性或 Human Model Approval。

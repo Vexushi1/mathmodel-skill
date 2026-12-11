@@ -173,6 +173,7 @@ class V714NumericalVerificationTests(unittest.TestCase):
     def test_bound_residual_converts_into_approved_unit_before_rechecking_threshold(self):
         for value, source, target, passed in (
             (0.5, "m", "m", True), (-50, "cm", "m", True), (0.0005, "km", "m", True),
+            (500, "mm", "m", True),
             (0.5, "km", "m", False), (500, "m", "m", False), (0.5, "s", "m", False),
             (0.5, None, "m", False), (0.5, "custom-A", "custom-A", True),
             (0.5, "custom-B", "custom-A", False), (0.5, 1, "1", True),

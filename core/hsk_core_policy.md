@@ -1,4 +1,4 @@
-# HSK Core Policy v11.6.4
+# HSK Core Policy v12.0.0
 
 以题意、机制和数据为先，方法须可检验、可复现。
 

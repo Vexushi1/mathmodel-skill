@@ -273,7 +273,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
 
     def test_author_checks_each_question_before_drafting(self):
         source = self.protocol.split("## 确认本轮写作输入\n", 1)[1].split("\n## ", 1)[0]
-        for decision in ("哪些公式直接供求解", "集中展示最终模型", "有需证明的性质吗",
+        for decision in ("哪些公式供求解", "集中展示最终模型", "有需证明的性质吗",
                          "短文、分步还是伪代码", "记录缺失、结果过期或不同记录冲突"):
             self.assertIn(decision, source)
 

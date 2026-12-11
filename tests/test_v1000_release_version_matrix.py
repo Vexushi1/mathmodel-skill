@@ -17,13 +17,13 @@ def load(relative):
 class V1100ReleaseVersionMatrixTests(unittest.TestCase):
     def test_current_skill_carriers_and_single_backend_cli(self):
         bootstrap = load("core/bootstrap.yaml")
-        self.assertEqual(str(bootstrap["skill_version"]), "11.6.4")
+        self.assertEqual(str(bootstrap["skill_version"]), "12.0.0")
         plugin = load(".codex-plugin/plugin.json")
-        self.assertEqual(plugin["version"], "11.6.4")
+        self.assertEqual(plugin["version"], "12.0.0")
         self.assertIn("one project-wide Python/MATLAB numerical backend", plugin["description"])
         self.assertEqual(bootstrap["startup_contract"]["events"]["new_contest"], "formal")
         instructions = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
-        self.assertIn("未选版本时用 v11.6.4", instructions)
+        self.assertIn("未选版本时用 v12.0.0", instructions)
         self.assertIn("旧版本按其原启动合同工作", instructions)
         self.assertIn(bootstrap["startup_contract"]["volume_index"], instructions)
         for relative in (
@@ -32,7 +32,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             "config/prose_audit_patterns.yaml",
         ):
             with self.subTest(relative=relative):
-                self.assertEqual(str(load(relative)["version"]), "11.6.4")
+                self.assertEqual(str(load(relative)["version"]), "12.0.0")
         self.assertEqual(
             bootstrap["entrypoints"]["project_solver_backend"],
             "python scripts/project_solver_backend.py",
@@ -42,13 +42,13 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         )
         root_skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(root_skill, (ROOT / "skills/mathmodel-skill/SKILL.md").read_text(encoding="utf-8"))
-        self.assertIn("version: 11.6.4", root_skill)
+        self.assertIn("version: 12.0.0", root_skill)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(readme.startswith("# mathmodel-skill v11.6.4"))
-        self.assertEqual(readme.splitlines()[0], "# mathmodel-skill v11.6.4")
-        self.assertTrue(changelog.startswith("# Changelog\n\n## 11.6.4\n"))
-        self.assertTrue((ROOT / "core/hsk_core_policy.md").read_text(encoding="utf-8").startswith("# HSK Core Policy v11.6.4"))
+        self.assertTrue(readme.startswith("# mathmodel-skill v12.0.0"))
+        self.assertEqual(readme.splitlines()[0], "# mathmodel-skill v12.0.0")
+        self.assertTrue(changelog.startswith("# Changelog\n\n## 12.0.0\n"))
+        self.assertTrue((ROOT / "core/hsk_core_policy.md").read_text(encoding="utf-8").startswith("# HSK Core Policy v12.0.0"))
 
     def test_independent_protocol_versions_are_not_skill_versions(self):
         bootstrap = load("core/bootstrap.yaml")
@@ -78,16 +78,16 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         self.assertEqual(load("core/output_contract.yaml")["model_paper_framework"]["current_template_version"],
                          "v0.8-project-memory")
 
-    def test_renewed_applicability_preserves_each_lower_bound(self):
+    def test_current_contract_applicability_starts_at_v12(self):
         expected = {
-            "core/runtime_assurance_contract.yaml": ">=10.0.0,<12.0.0",
-            "core/user_execution_contract.yaml": ">=10.0.0,<12.0.0",
-            "core/task_taxonomy.yaml": ">=6.3.1,<12.0.0",
-            "core/workbook_schema.yaml": ">=6.3.2,<12.0.0",
-            "core/global_preprocessing_contract.yaml": ">=7.4.2,<12.0.0",
-            "core/code_quality_contract.yaml": ">=7.4.2,<12.0.0",
-            "assets/figure_assets.yaml": ">=7.4.2,<12.0.0",
-            "core/numerical_verification_contract.yaml": ">=7.14.0,<12.0.0",
+            "core/runtime_assurance_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/user_execution_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/task_taxonomy.yaml": ">=12.0.0,<13.0.0",
+            "core/workbook_schema.yaml": ">=12.0.0,<13.0.0",
+            "core/global_preprocessing_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/code_quality_contract.yaml": ">=12.0.0,<13.0.0",
+            "assets/figure_assets.yaml": ">=12.0.0,<13.0.0",
+            "core/numerical_verification_contract.yaml": ">=12.0.0,<13.0.0",
         }
         for relative, compatibility in expected.items():
             with self.subTest(relative=relative):

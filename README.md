@@ -1,8 +1,8 @@
-# mathmodel-skill v11.6.4
+# mathmodel-skill v12.0.0
 
 网页或 App 可以从这里直接复制[数学建模项目指令](PROJECT_INSTRUCTIONS.md#web-app-start)。
 
-v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 LaTeX 写作按当前动作读取证明和算法规则。版本变化见 [Changelog](CHANGELOG.md#1164)。
+v12.0.0 按启动、阶段和专项组织规则，公共业务原文集中通读，机器合同随实际动作读取。当前入口、产物和项目格式统一使用现行协议。版本变化见 [Changelog](CHANGELOG.md#1200)，旧项目升级见 [v12 迁移说明](docs/v12_0_0_migration.md)。
 
 新项目按固定提交的启动合同工作。使用[公共分卷](core/full_reading/README.md)的版本，正式建模先读各卷，咨询和局部改图按需读取。工作顺序见[最短启动](#最短启动)。
 
@@ -79,7 +79,7 @@ v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 L
 
 ## 兼容与历史
 
-旧项目和旧命名仅按各 Authority 的只读兼容条款恢复；重新进入当前阶段时补齐该阶段门禁，不倒填历史批准或把仓库升级当成用户项目迁移。`legacy/` 不进入默认执行链。逐版本变更见 [CHANGELOG](CHANGELOG.md) 与 [Git 提交历史](https://github.com/Vexushi1/mathmodel-skill/commits/main/)；v9 逐问后端的原貌和修复记录见 [v9.7.0 迁移说明](docs/v970_solver_backends_migration.md)、[v9.7.1 审计](docs/v971_backend_contract_audit.md)。
+旧项目沿原固定提交和启动约定重放。明确升级后，在完整副本上迁移并重新验收当前产物；模型未变时沿用有效批准。退役入口、原提交获取方式及回滚步骤见 [v12 迁移说明](docs/v12_0_0_migration.md)。`legacy/` 不进入默认执行链。逐版本变更见 [CHANGELOG](CHANGELOG.md) 与 [Git 提交历史](https://github.com/Vexushi1/mathmodel-skill/commits/main/)；v9 逐问后端的原貌和修复记录见 [v9.7.0 迁移说明](docs/v970_solver_backends_migration.md)、[v9.7.1 审计](docs/v971_backend_contract_audit.md)。
 
 保留的专题资料入口：[绘图技巧与交接计划](docs/figure_technique_and_handoff_refactor_plan.md)、[仓库审计与交接计划](docs/repository_audit_and_handoff_refactor_plan.md)、[v8.4 写作评估](docs/v840_author_reasoning_evaluation.md)、[v8.6 模型叙事评估](docs/v860_model_construction_solution_rationale_evaluation.md)、[v8.7 逐问写作预检评估](docs/v870_question_writing_capability_preflight_evaluation.md)、[按数据结构选择的绘图技巧](templates/figure/chart_selection.md#按证据选图)、[MATLAB 绘图说明](templates/matlab/README.md)。这些是历史或专项材料；当前执行仍以表中的 Authority 为准。
 

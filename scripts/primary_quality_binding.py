@@ -53,9 +53,10 @@ def inspect_gate(
     if specification is None:
         if required:
             return None, [f"{question} PQS: current framework does not contain an approved specification"], observed
-        if (enforce_current_sib and approved_hash
-                and semantics["semantic_identity_hash"] != approved_hash):
-            return None, [f"{question} PQS: current framework SIB differs from the approved identity"], observed
+        if enforce_current_sib and approved_hash:
+            if semantics["semantic_identity_hash"] != approved_hash:
+                return None, [f"{question} PQS: current framework SIB differs from the approved identity"], observed
+            observed["project"][FRAMEWORK_PATH] = hashlib.sha256(raw).hexdigest()
         return None, [], observed
 
     from runtime_assurance import _semantic_lock_evidence

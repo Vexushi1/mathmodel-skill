@@ -1,6 +1,6 @@
 # HSK Active Skill File Index
 
-当前 Skill 版本：11.6.4
+当前 Skill 版本：12.0.0
 
 正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。
 
@@ -317,7 +317,9 @@
 - `.github/maintenance/v12-batch-c-reading.md`
 - `.github/maintenance/v12-batch-d1h-evidence.md`
 - `.github/maintenance/v12-batch-d2-retirement.md`
+- `.github/maintenance/v12-batch-e-release.md`
 - `.github/maintenance/v12_reading_baseline.py`
+- `.github/maintenance/v12_release_rehearsal.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
@@ -710,6 +712,7 @@
 - `docs/phase_i_v9_release_closure.md`
 - `docs/semantic_state_runtime_refactor_plan.md`
 - `docs/v11_0_0_migration.md`
+- `docs/v12_0_0_migration.md`
 - `docs/v8_writing_migration.md`
 - `docs/v970_solver_backends_migration.md`
 

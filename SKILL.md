@@ -2,12 +2,12 @@
 name: mathmodel-skill
 description: 指导国赛、美赛、认证杯等数学建模项目。用于逐问审题、模型设计与审查、Python 或 MATLAB 求解、工作簿验收、证据绘图、论文及提交。
 metadata:
-  version: 11.6.4
+  version: 12.0.0
   summary: 从原题、批准模型和实际工作簿推进建模与论文。
   triggers: [数学建模, 数模, CUMCM, 国赛, MCM, ICM, 电工杯, 认证杯, 审题, 问题分析, 建模思路, 建模方案, 模型比较, 完整求解, 全流程, 建模论文, 模型论文框架, 模型锁定, 模型审查, 算法流程, 伪代码, 数据预处理, 数据清洗, 主结果质量, 数值有效性, 结果分析, 结果深化分析, Python求解, MATLAB求解, MATLAB绘图, Python绘图, 可编辑机理图, draw.io, drawio, LaTeX, DOCX, 终审, 提交包]
 ---
 
-# HSK 数学建模模块化工作流 v11.6.4
+# HSK 数学建模模块化工作流 v12.0.0
 
 <!-- HSK_RUNTIME_ENTRY_CONTRACT_START -->
 ## 开始建模

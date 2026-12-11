@@ -35,6 +35,7 @@ from tests.test_copied_support_source_closure import instantiate, replace_once, 
 from tests.test_solver_backend_end_to_end import prepare as prepare_matlab
 from tests.test_v900_semantic_identity_binding import framework, identity as generic_identity, structured_question
 from tests.current_receipt_fixture import promote_stage
+from tests.test_audit_analysis_boundaries import receipt_tree
 
 
 def identity():
@@ -578,6 +579,89 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
             with self.assertRaises(RECEIPT.PROJECT_TX.ReadSetConflictError):
                 RECEIPT.promote_candidate(self.root, self.candidate, write=True)
         self.assertEqual(self.state_path.read_bytes(), before)
+
+    def primary_without_pqs(self):
+        self.approved_question_scope()
+        self.deliver_and_execute_primary_fixture()
+        state = self.state()
+        entry = state["subproblems"]["Q1"]
+        framework_path = self.root / "模型论文框架.md"
+        inspected = inspect_question_semantics(
+            question_sections(framework_path.read_text(encoding="utf-8"))["Q1"], "Q1")
+        self.assertEqual(inspected["semantic_identity_hash"], entry["approved_semantic_identity_hash"])
+        self.assertEqual(entry["semantic_revision"], 3)
+        self.assertEqual(entry["approved_semantic_revision"], 3)
+        self.assertNotIn("primary_quality_specification", inspected["identity"].get("extensions", {}))
+        self.assertNotIn("primary_quality_spec_sha256", self.config)
+        receipt, issues = RECEIPT.configuration_map(self.candidate)
+        self.assertEqual(issues, [])
+        self.assertNotIn("primary_quality_spec_sha256", receipt)
+        conformance = RECEIPT.CONFORMANCE.inspect_gate(
+            self.root, state, "Q1", "primary", boundary="receipt", receipt=receipt)
+        self.assertEqual(conformance["issues"], [])
+        self.assertFalse(conformance["enabled"])
+        self.assertEqual(RECEIPT.promote_candidate(self.root, self.candidate, write=False), [])
+        self.assertTrue((self.root / RECEIPT.PROJECT_TX.LOCK_RELATIVE_PATH).is_file())
+        self.assertFalse((self.root / RECEIPT.PROJECT_TX.JOURNAL_RELATIVE_PATH).exists())
+        return framework_path
+
+    def test_sib_without_pqs_is_rechecked_at_first_receipt_commit(self):
+        framework_path = self.primary_without_pqs()
+        before_state, before_tree = self.state_path.read_bytes(), receipt_tree(self.root)
+        changed_framework = framework_path.read_bytes() + b"\n"
+        self.assertFalse(self.workbook.exists())
+        commit = RECEIPT.PROJECT_TX.commit_project_state
+
+        def edit_framework_before_commit(*args, **kwargs):
+            framework_path.write_bytes(changed_framework)
+            return commit(*args, **kwargs)
+
+        with patch.object(RECEIPT.PROJECT_TX, "commit_project_state",
+                          side_effect=edit_framework_before_commit) as commit_hook:
+            with self.assertRaises(RECEIPT.PROJECT_TX.ReadSetConflictError) as rejected:
+                RECEIPT.promote_candidate(self.root, self.candidate, write=True)
+        commit_hook.assert_called_once()
+        self.assertIn("模型论文框架.md", str(rejected.exception))
+        self.assertEqual(self.state_path.read_bytes(), before_state)
+        self.assertFalse(self.workbook.exists())
+        self.assertEqual(framework_path.read_bytes(), changed_framework)
+        self.assertEqual(
+            {path: value for path, value in receipt_tree(self.root).items() if path != "模型论文框架.md"},
+            {path: value for path, value in before_tree.items() if path != "模型论文框架.md"})
+
+    def test_sib_without_pqs_is_rechecked_before_repeat_receipt_returns(self):
+        framework_path = self.primary_without_pqs()
+        self.assertEqual(RECEIPT.promote_candidate(self.root, self.candidate, write=True), [])
+        self.assertEqual(self.state()["subproblems"]["Q1"]["status"], "solved")
+        self.assertEqual(self.workbook.read_bytes(), self.candidate.read_bytes())
+        before_state, before_tree = self.state_path.read_bytes(), receipt_tree(self.root)
+        commit = RECEIPT.PROJECT_TX.commit_project_state
+        with patch.object(RECEIPT.PROJECT_TX, "commit_project_state", wraps=commit) as unchanged_commit:
+            self.assertEqual(RECEIPT.promote_candidate(self.root, self.candidate, write=True), [])
+        unchanged_commit.assert_not_called()
+        self.assertEqual(receipt_tree(self.root), before_tree)
+        changed_framework = framework_path.read_bytes() + b"\n"
+        validate = RECEIPT._validate_one
+
+        def edit_framework_after_validation(*args, **kwargs):
+            issues = validate(*args, **kwargs)
+            self.assertEqual(issues, [])
+            framework_path.write_bytes(changed_framework)
+            return issues
+
+        with patch.object(RECEIPT, "_validate_one", side_effect=edit_framework_after_validation) as checked, \
+                patch.object(RECEIPT.PROJECT_TX, "commit_project_state", wraps=commit) as repeated_commit:
+            with self.assertRaises(RECEIPT.PROJECT_TX.ReadSetConflictError) as rejected:
+                RECEIPT.promote_candidate(self.root, self.candidate, write=True)
+        checked.assert_called_once()
+        repeated_commit.assert_not_called()
+        self.assertIn("模型论文框架.md", str(rejected.exception))
+        self.assertEqual(self.state_path.read_bytes(), before_state)
+        self.assertEqual(self.workbook.read_bytes(), self.candidate.read_bytes())
+        self.assertEqual(framework_path.read_bytes(), changed_framework)
+        self.assertEqual(
+            {path: value for path, value in receipt_tree(self.root).items() if path != "模型论文框架.md"},
+            {path: value for path, value in before_tree.items() if path != "模型论文框架.md"})
 
     def configure_primary_scale(self, plan, table, columns, records):
         count_expr = (

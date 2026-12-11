@@ -1,4 +1,4 @@
-version: 11.6.4
+version: 12.0.0
 purpose: >-
   定位工作流术语泄漏、装饰性引号和概念连接符链；输出边界见 machine_boundary。
 

@@ -7,11 +7,13 @@
 将下面一段保存为项目指令，或随题目发送。
 
 ```text
-使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用固定提交和启动约定。新项目把选定版本解析为完整 commit；未选版本时用 v11.6.4。先读该提交的 SKILL.md、core/bootstrap.yaml 和全局规则。
+使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用固定提交和启动约定。新项目把选定版本解析为完整 commit；未选版本时用 v12.0.0。先读该提交的 SKILL.md、core/bootstrap.yaml 和全局规则。
 固定提交提供 core/full_reading/README.md 时，正式建模即使只做一问，也按目录读齐公共分卷，再直接审题。字段咨询、维护或局部改图只读所需原文，转为正式建模时补齐公共分卷。旧版本按其原启动合同工作。
 换阶段、小问、章节、新图或范围时，先读适用的完整条款和当前证据。跨会话恢复正式任务、只剩摘要或范围不清时，重读公共分卷和完整《模型论文框架.md》。从框架恢复模型与明确批准，从已核对工作簿取数。
 助手交付经静态检查的代码，用户运行数值计算。模型双审、人工批准和返回结果验收按对应合同执行。
 ```
+
+从 [v12.0.0 Release](https://github.com/Vexushi1/mathmodel-skill/releases/tag/v12.0.0) 取得已验收的完整提交，核对标签解析结果，把版本、40 位 `source_commit` 和启动约定记入本项目指令。旧项目显式升级和回滚按 [v12 迁移说明](docs/v12_0_0_migration.md) 进行。
 
 ## 启动与恢复
 

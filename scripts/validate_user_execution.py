@@ -1046,6 +1046,17 @@ def _validate_captured_receipt(
     require_ordinary_method_coverage: bool, candidate_rejections: list[str] | None,
 ) -> list[str]:
     entry = {} if stage == "preprocessing" else (state.get("subproblems") or {}).get(key, {})
+    previous_status = entry.get("status") if isinstance(entry, Mapping) else None
+    previous_hashes = entry.get("validated_artifact_hashes") if isinstance(entry, Mapping) else None
+    previous_workbook_hash = (
+        previous_hashes.get("solution_workbook" if stage == "primary" else "result_analysis_workbook")
+        if isinstance(previous_hashes, Mapping) else None
+    )
+    same_accepted_workbook = (
+        bool(previous_workbook_hash) and previous_workbook_hash == workbook_hash
+        and entry.get(f"{stage}_execution_status") == "accepted"
+        and entry.get("result_quality_status" if stage == "primary" else "result_analysis_status") == "passed"
+    )
     conformance = {"enabled": False, "observed_sources": {"project": {}, "skill": {}}}
     if stage != "preprocessing":
         conformance = CONFORMANCE.inspect_gate(root, state, key, stage, boundary="receipt", receipt=config)
@@ -1248,7 +1259,11 @@ def _validate_captured_receipt(
                 entry["validated_data_hash"] = validated_hashes["data"]
                 entry["artifact_hashes"]["data"] = validated_hashes["data"]
                 _close_verified_layers(entry, {"data", "primary_code", "solution_workbook"})
-                entry["status"] = "solved"
+                entry["status"] = (
+                    previous_status if same_accepted_workbook and previous_status in {
+                        "analyzed", "validated", "written", "completed"
+                    } else "solved"
+                )
                 if modern:
                     selection = entry["solver_execution"][stage]
                     selection["validated_bundle_sha256"] = config["code_bundle_sha256"]
@@ -1318,7 +1333,11 @@ def _validate_captured_receipt(
                 validated_hashes["analysis_code"] = str(entry.get("analysis_code_sha256", "")).lower()
                 validated_hashes["result_analysis_workbook"] = accepted_workbook_hash
                 _close_verified_layers(entry, {"analysis_code", "result_analysis_workbook"})
-                entry["status"] = "analyzed"
+                entry["status"] = (
+                    previous_status if same_accepted_workbook and previous_status in {
+                        "validated", "written", "completed"
+                    } else "analyzed"
+                )
                 if comparison["enabled"]:
                     closure = COMPARISON.action_fragment_closure(state, entry)
                     STATE_TRANSITIONS.mark_claim_fragments_stale(state, key, closure["fragment_ids"])
