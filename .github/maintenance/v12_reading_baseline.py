@@ -185,6 +185,17 @@ def check_candidate(root, startup, measurements):
     startup["largest_volume_bytes"] = largest
     if startup["body_bytes"] > 120_000 or startup["volumes"] > 10 or largest > 12_288:
         raise ValueError(f"Public corpus exceeds its budget: {startup}")
+    whole_limits = {
+        "modules/05_writing/paper_writing_protocol.md": 25_000,
+        "modules/02_model_design.md": 20_000,
+        "modules/04_figure_evidence.md": 8_000,
+    }
+    startup["whole_files"] = {}
+    for path, ceiling in whole_limits.items():
+        actual = (root / path).stat().st_size
+        startup["whole_files"][path] = {"bytes": actual, "limit": ceiling}
+        if actual > ceiling:
+            raise ValueError(f"{path} exceeds its {ceiling}-byte whole-file budget: {actual}")
     for label, baseline in (("new_field", 64_090), ("style_current", 48_179)):
         if measurements[label]["stages"]["read_now"] >= baseline:
             raise ValueError(f"{label} initial read did not fall below its {baseline}-byte baseline")
