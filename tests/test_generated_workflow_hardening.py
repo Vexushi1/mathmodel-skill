@@ -97,6 +97,27 @@ class TestGeneratedWorkflowHardening(unittest.TestCase):
                 self.assertLess(install, generate)
                 self.assertNotIn("unittest discover", "\n".join(commands))
 
+    def test_embedded_workbook_schema_is_refreshed_without_hiding_io_source_edits(self):
+        path = "templates/code/hsk_pipeline/result_io.py"
+        events = self.workflow.get("on", self.workflow.get(True))
+        self.assertNotIn(path, events["push"]["paths-ignore"])
+        refresh = next(step["run"] for step in self.jobs["refresh-feature-branch"]["steps"]
+                       if step.get("name") == "Commit generated metadata and validate final head")
+        for operation in ("git status --porcelain", "git add "):
+            self.assertIn(path, next(line for line in refresh.splitlines() if operation in line))
+        jobs = yaml.safe_load(self.ci_text)["jobs"]
+        steps = jobs["generated-files"]["steps"]
+        upload = next(step for step in steps if step.get("name") == "Upload regenerated metadata")
+        self.assertIn(path, upload["with"]["path"].splitlines())
+        checks = next(step["run"] for step in steps if step.get("name") == "Reject stale generated files")
+        tracked, untracked = checks.split("git ls-files --others --exclude-standard --")
+        self.assertIn(path, tracked)
+        self.assertIn(path, untracked)
+        targeted = next(step["run"] for step in jobs["python-targeted"]["steps"]
+                        if step.get("name") == "Run affected development tests")
+        for module in ("test_workbook_schema_projection", "test_audit_a7_entry_consistency"):
+            self.assertIn(module, targeted)
+
     def test_feature_branch_writer_is_explicit_and_not_main(self):
         job = self.jobs["refresh-feature-branch"]
         self.assertEqual(job["permissions"]["contents"], "write")

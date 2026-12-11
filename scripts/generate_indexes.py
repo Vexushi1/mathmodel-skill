@@ -8,6 +8,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from pprint import pformat
 
 import yaml
 
@@ -19,6 +20,10 @@ MANIFEST = ROOT / "MANIFEST.sha256"
 STAGE_GUIDE_RELATIVE = Path("core") / "stage_reading_guide.md"
 STAGE_GUIDE = ROOT / STAGE_GUIDE_RELATIVE
 FULL_READING = Path("core/full_reading")
+WORKBOOK_SCHEMA_RELATIVE = Path("core/workbook_schema.yaml")
+RESULT_IO_RELATIVE = Path("templates/code/hsk_pipeline/result_io.py")
+WORKBOOK_SCHEMA_BEGIN = "# BEGIN GENERATED WORKBOOK SCHEMA"
+WORKBOOK_SCHEMA_END = "# END GENERATED WORKBOOK SCHEMA"
 EXCLUDED_DIRS = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".venv", "venv"}
 EXCLUDED_FILE_SUFFIXES = {".log"}
 ACTIVE_ARCHIVE_POINTERS = {Path("legacy/README.md")}
@@ -461,6 +466,127 @@ def existing_full_reading_outputs() -> set[Path]:
     return outputs
 
 
+def workbook_schema_projection(schema: object) -> dict:
+    """Select the fields used by the copied workbook validator."""
+    def mapping(value: object, location: str) -> dict:
+        if not isinstance(value, dict) or any(not isinstance(key, str) for key in value):
+            raise ValueError(f"{location} must be a string-keyed mapping")
+        return value
+
+    def strings(value: object, location: str) -> list[str]:
+        if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+            raise ValueError(f"{location} must be a list of non-empty strings")
+        return list(value)
+
+    def section(parent: dict, key: str, location: str) -> dict:
+        return mapping(parent.get(key), f"{location}.{key}")
+
+    def sheets(parent: dict, key: str, location: str) -> dict:
+        result = {}
+        for name, value in section(parent, key, location).items():
+            entry_location = f"{location}.{key}.{name}"
+            entry = mapping(value, entry_location)
+            result[name] = {
+                "required_columns": strings(entry.get("required_columns"), f"{entry_location}.required_columns"),
+            }
+            if "optional_columns" in entry:
+                result[name]["optional_columns"] = strings(entry["optional_columns"], f"{entry_location}.optional_columns")
+        return result
+
+    def profiles(parent: dict, key: str) -> dict:
+        result = {}
+        for name, value in section(parent, key, "solution_workbook").items():
+            location = f"solution_workbook.{key}.{name}"
+            entry = mapping(value, location)
+            if "required_any" in entry:
+                result[name] = {"required_any": strings(entry["required_any"], f"{location}.required_any")}
+        return result
+
+    def methods(parent: dict, key: str) -> dict:
+        result = section(parent, key, "result_analysis_workbook")
+        if any(not isinstance(value, str) or not value.strip() for value in result.values()):
+            raise ValueError(f"result_analysis_workbook.{key} must map methods to sheet names")
+        return dict(result)
+
+    source = mapping(schema, WORKBOOK_SCHEMA_RELATIVE.as_posix())
+    global_rules = section(source, "global_rules", "workbook")
+    empty_allowed = global_rules.get("empty_worksheet_allowed")
+    if not isinstance(empty_allowed, bool):
+        raise ValueError("global_rules.empty_worksheet_allowed must be a boolean")
+    capability = section(source, "capability_contract", "workbook")
+    required_sheets = section(capability, "required_sheets", "capability_contract")
+    solution = section(source, "solution_workbook", "workbook")
+    analysis = section(source, "result_analysis_workbook", "workbook")
+    ordinary = section(analysis, "ordinary_experiment_protocol", "result_analysis_workbook")
+    version = ordinary.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("ordinary_experiment_protocol.version must be a non-empty string")
+    return {
+        "global_rules": {"empty_worksheet_allowed": empty_allowed},
+        "capability_contract": {
+            "allowed": strings(capability.get("allowed"), "capability_contract.allowed"),
+            "required_sheets": {
+                name: strings(value, f"capability_contract.required_sheets.{name}")
+                for name, value in required_sheets.items()
+            },
+        },
+        "solution_workbook": {
+            "common_required_sheets": sheets(solution, "common_required_sheets", "solution_workbook"),
+            "common_recommended_sheets": sheets(solution, "common_recommended_sheets", "solution_workbook"),
+            "objective_profiles": profiles(solution, "objective_profiles"),
+            "structure_profiles": profiles(solution, "structure_profiles"),
+        },
+        "result_analysis_workbook": {
+            "common_required_sheets": sheets(analysis, "common_required_sheets", "result_analysis_workbook"),
+            "required_any_sheets": strings(analysis.get("required_any_sheets"), "result_analysis_workbook.required_any_sheets"),
+            "ordinary_experiment_protocol": {
+                "version": version,
+                "observation_statuses": strings(ordinary.get("observation_statuses"), "ordinary_experiment_protocol.observation_statuses"),
+                "dispositions": strings(ordinary.get("dispositions"), "ordinary_experiment_protocol.dispositions"),
+            },
+            "ordinary_method_sheets": methods(analysis, "ordinary_method_sheets"),
+            "comparison_method_sheets": methods(analysis, "comparison_method_sheets"),
+            "sheet_schemas": sheets(analysis, "sheet_schemas", "result_analysis_workbook"),
+        },
+    }
+
+
+def workbook_schema_payloads() -> dict[Path, str]:
+    """Replace only the owned region; validate all inputs before any file is written."""
+    source = ROOT / WORKBOOK_SCHEMA_RELATIVE
+    target = ROOT / RESULT_IO_RELATIVE
+    bootstrap = yaml.safe_load(BOOTSTRAP.read_text(encoding="utf-8-sig"))
+    if not isinstance(bootstrap, dict):
+        raise ValueError("bootstrap must be a mapping")
+    authorities = bootstrap.get("authoritative_sources", {})
+    if not isinstance(authorities, dict):
+        raise ValueError("bootstrap.authoritative_sources must be a mapping")
+    declared = authorities.get("workbook")
+    registered = "workbook" in authorities
+    if not registered and not source.exists() and not target.exists():
+        return {}
+    if registered and declared != WORKBOOK_SCHEMA_RELATIVE.as_posix():
+        raise ValueError("bootstrap workbook authority must match the schema source")
+    for path in (source, target):
+        if not path.is_file():
+            raise FileNotFoundError(f"workbook projection source missing: {path.relative_to(ROOT)}")
+    original = target.read_bytes().decode("utf-8")
+    lines = original.splitlines(keepends=True)
+    begin = [index for index, line in enumerate(lines) if line.rstrip("\r\n") == WORKBOOK_SCHEMA_BEGIN]
+    end = [index for index, line in enumerate(lines) if line.rstrip("\r\n") == WORKBOOK_SCHEMA_END]
+    if len(begin) != 1 or len(end) != 1 or begin[0] >= end[0]:
+        raise ValueError("result_io.py requires one ordered workbook schema marker pair")
+    projection = workbook_schema_projection(yaml.safe_load(source.read_text(encoding="utf-8-sig")))
+    body = (
+        "# Generated from core/workbook_schema.yaml by scripts/generate_indexes.py.\n"
+        "_FALLBACK_SCHEMA: dict[str, Any] = "
+        + pformat(projection, width=100, sort_dicts=False, compact=False)
+        + "\n"
+    )
+    payload = "".join(lines[:begin[0] + 1]) + body + "".join(lines[end[0]:])
+    return {target: payload}
+
+
 def generated_payloads() -> dict[Path, str]:
     version = current_skill_version()
     # Path-based callers may import this generator without scripts/ on sys.path.
@@ -472,6 +598,7 @@ def generated_payloads() -> dict[Path, str]:
         sys.path.pop(0)
     existing = existing_full_reading_outputs()
     full_reading = full_reading_payloads(ROOT)
+    workbook_payloads = workbook_schema_payloads()
     guide_sources = (
         ROOT / "core" / "workflow_router.yaml",
         ROOT / "core" / "writing_runtime_contract.yaml",
@@ -525,6 +652,7 @@ def generated_payloads() -> dict[Path, str]:
         TEMPLATE_INDEX.relative_to(ROOT): template_payload,
         **case_payloads,
         **{path.relative_to(ROOT): body for path, body in full_reading.items()},
+        **{path.relative_to(ROOT): body for path, body in workbook_payloads.items()},
     }
     if guide_payload is not None:
         overrides[STAGE_GUIDE_RELATIVE] = guide_payload
@@ -533,6 +661,7 @@ def generated_payloads() -> dict[Path, str]:
         TEMPLATE_INDEX: template_payload,
         **{ROOT / path: payload for path, payload in case_payloads.items()},
         **full_reading,
+        **workbook_payloads,
     }
     if guide_payload is not None:
         payloads[ROOT / STAGE_GUIDE_RELATIVE] = guide_payload
@@ -555,7 +684,7 @@ def main() -> int:
     if args.check:
         differences = [path.relative_to(ROOT).as_posix() for path in retired]
         for path, expected in payloads.items():
-            if path.is_relative_to(ROOT / FULL_READING):
+            if path.is_relative_to(ROOT / FULL_READING) or path == ROOT / RESULT_IO_RELATIVE:
                 matches = path.is_file() and path.read_bytes() == expected.encode("utf-8")
             else:
                 matches = path.is_file() and path.read_text(encoding="utf-8") == expected

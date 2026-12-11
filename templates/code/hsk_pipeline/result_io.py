@@ -23,8 +23,8 @@ PROBLEM_PATTERN = re.compile(r"问题[一二三四五六七八九十百]+")
 QUESTION_DIR_PATTERN = re.compile(r"问题[一二三四五六七八九十百]+求解")
 VALID_WORKBOOK_KINDS = {"solution", "result_analysis"}
 
-# Minimal validation projection of core/workbook_schema.yaml for copied support packages.
-# tests/test_audit_a7_entry_consistency.py compares the consumed fields with that Authority.
+# BEGIN GENERATED WORKBOOK SCHEMA
+# Generated from core/workbook_schema.yaml by scripts/generate_indexes.py.
 _FALLBACK_SCHEMA: dict[str, Any] = {
     "global_rules": {"empty_worksheet_allowed": False},
     "capability_contract": {
@@ -155,6 +155,7 @@ _FALLBACK_SCHEMA: dict[str, Any] = {
         },
     },
 }
+# END GENERATED WORKBOOK SCHEMA
 
 
 def find_project_root(start: Path) -> Path:
