@@ -58,25 +58,26 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertNotIn("不得另建结果深化分析 Python 脚本", text)
         self.assertNotIn("覆盖更新同一个 `问题X求解.py`", text)
 
-    def test_output_contract_keeps_conditional_three_five_default_files(self) -> None:
+    def test_output_contract_keeps_selected_backend_and_conditional_analysis(self) -> None:
         contract = yaml.safe_load(read("core/output_contract.yaml"))
         per_question = contract["per_question"]
         self.assertEqual(
-            per_question["base_default_files"],
-            [
-                "问题{中文序号}求解.py",
-                "问题{中文序号}求解结果.xlsx",
-                "q{阿拉伯序号}_plot.m",
-            ],
+            per_question["solver_scripts"],
+            {
+                "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+                "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+            },
         )
         self.assertEqual(
-            per_question["analysis_required_additional_files"],
-            [
-                "问题{中文序号}结果深化分析.py",
-                "问题{中文序号}结果深化分析.xlsx",
-            ],
+            per_question["conditional_workbooks"]["result_analysis"],
+            {"path": "问题{中文序号}结果深化分析.xlsx", "when": "result_analysis_status == passed"},
         )
-        self.assertEqual(len(set(per_question["base_default_files"] + per_question["analysis_required_additional_files"])), 5)
+        self.assertEqual(per_question["plot_scripts"], {
+            "python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m",
+        })
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, per_question)
         self.assertTrue(per_question["no_auxiliary_files_by_default"])
         self.assertNotIn("single_python_update_policy", per_question)
         self.assertEqual(
@@ -94,8 +95,8 @@ class RepositoryHygieneTests(unittest.TestCase):
         base = read("scripts/lint_skill_checks.py")
         adapter = read("scripts/lint_skill.py")
         for token in (
-            "base_default_files",
-            "analysis_required_additional_files",
+            "solver_scripts",
+            "stage_policy",
             "results base scope must not unconditionally require result-analysis code",
             "results scope must retain auditable result-analysis gate/report state",
             "formal delivery must accept only passed or reasoned not_required result-analysis status",
@@ -152,12 +153,10 @@ class RepositoryHygieneTests(unittest.TestCase):
         execution = yaml.safe_load(read("core/user_execution_contract.yaml"))
         delivery = execution["code_delivery"]
         self.assertEqual(
-            delivery["stage_scripts"],
-            {
-                "primary": "问题X求解/问题X求解.py",
-                "analysis": "问题X求解/问题X结果深化分析.py",
-            },
+            delivery["stage_scripts_authority"],
+            "core/output_contract.yaml#per_question.solver_scripts",
         )
+        self.assertNotIn("stage_scripts", delivery)
         self.assertEqual(
             delivery["stage_activation"]["analysis"],
             "accepted_primary_workbook and analysis_necessity_gate == required",

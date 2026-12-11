@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
 from pathlib import Path
 import sys
 import tempfile
@@ -56,7 +57,7 @@ class ProjectPlotBackendTests(unittest.TestCase):
 
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
         projection = output["project_sync"]["plotting_backend_contract"]
-        self.assertEqual(projection["stage_role_projection"], "scripts/sync_project.py#stage_requirements")
+        self.assertEqual(projection["stage_role_projection"], "scripts/plot_backend.py#project_figure_roles")
         self.assertEqual(projection["active_script_resolution"], "scripts/plot_backend.py#resolve_question_script")
         for solver in ("python", "matlab"):
             for plot in ("python", "matlab"):
@@ -69,18 +70,18 @@ class ProjectPlotBackendTests(unittest.TestCase):
                     }
                     expected = "preprocessing_python_plot_script" if plot == "python" else "preprocessing_matlab_script"
                     excluded = "preprocessing_matlab_script" if plot == "python" else "preprocessing_python_plot_script"
-                    for scope in ("figures", "docx", "latex", "submission"):
-                        roles = stage_requirements(scope, output, state)
-                        self.assertIn(expected, roles, (scope, solver, plot))
-                        self.assertNotIn(excluded, roles, (scope, solver, plot))
-                        if scope == "figures":
-                            self.assertIn("plot_scripts" if plot == "python" else "matlab_scripts", roles)
-                            self.assertNotIn("matlab_scripts" if plot == "python" else "plot_scripts", roles)
-                    state["preprocessing"]["decision"] = "not_needed"
-                    for scope in ("figures", "docx", "latex", "submission"):
-                        roles = stage_requirements(scope, output, state)
-                        self.assertNotIn("preprocessing_matlab_script", roles)
-                        self.assertNotIn("preprocessing_python_plot_script", roles)
+                    for decision in ("not_needed", "question_local", "project_level"):
+                        state["preprocessing"]["decision"] = decision
+                        for scope in ("figures", "docx", "latex", "submission"):
+                            roles = stage_requirements(scope, output, state)
+                            context = (scope, solver, plot, decision)
+                            self.assertEqual(expected in roles, decision == "project_level", context)
+                            self.assertNotIn(excluded, roles, context)
+                            self.assertNotIn("figure_scripts", roles, context)
+                            self.assertNotIn("preprocessing_plot_script", roles, context)
+                            if scope == "figures":
+                                self.assertIn("plot_scripts" if plot == "python" else "matlab_scripts", roles)
+                                self.assertNotIn("matlab_scripts" if plot == "python" else "plot_scripts", roles)
 
         undeclared = {
             "preprocessing": {"decision": "project_level"},
@@ -91,7 +92,72 @@ class ProjectPlotBackendTests(unittest.TestCase):
         unselected = {"preprocessing": {"decision": "project_level"}, "subproblems": {"Q1": {}}}
         roles = stage_requirements("figures", output, unselected)
         self.assertFalse(set(roles) & {"matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
-                                      "preprocessing_python_plot_script"})
+                                      "preprocessing_python_plot_script", "figure_scripts", "preprocessing_plot_script"})
+
+    def test_missing_current_figure_mapping_never_uses_legacy_stage_aliases(self):
+        from sync_project import stage_requirements
+
+        output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+        for backend in ("python", "matlab"):
+            state = {"plotting": {"backend": backend, "selection_reason": "whole-project Figure plan"},
+                     "preprocessing": {"decision": "project_level"}, "subproblems": {"Q1": {}}}
+            for shape in ("missing", "null", "empty", "missing_backend"):
+                broken = deepcopy(output)
+                policy = broken["project_sync"]["plotting_backend_contract"]
+                policy["legacy_stage_names"] = ["matlab_scripts", "preprocessing_matlab_script"]
+                policy["python_stage_names"] = ["plot_scripts", "preprocessing_python_plot_script"]
+                if shape == "missing":
+                    policy.pop("stage_roles")
+                elif shape == "null":
+                    policy["stage_roles"] = None
+                elif shape == "empty":
+                    policy["stage_roles"] = {}
+                else:
+                    policy["stage_roles"]["figure_scripts"].pop(backend)
+                with self.subTest(backend=backend, shape=shape), self.assertRaisesRegex(PlotBackendError, "stage_roles"):
+                    stage_requirements("figures", broken, state)
+
+    def test_current_plot_paths_follow_authority_and_never_use_legacy_defaults(self):
+        output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority = root / "authority"
+            (authority / "core").mkdir(parents=True)
+            (root / "问题一求解").mkdir()
+            for backend, field, suffix in (("python", "plot_script", ".py"), ("matlab", "matlab_script", ".m")):
+                relative = "问题一求解/q1_plot" + suffix
+                (root / relative).write_text("current source\n", encoding="utf-8")
+                state = {"plotting": {"backend": backend, "selection_reason": "whole-project Figure plan"},
+                         "subproblems": {"Q1": {field: relative}}}
+                selected = deepcopy(output)
+                selected["per_question"]["question_directory"] = "模型问题{中文序号}/"
+                selected["per_question"]["plot_scripts"][backend] = "figure_{阿拉伯序号}" + suffix
+                (authority / "core/output_contract.yaml").write_text(
+                    yaml.safe_dump(selected, allow_unicode=True), encoding="utf-8")
+                with mock.patch("plot_backend.ROOT", authority):
+                    planned = deepcopy(state)
+                    planned["subproblems"]["Q1"] = {}
+                    ref = resolve_question_script(root, planned, "Q1", "问题一", 1)
+                    self.assertEqual(ref.relative, "模型问题一/figure_1" + suffix)
+                    self.assertEqual(ref.path, (root / ref.relative).resolve())
+                    self.assertEqual(ref.hash_field, field)
+                for shape in ("missing", "null", "empty", "missing_backend"):
+                    broken = deepcopy(output)
+                    question = broken["per_question"]
+                    question["matlab_script"] = "q{阿拉伯序号}_plot.m"
+                    if shape == "missing":
+                        question.pop("plot_scripts")
+                    elif shape == "null":
+                        question["plot_scripts"] = None
+                    elif shape == "empty":
+                        question["plot_scripts"] = {}
+                    else:
+                        question["plot_scripts"].pop(backend)
+                    (authority / "core/output_contract.yaml").write_text(
+                        yaml.safe_dump(broken, allow_unicode=True), encoding="utf-8")
+                    with self.subTest(backend=backend, shape=shape), mock.patch("plot_backend.ROOT", authority):
+                        with self.assertRaisesRegex(PlotBackendError, "per_question.*plot_scripts"):
+                            resolve_question_script(root, state, "Q1", "问题一", 1)
 
     def test_plot_backend_not_inferred_from_solver(self):
         state = {"execution": {"solver_backend": "matlab"},
@@ -195,6 +261,14 @@ class ProjectPlotBackendTests(unittest.TestCase):
             self.assertEqual(issues, [])
             self.assertIn(relative, required)
             self.assertIn(script.resolve(), observed)
+
+            output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+            output["per_question"].pop("plot_scripts")
+            authority = root / "output_contract.yaml"
+            authority.write_text(yaml.safe_dump(output, allow_unicode=True), encoding="utf-8")
+            with mock.patch("submission_requirements.OUTPUT_CONTRACT", authority):
+                _, issues = reproducibility_requirements(root, state)
+            self.assertTrue(any("per_question.plot_scripts" in issue for issue in issues), issues)
 
             script.write_text(source + "# Changed Figure source\n", encoding="utf-8", newline="\n")
             _, issues = reproducibility_requirements(root, state)

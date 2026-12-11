@@ -186,7 +186,8 @@ def differences(a: Any, b: Any, prefix: str = "", *, strict: bool = False) -> li
 def compare_current(before, after, reference_root, source_root):
     """Compare live behavior at two measured endpoints without consulting migration history."""
     from g1a_current_behavior import (
-        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, current_stage_output_identity,
+        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, current_figure_terminal_outputs,
+        current_stage_output_identity,
         planner_authority_paths, state_schema_equivalent, yaml_identity,
     )
 
@@ -224,6 +225,8 @@ def compare_current(before, after, reference_root, source_root):
     for old, new in zip(before["cases"], after["cases"]):
         left, old_paths = current_case(old, reference, coverage_cache)
         right, new_paths = current_case(new, candidate, coverage_cache)
+        if "terminal_outputs" in left:
+            left["terminal_outputs"] = current_figure_terminal_outputs(left["terminal_outputs"])
         old_paths = planner_authority_paths(old_paths, new_paths, reference, candidate)
         if new["id"] in {"two_carrier_legacy_protected", "natural_language_two_actions_probe"}:
             left["paper_template"] = expected_cumcm_draft(candidate)

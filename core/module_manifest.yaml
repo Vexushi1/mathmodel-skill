@@ -84,6 +84,7 @@ artifact_catalog:
   preprocessing_code: 仅decision=project_level时生成的数据预处理/数据预处理.py；共享原始数据唯一公共处理入口
   preprocessing_workbook: 仅project_level生成的数据预处理/数据预处理结果.xlsx；依赖小问的统一数据入口，含论文方法验证与绘图底层证据
   preprocessing_quality_report: project_level预处理质量门与验收结论；聊天或标准输出返回
+  preprocessing_plot_script: project_level按output_contract.global_preprocessing.plot_scripts选择的预处理绘图入口
   preprocessing_matlab_script: project_level在figure_evidence生成的数据预处理/data_process.m；只读工作簿绘制处理前后与验证证据
   preprocessing_figures: 项目选定data_process.py或data_process.m生成并经人工确认的预处理证据图；默认不自动导出
   awaiting_user_preprocessing: project_level预处理代码交付后，等待用户本地运行
@@ -104,8 +105,9 @@ artifact_catalog:
   result_analysis_report: required分支为真实深化报告及target claim的support/modify/reject处置；not_required分支为State中的非空result_analysis_requirement_reason
   validated_results: 各作用域小问均有accepted主结果，并有accepted且passed的深化结果或附非空理由的not_required；后者不支持新增鲁棒性/稳定性主张
   evidence_map: 结论到公式、代码、表和图的证据映射
-  matlab_scripts: MATLAB绘图脚本集合；每问qX_plot.m，project_level另含data_process.m
-  plot_scripts: 项目唯一绘图后端的qN_plot.py或qN_plot.m集合；与数值求解后端独立
+  figure_scripts: 按项目绘图后端选择的小问绘图脚本集合；角色映射见output_contract.project_sync.plotting_backend_contract
+  matlab_scripts: MATLAB小问绘图脚本集合，每问qN_plot.m
+  plot_scripts: Python小问绘图脚本集合，每问qN_plot.py
   preprocessing_python_plot_script: project_level且绘图后端为python时由Figure Evidence阶段生成data_process.py，只读accepted预处理工作簿
   result_figures: 按 modules/04_figure_evidence.md 从已验收工作簿取数、检查渲染并登记入文位置的结果图。正式图名写在 DOCX 或 LaTeX 图题中
   refined_mechanism_figures: 精修后的S/A级机理图
@@ -171,13 +173,10 @@ modules:
         when: preprocessing_decision == project_level
       result_analysis_workbook:
         when: result_analysis_status == passed
-    outputs: [preprocessing_matlab_script, preprocessing_figures, matlab_scripts, result_figures, refined_mechanism_figures, mechanism_diagram_spec, editable_mechanism_source, mechanism_preview, mechanism_exports, figure_contracts, approved_figures, evidence_map, model_paper_framework]  # legacy MATLAB projection
+    outputs: [preprocessing_plot_script, preprocessing_figures, figure_scripts, result_figures, refined_mechanism_figures, mechanism_diagram_spec, editable_mechanism_source, mechanism_preview, mechanism_exports, figure_contracts, approved_figures, evidence_map, model_paper_framework]
     output_profiles:
       mechanism: [mechanism_diagram_spec, editable_mechanism_source, mechanism_preview, mechanism_exports, figure_contracts, approved_figures, model_paper_framework]
-    selected_backend_outputs:
-      python: [preprocessing_python_plot_script, plot_scripts]
-      matlab: [preprocessing_matlab_script, matlab_scripts]
-    selected_backend_rule: single_project_level_choice_no_per_question_mixing
+    selected_backend_authority: core/output_contract.yaml#project_sync.plotting_backend_contract
   writing_docx:
     path: modules/05_writing/docx.md
     inputs: [model_paper_framework, proposition_plan, locked_model_spec, validated_results, figure_contracts]

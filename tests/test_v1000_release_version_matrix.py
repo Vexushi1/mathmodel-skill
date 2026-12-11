@@ -93,7 +93,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 self.assertEqual(load(relative)["skill_compatibility"], compatibility)
 
-    def test_active_solver_mapping_is_bilingual_and_python_lists_are_legacy_projections(self):
+    def test_active_solver_mapping_is_bilingual_without_legacy_projections(self):
         output = load("core/output_contract.yaml")["per_question"]
         execution = load("core/user_execution_contract.yaml")["code_delivery"]
         self.assertEqual(output["solver_scripts"], {
@@ -101,10 +101,10 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
         })
         self.assertEqual(execution["stage_scripts_authority"], "core/output_contract.yaml#per_question.solver_scripts")
-        self.assertEqual(output["python_scripts"], output["solver_scripts"]["python"])
-        self.assertEqual(output["base_default_files"][0], output["solver_scripts"]["python"]["primary"])
-        self.assertEqual(output["analysis_required_additional_files"][0],
-                         output["solver_scripts"]["python"]["result_analysis"])
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, output)
+        self.assertNotIn("stage_scripts", execution)
 
     def test_readme_routes_current_work_and_preserves_historical_sources(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

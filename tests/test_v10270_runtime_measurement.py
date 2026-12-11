@@ -395,21 +395,57 @@ class CurrentG1ATests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "version change requires the registered path replacement"):
                 self.compare(unchanged_paths)
 
+    def test_figure_role_retirement_preserves_terminal_membership_and_order(self):
+        legacy = ["preprocessing_matlab_script", "preprocessing_figures", "matlab_scripts",
+                  "figure_contracts", "approved_figures", "model_paper_framework"]
+        current = ["preprocessing_plot_script", "preprocessing_figures", "figure_scripts",
+                   "figure_contracts", "approved_figures", "model_paper_framework"]
+        self.before["cases"][0]["behavior"]["terminal_outputs"] = legacy
+        after = self.capture_fixture(self.current, [[1, 2]], [[1, 1], [3, 4]])
+        after["cases"][0]["behavior"]["terminal_outputs"] = current
+        self.assertEqual(self.compare(after)["status"], "pass")
+        for change, roles in (
+            ("retired roles retained", legacy),
+            ("retired role mixed back", [*current[:2], "matlab_scripts", *current[3:]]),
+            ("public role renamed", [*current[:4], "unapproved_figures", current[5]]),
+            ("member omitted", current[:-1]),
+            ("member added", [*current, "unexpected_role"]),
+            ("member duplicated", [*current, "approved_figures"]),
+            ("order changed", list(reversed(current))),
+        ):
+            with self.subTest(change=change):
+                changed = deepcopy(after)
+                changed["cases"][0]["behavior"]["terminal_outputs"] = roles
+                result = self.compare(changed)
+                self.assertEqual(result["status"], "blocked")
+                self.assertTrue(all(row["path"].startswith("terminal_outputs")
+                                    for row in result["cases"][0]["behavior_deltas"]))
+
     def test_stage_output_retirement_preserves_every_other_declared_field(self):
         path = "core/output_contract.yaml"
-        original = (
-            "per_question:\n  directory: 问题{中文序号}求解/\n"
-            "  solution_workbook: 问题{中文序号}求解结果.xlsx\n"
+        current = (
+            "per_question:\n  question_directory: 问题{中文序号}求解/\n"
+            "  solver_scripts:\n    python: {primary: solve.py, result_analysis: analysis.py}\n"
+            "    matlab: {primary: solve.m, result_analysis: analysis.m}\n"
+            "  mandatory_workbooks: {solution: 求解结果.xlsx}\n"
+            "  conditional_workbooks:\n    result_analysis: {path: analysis.xlsx, when: passed}\n"
+            "  plot_scripts: {python: plot.py, matlab: plot.m}\n"
+            "  stage_policy: {primary: freeze, result_analysis: required_only, not_required: reason}\n"
+            "  retained_policy: strict\n"
+            "outside: unchanged\n"
+        )
+        retired = (
+            "  python_scripts:\n    primary: solve.py\n    result_analysis: analysis.py\n"
+            "  matlab_script: plot.m\n  base_default_files: [solve.py, 求解结果.xlsx, plot.m]\n"
+            "  analysis_required_additional_files: [analysis.py, analysis.xlsx]\n"
+            "  two_python_stage_policy:\n    primary: freeze\n    result_analysis: required_only\n"
+            "    not_required: reason\n    no_backwrite: true\n    raw_shared_data_read: conditional\n"
             "  legacy_compatibility:\n    result_directory: 结果数据表/问题{中文序号}/\n"
             "    single_evolving_python: root Python\n"
             "    sensitivity_robustness_filename: old analysis.xlsx\n"
             "    v7_13_primary_without_verification_id: read_only\n    mode: read_only\n"
-            "outside: unchanged\n"
         )
-        retired = ("    result_directory:", "    single_evolving_python:",
-                   "    sensitivity_robustness_filename:")
-        current = "".join(line for line in original.splitlines(keepends=True)
-                          if not line.startswith(retired))
+        original = current.replace("per_question:\n", "per_question:\n" + retired, 1)
 
         def capture(root, content):
             (root / path).write_bytes(content.encode("utf-8"))
@@ -431,9 +467,10 @@ class CurrentG1ATests(unittest.TestCase):
             for name, content in (
                 ("retired fields retained", original),
                 ("current output renamed", current.replace("求解结果.xlsx", "其他结果.xlsx")),
-                ("unrelated mode changed", current.replace("mode: read_only", "mode: write")),
-                ("another compatibility field removed", current.replace(
-                    "    v7_13_primary_without_verification_id: read_only\n", "")),
+                ("current analysis policy changed", current.replace("required_only", "always")),
+                ("current solver mapping removed", current.replace(
+                    "    matlab: {primary: solve.m, result_analysis: analysis.m}\n", "")),
+                ("unrelated policy changed", current.replace("retained_policy: strict", "retained_policy: relaxed")),
             ):
                 with self.subTest(change=name):
                     rejected = self.compare(capture(self.current, content))
@@ -442,6 +479,17 @@ class CurrentG1ATests(unittest.TestCase):
             after["cases"][0]["behavior"]["read_now"][-1]["ranges"][0][1] -= 1
             with self.assertRaisesRegex(ValueError, "incomplete YAML"):
                 self.compare(after)
+        for group in ("python_scripts", "two_python_stage_policy", "legacy_compatibility"):
+            with self.subTest(unregistered_group_child=group):
+                extra = "    unregistered_policy: keep\n"
+                reference_with_extra = original.replace(f"  {group}:\n", f"  {group}:\n" + extra, 1)
+                current_with_extra = current.replace(
+                    "per_question:\n", f"per_question:\n  {group}:\n" + extra, 1)
+                self.before = capture(self.reference, reference_with_extra)
+                with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+                    self.assertEqual(self.compare(capture(self.current, current_with_extra))["status"], "pass")
+                    rejected = self.compare(capture(self.current, current))
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
 
     def test_schema_regrouping_keeps_verified_sources_and_behavior_strict(self):
         separate, grouped = _state_schema_pair()

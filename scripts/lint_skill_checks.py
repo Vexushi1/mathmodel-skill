@@ -687,6 +687,70 @@ def check_manifest(errors: list[str]) -> None:
         errors.append("user-execution receipt must declare numerical-verification recheck delegation")
 
 
+def current_output_layout_errors(output: Mapping[str, object]) -> list[str]:
+    """Check current solver, Figure and conditional workbook roles."""
+    errors: list[str] = []
+    per_question = output.get("per_question") or {}
+    solver_scripts = per_question.get("solver_scripts") or {}
+    plot_scripts = per_question.get("plot_scripts") or {}
+    expected_solver_scripts = {
+        "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+        "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+    }
+    if solver_scripts != expected_solver_scripts:
+        errors.append("current solver_scripts must declare the Python and MATLAB primary/analysis filenames")
+    if plot_scripts != {"python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m"}:
+        errors.append("current plot_scripts must declare the Python and MATLAB question Figure filenames")
+    solution = (per_question.get("mandatory_workbooks") or {}).get("solution")
+    analysis = (per_question.get("conditional_workbooks") or {}).get("result_analysis") or {}
+    if analysis.get("when") != "result_analysis_status == passed":
+        errors.append("analysis workbook must remain conditional on passed result analysis")
+    if isinstance(solver_scripts, Mapping) and isinstance(plot_scripts, Mapping):
+        for solver, stages in solver_scripts.items():
+            if not isinstance(stages, Mapping):
+                continue
+            for plotting, filename in plot_scripts.items():
+                names = [stages.get("primary"), solution, stages.get("result_analysis"), analysis.get("path"), filename]
+                if (any(not isinstance(name, str) or not name for name in names)
+                        or len(set(names)) != len(names)):
+                    errors.append(f"{solver}/{plotting} numerical and Figure roles must use distinct filenames")
+    stage_policy = per_question.get("stage_policy") or {}
+    if set(stage_policy) != {"primary", "result_analysis", "not_required", "no_backwrite", "raw_shared_data_read"}:
+        errors.append("stage_policy must retain primary, conditional analysis and data-source rules")
+    retired = {"python_scripts", "matlab_script", "base_default_files", "analysis_required_additional_files",
+               "two_python_stage_policy", "legacy_compatibility", "single_python_update_policy"}
+    if retired.intersection(per_question):
+        errors.append("per-question output must use current solver, Figure and stage authorities")
+
+    preprocessing = output.get("global_preprocessing") or {}
+    if preprocessing.get("plot_scripts") != {"python": "data_process.py", "matlab": "data_process.m"}:
+        errors.append("global_preprocessing.plot_scripts must declare both selected Figure filenames")
+    if {"matlab_script", "python_plot_script", "exact_default_files"}.intersection(preprocessing):
+        errors.append("global preprocessing must use selected plot_scripts without a fixed backend file list")
+    if {"python_scripts", "matlab_scripts", "preprocessing_matlab_script"}.intersection(output.get("filenames") or {}):
+        errors.append("filename guidance must delegate to current solver and Figure mappings")
+
+    sync = output.get("project_sync") or {}
+    plotting = sync.get("plotting_backend_contract") or {}
+    if plotting.get("stage_roles") != {
+        "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+        "preprocessing_plot_script": {"python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script"},
+    }:
+        errors.append("Figure stage_roles must map neutral roles to both current backends")
+    if plotting.get("project_level_only_outputs") != ["preprocessing_plot_script", "preprocessing_figures"]:
+        errors.append("preprocessing Figure outputs must remain conditional on project_level")
+    if {"legacy_stage_names", "python_stage_names"}.intersection(plotting):
+        errors.append("Figure roles must use stage_roles without legacy backend projections")
+    figures = (sync.get("stage_requirements") or {}).get("figures") or []
+    if "figure_scripts" not in figures or {"plot_scripts", "matlab_scripts"}.intersection(figures):
+        errors.append("Figure stage requirements must resolve scripts through the selected backend")
+    conditional = (sync.get("conditional_stage_requirements") or {}).get("preprocessing_decision_project_level") or {}
+    for scope in ("figures", "docx", "latex", "submission"):
+        if conditional.get(scope) != ["preprocessing_workbook", "preprocessing_plot_script"]:
+            errors.append(f"{scope} must resolve the conditional preprocessing Figure role")
+    return errors
+
+
 def check_contracts(errors: list[str]) -> None:
     output = load_structured(ROOT / "core/output_contract.yaml") or {}
     quality = load_structured(ROOT / "core/code_quality_contract.yaml") or {}
@@ -723,13 +787,22 @@ def check_contracts(errors: list[str]) -> None:
     if "不得编造数学证明" not in str(paper.get("formal_proof_boundary", "")):
         errors.append("preprocessing paper evidence must reject fabricated formal proofs")
     figure_contract = preprocessing.get("preprocessing_figure_contract") or {}
-    if figure_contract.get("project_level_script") != "数据预处理/data_process.m":
-        errors.append("project-level preprocessing MATLAB script must be 数据预处理/data_process.m")
+    if figure_contract.get("plot_scripts_authority") != "core/output_contract.yaml#global_preprocessing.plot_scripts":
+        errors.append("preprocessing Figure scripts must delegate to Output Authority")
+    if {"project_level_script", "project_level_python_plot_script"}.intersection(figure_contract):
+        errors.append("preprocessing Figure contract must not duplicate backend filenames")
     if figure_contract.get("export_stem") != "data_process":
         errors.append("preprocessing figure export stem must be data_process")
-    pre_files = ((preprocessing.get("project_directory") or {}).get("exact_default_files") or [])
-    if pre_files != ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"]:
-        errors.append("project-level preprocessing directory must be the exact three-file data_process layout")
+    directory = preprocessing.get("project_directory") or {}
+    if directory.get("selected_files_authority") != "core/output_contract.yaml#global_preprocessing":
+        errors.append("preprocessing directory must delegate selected files to Output Authority")
+    if "exact_default_files" in directory:
+        errors.append("preprocessing directory must not restore a fixed backend file list")
+    downstream = preprocessing.get("downstream_contract") or {}
+    if (downstream.get("plot_scripts") != "core/output_contract.yaml#per_question.plot_scripts"
+            or downstream.get("preprocessing_plot_scripts") != "core/output_contract.yaml#global_preprocessing.plot_scripts"
+            or "matlab_scripts" in downstream):
+        errors.append("downstream Figure paths must delegate to current Output Authority mappings")
     pre_sheets = set(((preprocessing.get("workbook") or {}).get("common_required_sheets") or {}))
     if not {"预处理方法证据", "处理前后对比", "绘图数据索引"}.issubset(pre_sheets):
         errors.append("preprocessing workbook lacks paper/figure evidence sheets")
@@ -859,50 +932,19 @@ def check_contracts(errors: list[str]) -> None:
         errors.append("result-analysis paper evidence must expose support/modify/reject")
     if result_policy.get("result_analysis_disposition_authority") != "core/writing_reasoning_contract.yaml#analysis_evidence_disposition":
         errors.append("result-analysis dispositions must delegate to writing-reasoning authority")
-    per_question = output.get("per_question", {}) or {}
-    solver_scripts = per_question.get("solver_scripts") or {}
-    expected_solver_scripts = {
-        "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
-        "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
-    }
-    python_scripts = solver_scripts.get("python") or {}
-    base_expected = [
-        python_scripts.get("primary"),
-        (per_question.get("mandatory_workbooks") or {}).get("solution"),
-        per_question.get("matlab_script"),
-    ]
-    analysis_expected = [
-        python_scripts.get("result_analysis"),
-        ((per_question.get("conditional_workbooks") or {}).get("result_analysis") or {}).get("path"),
-    ]
-    if solver_scripts != expected_solver_scripts:
-        errors.append("current solver_scripts must declare the exact Python and MATLAB primary/analysis mappings")
-    if per_question.get("python_scripts") != python_scripts:
-        errors.append("legacy Python filename projection must agree with solver_scripts.python")
-    if per_question.get("two_python_stage_policy") != per_question.get("stage_policy"):
-        errors.append("legacy two_python_stage_policy projection must agree with stage_policy")
-    base_files = per_question.get("base_default_files") or []
-    analysis_files = per_question.get("analysis_required_additional_files") or []
-    if base_files != base_expected:
-        errors.append("legacy Python base layout projection must match the primary/workbook/plot set")
-    if analysis_files != analysis_expected:
-        errors.append("legacy Python result-analysis projection must match the 03B code/workbook pair")
-    if set(base_files) & set(analysis_files) or len(set(base_files + analysis_files)) != 5:
-        errors.append("legacy Python per-question layout projection must remain disjoint three-plus-two")
-    if "single_python_update_policy" in per_question:
-        errors.append("output contract must not restore single-script overwrite policy")
+    errors.extend(current_output_layout_errors(output))
     delivery = user_execution.get("code_delivery") or {}
     if delivery.get("stage_scripts_authority") != "core/output_contract.yaml#per_question.solver_scripts":
         errors.append("current stage scripts must delegate to the two-language solver_scripts authority")
-    stages = delivery.get("stage_scripts") or {}
-    expected_stage_scripts = {
-        "primary": "问题X求解/问题X求解.py",
-        "analysis": "问题X求解/问题X结果深化分析.py",
-    }
-    if stages != expected_stage_scripts:
-        errors.append("legacy Python stage_scripts projection must preserve its historical primary/analysis filenames")
-    if delivery.get("preprocessing_script") != "数据预处理/数据预处理.py":
-        errors.append("user execution contract must expose conditional preprocessing_script separately")
+    if (delivery.get("preprocessing_authority") != "core/output_contract.yaml#global_preprocessing"
+            or delivery.get("preprocessing_plot_scripts_authority") != "core/output_contract.yaml#global_preprocessing.plot_scripts"):
+        errors.append("user execution preprocessing paths must delegate to Output Authority")
+    if {"stage_scripts", "preprocessing_script", "preprocessing_matlab_script_after_workbook_acceptance"}.intersection(delivery):
+        errors.append("user execution must not duplicate backend filename projections")
+    filename_authorities = user_execution.get("filenames") or {}
+    if (filename_authorities.get("global_preprocessing_authority") != "core/output_contract.yaml#global_preprocessing"
+            or filename_authorities.get("per_question_authority") != "core/output_contract.yaml#per_question"):
+        errors.append("user execution filenames must delegate to current Output Authority layouts")
     if delivery.get("semantic_governance_required") is not True:
         errors.append("user execution code delivery must require semantic governance")
     if (delivery.get("run_receipt_protocol") or {}).get("supported_versions") != ["2.0.0"]:

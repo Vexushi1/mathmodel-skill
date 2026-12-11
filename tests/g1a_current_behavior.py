@@ -19,6 +19,27 @@ CURRENT_PLANNER = "scripts/workflow_plan.py"
 RUNTIME_TRANSITION = ("2.5.0", "3.0.0")
 GROUPS = ("read_now", "conditional")
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+RETIRED_STAGE_OUTPUT_PATHS = (
+    ("python_scripts", "primary"),
+    ("python_scripts", "result_analysis"),
+    ("matlab_script",),
+    ("base_default_files",),
+    ("analysis_required_additional_files",),
+    ("two_python_stage_policy", "primary"),
+    ("two_python_stage_policy", "result_analysis"),
+    ("two_python_stage_policy", "not_required"),
+    ("two_python_stage_policy", "no_backwrite"),
+    ("two_python_stage_policy", "raw_shared_data_read"),
+    ("legacy_compatibility", "result_directory"),
+    ("legacy_compatibility", "single_evolving_python"),
+    ("legacy_compatibility", "sensitivity_robustness_filename"),
+    ("legacy_compatibility", "v7_13_primary_without_verification_id"),
+    ("legacy_compatibility", "mode"),
+)
+RETIRED_FIGURE_TERMINAL_ROLES = {
+    "preprocessing_matlab_script": "preprocessing_plot_script",
+    "matlab_scripts": "figure_scripts",
+}
 
 
 def sha256(raw):
@@ -113,8 +134,16 @@ def yaml_identity(raw):
     return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
 
 
+def current_figure_terminal_outputs(roles):
+    """Replace two retired stateless role values without changing list structure."""
+    if not isinstance(roles, list):
+        return roles
+    return [RETIRED_FIGURE_TERMINAL_ROLES.get(role, role) if isinstance(role, str) else role
+            for role in roles]
+
+
 def current_stage_output_identity(row, raw):
-    """Remove only the three retired stage-name keys from the pinned read slice."""
+    """Remove registered retired leaves; retain every undeclared child and current field."""
     read_coverage(row, raw)
     lines = raw.splitlines(keepends=True)
     selected = b"".join(line for start, end in row["ranges"] for line in lines[start - 1:end])
@@ -128,11 +157,17 @@ def current_stage_output_identity(row, raw):
             raise ValueError(f"stage output projection requires one {name}")
         return matches[0]
 
-    legacy = child(child(tree, "per_question"), "legacy_compatibility")
-    retired = {"result_directory", "single_evolving_python", "sensitivity_robustness_filename"}
-    for name in retired:
-        child(legacy, name)
-    legacy.value = [(key, value) for key, value in legacy.value if key.value not in retired]
+    per_question = child(tree, "per_question")
+    for path in RETIRED_STAGE_OUTPUT_PATHS:
+        parent = per_question
+        for name in path[:-1]:
+            parent = child(parent, name)
+        child(parent, path[-1])
+        parent.value = [(key, value) for key, value in parent.value if key.value != path[-1]]
+    for name in ("python_scripts", "two_python_stage_policy", "legacy_compatibility"):
+        node = child(per_question, name)
+        if not node.value:
+            per_question.value = [(key, value) for key, value in per_question.value if key.value != name]
     return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
 
 

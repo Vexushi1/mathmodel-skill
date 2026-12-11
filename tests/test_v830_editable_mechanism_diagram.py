@@ -290,19 +290,22 @@ class DrawioValidatorTests(unittest.TestCase):
 
 
 class ContractAndDriftTests(unittest.TestCase):
-    def test_matlab_ownership_and_conditional_per_question_layout_are_explicit(self):
+    def test_figure_ownership_and_conditional_per_question_layout_are_explicit(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
         self.assertIn("draw.io", output["ownership"]["other_figure_tools"])
         per_question = output["per_question"]
-        base = per_question["base_default_files"]
-        analysis = per_question["analysis_required_additional_files"]
-        self.assertEqual(len(base), 3)
-        self.assertEqual(len(analysis), 2)
-        self.assertTrue(set(base).isdisjoint(analysis))
-        self.assertEqual(len(set(base + analysis)), 5)
-        self.assertIn("q{阿拉伯序号}_plot.m", base)
-        self.assertNotIn("问题{中文序号}结果深化分析.py", base)
-        self.assertIn("问题{中文序号}结果深化分析.py", analysis)
+        self.assertEqual(per_question["plot_scripts"], {
+            "python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m",
+        })
+        for backend in ("python", "matlab"):
+            stages = per_question["solver_scripts"][backend]
+            self.assertNotEqual(stages["primary"], stages["result_analysis"])
+            self.assertNotIn(per_question["plot_scripts"][backend], stages.values())
+        self.assertEqual(set(per_question["mandatory_workbooks"]), {"solution"})
+        self.assertEqual(per_question["conditional_workbooks"]["result_analysis"]["when"],
+                         "result_analysis_status == passed")
+        self.assertNotIn("base_default_files", per_question)
+        self.assertNotIn("analysis_required_additional_files", per_question)
         self.assertNotIn("matplotlib", (ROOT / "templates/code").read_text(encoding="utf-8") if (ROOT / "templates/code").is_file() else "")
 
     def test_figure_authority_and_adapter_boundaries_are_explicit(self):

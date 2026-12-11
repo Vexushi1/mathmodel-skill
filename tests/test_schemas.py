@@ -171,16 +171,29 @@ class TestSchemas(unittest.TestCase):
         conditional = contract["project_sync"]["conditional_stage_requirements"]
         self.assertEqual(conditional["preprocessing_decision_project_level"]["condition"], "preprocessing_decision == project_level")
         self.assertIn("preprocessing_workbook", conditional["preprocessing_decision_project_level"]["results"])
-        self.assertIn("preprocessing_matlab_script", conditional["preprocessing_decision_project_level"]["figures"])
-        self.assertIn("preprocessing_matlab_script", conditional["preprocessing_decision_project_level"]["latex"])
+        self.assertIn("preprocessing_plot_script", conditional["preprocessing_decision_project_level"]["figures"])
+        self.assertIn("preprocessing_plot_script", conditional["preprocessing_decision_project_level"]["latex"])
+        self.assertEqual(contract["project_sync"]["plotting_backend_contract"]["stage_roles"], {
+            "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+            "preprocessing_plot_script": {
+                "python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script",
+            },
+        })
         per_question = contract["per_question"]
         self.assertEqual(set(per_question["mandatory_workbooks"]), {"solution"})
         self.assertEqual(per_question["question_directory"], "问题{中文序号}求解/")
-        self.assertEqual(len(per_question["base_default_files"]), 3)
-        self.assertEqual(len(per_question["analysis_required_additional_files"]), 2)
-        self.assertEqual(set(per_question["python_scripts"]), {"primary", "result_analysis"})
+        self.assertEqual(set(per_question["solver_scripts"]), {"python", "matlab"})
+        for backend in ("python", "matlab"):
+            self.assertEqual(set(per_question["solver_scripts"][backend]), {"primary", "result_analysis"})
+        self.assertEqual(set(per_question["plot_scripts"]), {"python", "matlab"})
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, per_question)
         self.assertTrue(per_question["no_auxiliary_files_by_default"])
-        self.assertEqual(contract["global_preprocessing"]["exact_default_files"], ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"])
+        self.assertEqual(contract["global_preprocessing"]["plot_scripts"], {
+            "python": "data_process.py", "matlab": "data_process.m",
+        })
+        self.assertNotIn("exact_default_files", contract["global_preprocessing"])
         writing = contract["writing_policy"]
         self.assertEqual(writing["default_mode"], "latex_first")
         self.assertEqual(writing["docx_mode"], "explicit_only_independent")

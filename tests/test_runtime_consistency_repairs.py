@@ -133,6 +133,18 @@ class ActionAndProjectionTests(unittest.TestCase):
 
     def test_all_solver_plot_preprocessing_analysis_role_combinations(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_bytes())
+        manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_bytes())
+        router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
+        module_outputs = manifest["modules"]["figure_evidence"]["outputs"]
+        terminal_outputs = router["routing"]["figures"]["terminal_outputs"]
+        for roles in (module_outputs, terminal_outputs):
+            self.assertTrue({"figure_scripts", "preprocessing_plot_script"} <= set(roles))
+            self.assertFalse(set(roles) & {"matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
+                                          "preprocessing_python_plot_script"})
+        self.assertIn("result_figures", module_outputs)
+        self.assertNotIn("result_figures", terminal_outputs)
+        self.assertNotIn("selected_backend_outputs", manifest["modules"]["figure_evidence"])
+        self.assertNotIn("project_plotting_outputs", router["routing"]["figures"])
         for solver, plot, decision, analysis in itertools.product(
             ("python", "matlab"), ("python", "matlab"),
             ("not_needed", "question_local", "project_level"), ("required", "not_required"),
@@ -142,15 +154,27 @@ class ActionAndProjectionTests(unittest.TestCase):
                          "plotting": {"backend": plot, "selection_reason": "synthetic whole-project choice"},
                          "preprocessing": {"decision": decision}, "subproblems": {"Q1": {"result_analysis_status": analysis}}}
                 roles = plot_backend.project_figure_roles(
-                    ["matlab_scripts", "preprocessing_matlab_script", "preprocessing_figures"], output, plot, decision)
+                    terminal_outputs, output, plot, decision)
                 expected = "plot_scripts" if plot == "python" else "matlab_scripts"
                 other = "matlab_scripts" if plot == "python" else "plot_scripts"
                 self.assertIn(expected, roles)
                 self.assertNotIn(other, roles)
                 self.assertEqual("preprocessing_figures" in roles, decision == "project_level")
+                selected_preprocessing = ("preprocessing_python_plot_script" if plot == "python"
+                                          else "preprocessing_matlab_script")
+                other_preprocessing = ("preprocessing_matlab_script" if plot == "python"
+                                       else "preprocessing_python_plot_script")
+                self.assertEqual(selected_preprocessing in roles, decision == "project_level")
+                self.assertNotIn(other_preprocessing, roles)
+                self.assertFalse(set(roles) & {"figure_scripts", "preprocessing_plot_script"})
                 required = sync_project.stage_requirements("figures", output, state)
                 self.assertIn(expected, required)
                 self.assertNotIn(other, required)
+                self.assertEqual(selected_preprocessing in required, decision == "project_level")
+                self.assertNotIn(other_preprocessing, required)
+                if analysis == "not_required":
+                    self.assertNotIn("result_analysis_code", required)
+                    self.assertNotIn("result_analysis_workbook", required)
 
     def test_actual_project_plan_and_read_source_agree(self):
         commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
@@ -329,8 +353,10 @@ class MechanismScopeTests(unittest.TestCase):
             plan = resolve_runtime("editable_mechanism_diagram", project_root=root, question="Q1")
             self.assertEqual(plan["delivery_scope"], "mechanism")
             self.assertNotIn("figure_evidence:solution_workbook", plan["missing_prerequisites"])
-            for artifact in ("matlab_scripts", "plot_scripts", "result_figures", "sync_report"):
+            for artifact in ("figure_scripts", "preprocessing_plot_script", "matlab_scripts", "plot_scripts",
+                             "preprocessing_matlab_script", "preprocessing_python_plot_script", "result_figures", "sync_report"):
                 self.assertNotIn(artifact, plan["available_after_plan"])
+                self.assertNotIn(artifact, plan["terminal_outputs"])
             self.assertIn("mechanism_delivery_report", plan["terminal_outputs"])
             report = sync_project.synchronize(root, delivery_scope="mechanism", write=True)
             self.assertEqual(report["status"], "passed", report["issues"])

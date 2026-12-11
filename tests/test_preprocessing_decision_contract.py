@@ -101,13 +101,18 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         self.assertIn("形式证明", paper["formal_proof_boundary"])
         self.assertIn("不得编造数学证明", paper["formal_proof_boundary"])
 
-    def test_project_level_preprocessing_directory_has_data_process(self):
+    def test_project_level_preprocessing_directory_uses_selected_output_authority(self):
         self.assertEqual(
-            self.contract["project_directory"]["exact_default_files"],
-            ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"],
+            self.contract["project_directory"]["selected_files_authority"],
+            "core/output_contract.yaml#global_preprocessing",
         )
-        output_files = self.output["global_preprocessing"]["exact_default_files"]
-        self.assertEqual(output_files, ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"])
+        output = self.output["global_preprocessing"]
+        self.assertEqual(output["python_script"], "数据预处理.py")
+        self.assertEqual(output["workbook"], "数据预处理结果.xlsx")
+        self.assertEqual(output["plot_scripts"], {"python": "data_process.py", "matlab": "data_process.m"})
+        self.assertNotIn("exact_default_files", self.contract["project_directory"])
+        for retired in ("exact_default_files", "matlab_script", "python_plot_script"):
+            self.assertNotIn(retired, output)
 
     def test_preprocessing_workbook_persists_paper_and_plot_evidence(self):
         required = self.contract["workbook"]["common_required_sheets"]
@@ -117,9 +122,11 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         for sheet in ("预处理方法证据", "处理前后对比", "绘图数据索引"):
             self.assertIn(sheet, validator_sheets)
 
-    def test_data_process_contract_and_template_are_fixed(self):
+    def test_data_process_contract_delegates_paths_and_keeps_template_boundaries(self):
         figure = self.contract["preprocessing_figure_contract"]
-        self.assertEqual(figure["project_level_script"], "数据预处理/data_process.m")
+        self.assertEqual(figure["plot_scripts_authority"], "core/output_contract.yaml#global_preprocessing.plot_scripts")
+        self.assertNotIn("project_level_script", figure)
+        self.assertNotIn("project_level_python_plot_script", figure)
         self.assertEqual(figure["export_stem"], "data_process")
         template = (ROOT / "templates/matlab/data_process.m").read_text(encoding="utf-8")
         self.assertIn("数据预处理结果.xlsx", template)
@@ -132,11 +139,11 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
     def test_figures_scope_requires_data_process_only_for_project_level(self):
         conditional = self.output["project_sync"]["conditional_stage_requirements"]
         project = conditional["preprocessing_decision_project_level"]
-        self.assertIn("preprocessing_matlab_script", project["figures"])
-        self.assertIn("preprocessing_matlab_script", project["latex"])
+        self.assertIn("preprocessing_plot_script", project["figures"])
+        self.assertIn("preprocessing_plot_script", project["latex"])
         forbidden = conditional["preprocessing_decision_not_needed_or_question_local"]["forbidden_required_artifacts"]
-        self.assertIn("preprocessing_matlab_script", forbidden)
-        self.assertNotIn("preprocessing_matlab_script", self.output["project_sync"]["stage_requirements"]["figures"])
+        self.assertIn("preprocessing_plot_script", forbidden)
+        self.assertNotIn("preprocessing_plot_script", self.output["project_sync"]["stage_requirements"]["figures"])
 
     def test_full_solution_does_not_unconditionally_load_preprocessing(self):
         route = self.router["routing"]["full_solution"]
@@ -157,7 +164,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             self.manifest["modules"]["solve_validate"]["conditional_inputs"]["preprocessing_workbook"]["when"],
             "preprocessing_decision == project_level",
         )
-        self.assertIn("preprocessing_matlab_script", self.manifest["modules"]["figure_evidence"]["outputs"])
+        self.assertIn("preprocessing_plot_script", self.manifest["modules"]["figure_evidence"]["outputs"])
+        self.assertNotIn("preprocessing_matlab_script", self.manifest["modules"]["figure_evidence"]["outputs"])
 
     def test_output_contract_requires_preprocessing_only_for_project_level(self):
         base_code = self.output["project_sync"]["stage_requirements"]["code"]
@@ -295,17 +303,18 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_sync_stage_requirements_follow_decision(self):
-        raw_state = {"preprocessing": {"decision": "not_needed"}}
         project_state = {"preprocessing": {"decision": "project_level"}}
-        raw_required = self.sync.stage_requirements("figures", self.output, raw_state)
         project_required = self.sync.stage_requirements("figures", self.output, project_state)
-        self.assertNotIn("preprocessing_workbook", raw_required)
         self.assertIn("preprocessing_workbook", project_required)
-        for required in (raw_required, project_required):
-            self.assertFalse(set(required) & {
-                "matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
-                "preprocessing_python_plot_script",
-            }, required)
+        for decision in ("not_needed", "question_local", "project_level"):
+            with self.subTest(decision=decision):
+                required = self.sync.stage_requirements("figures", self.output,
+                                                        {"preprocessing": {"decision": decision}})
+                self.assertEqual("preprocessing_workbook" in required, decision == "project_level")
+                self.assertFalse(set(required) & {
+                    "figure_scripts", "preprocessing_plot_script", "matlab_scripts", "plot_scripts",
+                    "preprocessing_matlab_script", "preprocessing_python_plot_script",
+                }, required)
         with tempfile.TemporaryDirectory() as temp:
             issues = self.sync._preprocessing_artifact_issues(
                 Path(temp), set(project_required), project_state)
