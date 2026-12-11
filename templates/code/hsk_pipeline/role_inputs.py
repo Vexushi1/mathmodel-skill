@@ -206,6 +206,15 @@ def _table_row(row, cells, positions, fields, fmt):
     return values, formula
 
 
+def _checked_width(width, row_size, index, selected_xlsx):
+    # Formatting outside the selected fields can extend an XLSX row.
+    if selected_xlsx:
+        width = max(width, row_size)
+    if row_size > width or width > MAX_SHEET_COLUMNS or index * width > MAX_CELLS:
+        raise ValueError("input exceeds the read budget or header width")
+    return width
+
+
 def _read_rows(rows, formulas, header, names, positions, spec):
     keys = [names.index(name) for name in spec.get("keys", [])]
     interval = spec.get("rows")
@@ -215,14 +224,11 @@ def _read_rows(rows, formulas, header, names, positions, spec):
     stable = bool(fields) and not spec.get("format_sensitive", False)
     values_digest = sha256()
     width = len(header)
+    selected_xlsx = bool(fields) and fmt == "xlsx"
     for index, row in enumerate(rows, 2):
         if index > last:
             break
-        if fields and fmt == "xlsx":
-            # A formatted blank cell can extend a row beyond the named columns.
-            width = max(width, len(row))
-        if width > MAX_SHEET_COLUMNS or index * width > MAX_CELLS or len(row) > width:
-            raise ValueError("input exceeds the read budget or header width")
+        width = _checked_width(width, len(row), index, selected_xlsx)
         cells = next(formulas) if formulas is not None else None
         if index < first:
             continue
