@@ -121,6 +121,8 @@ artifact_assurance:
   name_only_input: available_artifacts
   declaration_status: declared_unverified
   project_path_boundary: artifact paths hydrated from project state must resolve inside project_root
+  source_identity_authority: core/output_contract.yaml#project_sync.source_identity_lifecycle
+  source_identity_scope: 当前执行核对当前交付身份；figures、docx、latex对原已验结果的只读消费，按该Authority的范围与条件核验。
   semantic_identity_mode_selection:
     principle: current_structured_identity
     missing_identity: report_missing_and_require_current_SIB_for_machine_qualification
@@ -170,12 +172,12 @@ artifact_assurance:
       - analysis_execution_status == accepted
       - result_analysis_status == passed
       - no stale analysis_code or result_analysis_workbook layer
-      - protocol 1.1/1.2 analysis backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
+      - current analysis backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
       - workbook path resolves inside project_root
       - workbook path exists
       - validated or current workbook sha256 exists
       - actual sha256 == expected sha256
-      - current analysis data_paths and any receipt-1.2 auxiliary inputs are observed against delivered identity without requiring prior sync
+      - current analysis input_roles inherit the primary base data identity and match their own delivered auxiliary identity without requiring prior sync
       - when analysis comparison is declared, its current scope and frozen plan match delivered code and receipt and every required comparison has current captured source evidence and disposition
   scope_rules:
   - validated_results 要求范围内每问具备当前已核验主结果，以及已核验分析或有理由的 not_required 决定。存在当前 required 分析比较项时不能选 not_required；比较覆盖不代替数学与模型独立审查。
