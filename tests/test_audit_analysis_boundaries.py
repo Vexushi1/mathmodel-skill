@@ -1,6 +1,7 @@
 from copy import deepcopy
 import hashlib
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -10,8 +11,8 @@ import yaml
 import openpyxl
 
 from tests import test_user_execution_contract as fixtures
-from tests.current_receipt_fixture import (deliver_stage, instantiate_stage, load_state, promote_stage,
-                                           run_python_stage, save_state)
+from tests.current_receipt_fixture import (check_ordinary_experiments, deliver_stage, instantiate_stage,
+                                           load_state, promote_stage, run_python_stage, save_state)
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = fixtures.CODE
@@ -19,6 +20,21 @@ RECEIPT = fixtures.RECEIPT
 STATE = fixtures.load_module("audit_analysis_state", ROOT / "scripts/validate_project_state.py")
 TRANSITIONS = fixtures.load_module("audit_analysis_transitions", ROOT / "scripts/state_transitions.py")
 CONTRACT = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8"))
+
+
+def receipt_tree(root):
+    observed = {}
+    for path in (root, *sorted(root.rglob("*"))):
+        info = path.lstat()
+        relative = path.relative_to(root).as_posix()
+        if stat.S_ISDIR(info.st_mode):
+            observed[relative] = ("directory", info.st_mtime_ns)
+        elif stat.S_ISREG(info.st_mode):
+            observed[relative] = ("file", info.st_size, info.st_mtime_ns,
+                                  hashlib.sha256(path.read_bytes()).hexdigest())
+        else:
+            raise AssertionError(f"Unexpected receipt fixture member: {relative}")
+    return observed
 
 
 class AnalysisBoundaryTests(unittest.TestCase):
@@ -250,10 +266,14 @@ class AnalysisBoundaryTests(unittest.TestCase):
 
 
 class ConditionalAnalysisStateTests(unittest.TestCase):
-    def state(self, root, status):
+    def state(self, root, status, *, analysis=False):
         from tests.test_project_backend_migrate import make_current_accepted_project, SECTION
         from semantic_identity import inspect_question_semantics, question_sections
         state = make_current_accepted_project(root)
+        if analysis:
+            from tests.solver_backend_mixed_smoke import python_analysis
+            python_analysis(root)
+            state = load_state(root)
         entry = state["subproblems"]["Q1"]
         workbook = root / entry["solution_workbook"]
         book = openpyxl.load_workbook(workbook, read_only=True, data_only=True)
@@ -263,9 +283,20 @@ class ConditionalAnalysisStateTests(unittest.TestCase):
             self.assertEqual(values["绝对方程残差"], 0)
         finally:
             book.close()
+        summary = "已核对当前求解工作簿：标量解 x = 3，原方程残差为 0。"
+        if analysis:
+            book = openpyxl.load_workbook(root / entry["result_analysis_workbook"], read_only=True, data_only=True)
+            try:
+                observed = check_ordinary_experiments(
+                    book, {"SENS-Q1-SIGN": [4, 3, 2], "SENS-Q1-CHANGE": [1, 0, 1]},
+                    {"SENS-Q1-SIGN": True, "SENS-Q1-CHANGE": True})
+            finally:
+                book.close()
+            summary += (f" 敏感性解为 {observed['SENS-Q1-SIGN']}，"
+                        f"相对基准的绝对变化为 {observed['SENS-Q1-CHANGE']}，两项主张均保持。")
         framework = root / "模型论文框架.md"
         text = framework.read_text(encoding="utf-8")
-        text = text.replace(SECTION, SECTION + "\n\n已核对当前求解工作簿：标量解 x = 3，原方程残差为 0。", 1)
+        text = text.replace(SECTION, SECTION + "\n\n" + summary, 1)
         framework.write_text(text, encoding="utf-8", newline="\n")
         inspected = inspect_question_semantics(question_sections(text)["Q1"], "Q1")
         self.assertEqual(inspected["semantic_identity_hash"], entry["approved_semantic_identity_hash"])
@@ -274,15 +305,143 @@ class ConditionalAnalysisStateTests(unittest.TestCase):
         for field in ("artifact_hashes", "validated_artifact_hashes"):
             entry[field]["framework"] = section_hash
         state["paper_framework"]["sha256"] = STATE._sha256_text(framework)
-        # This Schema fixture has a reviewed numerical summary and no declared
-        # figures or alternative-world claims; those future layers are inapplicable.
-        entry.update(status=status, result_analysis_status="not_required",
-                     result_analysis_requirement_reason="Only the exact supplied scalar equation is claimed",
+        # The checked summary closes this fixture's numerical and framework layers.
+        entry.update(status=status,
                      result_summary_status="current", result_summary_anchor=SECTION,
                      artifacts_stale=False, stale_layers=[],
                      evidence=[entry["solution_workbook"], "模型论文框架.md"])
+        if analysis:
+            entry["evidence"].insert(1, entry["result_analysis_workbook"])
+        else:
+            entry.update(result_analysis_status="not_required",
+                         result_analysis_requirement_reason="Only the exact supplied scalar equation is claimed")
         save_state(root, state)
+        if analysis:
+            from tests.test_current_candidate_cli import check_candidate
+            from validate_model_approval import validate_question
+            self.assertEqual(STATE.validate_state_payload(state, project_root=root), [])
+            self.assertEqual(validate_question("Q1", entry), [])
+            for stage, field, execution, quality in (
+                ("primary", "solution_workbook", "primary_execution_status", "result_quality_status"),
+                ("analysis", "result_analysis_workbook", "analysis_execution_status", "result_analysis_status"),
+            ):
+                self.assertEqual(entry[execution], "accepted")
+                self.assertEqual(entry[quality], "passed")
+                official = root / entry[field]
+                candidate, = (root / "_candidates").glob(f"*/{official.name}")
+                config, issues = RECEIPT.configuration_map(candidate)
+                self.assertEqual(issues, [])
+                self.assertEqual(config["run_id"], candidate.parent.name)
+                self.assertEqual(candidate.read_bytes(), official.read_bytes())
+                digest = hashlib.sha256(official.read_bytes()).hexdigest()
+                self.assertEqual(entry["validated_artifact_hashes"][field], digest)
+                binding = entry["solver_execution"][stage]
+                self.assertEqual(binding["validated_bundle_sha256"], binding["bundle_sha256"])
+                self.assertTrue(binding["input_members"])
+                result = check_candidate(root, official, write=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((root / RECEIPT.PROJECT_TX.LOCK_RELATIVE_PATH).is_file())
+            self.assertFalse((root / RECEIPT.PROJECT_TX.JOURNAL_RELATIVE_PATH).exists())
         return state
+
+    def test_primary_repeat_preserves_analysis_and_new_run_reopens_it(self):
+        from tests.test_current_candidate_cli import check_candidate
+        for new_run in (False, True):
+            with self.subTest(new_run=new_run), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                state = self.state(root, "analyzed", analysis=True)
+                entry = state["subproblems"]["Q1"]
+                primary = root / entry["solution_workbook"]
+                analysis = root / entry["result_analysis_workbook"]
+                original, = (root / "_candidates").glob(f"*/{primary.name}")
+                original_hash = hashlib.sha256(original.read_bytes()).hexdigest()
+                candidate = original
+                if new_run:
+                    candidate = run_python_stage(root, root / entry["code"], {"model": root / "input.json"})
+                    self.assertNotEqual(candidate.parent.name, original.parent.name)
+                    self.assertNotEqual(hashlib.sha256(candidate.read_bytes()).hexdigest(), original_hash)
+                    self.assertEqual(load_state(root), state)
+                state_path = root / RECEIPT.PROJECT_TX.STATE_RELATIVE_PATH
+                before_state, before_tree = state_path.read_bytes(), receipt_tree(root)
+                analysis_bytes = analysis.read_bytes()
+                result = check_candidate(root, candidate)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                saved = load_state(root)
+                current = saved["subproblems"]["Q1"]
+                if new_run:
+                    self.assertEqual(current["status"], "solved")
+                    self.assertEqual(current["primary_execution_status"], "accepted")
+                    self.assertEqual(current["result_quality_status"], "passed")
+                    self.assertEqual(current["analysis_execution_status"], "pending")
+                    self.assertEqual(current["result_analysis_status"], "pending")
+                    self.assertNotIn("result_analysis_requirement_reason", current)
+                    self.assertIn("result_analysis_workbook", current["stale_layers"])
+                    self.assertEqual(primary.read_bytes(), candidate.read_bytes())
+                    self.assertEqual(current["validated_artifact_hashes"]["solution_workbook"],
+                                     hashlib.sha256(candidate.read_bytes()).hexdigest())
+                    self.assertEqual(analysis.read_bytes(), analysis_bytes)
+                    self.assertEqual(hashlib.sha256(original.read_bytes()).hexdigest(), original_hash)
+                    self.assertEqual(RECEIPT.PROJECT_TX.state_generation(saved),
+                                     RECEIPT.PROJECT_TX.state_generation(state) + 1)
+                    self.assertNotEqual(check_candidate(root, analysis, write=False).returncode, 0)
+                else:
+                    self.assertEqual(current["status"], "analyzed")
+                    self.assertEqual(saved, state)
+                    self.assertEqual(state_path.read_bytes(), before_state)
+                    self.assertEqual(receipt_tree(root), before_tree)
+                    result = check_candidate(root, analysis, write=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = check_candidate(root, primary, write=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_analysis_repeat_preserves_validation_and_new_run_reopens_it(self):
+        from tests.test_current_candidate_cli import check_candidate
+        for status, new_run in (("analyzed", False), ("validated", False), ("validated", True)):
+            with self.subTest(status=status, new_run=new_run), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                state = self.state(root, status, analysis=True)
+                entry = state["subproblems"]["Q1"]
+                primary = root / entry["solution_workbook"]
+                analysis = root / entry["result_analysis_workbook"]
+                original, = (root / "_candidates").glob(f"*/{analysis.name}")
+                original_hash = hashlib.sha256(original.read_bytes()).hexdigest()
+                candidate = original
+                if new_run:
+                    candidate = run_python_stage(root, root / entry["result_analysis_code"],
+                                                 {"model": root / "input.json"})
+                    self.assertNotEqual(candidate.parent.name, original.parent.name)
+                    self.assertNotEqual(hashlib.sha256(candidate.read_bytes()).hexdigest(), original_hash)
+                    self.assertEqual(load_state(root), state)
+                state_path = root / RECEIPT.PROJECT_TX.STATE_RELATIVE_PATH
+                before_state, before_tree = state_path.read_bytes(), receipt_tree(root)
+                primary_bytes = primary.read_bytes()
+                result = check_candidate(root, candidate)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                saved = load_state(root)
+                current = saved["subproblems"]["Q1"]
+                if new_run:
+                    self.assertEqual(current["status"], "analyzed")
+                    self.assertEqual(current["analysis_execution_status"], "accepted")
+                    self.assertEqual(current["result_analysis_status"], "passed")
+                    self.assertEqual(current["primary_execution_status"], "accepted")
+                    self.assertEqual(current["result_quality_status"], "passed")
+                    self.assertEqual(analysis.read_bytes(), candidate.read_bytes())
+                    self.assertEqual(current["validated_artifact_hashes"]["result_analysis_workbook"],
+                                     hashlib.sha256(candidate.read_bytes()).hexdigest())
+                    self.assertEqual(current["validated_artifact_hashes"]["solution_workbook"],
+                                     entry["validated_artifact_hashes"]["solution_workbook"])
+                    self.assertEqual(primary.read_bytes(), primary_bytes)
+                    self.assertEqual(hashlib.sha256(original.read_bytes()).hexdigest(), original_hash)
+                    self.assertEqual(RECEIPT.PROJECT_TX.state_generation(saved),
+                                     RECEIPT.PROJECT_TX.state_generation(state) + 1)
+                else:
+                    self.assertEqual(current["status"], status)
+                    self.assertEqual(saved, state)
+                    self.assertEqual(state_path.read_bytes(), before_state)
+                    self.assertEqual(receipt_tree(root), before_tree)
+                for workbook in (primary, analysis):
+                    result = check_candidate(root, workbook, write=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_not_required_allows_later_states_without_analysis_artifacts(self):
         for status in ("validated", "written", "completed"):
