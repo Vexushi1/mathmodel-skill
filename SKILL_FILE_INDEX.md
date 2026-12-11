@@ -317,6 +317,7 @@
 - `.github/maintenance/v12-batch-c-reading.md`
 - `.github/maintenance/v12-batch-d1h-evidence.md`
 - `.github/maintenance/v12-batch-d2-retirement.md`
+- `.github/maintenance/v12-batch-e-release.md`
 - `.github/maintenance/v12_reading_baseline.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
