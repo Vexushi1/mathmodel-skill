@@ -53,12 +53,12 @@ jobs:
         run: |
           set -euo pipefail
           generated_changed=false
-          if [[ -z "$(git status --porcelain -- SKILL_FILE_INDEX.md TEMPLATE_INDEX.md MANIFEST.sha256 knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading)" ]]; then
+          if [[ -z "$(git status --porcelain -- SKILL_FILE_INDEX.md TEMPLATE_INDEX.md MANIFEST.sha256 knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading templates/code/hsk_pipeline/result_io.py)" ]]; then
             echo "Generated metadata is current."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add SKILL_FILE_INDEX.md TEMPLATE_INDEX.md MANIFEST.sha256 knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading
+            git add SKILL_FILE_INDEX.md TEMPLATE_INDEX.md MANIFEST.sha256 knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading templates/code/hsk_pipeline/result_io.py
             git commit -m "chore: refresh generated repository metadata"
             git push
             generated_changed=true
