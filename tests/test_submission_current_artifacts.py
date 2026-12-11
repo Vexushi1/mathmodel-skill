@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import openpyxl
@@ -15,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import stage_code
+import submission_requirements as REQUIREMENTS
 from project_transaction import ProjectFormatError
 from submission_requirements import current_analysis_artifacts
 from tests.current_package_fixture import attach_package_paper
@@ -81,6 +84,23 @@ def unchecked_archive(root, files, input_roles):
 
 
 class SubmissionCurrentArtifactsTests(unittest.TestCase):
+    def test_package_requires_current_plot_mapping_even_when_retired_matlab_path_exists(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            state = complete_project(root, questions=1)
+            required, issues = REQUIREMENTS.reproducibility_requirements(root, state)
+            self.assertEqual(issues, [])
+            self.assertIn(state["subproblems"]["Q1"]["matlab_script"], required)
+            output = yaml.safe_load(REQUIREMENTS.OUTPUT_CONTRACT.read_text(encoding="utf-8"))
+            broken = deepcopy(output)
+            broken["per_question"].pop("plot_scripts")
+            broken["per_question"]["matlab_script"] = "q{阿拉伯序号}_plot.m"
+            authority = root / "output_contract.yaml"
+            authority.write_text(yaml.safe_dump(broken, allow_unicode=True), encoding="utf-8")
+            with patch.object(REQUIREMENTS, "OUTPUT_CONTRACT", authority):
+                _, issues = REQUIREMENTS.reproducibility_requirements(root, state)
+            self.assertTrue(any("per_question.plot_scripts" in issue for issue in issues), issues)
+
     def test_not_required_excludes_exact_residuals_without_misclassifying_other_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

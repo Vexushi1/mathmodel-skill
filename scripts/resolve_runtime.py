@@ -813,6 +813,8 @@ def resolve_runtime(
             plan[field] = plot_backend.project_figure_roles(
                 plan[field], output, plot["backend"], preprocessing_decision,
             )
+        for field in ("available_after_modules", "available_after_plan"):
+            plan[field].sort()
 
     fingerprint_sources = (
         assurance_contract.get("authority_fingerprint", {}) or {}

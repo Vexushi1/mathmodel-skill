@@ -111,31 +111,33 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             self.assertIn("result_analysis_workbook", entry["stale_layers"])
             self.assertNotIn("primary_execution_status", updated["subproblems"]["Q2"])
 
-    def test_output_contract_uses_two_stage_python_files(self):
+    def test_output_contract_uses_two_stage_selected_backend_files(self):
         contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
         per_question = contract["per_question"]
         self.assertEqual(
-            per_question["python_scripts"],
-            {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+            per_question["solver_scripts"],
+            {
+                "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+                "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+            },
         )
-        self.assertEqual(len(per_question["base_default_files"]), 3)
-        self.assertEqual(len(per_question["analysis_required_additional_files"]), 2)
-        self.assertIn("问题{中文序号}结果深化分析.py", per_question["analysis_required_additional_files"])
+        self.assertEqual(per_question["conditional_workbooks"]["result_analysis"]["path"],
+                         "问题{中文序号}结果深化分析.xlsx")
+        self.assertIn("不生成03B代码或工作簿", per_question["stage_policy"]["not_required"])
         self.assertNotIn("single_python_update_policy", per_question)
 
     def test_user_execution_contract_preserves_two_stage_scripts_and_conditional_preprocessing(self):
         contract = yaml.safe_load((ROOT / "core/user_execution_contract.yaml").read_text(encoding="utf-8"))
         self.assertEqual(
-            contract["code_delivery"]["stage_scripts"],
-            {
-                "primary": "问题X求解/问题X求解.py",
-                "analysis": "问题X求解/问题X结果深化分析.py",
-            },
+            contract["code_delivery"]["stage_scripts_authority"],
+            "core/output_contract.yaml#per_question.solver_scripts",
         )
+        self.assertNotIn("stage_scripts", contract["code_delivery"])
         self.assertEqual(
-            contract["code_delivery"]["preprocessing_script"],
-            "数据预处理/数据预处理.py",
+            contract["code_delivery"]["preprocessing_authority"],
+            "core/output_contract.yaml#global_preprocessing",
         )
+        self.assertNotIn("preprocessing_script", contract["code_delivery"])
         self.assertEqual(
             contract["code_delivery"]["stage_activation"]["preprocessing"],
             "preprocessing_decision == project_level",

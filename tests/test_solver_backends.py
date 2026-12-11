@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from copy import deepcopy
 from unittest.mock import patch
 from pathlib import Path
 
@@ -104,6 +105,35 @@ class SolverBackendTests(unittest.TestCase):
         source = folder / "q10_solver.m"
         source.write_text("function q10_solver()\nend")
         self.assertEqual(STAGE.resolve_stage_code(self.root, "Q10", "primary", "matlab").path, source.resolve())
+
+    def test_missing_current_solver_mapping_never_uses_legacy_python_names(self):
+        contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+        authority = self.root / "authority"
+        (authority / "core").mkdir(parents=True)
+        for backend in ("python", "matlab"):
+            for stage, key in (("primary", "primary"), ("analysis", "result_analysis")):
+                self.source(self.config(backend, stage))
+                for shape in ("missing", "null", "empty", "missing_backend", "missing_stage"):
+                    broken = deepcopy(contract)
+                    question = broken["per_question"]
+                    question["python_scripts"] = deepcopy(contract["per_question"]["solver_scripts"]["python"])
+                    if shape == "missing":
+                        question.pop("solver_scripts")
+                    elif shape == "null":
+                        question["solver_scripts"] = None
+                    elif shape == "empty":
+                        question["solver_scripts"] = {}
+                    elif shape == "missing_backend":
+                        question["solver_scripts"].pop(backend)
+                    else:
+                        question["solver_scripts"][backend].pop(key)
+                    (authority / "core/output_contract.yaml").write_text(
+                        yaml.safe_dump(broken, allow_unicode=True), encoding="utf-8")
+                    with self.subTest(backend=backend, stage=stage, shape=shape), patch.object(STAGE, "ROOT", authority):
+                        with self.assertRaisesRegex(STAGE.StageCodeError, "solver_scripts"):
+                            STAGE.planned_stage_code_path(self.root, "Q1", stage, backend, entry={})
+                        with self.assertRaisesRegex(STAGE.StageCodeError, "solver_scripts"):
+                            STAGE.resolve_stage_code(self.root, "Q1", stage, backend)
 
     def test_unselected_matlab_and_ambiguous_candidates_are_rejected(self):
         self.source(self.config("matlab"))

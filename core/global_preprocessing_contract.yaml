@@ -92,10 +92,6 @@ project_directory:
   create_only_when: preprocessing_decision.decision == project_level
   path: 数据预处理/
   selected_files_authority: core/output_contract.yaml#global_preprocessing
-  exact_default_files:  # Historical MATLAB projection; use Output Authority for selected backend.
-  - 数据预处理.py
-  - 数据预处理结果.xlsx
-  - data_process.m
   no_auxiliary_files_by_default: true
 
 missing_data_policy:
@@ -194,8 +190,7 @@ paper_evidence_contract:
   project_level_location: 论文设置实质“数据预处理”章节或节，集中写公共方法、公式、验证和data_process图证据，后续各问引用该统一数据口径，不重复全文推导。
 
 preprocessing_figure_contract:
-  project_level_script: 数据预处理/data_process.m  # Historical MATLAB; remains supported
-  project_level_python_plot_script: 数据预处理/data_process.py
+  plot_scripts_authority: core/output_contract.yaml#global_preprocessing.plot_scripts
   selected_backend_source: state/project_state.yaml#plotting.backend
   project_level_plot_backend_policy: one_selected_backend_for_all_workbook_driven_figures
   export_stem: data_process
@@ -315,9 +310,7 @@ downstream_contract:
   solve_scripts: core/output_contract.yaml#per_question.solver_scripts  # 项目根唯一已选数值后端对应主入口
   analysis_scripts: core/output_contract.yaml#per_question.solver_scripts  # 同一数值后端的独立深化入口；仅Gate=required
   plot_scripts: core/output_contract.yaml#per_question.plot_scripts
-  matlab_scripts:  # Historical MATLAB projection only; active consumers use selected plot_scripts.
-    project_level_preprocessing: 数据预处理/data_process.m
-    per_question: 问题X求解/qX_plot.m
+  preprocessing_plot_scripts: core/output_contract.yaml#global_preprocessing.plot_scripts
   source_selection:
     not_needed: 原始数据 + 已验收标准结果工作簿
     question_local: 原始数据 + 本问数学层定义的局部变换 + 已验收标准结果工作簿

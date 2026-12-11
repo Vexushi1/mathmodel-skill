@@ -155,18 +155,14 @@ code_delivery:
     - 复现包收齐声明的辅助输入；当前原件缺失时报告具体角色。
   semantic_governance_required: true
   code_quality_contract: core/code_quality_contract.yaml
-  preprocessing_script: 数据预处理/数据预处理.py
-  preprocessing_matlab_script_after_workbook_acceptance: 数据预处理/data_process.m
+  preprocessing_authority: core/output_contract.yaml#global_preprocessing
+  preprocessing_plot_scripts_authority: core/output_contract.yaml#global_preprocessing.plot_scripts
   stage_scripts_authority: core/output_contract.yaml#per_question.solver_scripts
-  # Legacy Python projection for old callers.
-  stage_scripts:
-    primary: 问题X求解/问题X求解.py
-    analysis: 问题X求解/问题X结果深化分析.py
   stage_activation:
     preprocessing: preprocessing_decision == project_level
     primary: always_after_decision_and_applicable_data_gate
     analysis: accepted_primary_workbook and analysis_necessity_gate == required
-    preprocessing_matlab: preprocessing_decision == project_level and preprocessing_workbook_accepted
+    preprocessing_figure: preprocessing_decision == project_level and preprocessing_workbook_accepted
   runtime_metadata: 用RUN_CONFIG声明输入和run_receipt_protocol_version，继承本合同的user/full_fidelity/no-degradation政策。实际运行事实写入阶段工作簿的RUN_RECEIPT。
   canonical_config_name: RUN_CONFIG
   config_name_retirement: FULL_FIDELITY_CONFIG和FULL_RUN_CONFIG已退役。旧项目按原固定提交运行，在副本中改用RUN_CONFIG后重新交付和验收。
@@ -454,18 +450,8 @@ returned_workbook:
     上述否证回退以整份证据通过技术、结构与身份检查为前提；缺项按rejected/failed处理，不据此声称工具已写入核心回退。accepted不代表所有claim获support。
   - 插值、填补、预测修复、滤波、异常处理等实质操作的验证须与预处理质量门一致，并保留可绘图、可复核的底层证据。
 filenames:
-  preprocessing_directory: 数据预处理/
-  preprocessing_python_code: 数据预处理/数据预处理.py
-  preprocessing_workbook: 数据预处理/数据预处理结果.xlsx
-  preprocessing_matlab_script: 数据预处理/data_process.m  # Historical MATLAB projection
-  selected_plot_filenames: core/output_contract.yaml#filenames.plot_scripts
-  question_directory: 问题X求解/
-  stage_code_authority: core/output_contract.yaml#per_question.solver_scripts
-  primary_python_code: 问题X求解/问题X求解.py
-  analysis_python_code: 问题X求解/问题X结果深化分析.py
-  primary_workbook: 问题X求解/问题X求解结果.xlsx
-  analysis_workbook: 问题X求解/问题X结果深化分析.xlsx
-  matlab_script: 问题X求解/qX_plot.m
+  global_preprocessing_authority: core/output_contract.yaml#global_preprocessing
+  per_question_authority: core/output_contract.yaml#per_question
   validation_reports: 仅在聊天或标准输出返回，不写入用户项目
 project_retirement:
   replay: 旧项目沿原固定提交和运行环境复现。

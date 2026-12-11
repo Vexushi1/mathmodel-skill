@@ -8,27 +8,58 @@ from pathlib import Path
 import re
 from typing import Any
 
+import safe_yaml
+
 
 BACKENDS = {"python", "matlab"}
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class PlotBackendError(ValueError):
+    """Project-wide plotting backend declarations are invalid or ambiguous."""
 
 
 def project_figure_roles(roles, output_contract, backend, preprocessing_decision):
-    """Project exact artifact roles using the sole Output Authority mapping."""
-    policy = output_contract["project_sync"]["plotting_backend_contract"]
-    aliases = (dict(zip(policy["legacy_stage_names"], policy["python_stage_names"]))
-               if backend == "python" else {})
+    """Resolve planned Figure roles through the selected project backend."""
+    try:
+        policy = output_contract["project_sync"]["plotting_backend_contract"]
+        stage_roles = policy["stage_roles"]
+    except (KeyError, TypeError) as exc:
+        raise PlotBackendError("Output Authority must define current Figure stage_roles") from exc
+    if not isinstance(stage_roles, Mapping) or set(stage_roles) != {"figure_scripts", "preprocessing_plot_script"}:
+        raise PlotBackendError("Figure stage_roles must define question and preprocessing scripts")
+    for role, choices in stage_roles.items():
+        if (not isinstance(choices, Mapping) or set(choices) != BACKENDS
+                or any(not isinstance(value, str) or not value for value in choices.values())):
+            raise PlotBackendError(f"Figure stage_roles.{role} must map Python and MATLAB roles")
+    if backend is not None and backend not in BACKENDS:
+        raise PlotBackendError("Figure backend must be python or matlab")
     conditional = set(policy.get("project_level_only_outputs", []))
-    scripts = set(policy["legacy_stage_names"]) | set(policy["python_stage_names"])
+    for role in tuple(conditional):
+        conditional.update(stage_roles.get(role, {}).values())
+    scripts = set(stage_roles) | {value for choices in stage_roles.values() for value in choices.values()}
     return list(dict.fromkeys(
-        aliases.get(role, role) for role in roles
+        stage_roles[role][backend] if role in stage_roles else role for role in roles
         if (backend is not None or role not in scripts)
         and (preprocessing_decision not in {"not_needed", "question_local"}
              or role not in conditional)
     ))
 
 
-class PlotBackendError(ValueError):
-    """Project-wide plotting backend declarations are invalid or ambiguous."""
+def selected_plot_filename(output_contract: Mapping[str, Any], backend: str, *,
+                           preprocessing: bool = False) -> str:
+    """Read the current selected filename without a language default."""
+    section = "global_preprocessing" if preprocessing else "per_question"
+    try:
+        names = output_contract[section]["plot_scripts"]
+    except (KeyError, TypeError) as exc:
+        raise PlotBackendError(f"Output Authority must define {section}.plot_scripts") from exc
+    if (not isinstance(names, Mapping) or set(names) != BACKENDS
+            or any(not isinstance(value, str) or not value for value in names.values())):
+        raise PlotBackendError(f"{section}.plot_scripts must map Python and MATLAB filenames")
+    if backend not in BACKENDS:
+        raise PlotBackendError("Choose the project plotting backend before resolving a filename")
+    return names[backend]
 
 
 @dataclass(frozen=True)
@@ -115,8 +146,14 @@ def resolve_question_script(root: str | Path, state: Mapping[str, Any],
         raise PlotBackendError("Choose the project plotting backend before resolving a Figure script")
     backend = report["backend"]
     field = "plot_script" if backend == "python" else "matlab_script"
-    extension = ".py" if backend == "python" else ".m"
-    relative = f"{chinese_name}求解/q{number}_plot{extension}"
+    contract = safe_yaml.safe_load((ROOT / "core/output_contract.yaml").read_bytes())
+    filename = selected_plot_filename(contract, backend)
+    try:
+        directory = contract["per_question"]["question_directory"]
+        tokens = {"中文序号": chinese_name.removeprefix("问题"), "阿拉伯序号": number}
+        relative = directory.format(**tokens) + filename.format(**tokens)
+    except (KeyError, AttributeError, ValueError) as exc:
+        raise PlotBackendError("Output Authority must define the current question Figure path") from exc
     entry = (state.get("subproblems") or {}).get(question) or {}
     declared = entry.get(field)
     if declared and declared != relative:

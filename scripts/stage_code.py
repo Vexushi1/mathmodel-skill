@@ -205,10 +205,16 @@ def _names(problem: str, stage: str) -> dict[str, str]:
     if number is None:
         raise StageCodeError(f"无法解析问题编号: {problem}")
     contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
-    per_question = contract["per_question"]
-    mappings = per_question.get("solver_scripts") or {"python": per_question["python_scripts"]}
+    per_question = contract.get("per_question") if isinstance(contract, Mapping) else None
+    mappings = per_question.get("solver_scripts") if isinstance(per_question, Mapping) else None
+    if not isinstance(mappings, Mapping) or set(mappings) != {"python", "matlab"}:
+        raise StageCodeError("Output Authority必须声明Python和MATLAB的solver_scripts")
+    for backend, mapping in mappings.items():
+        if (not isinstance(mapping, Mapping) or set(mapping) != {"primary", "result_analysis"}
+                or any(not isinstance(name, str) or not name for name in mapping.values())):
+            raise StageCodeError(f"solver_scripts.{backend}必须声明主求解和深化分析文件名")
     key = "primary" if stage == "primary" else "result_analysis"
-    return {backend: str(mapping[key]).replace("{中文序号}", problem.removeprefix("问题"))
+    return {backend: mapping[key].replace("{中文序号}", problem.removeprefix("问题"))
             .replace("{阿拉伯序号}", str(number)) for backend, mapping in mappings.items()}
 
 

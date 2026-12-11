@@ -323,9 +323,11 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
             if project_backend is None:
                 issues.append(f"{key}: {stage}缺少当前项目数值后端")
                 return
-            patterns = (per_question.get("solver_scripts") or {}).get(project_backend)
-            if patterns is None:
-                issues.append(f"{key}: 未知求解后端 {project_backend}")
+            mappings = per_question.get("solver_scripts")
+            patterns = mappings.get(project_backend) if isinstance(mappings, Mapping) else None
+            if (not isinstance(patterns, Mapping)
+                    or not isinstance(patterns.get(contract_stage), str) or not patterns[contract_stage]):
+                issues.append(f"{key}: 缺少当前{project_backend}求解阶段文件映射")
                 return
             question_path(field, patterns[contract_stage])
             if not entry.get(field):
@@ -375,11 +377,15 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
             figure_report = PLOT_BACKEND.inspect_plotting(state)
             if figure_report["issues"]:
                 issues.extend(f"{key}: plotting: {item}" for item in figure_report["issues"])
-            elif figure_report["backend"] == "python":
-                patterns = (per_question.get("plot_scripts") or {})
-                question_path("plot_script", patterns.get("python", "q{阿拉伯序号}_plot.py"),
-                              allow_default=False)
-                if entry.get("plot_script") and number is not None:
+            elif figure_report["kind"] == "selected":
+                backend = figure_report["backend"]
+                field = "plot_script" if backend == "python" else "matlab_script"
+                try:
+                    pattern = PLOT_BACKEND.selected_plot_filename(contract, backend)
+                    question_path(field, pattern, allow_default=False)
+                except PLOT_BACKEND.PlotBackendError as exc:
+                    issues.append(f"{key}: {exc}")
+                if backend == "python" and entry.get("plot_script") and number is not None:
                     # Formal reproduction must bind the *selected* Figure source,
                     # not merely include any .py file named by the project state.
                     # The same bytes enter the submission read-set via observe.
@@ -399,8 +405,6 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
                                 issues.append(f"{key}: plot_script当前源码与已验收SHA-256绑定不一致")
                     except (PLOT_BACKEND.PlotBackendError, ValueError, OSError, TypeError) as exc:
                         issues.append(f"{key}: plot_script当前身份不合法: {exc}")
-            elif figure_report["backend"] == "matlab":
-                question_path("matlab_script", per_question["matlab_script"], allow_default=False)
             else:
                 issues.append(f"{key}: 数值图表须显式选择项目绘图后端")
         status = entry.get("result_analysis_status")
@@ -454,8 +458,13 @@ def reproducibility_requirements(root: Path, state: Mapping[str, Any], *,
             if plot_report["issues"]:
                 issues.extend("plotting: " + item for item in plot_report["issues"])
             elif plot_report["kind"] == "selected":
-                role = "python_plot_script" if plot_report["backend"] == "python" else "matlab_script"
-                require(layout["directory"] + layout[role])
+                try:
+                    filename = PLOT_BACKEND.selected_plot_filename(
+                        contract, plot_report["backend"], preprocessing=True,
+                    )
+                    require(layout["directory"] + filename)
+                except PLOT_BACKEND.PlotBackendError as exc:
+                    issues.append(str(exc))
             else:
                 issues.append("预处理数值图须显式选择项目绘图后端")
     elif preprocessing.get("decision") not in {"not_needed", "question_local"}:

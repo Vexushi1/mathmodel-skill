@@ -18,8 +18,8 @@ import yaml
 import openpyxl
 
 from g1a_current_behavior import (
-    LOADER, REFERENCE, RUNTIME_ASSURANCE, RUNTIME_TRANSITION, STATE_SCHEMA,
-    VerifiedCheckout, planner_authority_paths, read_coverage, sha256,
+    LOADER, REFERENCE, RETIRED_FIGURE_TERMINAL_ROLES, RUNTIME_ASSURANCE, RUNTIME_TRANSITION, STATE_SCHEMA,
+    VerifiedCheckout, current_figure_terminal_outputs, planner_authority_paths, read_coverage, sha256,
 )
 from shared_template_expectations import (
     CURRENT_FALLBACK_TRIGGERS, PRIOR_FALLBACK_TRIGGERS, RUNTIME,
@@ -91,12 +91,61 @@ def authority_differences(before, after, baseline, candidate):
     return deltas
 
 
-def current_artifact_outputs(before, after, reference, candidate):
-    """Retire one declared audit output after checking both manifest sources."""
+def current_artifact_outputs(before, after, reference, candidate, *, project_scoped=False):
+    """Project registered output retirements after checking both Git sources."""
     retired = "problem_types_by_subproblem"
     manifests = [yaml.load(checkout.source("core/module_manifest.yaml"), Loader=LOADER)
                  for checkout in (reference, candidate)]
     prior, current = manifests
+    # Project observations already contain their selected concrete Figure roles.
+    # Only stateless planning exposes the former fixed MATLAB defaults.
+    if not project_scoped and "modules/04_figure_evidence.md" in before["modules"]:
+        modules = [manifest["modules"]["figure_evidence"] for manifest in manifests]
+        routers = [yaml.load(checkout.source("core/workflow_router.yaml"), Loader=LOADER)
+                   for checkout in (reference, candidate)]
+        if modules[0]["path"] != modules[1]["path"] or modules[0]["path"] != "modules/04_figure_evidence.md":
+            raise ValueError("Figure output retirement changes its Git module path")
+        pairs = [(modules[0]["outputs"], modules[1]["outputs"]),
+                 (routers[0]["routing"]["figures"]["terminal_outputs"],
+                  routers[1]["routing"]["figures"]["terminal_outputs"])]
+        for old, new in pairs:
+            if (not isinstance(old, list) or not isinstance(new, list)
+                    or any(not isinstance(role, str) for role in [*old, *new])
+                    or new != current_figure_terminal_outputs(old)
+                    or any(new.count(role) != 1 for role in RETIRED_FIGURE_TERMINAL_ROLES.values())
+                    or any(role in new for role in RETIRED_FIGURE_TERMINAL_ROLES)):
+                raise ValueError("Figure output retirement differs from its Git module/router declarations")
+        migrated = [any(role in old for role in RETIRED_FIGURE_TERMINAL_ROLES) for old, _ in pairs]
+        if (migrated[0] != migrated[1]
+                or migrated[0] and any(old.count(role) != 1 for old, _ in pairs
+                                       for role in RETIRED_FIGURE_TERMINAL_ROLES)):
+            raise ValueError("Figure output retirement is inconsistent across Git module/router declarations")
+        output = yaml.load(candidate.source("core/output_contract.yaml"), Loader=LOADER)
+        if output["project_sync"]["plotting_backend_contract"]["stage_roles"] != {
+            "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+            "preprocessing_plot_script": {
+                "python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script"},
+        }:
+            raise ValueError("Figure output retirement differs from current Git backend roles")
+        if migrated[0]:
+            observed = [before[field] for field in ("available_after_modules", "available_after_plan",
+                                                   "module_terminal_outputs", "terminal_outputs")]
+            observed.append(before["runtime_plan"]["terminal_outputs"])
+            if any(role in roles for roles in observed for role in RETIRED_FIGURE_TERMINAL_ROLES.values()):
+                raise ValueError("reference stateless plan already contains neutral Figure roles")
+            for field in ("available_after_modules", "available_after_plan"):
+                roles = before[field]
+                if (not isinstance(roles, list) or any(not isinstance(role, str) for role in roles)
+                        or len(roles) != len(set(roles)) or roles != sorted(roles)):
+                    raise ValueError(f"reference {field} must be sorted without duplicates before Figure projection")
+                mapped = current_figure_terminal_outputs(roles)
+                if len(mapped) != len(set(mapped)):
+                    raise ValueError(f"reference {field} mixes retired and neutral Figure roles")
+                before[field] = sorted(mapped)
+            for field in ("module_terminal_outputs", "terminal_outputs"):
+                before[field] = current_figure_terminal_outputs(before[field])
+            before["runtime_plan"]["terminal_outputs"] = current_figure_terminal_outputs(
+                before["runtime_plan"]["terminal_outputs"])
     old_module, new_module = (manifest["modules"]["problem_audit"] for manifest in manifests)
     if retired in current["artifact_catalog"] or retired in new_module["outputs"]:
         raise ValueError("current Git manifest retains the retired problem audit output")
@@ -535,7 +584,10 @@ def compare_case(first, second, baseline, candidate):
             fingerprint["sources"] = list(paths)
         current_runtime_assurance(a["assurance"], b["assurance"], baseline, candidate)
         current_classification(a["classification"], b["classification"], baseline, candidate)
-        current_artifact_outputs(a, b, baseline, candidate)
+        current_artifact_outputs(
+            a, b, baseline, candidate,
+            project_scoped=first["project_evidence"] is not None or second["project_evidence"] is not None,
+        )
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
             projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],
