@@ -37,7 +37,7 @@ class PhaseIV9ApplicabilityTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 data = self.load(relative)
                 self.assertEqual(data["version"], version)
-                self.assertEqual(data["introduced_in_skill_version"], "10.0.0")
+                self.assertNotIn("introduced_in_skill_version", data)
                 self.assertEqual(data["skill_compatibility"], ">=10.0.0,<12.0.0")
 
     def test_i4b_publishes_v9_after_i4a_applicability_renewal(self):

@@ -1,6 +1,5 @@
 version: 2.0.0
 status: active
-introduced_in_staged_version: 9.0.0
 purpose: >-
   Own deterministic project-state invalidation and typed cross-question stale propagation.
   This contract defines how current semantic/data/code/result changes invalidate lifecycle

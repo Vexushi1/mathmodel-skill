@@ -23,7 +23,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CORPUS_ROOT = ROOT / "knowledge/case_memory"
 PROTOCOL_VERSION = "1.0.0"
-SUPPORTED_SCHEMA_SHA256 = "4d6a70e50fb5a238833efb672dc70734204588e0980dc5a8bd4adcdd515714b1"
+SUPPORTED_SCHEMA_SHA256 = "db0431ae1cfa1323be806cb392ab910966ace047d8921d209580fbe4aab4ca01"
 HARD_LIMITS = {"file_bytes": 262144, "total_bytes": 2097152, "cases": 64,
                "sources": 64, "depth": 32, "nodes": 32768, "string_chars": 8192}
 
