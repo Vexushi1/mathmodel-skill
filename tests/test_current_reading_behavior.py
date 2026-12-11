@@ -43,6 +43,10 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         for version, runtime, state, transition in versions:
             root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}-state-{state}-{transition}"
             retired = ["problem_types_by_subproblem"] if runtime == "2.5.0" else []
+            figure_roles = (("preprocessing_matlab_script", "matlab_scripts") if runtime == "2.5.0"
+                            else ("preprocessing_plot_script", "figure_scripts"))
+            figure_outputs = [figure_roles[0], "preprocessing_figures", figure_roles[1],
+                              "figure_contracts", "approved_figures", "model_paper_framework"]
             (root / "core").mkdir(parents=True)
             sources = {
                 "bootstrap.yaml": {"skill_version": "fixture"},
@@ -53,7 +57,15 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
                 "module_manifest.yaml": {
                     "artifact_catalog": {name: "旧版题型标签兼容派生输出" for name in retired},
                     "modules": {"problem_audit": {"path": "modules/01_problem_audit.md",
-                        "outputs": ["requirement_map", *retired, "data_schema"]}}},
+                        "outputs": ["requirement_map", *retired, "data_schema"]},
+                        "figure_evidence": {"path": "modules/04_figure_evidence.md",
+                            "outputs": [*figure_outputs, "result_figures", "evidence_map"]}}},
+                "workflow_router.yaml": {"routing": {"figures": {"terminal_outputs": figure_outputs}}},
+                "output_contract.yaml": {"project_sync": {"plotting_backend_contract": {"stage_roles": {
+                    "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+                    "preprocessing_plot_script": {
+                        "python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script"},
+                }}}},
                 "claim_consumption_contract.yaml": {"version": version},
                 "task_taxonomy.yaml": {
                     "objectives": {"optimization": {"legacy_pack": "optimization"},
@@ -153,6 +165,85 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         self.assertIn("claim_consumption", authority_differences(
             self.versions("1.8.0"), self.versions("2.0.0"),
             self.checkouts["2.0.0"], self.checkouts["2.0.0"]))
+
+    @staticmethod
+    def figure_plans():
+        plans = []
+        for preprocessing, question in (("preprocessing_matlab_script", "matlab_scripts"),
+                                        ("preprocessing_plot_script", "figure_scripts")):
+            outputs = [preprocessing, "preprocessing_figures", question,
+                       "figure_contracts", "approved_figures", "model_paper_framework"]
+            terminal = [*outputs, "semantic_governance_report"]
+            plans.append({"modules": ["modules/04_figure_evidence.md"],
+                          "available_after_modules": sorted([*outputs, "formula_closure", "result_figures"]),
+                          "available_after_plan": sorted([*terminal, "formula_closure", "result_figures"]),
+                          "module_terminal_outputs": outputs, "terminal_outputs": terminal,
+                          "runtime_plan": {"terminal_outputs": list(terminal)}})
+        return plans
+
+    def test_stateless_figure_retirement_checks_sources_and_preserves_current_observation(self):
+        reference, candidate = (self.runtime_checkouts[v] for v in ("2.5.0", "3.0.0"))
+        before, after = self.figure_plans()
+        original_after = deepcopy(after)
+        current_artifact_outputs(before, after, reference, candidate)
+        self.assertEqual(before, after)
+        self.assertEqual(after, original_after)
+        self.assertLess(before["available_after_plan"].index("figure_scripts"),
+                        before["available_after_plan"].index("formula_closure"))
+        self.assertEqual(before["terminal_outputs"][0], "preprocessing_plot_script")
+        before, after = self.figure_plans()
+        current_artifact_outputs(before, after, candidate, candidate)
+        self.assertTrue(differences(before, after))
+        for old, new in ((reference, reference), (candidate, reference)):
+            with self.subTest(reference=old.commit, candidate=new.commit), self.assertRaises(ValueError):
+                current_artifact_outputs(*self.figure_plans(), old, new)
+
+    def test_figure_retirement_does_not_hide_missing_extra_reordered_or_duplicate_outputs(self):
+        reference, candidate = (self.runtime_checkouts[v] for v in ("2.5.0", "3.0.0"))
+        fields = ("available_after_modules", "available_after_plan", "module_terminal_outputs",
+                  "terminal_outputs", "runtime_plan.terminal_outputs")
+        for field in fields:
+            for side in (0, 1):
+                for mutation in ("missing", "extra", "order", "duplicate", "unknown", "wrong_role"):
+                    before, after = self.figure_plans()
+                    target = (before, after)[side]
+                    roles = target["runtime_plan"]["terminal_outputs"] if field.startswith("runtime_plan.") else target[field]
+                    if mutation == "missing":
+                        roles.pop(0)
+                    elif mutation == "extra":
+                        roles.append("unexpected_artifact")
+                    elif mutation == "order":
+                        roles.reverse()
+                    elif mutation == "duplicate":
+                        roles.append(roles[0])
+                    else:
+                        original = "matlab_scripts" if side == 0 else "figure_scripts"
+                        replacement = ("unknown_figure_role" if mutation == "unknown" else
+                                       "figure_scripts" if side == 0 else "matlab_scripts")
+                        roles[roles.index(original)] = replacement
+                    original_after = deepcopy(after)
+                    with self.subTest(field=field, side=side, mutation=mutation):
+                        try:
+                            current_artifact_outputs(before, after, reference, candidate)
+                        except ValueError:
+                            pass
+                        else:
+                            self.assertTrue(differences(before, after))
+                        self.assertEqual(after, original_after)
+
+    def test_project_selected_matlab_roles_are_not_retired_stateless_defaults(self):
+        reference, candidate = (self.runtime_checkouts[v] for v in ("2.5.0", "3.0.0"))
+        before, neutral = self.figure_plans()
+        concrete = deepcopy(before)
+        current_artifact_outputs(before, concrete, reference, candidate, project_scoped=True)
+        self.assertEqual(before, concrete)
+        self.assertIn("matlab_scripts", before["terminal_outputs"])
+        current_artifact_outputs(before, neutral, reference, candidate, project_scoped=True)
+        self.assertTrue(differences(before, neutral))
+        reordered = deepcopy(concrete)
+        reordered["available_after_plan"].reverse()
+        current_artifact_outputs(before, reordered, reference, candidate, project_scoped=True)
+        self.assertTrue(differences(before, reordered))
 
 
     def test_runtime_metadata_and_envelope_allow_only_the_verified_transition(self):

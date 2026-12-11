@@ -212,6 +212,15 @@ class ActionAndProjectionTests(unittest.TestCase):
                 expected = "plot_scripts" if backend == "python" else "matlab_scripts"
                 self.assertIn(expected, plan["terminal_outputs"])
                 self.assertNotIn("preprocessing_matlab_script", plan["terminal_outputs"])
+                for field in ("available_after_modules", "available_after_plan"):
+                    self.assertEqual(plan[field], sorted(set(plan[field])), (backend, field))
+                    self.assertIn(expected, plan[field])
+                    self.assertNotIn("figure_scripts", plan[field])
+                terminal = [expected, "figure_contracts", "approved_figures", "model_paper_framework"]
+                self.assertEqual(plan["module_terminal_outputs"], terminal)
+                self.assertEqual(plan["terminal_outputs"],
+                                 [*terminal, "semantic_governance_report", "project_state", "sync_report"])
+                self.assertEqual(plan["runtime_plan"]["terminal_outputs"], plan["terminal_outputs"])
                 reading = plan["reading_plan"]
                 self.assertEqual(reading["profile"], "figure_style")
                 handbook, heading = manuals[backend]
