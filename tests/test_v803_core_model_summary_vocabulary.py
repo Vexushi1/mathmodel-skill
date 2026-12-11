@@ -1,9 +1,16 @@
+from copy import deepcopy
 from pathlib import Path
+import shutil
+import sys
+import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from validate_template_manifest import validate_template_manifest
 
 
 class TestV803CoreModelSummaryVocabulary(unittest.TestCase):
@@ -28,13 +35,31 @@ class TestV803CoreModelSummaryVocabulary(unittest.TestCase):
         self.assertEqual(rendering["semantic_to_rendering_mode"],
                          {"required": "displayed", "inline": "inline", "not_applicable": "omitted"})
 
-    def test_legacy_aliases_remain_readable_until_v9(self):
+    def test_current_summary_fields_replace_retired_aliases(self):
         summary = self.reasoning["adaptive_core_model_summary"]
         rendering = self.manifest["core_model_summary_rendering"]
-        self.assertEqual(summary["modes"], summary["semantic_summary_mode"]["values"])
-        self.assertEqual(rendering["modes"], rendering["rendering_mode"]["values"])
-        self.assertEqual(str(summary["legacy_modes_field"]["removal_not_before_skill_version"]), "9.0.0")
-        self.assertEqual(str(rendering["legacy_modes_field"]["removal_not_before_skill_version"]), "9.0.0")
+        for current in (summary, rendering):
+            self.assertNotIn("modes", current)
+            self.assertNotIn("legacy_modes_field", current)
+
+    def test_missing_current_mapping_cannot_fall_back_to_old_modes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            template = Path(temporary) / "template"
+            shutil.copytree(ROOT / "templates/latex/cumcm/hsk", template)
+            path = template / "template_manifest.yaml"
+            self.assertEqual(validate_template_manifest(path), [])
+            for missing in ("rendering_mode", "semantic_to_rendering_mode"):
+                for old_modes in (False, True):
+                    with self.subTest(missing=missing, old_modes=old_modes):
+                        manifest = deepcopy(self.manifest)
+                        rendering = manifest["core_model_summary_rendering"]
+                        del rendering[missing]
+                        if old_modes:
+                            rendering["modes"] = ["displayed", "inline", "omitted"]
+                        path.write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+                        self.assertEqual(validate_template_manifest(path), [
+                            "core_model_summary_rendering must map each semantic mode to a declared rendering mode",
+                        ])
 
     def test_rendering_behavior_and_simple_problem_boundary_are_unchanged(self):
         rendering = self.manifest["core_model_summary_rendering"]

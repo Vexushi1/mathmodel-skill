@@ -35,7 +35,7 @@ class AuthorReasoningContractTests(unittest.TestCase):
         cls.trace = cls.reasoning["prose_style"]["human_reasoning_trace"]
 
     def test_schema_and_single_prose_authority(self):
-        self.assertEqual(self.reasoning["schema_version"], "1.11.0")
+        self.assertEqual(self.reasoning["schema_version"], "2.0.0")
         self.assertEqual(self.trace["prose_authority"], AUTHORITY)
         self.assertEqual(self.protocol.splitlines().count("## 统一术语并规范引用和行文"), 1)
         self.assertIn("../paper_writing_protocol.md#统一术语并规范引用和行文", self.examples)

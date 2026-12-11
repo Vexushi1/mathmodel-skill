@@ -22,7 +22,10 @@ class TestWritingExpressionProtocol(unittest.TestCase):
         self.assertEqual(policy["reasoning_contract"], "core/writing_reasoning_contract.yaml")
         self.assertEqual(policy["rule_governance"], "core/writing_reasoning_contract.yaml#rule_governance")
         self.assertEqual(policy["citation_evidence_contract"], "core/writing_reasoning_contract.yaml#citation_evidence")
-        self.assertEqual(policy["core_model_summary_policy"], "adaptive_required_inline_not_applicable")
+        self.assertEqual(policy["core_model_summary_contract"],
+                         "core/writing_reasoning_contract.yaml#adaptive_core_model_summary")
+        self.assertEqual(policy["core_model_summary_rendering_authority"],
+                         "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering")
 
     def test_framework_records_project_specific_writing_choices_only(self):
         framework = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")

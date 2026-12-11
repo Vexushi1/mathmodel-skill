@@ -74,7 +74,7 @@ class CUMCMQuestionWritingStructureTests(unittest.TestCase):
             runtime["per_question_writing_capability_preflight"]["mode"],
             "mandatory_before_each_question_write",
         )
-        self.assertEqual(self.reasoning["schema_version"], "1.11.0")
+        self.assertEqual(self.reasoning["schema_version"], "2.0.0")
 
 
 if __name__ == "__main__":

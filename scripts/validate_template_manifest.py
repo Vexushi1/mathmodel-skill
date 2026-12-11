@@ -130,8 +130,8 @@ def validate_template_manifest(path: str | Path) -> list[str]:
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     template_root = manifest_path.parent
 
-    if manifest.get("schema_version") != "1.0.0":
-        errors.append("schema_version must be 1.0.0")
+    if manifest.get("schema_version") != "2.0.0":
+        errors.append("schema_version must be 2.0.0")
     if manifest.get("authoring_execution_pointer") != (
         "core/writing_runtime_contract.yaml#template_first_progressive_authoring"
     ):

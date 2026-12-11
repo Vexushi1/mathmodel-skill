@@ -34,7 +34,7 @@ class WritingReasoningScopeTests(unittest.TestCase):
         self.assertIn(r"\input{appendices/appendices}", active_main)
 
         manifest = yaml.safe_load(read("templates/latex/cumcm/hsk/template_manifest.yaml"))
-        self.assertEqual(manifest["schema_version"], "1.0.0")
+        self.assertEqual(manifest["schema_version"], "2.0.0")
         self.assertEqual(manifest["template_id"], "hsk_cumcm_v8")
         question = manifest["cumcm_question_section"]
         self.assertEqual(question["title_pattern"], "问题{N}模型建立及求解")
@@ -51,7 +51,7 @@ class WritingReasoningScopeTests(unittest.TestCase):
 
     def test_v85_author_reasoning_voice_semantics_remain_pinned(self):
         contract = yaml.safe_load(read("core/writing_reasoning_contract.yaml"))
-        self.assertEqual(contract["schema_version"], "1.11.0")
+        self.assertEqual(contract["schema_version"], "2.0.0")
         trace = contract["prose_style"]["human_reasoning_trace"]
         self.assertEqual(trace["prose_authority"], AUTHORITY)
         self.assertEqual(

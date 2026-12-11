@@ -74,14 +74,15 @@ def release_differences(left, right, key, old_version, new_version):
 
 def authority_differences(before, after, baseline, candidate):
     deltas = release_differences(before, after, "skill", baseline.skill_version, candidate.skill_version)
-    for field, path, approved in (
-        ("project_state", STATE_SCHEMA, ("8.16.0", "9.0.0")),
-        ("state_transition", "core/state_transition_contract.yaml", ("1.7.0", "2.0.0")),
-        ("claim_consumption", "core/claim_consumption_contract.yaml", ("1.8.0", "2.0.0")),
-        ("runtime_assurance", RUNTIME_ASSURANCE, RUNTIME_TRANSITION),
+    for field, path, key, approved in (
+        ("project_state", STATE_SCHEMA, "version", ("8.16.0", "9.0.0")),
+        ("state_transition", "core/state_transition_contract.yaml", "version", ("1.7.0", "2.0.0")),
+        ("claim_consumption", "core/claim_consumption_contract.yaml", "version", ("1.8.0", "2.0.0")),
+        ("runtime_assurance", RUNTIME_ASSURANCE, "version", RUNTIME_TRANSITION),
+        ("writing_reasoning", "core/writing_reasoning_contract.yaml", "schema_version", ("1.11.0", "2.0.0")),
     ):
         actual = (before.get(field), after.get(field))
-        expected = tuple(yaml.load(checkout.source(path), Loader=LOADER)["version"]
+        expected = tuple(yaml.load(checkout.source(path), Loader=LOADER)[key]
                          for checkout in (baseline, candidate))
         if actual != expected:
             if field not in deltas:

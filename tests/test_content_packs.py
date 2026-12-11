@@ -151,7 +151,8 @@ class TestContentPacks(unittest.TestCase):
         adapter = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
         self.assertIn("命题治理", adapter)
         self.assertIn("displayed / inline / omitted`，沿用本问标题", adapter)
-        self.assertEqual(reasoning["adaptive_core_model_summary"]["modes"], ["required", "inline", "not_applicable"])
+        self.assertEqual(reasoning["adaptive_core_model_summary"]["semantic_summary_mode"]["values"],
+                         ["required", "inline", "not_applicable"])
 
     def test_core_proof_placement_is_importance_driven_not_length_driven(self):
         reasoning = yaml.safe_load((ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8"))
