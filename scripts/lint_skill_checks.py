@@ -459,8 +459,6 @@ def check_bootstrap_and_governance(errors: list[str]) -> None:
         contract = load_structured(ROOT / relative) or {}
         if "skill_version" in contract:
             errors.append(f"subordinate contract must not declare current-release skill_version: {relative}")
-        if not contract.get("introduced_in_skill_version"):
-            errors.append(f"subordinate contract introduction version missing: {relative}")
         compatibility = str(contract.get("skill_compatibility", ""))
         if compatibility != f">={lower},<12.0.0":
             errors.append(f"subordinate contract compatibility must retain its lower bound and cover v11: {relative}")

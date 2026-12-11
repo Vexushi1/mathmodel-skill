@@ -1,5 +1,4 @@
 version: 4.0.0
-introduced_in_skill_version: 10.0.0
 skill_compatibility: '>=10.0.0,<12.0.0'
 purpose: 定义用户本地完整数值执行、真实结果交接及显式机器验收。主求解与按需深化分析使用项目已选后端，运行事实写入各自工作簿。
 numerical_verification_authority: core/numerical_verification_contract.yaml

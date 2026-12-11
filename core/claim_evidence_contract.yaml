@@ -1,6 +1,5 @@
 version: 1.0.0
 status: active_opt_in_read_only
-introduced_in_skill_version: 10.4.0
 purpose: Verify declared own-result source selection and bounded arithmetic without establishing the semantic truth of paper claims.
 authority:
   record_shape: core/project_state.schema.yaml#/$defs/claim_evidence

@@ -59,7 +59,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         self.assertEqual(load("core/review_receipt_consumption_contract.yaml")["version"], "1.0.0")
         case_schema = load("knowledge/case_memory/schema.yaml")
         self.assertEqual(case_schema["version"], "1.0.0")
-        self.assertEqual(case_schema["introduced_in_skill_version"], "10.16.0")
+        self.assertNotIn("introduced_in_skill_version", case_schema)
         self.assertEqual(load("core/case_memory_retrieval_contract.yaml")["version"], "1.0.0")
         self.assertEqual(load("core/literature_research_contract.yaml")["version"], "1.3.0")
         self.assertEqual(execution["version"], "4.0.0")

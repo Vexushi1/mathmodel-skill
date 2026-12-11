@@ -40,18 +40,36 @@ class RuntimeHealthCoherenceTests(unittest.TestCase):
         required = {"审题", "建模思路", "建模方案", "完整求解", "结果分析", "终审", "提交包"}
         self.assertFalse(required - triggers, sorted(required - triggers))
 
-    def test_subordinate_contract_versions_are_introduction_metadata(self):
+    def test_subordinate_contracts_keep_independent_versions(self):
+        expected = {
+            "core/global_preprocessing_contract.yaml": ("version", "1.3.0"),
+            "core/code_quality_contract.yaml": ("version", "1.4.0"),
+            "core/numerical_verification_contract.yaml": ("contract_version", "2.0.0"),
+            "core/user_execution_contract.yaml": ("version", "4.0.0"),
+            "core/runtime_assurance_contract.yaml": ("version", "3.0.0"),
+            "core/model_code_conformance_contract.yaml": ("version", "1.1.0"),
+            "core/claim_evidence_contract.yaml": ("version", "1.0.0"),
+            "core/review_receipt_contract.yaml": ("version", "1.0.0"),
+            "knowledge/case_memory/schema.yaml": ("version", "1.0.0"),
+            "core/case_memory_retrieval_contract.yaml": ("version", "1.0.0"),
+            "core/literature_research_contract.yaml": ("version", "1.3.0"),
+            "core/state_transition_contract.yaml": ("version", "2.0.0"),
+        }
+        for relative, (version_key, version) in expected.items():
+            with self.subTest(relative=relative):
+                data = yaml.safe_load(read(relative)) or {}
+                self.assertEqual(data[version_key], version)
+                self.assertNotIn("introduced_in_skill_version", data)
+                self.assertNotIn("introduced_in_staged_version", data)
         for relative in (
             "core/global_preprocessing_contract.yaml",
             "core/code_quality_contract.yaml",
         ):
             data = yaml.safe_load(read(relative)) or {}
             self.assertNotIn("skill_version", data, relative)
-            self.assertEqual(str(data.get("introduced_in_skill_version")), "7.4.2", relative)
             self.assertEqual(str(data.get("skill_compatibility")), ">=7.4.2,<12.0.0", relative)
         execution = yaml.safe_load(read("core/user_execution_contract.yaml")) or {}
         self.assertNotIn("skill_version", execution)
-        self.assertEqual(str(execution.get("introduced_in_skill_version")), "10.0.0")
         self.assertEqual(str(execution.get("skill_compatibility")), ">=10.0.0,<12.0.0")
 
     def test_preprocessing_lifecycle_authority_is_explicit(self):
