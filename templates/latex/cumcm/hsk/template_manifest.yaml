@@ -1,4 +1,4 @@
-schema_version: 1.0.0
+schema_version: 2.0.0
 template_id: hsk_cumcm_v8
 role: >-
   CUMCM HSK 论文模板结构与 LaTeX 渲染的唯一 Template Authority。
@@ -192,14 +192,6 @@ core_model_summary_rendering:
   rendering_mode:
     field_role: cumcm_presentation
     values: [displayed, inline, omitted]
-  modes:
-    - displayed
-    - inline
-    - omitted
-  legacy_modes_field:
-    status: deprecated_read_only_alias
-    canonical_field: rendering_mode.values
-    removal_not_before_skill_version: 9.0.0
   semantic_to_rendering_mode:
     required: displayed
     inline: inline

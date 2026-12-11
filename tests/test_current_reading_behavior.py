@@ -36,12 +36,16 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         cls.checkouts = {}
         cls.runtime_checkouts = {}
         cls.state_checkouts = {}
-        versions = [(version, "3.0.0", "9.0.0", "2.0.0") for version in ("1.8.0", "2.0.0", "9.0.0")]
-        versions.extend(("2.0.0", runtime, "9.0.0", "2.0.0") for runtime in ("2.5.0", "9.0.0"))
-        versions.extend(("2.0.0", "3.0.0", state, transition)
+        cls.reasoning_checkouts = {}
+        versions = [(version, "3.0.0", "9.0.0", "2.0.0", "2.0.0")
+                    for version in ("1.8.0", "2.0.0", "9.0.0")]
+        versions.extend(("2.0.0", runtime, "9.0.0", "2.0.0", "2.0.0") for runtime in ("2.5.0", "9.0.0"))
+        versions.extend(("2.0.0", "3.0.0", state, transition, "2.0.0")
                         for state, transition in (("8.16.0", "1.7.0"), ("9.1.0", "2.1.0")))
-        for version, runtime, state, transition in versions:
-            root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}-state-{state}-{transition}"
+        versions.extend(("2.0.0", "3.0.0", "9.0.0", "2.0.0", reasoning)
+                        for reasoning in ("1.11.0", "9.0.0", None))
+        for version, runtime, state, transition, reasoning in versions:
+            root = Path(temporary.name) / f"claim-{version}-runtime-{runtime}-state-{state}-{transition}-reasoning-{reasoning}"
             retired = ["problem_types_by_subproblem"] if runtime == "2.5.0" else []
             figure_roles = (("preprocessing_matlab_script", "matlab_scripts") if runtime == "2.5.0"
                             else ("preprocessing_plot_script", "figure_scripts"))
@@ -54,6 +58,8 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
                     "version": runtime, "authority_fingerprint": {"ordered_sources": []}},
                 "project_state.schema.yaml": {"version": state},
                 "state_transition_contract.yaml": {"version": transition},
+                "writing_reasoning_contract.yaml": ({"schema_version": reasoning}
+                                                    if reasoning is not None else {"version": "2.0.0"}),
                 "module_manifest.yaml": {
                     "artifact_catalog": {name: "旧版题型标签兼容派生输出" for name in retired},
                     "modules": {"problem_audit": {"path": "modules/01_problem_audit.md",
@@ -82,18 +88,20 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
             subprocess.check_output([*git, "commit", "--quiet", "-m", "Freeze authority version fixture"])
             pin = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
             checkout = VerifiedCheckout(root, pin)
-            if state == "9.0.0" and transition == "2.0.0":
+            if state == "9.0.0" and transition == "2.0.0" and reasoning == "2.0.0":
                 if runtime == "3.0.0":
                     cls.checkouts[version] = checkout
                 if version == "2.0.0":
                     cls.runtime_checkouts[runtime] = checkout
-            if version == "2.0.0" and runtime == "3.0.0":
+            if version == "2.0.0" and runtime == "3.0.0" and reasoning == "2.0.0":
                 cls.state_checkouts[(state, transition)] = checkout
+            if (version, runtime, state, transition) == ("2.0.0", "3.0.0", "9.0.0", "2.0.0"):
+                cls.reasoning_checkouts[reasoning] = checkout
 
     @staticmethod
-    def versions(claim_version, runtime="3.0.0", state="9.0.0", transition="2.0.0"):
+    def versions(claim_version, runtime="3.0.0", state="9.0.0", transition="2.0.0", reasoning="2.0.0"):
         return {"skill": "fixture", "project_state": state, "claim_consumption": claim_version,
-                "state_transition": transition, "runtime_assurance": runtime}
+                "state_transition": transition, "runtime_assurance": runtime, "writing_reasoning": reasoning}
 
     def test_only_the_approved_claim_transition_is_removed(self):
         for before, after in (("1.8.0", "2.0.0"), ("2.0.0", "2.0.0")):
@@ -124,6 +132,45 @@ class AuthorityVersionTransitionTests(unittest.TestCase):
         report = self.versions("2.0.0", state="9.1.0", transition="2.1.0")
         self.assertEqual(set(authority_differences(reports[0], report, old, unsupported)),
                          {"project_state", "state_transition"})
+
+    def test_writing_schema_allows_only_the_registered_transition(self):
+        for old, new in (("1.11.0", "2.0.0"), ("1.11.0", "1.11.0"), ("2.0.0", "2.0.0")):
+            with self.subTest(old=old, new=new):
+                reports = [self.versions("2.0.0", reasoning=value) for value in (old, new)]
+                self.assertEqual(authority_differences(*reports,
+                    self.reasoning_checkouts[old], self.reasoning_checkouts[new]), [])
+        for old, new in (("1.11.0", "9.0.0"), ("9.0.0", "2.0.0"), ("2.0.0", "1.11.0")):
+            with self.subTest(old=old, new=new):
+                reports = [self.versions("2.0.0", reasoning=value) for value in (old, new)]
+                self.assertEqual(authority_differences(*reports,
+                    self.reasoning_checkouts[old], self.reasoning_checkouts[new]), ["writing_reasoning"])
+
+    def test_writing_schema_reports_must_match_both_git_sources(self):
+        old, new = (self.reasoning_checkouts[value] for value in ("1.11.0", "2.0.0"))
+        original = [self.versions("2.0.0", reasoning=value) for value in ("1.11.0", "2.0.0")]
+        for side in (0, 1):
+            for value in (None, "unregistered", "2.0.0" if side == 0 else "1.11.0", 2.0, False):
+                reports = deepcopy(original)
+                if value is None:
+                    del reports[side]["writing_reasoning"]
+                else:
+                    reports[side]["writing_reasoning"] = value
+                with self.subTest(side=side, value=value):
+                    self.assertIn("writing_reasoning", authority_differences(*reports, old, new))
+        for value in ("1.11.0", "2.0.0", "unregistered"):
+            with self.subTest(both_reports=value):
+                forged = self.versions("2.0.0", reasoning=value)
+                self.assertIn("writing_reasoning", authority_differences(forged, forged, old, new))
+        self.assertIn("writing_reasoning", authority_differences(*original, new, new))
+
+    def test_writing_schema_requires_schema_version_in_both_git_sources(self):
+        checkouts = [self.reasoning_checkouts[value] for value in ("1.11.0", "2.0.0")]
+        reports = [self.versions("2.0.0", reasoning=value) for value in ("1.11.0", "2.0.0")]
+        for side in (0, 1):
+            incomplete = list(checkouts)
+            incomplete[side] = self.reasoning_checkouts[None]
+            with self.subTest(side=side), self.assertRaisesRegex(KeyError, "schema_version"):
+                authority_differences(*reports, *incomplete)
 
     def test_retired_output_is_removed_only_for_its_selected_audit_module(self):
         reference, candidate = (self.runtime_checkouts[v] for v in ("2.5.0", "3.0.0"))
@@ -841,6 +888,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         self.assertEqual(self.original["authority_versions"], expected)
         for field, value in (("skill", "unregistered"), ("project_state", "8.16.0"),
                              ("claim_consumption", "1.8.0"),
+                             ("writing_reasoning", "1.11.0"), ("writing_reasoning", None),
                              ("runtime_assurance", None),
                              ("case_memory_retrieval", "unregistered")):
             with self.subTest(field=field):
@@ -854,10 +902,16 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                 self.assertFalse(result["pass"], result)
                 self.assertIn(field, result["authority_version_differences"])
 
-        forged = deepcopy(self.original)
-        forged["authority_versions"]["project_state"] = "8.16.0"
-        result = compare_case(forged, forged, self.checkout, self.checkout)
-        self.assertIn("project_state", result["authority_version_differences"])
+        for field, value in (("project_state", "8.16.0"), ("writing_reasoning", "1.11.0"),
+                             ("writing_reasoning", None)):
+            with self.subTest(both_reports=field, value=value):
+                forged = deepcopy(self.original)
+                if value is None:
+                    del forged["authority_versions"][field]
+                else:
+                    forged["authority_versions"][field] = value
+                result = compare_case(forged, forged, self.checkout, self.checkout)
+                self.assertIn(field, result["authority_version_differences"])
 
     def test_release_identity_matches_each_checkout(self):
         before = {"version": "1.0.0", "gate": "required"}

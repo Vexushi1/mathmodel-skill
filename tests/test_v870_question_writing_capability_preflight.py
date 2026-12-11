@@ -289,7 +289,7 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
                     "needs_adjudication", "已计划且当前有效的命题", "`stepwise` 或 `pseudocode`"):
             self.assertIn(cue, self.review)
 
-    def test_output_contract_exposes_current_pointers_without_deleting_v7_alias(self):
+    def test_output_contract_exposes_current_pointers_without_retired_aliases(self):
         policy = self.output["writing_policy"]
         self.assertEqual(
             "core/writing_reasoning_contract.yaml#formula_reasoning_chain.formula_role_taxonomy",
@@ -303,7 +303,12 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
             "core/writing_runtime_contract.yaml#per_question_writing_capability_preflight",
             policy["per_question_writing_preflight_contract"],
         )
-        self.assertEqual("deprecated_v7_read_compatibility", policy["core_model_summary_policy_status"])
+        self.assertEqual(
+            "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering",
+            policy["core_model_summary_rendering_authority"],
+        )
+        self.assertNotIn("core_model_summary_policy", policy)
+        self.assertNotIn("core_model_summary_policy_status", policy)
 
     def test_framework_records_preflight_and_formula_roles_as_project_facts(self):
         self.assertIn("### 逐问写作能力预检", self.framework)

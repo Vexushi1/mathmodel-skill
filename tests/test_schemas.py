@@ -206,7 +206,10 @@ class TestSchemas(unittest.TestCase):
         self.assertEqual(writing["rule_governance"], "core/writing_reasoning_contract.yaml#rule_governance")
         self.assertEqual(writing["citation_evidence_contract"], "core/writing_reasoning_contract.yaml#citation_evidence")
         self.assertEqual(writing["proposition_governance"], "core/writing_reasoning_contract.yaml#proposition_governance")
-        self.assertEqual(writing["core_model_summary_policy"], "adaptive_required_inline_not_applicable")
+        self.assertEqual(writing["core_model_summary_contract"],
+                         "core/writing_reasoning_contract.yaml#adaptive_core_model_summary")
+        self.assertEqual(writing["core_model_summary_rendering_authority"],
+                         "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering")
         self.assertEqual(writing["prose_audit_script"], "scripts/audit_paper_prose.py")
         self.assertEqual(writing["prose_audit_default_mode"], "report_only")
         self.assertEqual(writing["prose_audit_strict_blocks_on"], ["blocking", "review_required"])

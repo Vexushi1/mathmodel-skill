@@ -55,6 +55,8 @@ class SharedLatexProjectTests(unittest.TestCase):
                     self.assertIn(r"\renewcommand{\figurename}{Figure}", assembled)
 
     def test_real_project_state_prevents_relabeling_and_preserves_existing_work(self):
+        from tests.test_current_project_writes import tree_bytes
+
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             (project / "state").mkdir()
@@ -73,11 +75,37 @@ class SharedLatexProjectTests(unittest.TestCase):
             self.assertTrue(report["appendix_active"])
             self.assertIn("Appendix", (draft / "appendices/appendices.tex").read_text())
             main = Path(report["main"])
-            main.write_text("existing paper")
+            main.write_text("\\input{sections/06_question1}\n", encoding="utf-8")
+            (draft / "sections/06_question1.tex").write_text(
+                "\\section{Verified model}\\label{sec:model}\n"
+                "Existing result: $x=4$. See \\ref{fig:mechanism} and \\cite{source}.\n"
+                "\\includegraphics{figures/mechanism.svg}\\label{fig:mechanism}\n",
+                encoding="utf-8",
+            )
+            (draft / "figures").mkdir()
+            (draft / "figures/mechanism.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>\n',
+                encoding="utf-8",
+            )
+            (draft / "references.bib").write_text(
+                "@article{source, title={Existing source}, year={2025}}\n", encoding="utf-8",
+            )
+            before = tree_bytes(project)
             with self.assertRaisesRegex(ValueError, "already exists"):
                 instantiate(draft)
-            self.assertEqual(main.read_text(), "existing paper")
+            self.assertEqual(tree_bytes(project), before)
             self.assertEqual(state.read_bytes(), original)
+
+            partial = project / "partial_latex"
+            (partial / "sections").mkdir(parents=True)
+            (partial / "sections/question_one.tex").write_text(
+                "\\section{Existing chapter}The accepted value is $x=4$.\n", encoding="utf-8",
+            )
+            self.assertFalse((partial / main.name).exists())
+            before = tree_bytes(project)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                instantiate(partial)
+            self.assertEqual(tree_bytes(project), before)
 
     def test_missing_or_old_project_cannot_create_a_formal_draft_or_use_smoke(self):
         from project_transaction import ProjectFormatError

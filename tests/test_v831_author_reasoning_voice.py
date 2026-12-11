@@ -58,7 +58,7 @@ class AuthorReasoningVoiceTests(unittest.TestCase):
         self.assertIn("第一人称和连接词按句中作用处理", cleanup)
         self.assertIn("模型选择、机制和解释只用现有证据", cleanup)
         self.assertIn("公式来源、推导、命题证明、伪代码及求解细节", cleanup)
-        self.assertEqual(self.reasoning["schema_version"], "1.11.0")
+        self.assertEqual(self.reasoning["schema_version"], "2.0.0")
         trace = self.reasoning["prose_style"]["human_reasoning_trace"]
         self.assertEqual(trace["subject_roles"]["quota"], "none")
         self.assertIn("pronoun_frequency_target", trace["prohibit"])

@@ -883,7 +883,9 @@ def check_contracts(errors: list[str]) -> None:
         "citation_evidence_contract": "core/writing_reasoning_contract.yaml#citation_evidence",
         "proposition_governance": "core/writing_reasoning_contract.yaml#proposition_governance",
         "algorithm_presentation_contract": "core/writing_reasoning_contract.yaml#algorithm_presentation",
-        "core_model_summary_policy": "adaptive_required_inline_not_applicable",
+        "core_model_summary_contract": "core/writing_reasoning_contract.yaml#adaptive_core_model_summary",
+        "core_model_summary_rendering_authority": "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering",
+        "per_question_writing_preflight_contract": "core/writing_runtime_contract.yaml#per_question_writing_capability_preflight",
         "prose_audit_script": "scripts/audit_paper_prose.py",
     }
     for key, expected in expected_pointers.items():

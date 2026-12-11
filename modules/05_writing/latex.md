@@ -16,7 +16,11 @@ python scripts/instantiate_latex_project.py final_latex
 
 读取生成的主文件和活动子文件。按实际项目启用共享数据章、模型准备章和附录。届次已核实可传 `--edition`，需要附件可传 `--appendix`。语言、页数、封面、匿名、AI 声明和文件名以当届材料为准；届次待核时可先起稿。
 
-调整模板时，在框架“当前写作选择”记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。
+迁移已有工程前，核对实际主入口、活动正文、图片、书目和交叉引用，列出目标文件及冲突。按已批准的迁移范围在新目录逐章复制，保留原稿；目标冲突先处理，不自动拆分、移动或覆盖已填正文。
+
+调整模板时，按 `core/writing_runtime_contract.yaml#template_override_provenance` 在框架“当前写作选择”记录 `template_id / instruction_source / override_scope / affected_files / reason / official_compliance_impact / status`。仅调整载体或排版时，沿用已核实的模型批准、代码和结果；数学含义或证据变化时，返回相应环节。
+
+迁移后核对实际装配、`label/ref/cite` 和资源路径，完成第 7 节的审计、编译，再按 [05D](../05_latex_compile_quality.md) 查看当前 PDF。
 
 ## 3. 公式和引用
 

@@ -181,16 +181,22 @@ class TestV800WritingRuntime(unittest.TestCase):
         self.assertIn("目标函数单列，约束按需要合并", self.adapter)
         self.assertIn("template_id / instruction_source / override_scope", self.adapter)
 
-    def test_v7_migration_is_manual_dry_run_and_never_overwrites_body(self):
+    def test_current_adapter_owns_migration_and_reuses_template_provenance(self):
         reasoning = yaml.safe_load(
             (ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8")
         )
-        migration = reasoning["v8_compatibility"]["project_migration"]
-        self.assertFalse(migration["automatic_rewrite"])
-        self.assertFalse(migration["overwrite_filled_body"])
-        guide = (ROOT / migration["guide"]).read_text(encoding="utf-8")
-        self.assertIn("默认 dry-run", guide)
-        self.assertIn("任何冲突均停止", guide)
+        self.assertNotIn("v8_compatibility", reasoning)
+        self.assertEqual(reasoning["authority_boundaries"]["latex_adapter"],
+                         self.contract["writing_module"]["latex_adapter"])
+        creation = self.adapter.split("\n## 2. 创建工程\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("scripts/instantiate_latex_project.py", creation)
+        self.assertIn("core/writing_runtime_contract.yaml#template_override_provenance", creation)
+        provenance = self.contract["template_override_provenance"]
+        self.assertEqual(provenance["status_values"], ["proposed", "approved", "rejected"])
+        self.assertEqual(provenance["required_fields"], [
+            "template_id", "instruction_source", "override_scope", "affected_files",
+            "reason", "official_compliance_impact", "status",
+        ])
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ class TestV760WritingGovernance(unittest.TestCase):
         self.assertIn("citation_evidence", contract)
         self.assertEqual(contract["model_evaluation"], {"authority": "modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录"})
         self.assertEqual(
-            set(contract["adaptive_core_model_summary"]["modes"]),
+            set(contract["adaptive_core_model_summary"]["semantic_summary_mode"]["values"]),
             {"required", "inline", "not_applicable"},
         )
 

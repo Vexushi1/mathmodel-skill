@@ -100,8 +100,6 @@ writing_policy:
   formula_role_contract: core/writing_reasoning_contract.yaml#formula_reasoning_chain.formula_role_taxonomy
   core_model_summary_contract: core/writing_reasoning_contract.yaml#adaptive_core_model_summary
   per_question_writing_preflight_contract: core/writing_runtime_contract.yaml#per_question_writing_capability_preflight
-  core_model_summary_policy: adaptive_required_inline_not_applicable
-  core_model_summary_policy_status: deprecated_v7_read_compatibility
   core_model_summary_rendering_authority: templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering
   prose_audit_script: scripts/audit_paper_prose.py
   surface_audit_script: scripts/audit_v8_writing_surface.py
