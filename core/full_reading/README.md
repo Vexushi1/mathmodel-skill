@@ -2,7 +2,7 @@
 
 按顺序阅读各卷。
 
-- [第 1 卷](volumes/001.md)　HSK 数学建模模块化工作流 v11.6.4、bootstrap.yaml、HSK Core Policy v11.6.4、01 逐字审题与需求核对、02 模型设计与批准
+- [第 1 卷](volumes/001.md)　HSK 数学建模模块化工作流 v12.0.0、bootstrap.yaml、HSK Core Policy v12.0.0、01 逐字审题与需求核对、02 模型设计与批准
 - [第 2 卷](volumes/002.md)　02 模型设计与批准（续）
 - [第 3 卷](volumes/003.md)　02 模型设计与批准（续）
 - [第 4 卷](volumes/004.md)　03A 主求解与结果验收、03B 结果深化分析（判断本问需不需要深化、比较模型或算法）
