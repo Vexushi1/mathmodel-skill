@@ -127,7 +127,7 @@ class ModelConstructionRationaleContractTests(unittest.TestCase):
         self.assertIn("declared_question_subsection_overmerge_risk", granularity["machine_audit_scope"]["may_review"])
         self.assertIn("subsection_should_merge_from_count_only", granularity["machine_audit_scope"]["must_not_claim"])
         self.assertIn("subsection_should_split_from_length_only", granularity["machine_audit_scope"]["must_not_claim"])
-        self.assertIn("同一组方程中连贯完成的运算可以合写", self.protocol)
+        self.assertIn("同组方程的连贯运算可合写", self.protocol)
         self.assertIn("比较对象、输入或证据不同", self.protocol)
         for action in ("Keep", "Compress", "结构问题交回", "paper_writing_protocol.md#按当前模板安排章节"):
             self.assertIn(action, self.cleanup)

@@ -48,7 +48,7 @@ class CUMCMQuestionWritingStructureTests(unittest.TestCase):
         self.assertFalse(granularity["hard_count_limit"])
         self.assertFalse(granularity["hard_title_length_limit"])
         for rule in ("正式论文及附录最多使用三级标题", "用研究对象与任务命名", "简单解析题可以在同一节",
-                     "同一组方程中连贯完成的运算可以合写", "比较对象、输入或证据不同"):
+                     "同组方程的连贯运算可合写", "比较对象、输入或证据不同"):
             self.assertIn(rule, self.structure)
 
     def test_figure_placement_uses_the_claim_and_current_source(self):
