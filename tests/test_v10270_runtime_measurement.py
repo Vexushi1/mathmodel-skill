@@ -66,6 +66,63 @@ def _state_schema_pair():
     return prefix + separate + suffix, prefix + grouped + suffix
 
 
+class EndpointStateProjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.schema = {
+            "version": "9.0.0", "properties": {
+                "project": {"required": ["evidence_format"], "properties": {"evidence_format": {"const": "2.0.0"}}},
+                "paper_framework": {"additionalProperties": False, "properties": {"proposition_count": {"type": "integer"}}},
+                "subproblems": {"additionalProperties": {"additionalProperties": False, "properties": {}}},
+            },
+        }
+        self.base = {
+            "project": {"state_generation": 0},
+            "paper_framework": {
+                "proposition_budget_status": "within_default_budget", "proposition_budget_reason": "",
+                "proposition_default_budget": 4, "proposition_count": 0,
+                "proposition_status": "not_assessed", "propositions": [],
+            },
+            "subproblems": {"Q1": {"validation_status": "pending", "result_quality_status": "pending",
+                                    "result_analysis_status": "pending", "human_model_approval_status": "pending"}},
+        }
+
+    def test_only_registered_pending_defaults_change_and_original_input_is_kept(self):
+        original = deepcopy(self.base)
+        expected = deepcopy(self.base)
+        expected["project"]["evidence_format"] = "2.0.0"
+        for key in ("proposition_budget_status", "proposition_budget_reason"):
+            del expected["paper_framework"][key]
+        del expected["subproblems"]["Q1"]["validation_status"]
+        self.assertEqual(MEASURE._endpoint_state_base(self.base, self.schema), expected)
+        self.assertEqual(self.base, original)
+        self.assertEqual(MEASURE._endpoint_state_base(expected, self.schema), expected)
+        prior = deepcopy(self.schema)
+        prior["version"] = "8.16.0"
+        prior["properties"]["project"]["required"] = []
+        self.assertEqual(MEASURE._endpoint_state_base(self.base, prior), original)
+
+    def test_nondefault_or_still_accepted_fields_cannot_be_erased(self):
+        changes = (("proposition_budget_status", "justified"), ("proposition_budget_reason", "accepted extension"),
+                   ("proposition_count", 1), ("propositions", [{"id": "P5"}]), ("proposition_status", "passed"))
+        for key, value in changes:
+            base = deepcopy(self.base)
+            base["paper_framework"][key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "proposition defaults"):
+                MEASURE._endpoint_state_base(base, self.schema)
+        for key in ("validation_status", "result_quality_status", "result_analysis_status"):
+            base = deepcopy(self.base)
+            base["subproblems"]["Q1"][key] = "passed"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "pending default"):
+                MEASURE._endpoint_state_base(base, self.schema)
+        for shape, key in (("paper_framework", "proposition_budget_reason"), ("question", "validation_status")):
+            schema = deepcopy(self.schema)
+            target = (schema["properties"]["paper_framework"] if shape == "paper_framework"
+                      else schema["properties"]["subproblems"]["additionalProperties"])
+            target["properties"][key] = {"type": "string"}
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "does not retire"):
+                MEASURE._endpoint_state_base(self.base, schema)
+
+
 class StateSchemaEquivalenceTests(unittest.TestCase):
     def test_only_disjoint_target_groups_are_normalized(self):
         before, after = _state_schema_pair()

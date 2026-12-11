@@ -29,10 +29,6 @@ from shared_template_expectations import (
 from reading_plan_cases import CASES
 from reading_plan_observer import collect
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from validate_model_approval import validate_question
-
-
 MODEL_SYNC_HEADINGS = ["## 把模型和结果写入框架", "## 修订模型并更新依赖"]
 REFERENCE_MODEL_SYNC_HEADINGS = ["## 8. 模型语义修订、审批失效与跨问传播", "## 10. `模型论文框架.md`"]
 
@@ -79,7 +75,8 @@ def release_differences(left, right, key, old_version, new_version):
 def authority_differences(before, after, baseline, candidate):
     deltas = release_differences(before, after, "skill", baseline.skill_version, candidate.skill_version)
     for field, path, approved in (
-        ("project_state", STATE_SCHEMA, ("8.16.0", "8.17.0")),
+        ("project_state", STATE_SCHEMA, ("8.16.0", "9.0.0")),
+        ("state_transition", "core/state_transition_contract.yaml", ("1.7.0", "2.0.0")),
         ("claim_consumption", "core/claim_consumption_contract.yaml", ("1.8.0", "2.0.0")),
         ("runtime_assurance", RUNTIME_ASSURANCE, RUNTIME_TRANSITION),
     ):
@@ -92,6 +89,34 @@ def authority_differences(before, after, baseline, candidate):
         elif actual == approved:
             deltas.remove(field)
     return deltas
+
+
+def current_artifact_outputs(before, after, reference, candidate):
+    """Retire one declared audit output after checking both manifest sources."""
+    retired = "problem_types_by_subproblem"
+    manifests = [yaml.load(checkout.source("core/module_manifest.yaml"), Loader=LOADER)
+                 for checkout in (reference, candidate)]
+    prior, current = manifests
+    old_module, new_module = (manifest["modules"]["problem_audit"] for manifest in manifests)
+    if retired in current["artifact_catalog"] or retired in new_module["outputs"]:
+        raise ValueError("current Git manifest retains the retired problem audit output")
+    for field in ("available_after_modules", "available_after_plan"):
+        if retired in after[field]:
+            raise ValueError("current plan retains the retired problem audit output")
+    if retired not in prior["artifact_catalog"]:
+        return
+    if (prior["artifact_catalog"][retired] != "旧版题型标签兼容派生输出"
+            or retired in current["artifact_catalog"]
+            or old_module["path"] != new_module["path"]
+            or old_module["outputs"].count(retired) != 1
+            or new_module["outputs"] != [name for name in old_module["outputs"] if name != retired]):
+        raise ValueError("problem audit output retirement differs from its Git manifests")
+    expected_count = int(old_module["path"] in before["modules"])
+    for field in ("available_after_modules", "available_after_plan"):
+        if before[field].count(retired) != expected_count:
+            raise ValueError("reference problem audit output differs from its selected modules")
+        if expected_count:
+            before[field].remove(retired)
 
 
 def current_runtime_assurance(before, after, reference, candidate):
@@ -313,7 +338,25 @@ def checked_project_materials(record, checkout):
     return files, state, digests, business, identities
 
 
-def check_project_qualification(row, state):
+def model_approval_errors(checkout, question, entry):
+    """Validate captured State with the same Git endpoint that qualified its plan."""
+    checkout.source("scripts/validate_model_approval.py")
+    try:
+        result = subprocess.run([
+            sys.executable, "-X", "utf8", str(Path(__file__).with_name("reading_plan_observer.py")),
+            "--model-approval", str(checkout.root), question,
+        ], input=json.dumps(entry, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("observed model approval validator did not complete") from exc
+    if result.returncode:
+        raise ValueError(f"observed model approval validator failed: {result.stderr.strip()}")
+    errors = json.loads(result.stdout)
+    if not isinstance(errors, list) or any(not isinstance(error, str) for error in errors):
+        raise ValueError("observed model approval validator returned no issue list")
+    return errors
+
+
+def check_project_qualification(row, state, checkout):
     if row.get("status") != "verified":
         return
     artifact = row.get("artifact")
@@ -324,7 +367,7 @@ def check_project_qualification(row, state):
     if artifact == "locked_model_spec" or artifact in statuses:
         entry = state["subproblems"][row["scope"]]
         if artifact == "locked_model_spec":
-            if (validate_question(row["scope"], entry)
+            if (model_approval_errors(checkout, row["scope"], entry)
                     or row["expected_sha256"] != entry["semantic_identity_hash"]
                     or row["actual_sha256"] != entry["semantic_identity_hash"]):
                 raise ValueError("verified model qualification conflicts with captured State approval")
@@ -364,7 +407,7 @@ def check_project_rows(record, checkout, plan, reading):
                     identity["planned_representation_bytes"] += planned
     for rows in (plan["assurance"]["artifact_assurance"]["evidence"], reading["project_sources"]):
         for row in rows:
-            check_project_qualification(row, state)
+            check_project_qualification(row, state, checkout)
             if row.get("artifact") not in {"accepted_solution_workbook", "accepted_result_analysis_workbook"}:
                 continue
             field = row["artifact"].removeprefix("accepted_")
@@ -492,6 +535,7 @@ def compare_case(first, second, baseline, candidate):
             fingerprint["sources"] = list(paths)
         current_runtime_assurance(a["assurance"], b["assurance"], baseline, candidate)
         current_classification(a["classification"], b["classification"], baseline, candidate)
+        current_artifact_outputs(a, b, baseline, candidate)
         if first["id"] == "cumcm_writing":
             a["paper_template"] = expected_cumcm_draft(candidate)
             projections = [(plan["writing_runtime"], plan["runtime_plan"]["writing_runtime"],

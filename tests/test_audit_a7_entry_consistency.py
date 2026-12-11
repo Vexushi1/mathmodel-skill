@@ -160,16 +160,16 @@ class TestA7EntryConsistency(unittest.TestCase):
             self.assertEqual(full_required, copied_required)
             self.assertEqual({key: value.get("required_columns", []) for key, value in full_sheets.items()},
                              {key: value.get("required_columns", []) for key, value in copied_sheets.items()})
-        for field in ("objective_profiles", "structure_profiles", "task_profiles"):
+        for field in ("objective_profiles", "structure_profiles"):
             def requirements(schema):
                 return {key: value["required_any"] for key, value in schema["solution_workbook"][field].items()
                         if isinstance(value, dict) and value.get("required_any")}
             self.assertEqual(requirements(canonical), requirements(fallback))
         for field in ("allowed", "required_sheets"):
             self.assertEqual(canonical["capability_contract"][field], fallback["capability_contract"][field])
-        for field in ("problem_types", "required_sheets"):
-            self.assertEqual(canonical["capability_contract"]["legacy_problem_type_fallback"][field],
-                             fallback["capability_contract"]["legacy_problem_type_fallback"][field])
+        for schema in (canonical, fallback):
+            self.assertNotIn("task_profiles", schema["solution_workbook"])
+            self.assertNotIn("legacy_problem_type_fallback", schema["capability_contract"])
         self.assertEqual(canonical["result_analysis_workbook"]["required_any_sheets"],
                          fallback["result_analysis_workbook"]["required_any_sheets"])
 
@@ -226,6 +226,9 @@ def tables(kind):
               for name, spec in section["common_required_sheets"].items()}
     if kind == "solution":
         result["核心指标"] = [{"指标": "残差", "数值": 0}]
+        result["主结果质量门"] = [{"Verification ID": "PQ-Q1-01", "检查项": "残差",
+            "是否通过": True, "证据": "核心指标残差为零", "判定关系": "abs<=",
+            "阈值或容差": 1e-8, "实际值": 0, "证据工作表": "核心指标", "阈值来源": "solver_tolerance"}]
     if kind == "result_analysis":
         result["参数敏感性"] = [{"参数": "p", "基准值": 1, "变化值": 2, "结果指标": 3}]
     return result
@@ -246,14 +249,36 @@ extra = copy.deepcopy(analysis); extra["unknown"] = [{"x": 1}]
 cases.append(("result_analysis", extra, {}, False))
 empty = copy.deepcopy(analysis); empty.pop("参数敏感性")
 cases.append(("result_analysis", empty, {}, False))
-for label, spec in canonical["solution_workbook"]["task_profiles"].items():
-    if not isinstance(spec, dict): continue
-    base = tables("solution")
-    cases.append(("solution", base, {"problem_types": [label]}, False))
-    sheet = spec["required_any"][0]
+def sheet_rows(sheet):
     columns = canonical["solution_workbook"]["common_recommended_sheets"][sheet]["required_columns"]
-    base = copy.deepcopy(base); base[sheet] = [{column: "fixture" for column in columns}]
-    cases.append(("solution", base, {"problem_types": [label]}, True))
+    numeric = {"数值", "真实值", "预测值", "综合评分", "排名", "估计值", "取值", "目标指标",
+               "相对变化", "迭代或样本数", "预测概率", "实际频率", "时刻", "目标值", "目标一", "目标二"}
+    row = {column: (1.0 if column in numeric else "fixture") for column in columns}
+    row.update({column: value for column, value in {
+        "残差": 0.0, "违反量": 0.0, "容差": 1e-8, "是否满足": True, "是否通过": True,
+        "判定": True, "下界": 0.0, "上界": 1.0,
+    }.items() if column in columns})
+    return [row]
+for profile, field in (("objective_profiles", "objective"), ("structure_profiles", "structures")):
+    for label, spec in canonical["solution_workbook"][profile].items():
+        options = {field: label if field == "objective" else [label]}
+        required = spec.get("required_any", [])
+        base = tables("solution")
+        cases.append(("solution", base, options, not required))
+        if required:
+            base = copy.deepcopy(base); base[required[0]] = sheet_rows(required[0])
+            cases.append(("solution", base, options, True))
+for capability, sheets in canonical["capability_contract"]["required_sheets"].items():
+    options = {"capabilities": {capability: True}}
+    base = tables("solution")
+    cases.append(("solution", base, options, False))
+    base = copy.deepcopy(base)
+    base.update({sheet: sheet_rows(sheet) for sheet in sheets})
+    cases.append(("solution", base, options, True))
+    for sheet in sheets:
+        if "是否满足" in base[sheet][0]:
+            bad = copy.deepcopy(base); bad[sheet][0]["是否满足"] = False
+            cases.append(("solution", bad, options, False))
 outcomes = []
 for index, (kind, values, options, expected) in enumerate(cases):
     outcomes_pair = []
@@ -274,7 +299,7 @@ print(json.dumps(outcomes))
             result = subprocess.run([sys.executable, "-B", str(probe), str(ROOT / "core/workbook_schema.yaml")],
                 cwd=root, env=env, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertGreaterEqual(len(json.loads(result.stdout)), 19)
+            self.assertGreaterEqual(len(json.loads(result.stdout)), 58)
 
 
 if __name__ == "__main__":

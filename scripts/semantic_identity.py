@@ -363,7 +363,7 @@ def semantic_identity_hash(identity: Mapping[str, Any]) -> str:
 
 
 def inspect_question_semantics(section: str, question: str) -> dict[str, Any]:
-    """Return current text provenance plus optional structured semantic identity evidence."""
+    """Return current text provenance and the current structured identity, if present."""
     scope = semantic_scope(section)
     if scope is None:
         raise SemanticIdentityError(f"{question}: framework section has no #### 当前模型口径 semantic scope")
@@ -371,7 +371,7 @@ def inspect_question_semantics(section: str, question: str) -> dict[str, Any]:
     identity = extract_semantic_identity(scope, question)
     if identity is None:
         return {
-            "mode": "legacy_text_hash",
+            "mode": "missing",
             "semantic_text_hash": text_hash,
             "semantic_identity_hash": None,
             "semantic_identity_schema_version": None,
@@ -454,39 +454,24 @@ def past_approval_conflict(entry: Mapping[str, Any], inspection: Mapping[str, An
 def dependency_alignment_issues(
     subproblems: Mapping[str, Any], inspections: Mapping[str, Mapping[str, Any]]
 ) -> dict[str, list[str]]:
-    """Compare typed endpoints, retaining selectors in identity and historical string edges in State."""
+    """Compare current typed endpoints while retaining selectors in the SIB identity."""
+    from state_transitions import dependency_edges
+
+    edges = dependency_edges(subproblems)
+    by_target: dict[str, set[tuple[str, str]]] = {}
+    for edge in edges:
+        by_target.setdefault(edge["target"], set()).add((edge["source"], edge["kind"]))
     conflicts: dict[str, list[str]] = {}
-    for question, entry in subproblems.items():
-        if not isinstance(entry, Mapping):
-            continue
-        dependencies = entry.get("depends_on", [])
-        if not isinstance(dependencies, list):
-            conflicts[question] = [f"{question}: State depends_on must be a list"]
-            continue
+    for question in subproblems:
         inspection = inspections.get(question, {})
         if inspection.get("mode") != "semantic_identity_v1":
             continue
         expected = {(str(dep["question"]).strip(), str(dep["kind"]).strip())
                     for dep in inspection["identity"]["dependencies"]}
-        typed: set[tuple[str, str]] = set()
-        legacy: set[str] = set()
+        typed = by_target.get(question, set())
         issues: list[str] = []
-        for index, dep in enumerate(dependencies):
-            if isinstance(dep, str) and QUESTION_RE.fullmatch(dep):
-                legacy.add(dep)
-            elif isinstance(dep, Mapping):
-                source = dep.get("question")
-                kind = dep.get("kind")
-                if (isinstance(source, str) and QUESTION_RE.fullmatch(source)
-                        and isinstance(kind, str) and kind in DEPENDENCY_KINDS):
-                    typed.add((source, kind))
-                else:
-                    issues.append(f"{question}: invalid State depends_on[{index}] ({source!r}, {kind!r})")
-            else:
-                issues.append(f"{question}: invalid State depends_on[{index}]")
         for source, kind in sorted(expected - typed):
-            if source not in legacy:
-                issues.append(f"{question}: SIB dependency {source}/{kind} missing from State depends_on")
+            issues.append(f"{question}: SIB dependency {source}/{kind} missing from State depends_on")
         for source, kind in sorted(typed - expected):
             issues.append(f"{question}: State dependency {source}/{kind} missing from SIB dependencies")
         for source, kind in sorted(expected):

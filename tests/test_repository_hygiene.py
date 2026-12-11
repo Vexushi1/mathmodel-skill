@@ -125,11 +125,17 @@ class RepositoryHygieneTests(unittest.TestCase):
         primary = next(row for row in rows if row.startswith("| 每问基础 |"))
         required = next(row for row in rows if "Gate=`required`" in row)
         optional = next(row for row in rows if "Gate=`not_required`" in row)
-        for token in ("问题X求解/", "主求解入口", "主工作簿", "绘图入口"):
-            self.assertIn(token, primary)
+        base, figure_sources = primary.split("；", 1)
+        for token in ("问题X求解/", "主求解入口", "主工作簿", "依赖"):
+            self.assertIn(token, base)
+        numeric, mechanism = figure_sources.split("，", 1)
+        for token in ("正文采用数值图时", "项目绘图后端", "入口"):
+            self.assertIn(token, numeric)
+        for token in ("采用机理图时", "可编辑源"):
+            self.assertIn(token, mechanism)
         for token in ("问题X结果深化分析.py", "qX_analysis.m", "问题X结果深化分析.xlsx", "当前状态"):
             self.assertIn(token, required)
-        for token in ("理由非空", "只收本问基础三项及声明依赖", "稳定性主张须有实际检验"):
+        for token in ("理由非空", "收本问基础材料", "稳定性主张须有实际检验"):
             self.assertIn(token, optional)
         metadata = next(line for line in submission.splitlines() if "internal_metadata/" in line)
         for filename in ("run_info.json", "result_manifest.yaml", "matlab_figure_handoff.json"):

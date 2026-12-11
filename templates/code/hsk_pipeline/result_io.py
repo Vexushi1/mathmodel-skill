@@ -49,10 +49,6 @@ _FALLBACK_SCHEMA: dict[str, Any] = {
             "requires_calibration_check": ["校准结果"],
             "requires_identifiability_check": ["可识别性检查"],
         },
-        "legacy_problem_type_fallback": {
-            "problem_types": ["optimization", "scheduling"],
-            "required_sheets": ["约束违反检查"],
-        },
     },
     "solution_workbook": {
         "common_required_sheets": {
@@ -109,13 +105,6 @@ _FALLBACK_SCHEMA: dict[str, Any] = {
         "structure_profiles": {
             "spatial": {"required_any": ["空间诊断", "参数估计"]},
             "network": {"required_any": ["节点结果", "边结果", "路径或流结果"]},
-        },
-        "task_profiles": {
-            "prediction": {"required_any": ["预测明细", "误差指标", "外样本验证"]},
-            "evaluation": {"required_any": ["综合评分", "排序结果"]},
-            "statistics_ml": {"required_any": ["模型指标", "预测或分类结果"]},
-            "spatial": {"required_any": ["空间诊断", "参数估计"]},
-            "graph_network": {"required_any": ["节点结果", "边结果", "路径或流结果"]},
         },
     },
     "result_analysis_workbook": {
@@ -263,10 +252,9 @@ def load_workbook_schema(schema_path: Path | None = None) -> dict[str, Any]:
 def validate_workbook_tables(
     tables: Mapping[str, Any],
     workbook_kind: str,
-    problem_types: Sequence[str] = (),
+    *,
     capabilities: Mapping[str, bool] | None = None,
     schema_path: Path | None = None,
-    *,
     objective: str | None = None,
     structures: Sequence[str] = (),
     require_quality_passed: bool = True,
@@ -278,7 +266,7 @@ def validate_workbook_tables(
         raise ValueError(f"未知工作簿类型: {workbook_kind}")
     return WORKBOOK_VALIDATION.validate_tables(
         tables, workbook_kind, schema=load_workbook_schema(schema_path),
-        problem_types=problem_types, capabilities=capabilities,
+        capabilities=capabilities,
         objective=objective, structures=structures, name_normalizer=_sheet_name,
         require_quality_passed=require_quality_passed,
         analysis_methods=analysis_methods, comparison_plan=comparison_plan,
@@ -293,10 +281,9 @@ def read_workbook_tables(path: Path) -> dict[str, pd.DataFrame]:
 def validate_workbook_file(
     path: Path,
     workbook_kind: str,
-    problem_types: Sequence[str] = (),
+    *,
     capabilities: Mapping[str, bool] | None = None,
     schema_path: Path | None = None,
-    *,
     objective: str | None = None,
     structures: Sequence[str] = (),
     require_quality_passed: bool = True,
@@ -306,7 +293,7 @@ def validate_workbook_file(
 ) -> list[tuple[str, pd.DataFrame]]:
     return WORKBOOK_VALIDATION.validate_workbook_file(
         Path(path), workbook_kind, schema=load_workbook_schema(schema_path),
-        problem_types=problem_types, capabilities=capabilities,
+        capabilities=capabilities,
         objective=objective, structures=structures,
         require_quality_passed=require_quality_passed,
         analysis_methods=analysis_methods, comparison_plan=comparison_plan,
@@ -339,7 +326,6 @@ def write_workbook(
     tables: Mapping[str, Any],
     *,
     workbook_kind: str | None = None,
-    problem_types: Sequence[str] = (),
     capabilities: Mapping[str, bool] | None = None,
     schema_path: Path | None = None,
     objective: str | None = None,
@@ -358,7 +344,7 @@ def write_workbook(
         prepared = WORKBOOK_VALIDATION.prepare_tables(tables, name_normalizer=_sheet_name)
     else:
         prepared = validate_workbook_tables(
-            tables, workbook_kind=kind, problem_types=problem_types,
+            tables, workbook_kind=kind,
             capabilities=capabilities, schema_path=schema_path,
             objective=objective, structures=structures,
             require_quality_passed=require_quality_passed,

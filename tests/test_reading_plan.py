@@ -252,7 +252,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
     def test_split_figures_read_each_question_and_its_dependencies(self):
         questions = self.state["subproblems"]
         questions["Q1"]["depends_on"] = []
-        questions["Q2"]["depends_on"] = ["Q4"]
+        questions["Q2"]["depends_on"] = [{"question": "Q4", "kind": "data"}]
         questions["Q4"] = {"depends_on": []}
         text = self.framework.read_text(encoding="utf-8").replace(
             "## 图表证据链", "### Q4：数据来源\n依赖问的数据定义。\n\n## 图表证据链")
@@ -287,14 +287,22 @@ class FrameworkReadScopeTests(unittest.TestCase):
         self.assertNotIn("Q2独有依赖正文", selected)
         self.assertNotIn("Q3独有正文", selected)
 
-    def test_legacy_dependency_names_navigate_without_verifying_upstream(self):
-        self.state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
+    def test_typed_dependency_navigates_without_verifying_upstream(self):
+        self.state["subproblems"]["Q1"]["depends_on"] = [{"question": "Q2", "kind": "model"}]
         self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
         plan = self.resolve("review", "只评阅问题一。")
         selected = self.consume(plan)
         self.assertIn("Q2独有依赖正文", selected)
         self.assertNotIn("Q3独有正文", selected)
         self.assertNotIn("framework_read", plan["assurance"])
+
+    def test_untyped_dependency_is_rejected_before_navigation(self):
+        self.state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
+        self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
+        before = self.state_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, r"Q1\.depends_on\[0\]"):
+            self.resolve("review", "只评阅问题一。")
+        self.assertEqual(self.state_path.read_bytes(), before)
 
     def test_missing_shared_headings_do_not_expand_to_all_questions(self):
         self.framework.write_text("# 项目\n### Q1：一\n局部正文\n### Q2：二\n其他问正文\n", encoding="utf-8")
@@ -941,6 +949,8 @@ class ReadingPlanTests(unittest.TestCase):
             state["plotting"] = {"backend": "python", "selection_reason": "时间序列图采用 Matplotlib"}
             for question in state["subproblems"].values():
                 question.pop("matlab_script", None)
+                for field in ("artifact_hashes", "validated_artifact_hashes"):
+                    question.get(field, {}).pop("matlab_script", None)
             state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
             plan = resolve_runtime("figures", competition="CUMCM", request="补一张时间序列图并局部放大",
                                    project_root=project, question="Q1")

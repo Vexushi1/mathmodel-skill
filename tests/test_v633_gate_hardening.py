@@ -36,6 +36,7 @@ def framework_text() -> str:
         "- 最近同步时间：`x`\n"
         "- 当前状态：`current`\n\n"
         "## 当前有效口径\n\n"
+        "### Terminology Registry\n\n### Numeric Profile\n\n"
         "## 各问模型与结果\n\n"
         "### Q1\n\n"
         "## 图表证据链\n\n"
@@ -59,7 +60,6 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
                 "capabilities": capabilities(),
                 "result_quality_status": "passed" if solved else "pending",
                 "result_analysis_status": "passed" if analyzed else "pending",
-                "validation_status": "passed" if status in {"validated", "written", "completed"} else "pending",
                 "framework_section": "### Q1",
                 "result_summary_status": "stale" if stale else "current" if solved else "pending",
                 "result_summary_anchor": "### Q1" if solved else "",
@@ -75,11 +75,10 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
         "variables": {"locked": [], "source": {}},
         "paper_framework": {
             "path": "模型论文框架.md",
-            "version": "1",
+            "version": "v0.8-project-memory",
             "mode": "compact",
-            "sync_status": "stale" if stale else "current",
+            "sync_status": "current",
             "last_sync_scope": "design",
-            "proposition_limit": 4,
             "proposition_count": 0,
             "proposition_status": "not_assessed",
             "propositions": [],
@@ -100,7 +99,8 @@ def setup_project(root: Path, *, status="designed", phase="model_design", stale=
         state["subproblems"]["Q1"].update(
             artifacts_stale=True, stale_layers=["primary_code"], result_summary_status="stale"
         )
-        state["paper_framework"]["sync_status"] = "stale"
+        for fragment in state["paper_framework"]["paper_fragments"]:
+            fragment["status"] = "stale"
         save_state(root, state)
     return result
 
@@ -132,7 +132,8 @@ class TestV633GateHardening(unittest.TestCase):
             SYNC.synchronize(root, write=True, delivery_scope="design")
             state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             self.assertTrue(state["subproblems"]["Q1"]["artifacts_stale"])
-            self.assertEqual(state["paper_framework"]["sync_status"], "stale")
+            self.assertEqual(state["paper_framework"]["sync_status"], "current")
+            self.assertEqual(state["paper_framework"]["paper_fragments"][0]["status"], "stale")
 
     def test_manifest_references_output_contract_stage_requirements(self):
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))

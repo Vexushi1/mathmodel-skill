@@ -15,7 +15,8 @@ class PhaseCSemanticIdentitySurfaceClosureTests(unittest.TestCase):
         rules = "\n".join(gate.get("rules", []))
         self.assertIn("semantic_identity_hash == validated_semantic_identity_hash == approved_semantic_identity_hash", rules)
         self.assertIn("partial structured identity state fails closed", rules)
-        self.assertIn("historical read-only provenance", rules)
+        self.assertIn("Restore saved approval for the same current SIB", rules)
+        self.assertNotIn("approved_semantic_hash", rules)
         self.assertNotIn("Requires approved_semantic_revision and approved_semantic_hash", rules)
         catalog = manifest["artifact_catalog"]
         self.assertIn("core/model_approval_contract.yaml", catalog["human_model_approval"])

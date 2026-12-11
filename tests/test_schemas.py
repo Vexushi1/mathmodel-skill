@@ -27,14 +27,14 @@ class TestSchemas(unittest.TestCase):
         subproblems = schema["properties"]["subproblems"]
         sub_required = set(subproblems["additionalProperties"]["required"])
         self.assertEqual(subproblems["minProperties"], 1)
-        for name in ("capabilities", "result_quality_status", "result_analysis_status"):
+        for name in ("classification", "capabilities", "result_quality_status", "result_analysis_status"):
             self.assertIn(name, sub_required)
         fields = subproblems["additionalProperties"]["properties"]
         for name in (
             "code", "result_analysis_code", "primary_code_sha256", "analysis_code_sha256",
             "depends_on", "problem_contract_status", "semantic_closure_status",
             "complexity_sanity_status", "semantic_revision", "semantic_change_categories",
-            "semantic_hash", "validated_semantic_hash", "result_analysis_requirement_reason",
+            "semantic_identity_hash", "validated_semantic_identity_hash", "result_analysis_requirement_reason",
         ):
             self.assertIn(name, fields)
         self.assertIn("not_required", fields["result_analysis_status"]["enum"])
@@ -51,6 +51,8 @@ class TestSchemas(unittest.TestCase):
         self.assertNotIn("model", artifact_hash_properties)
         self.assertNotIn("model_hash", fields)
         self.assertNotIn("validated_model_hash", fields)
+        for retired in ("problem_types", "semantic_hash", "validated_semantic_hash", "approved_semantic_hash", "validation_status"):
+            self.assertNotIn(retired, fields)
         self.assertNotIn("model", defs["artifact_layer"]["enum"])
         self.assertIn("preprocessing", schema["properties"])
 

@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from artifact_identity import ArtifactIdentityError, validate_project_artifact_names
 from runtime_assurance import ProjectStateReadError, ProjectStateSnapshot
 from stage_code import BACKENDS, POLICY_FIELDS, inspect_project_backend_declarations
 from execution_protocol import is_source_receipt
@@ -109,7 +110,7 @@ def select_project_backend(
     for question, entry in questions.items():
         if (not isinstance(entry, Mapping)
                 or not isinstance(entry.get("capabilities"), Mapping)
-                or not isinstance(entry.get("classification", entry.get("problem_types")), Mapping)
+                or not isinstance(entry.get("classification"), Mapping)
                 or not _reason(entry.get("framework_section"))
                 or entry.get("status") == "pending"):
             raise ProjectBackendSelectionError(f"{question}: model structure and numerical capability review are incomplete")
@@ -216,7 +217,7 @@ _PREVIEW_SOURCES = (
     "scripts/stage_code.py", "scripts/stage_inputs.py", "scripts/run_config_parser.py", "scripts/execution_protocol.py",
     "scripts/artifact_fingerprint.py", "scripts/runtime_assurance.py",
     "scripts/validate_user_execution.py", "scripts/validate_numerical_evidence.py",
-    "scripts/analysis_prerequisites.py", "scripts/artifact_identity.py",
+    "scripts/analysis_prerequisites.py", "scripts/artifact_identity.py", "scripts/plot_backend.py",
     "scripts/validate_model_approval.py", "scripts/validate_semantic_governance.py", "scripts/semantic_identity.py",
     "scripts/state_transitions.py", "scripts/sync_project.py",
     "scripts/project_snapshot.py", "scripts/submission_requirements.py",
@@ -243,16 +244,9 @@ def _preview_shape_issues(state: Mapping[str, Any]) -> list[str]:
             values = entry.get(name, [])
             if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
                 issues.append(f"{question}.{name} must be a string list")
-        dependencies = entry.get("depends_on", [])
-        if not isinstance(dependencies, list):
-            issues.append(f"{question}.depends_on must be a list")
-            continue
-        for item in dependencies:
-            source = item if isinstance(item, str) else item.get("question") if isinstance(item, Mapping) else None
-            if not isinstance(source, str) or source not in subproblems:
-                issues.append(f"{question}.depends_on contains an absent or malformed source")
-            if isinstance(item, Mapping) and not isinstance(item.get("kind", ""), str):
-                issues.append(f"{question}.depends_on kind must be a string")
+        for index, item in enumerate(entry.get("depends_on", [])):
+            if item["question"] not in subproblems:
+                issues.append(f"subproblems.{question}.depends_on[{index}].question contains an absent source")
     framework = state.get("paper_framework", {})
     if isinstance(framework, Mapping):
         fragments = framework.get("paper_fragments", [])
@@ -319,7 +313,6 @@ def _retirement_candidate(state: Mapping[str, Any], stages: list[dict[str, Any]]
                           reason: str, contract: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Pure proposal; not current Schema-valid and never passed to a state writer here."""
     import state_transitions as transitions
-    from sync_project import _mark_paper_fragments_stale, _uses_fragment_stale
 
     candidate = deepcopy(dict(state))
     entries = candidate.setdefault("subproblems", {})
@@ -353,7 +346,7 @@ def _retirement_candidate(state: Mapping[str, Any], stages: list[dict[str, Any]]
         layers = ["primary_code", "solution_workbook"] if stage == "primary" else [
             "analysis_code", "result_analysis_workbook"]
         if stage == "primary":
-            fields += ["data_hash", "validated_data_hash", "model_hash", "validated_model_hash", "result_quality_report"]
+            fields += ["data_hash", "validated_data_hash", "result_quality_report"]
             entry.get("validated_artifact_hashes", {}).pop("data", None)
         else:
             fields += ["result_analysis_report"]
@@ -371,10 +364,7 @@ def _retirement_candidate(state: Mapping[str, Any], stages: list[dict[str, Any]]
                 "solved" if original[question].get("primary_execution_status") == "accepted" else "designed")
     candidate.setdefault("execution", {}).update(zip(POLICY_FIELDS, (target, reason)))
     framework = candidate.get("paper_framework", {})
-    fragments = _mark_paper_fragments_stale(framework, set(merged["affected_questions"]))
-    # Never assert a synchronized framework: this command has not rewritten it.
-    if merged["affected_questions"] and not _uses_fragment_stale(framework):
-        framework["sync_status"] = "stale"
+    fragments = transitions.mark_paper_fragments_stale(framework, set(merged["affected_questions"]))
     return candidate, {**merged, "retired_stages": [{"question": q, "stage": s} for q, s in sorted(retired)],
                        "unbound_inactive_stages": [{"question": q, "stage": s} for q, s in sorted(inactive)],
                        "stale_paper_fragments": fragments}
@@ -397,8 +387,10 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
         raise ValueError("migration preview requires an explicit python/matlab target and non-empty reason")
     try:
         snapshot = ProjectStateSnapshot.capture(project_root)
-    except ProjectStateReadError as exc:
-        if exc.code != "invalid_project_state":
+        root, state = snapshot.root, snapshot.payload()
+        validate_project_artifact_names(state, project_root=root)
+    except (ProjectStateReadError, ArtifactIdentityError) as exc:
+        if isinstance(exc, ProjectStateReadError) and exc.code != "invalid_project_state":
             raise  # Recovery, changed bytes and path boundaries retain their own policy.
         return {"status": "blocked", "mode": "migration_preview", "issues": [str(exc)],
                 "project_root": str(Path(project_root).expanduser().resolve()),
@@ -408,7 +400,6 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                 "coverage_complete": False, "schema_validated": False, "execution_authorized": False,
                 "migration_authorized": False, "write_supported": False,
                 "semantic_approval_rechecked": False, "archive_prepared": False}
-    root, state = snapshot.root, snapshot.payload()
     if migration_id is None:
         migration_id = hashlib.sha256(json.dumps({
             "project_root": str(root), "state_sha256": snapshot.describe()["sha256"],
@@ -466,9 +457,6 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
         return path
 
     entries = state.get("subproblems", {})
-    edges = state_transitions.dependency_edges(entries)
-    numeric_edges = {(edge["source"], edge["target"]) for edge in edges if edge["kind"] != "model"}
-    report["dependency_edges"] = edges
     workbooks: dict[str, tuple[str, str]] = {}
     standard_workbooks: dict[str, tuple[str, str]] = {}
     # Normalize hash spelling only in this read-only validation copy.
@@ -489,6 +477,9 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                 else:
                     workbooks[value] = (q, stage)
     try:
+        edges = state_transitions.dependency_edges(entries)
+        numeric_edges = {(edge["source"], edge["target"]) for edge in edges if edge["kind"] != "model"}
+        report["dependency_edges"] = edges
         if (root / archive_directory).exists() or (root / archive_directory).is_symlink():
             raise ValueError("migration archive destination already exists; choose a new migration_id and re-preview")
         if capture(report_path, required=False).exists():
@@ -531,10 +522,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
             capture(preprocessing.get("workbook"))
         for question in sorted(entries):
             entry = entries[question]
-            for name in ("artifact_hashes", "validated_artifact_hashes"):
-                artifact_identity.normalize_artifact_hashes(entry.get(name))  # reject conflicting aliases
-            if artifact_identity.entry_alias_issues(entry):
-                report["issues"].append(f"{question}: active artifact aliases require explicit historical reconciliation")
+            report["issues"].extend(artifact_identity.entry_issues(entry, scope=f"subproblems.{question}"))
             for field in ("result_quality_report", "result_analysis_report"):
                 if entry.get(field):
                     capture(entry[field])
@@ -608,7 +596,7 @@ def preview_migration(project_root: str | Path, *, target_backend: str, reason: 
                         row["issues"].append(f"input {relative} uses an inactive analysis source")
                     if source and source[0] != question:
                         if (source[0], question) not in numeric_edges:
-                            row["issues"].append(f"input {relative} lacks an explicit numerical or conservative legacy dependency")
+                            row["issues"].append(f"input {relative} lacks an explicit numerical dependency")
                 row["inputs"] = input_paths
                 current = validation_state["subproblems"][question]
                 accepted = entry.get(f"{stage}_execution_status") == "accepted"
@@ -931,7 +919,7 @@ def main() -> int:
                 confirmed_effects_sha256=args.confirmed_effects_sha256,
                 confirm_migration=args.confirm_migration, migration_id=args.migration_id,
             )
-    except (ProjectStateReadError, ProjectBackendSelectionError, ProjectBackendMigrationError,
+    except (ProjectStateReadError, ProjectBackendSelectionError, ProjectBackendMigrationError, ArtifactIdentityError,
             transaction.ProjectTransactionError, OSError) as exc:
         report = {"status": exc.code if isinstance(exc, ProjectStateReadError) else "blocked",
                   "issues": [str(exc)], "execution_authorized": False}

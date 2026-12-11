@@ -136,11 +136,8 @@ def _classification(entry: Mapping[str, Any]):
     classification = entry.get("classification") or {}
     objective = classification.get("objective")
     structures = tuple(classification.get("structures", []) or [])
-    old = entry.get("problem_types") or {}
-    labels = [old.get("primary"), *(old.get("secondary", []) or [])]
-    problem_types = tuple(dict.fromkeys(str(item) for item in labels if item))
     capabilities = entry.get("capabilities")
-    return objective, structures, problem_types, capabilities if isinstance(capabilities, Mapping) else None
+    return objective, structures, capabilities if isinstance(capabilities, Mapping) else None
 
 def _question_dir(root: Path, chinese_name: str) -> Path:
     return root / f"{chinese_name}求解"
@@ -303,15 +300,16 @@ def _declared_paths(cell: str) -> list[str]:
 
 
 def scoped_figure_files(
-    root: Path, script: Path, entry: Mapping[str, Any] | None = None,
+    root: Path, script: Path | None, entry: Mapping[str, Any] | None = None,
 ) -> tuple[list[Path], list[str]]:
-    """Combine legacy local figures with exact current framework/export bindings.
+    """Combine selected-script exports with exact current framework bindings.
 
     Framework paths are project-relative; literal MATLAB exports are script-relative.
     Figure IDs in the question's existing map can bind non-MATLAB/shared figures too.
     This discovers evidence; it does not grant approval or update validated hashes.
     """
-    root, script = root.resolve(), script.resolve()
+    root = root.resolve()
+    script = script.resolve() if script is not None else None
     issues: list[str] = []
     figures: set[Path] = set()
 
@@ -333,12 +331,13 @@ def scoped_figure_files(
         except ValueError as exc:
             issues.append(str(exc))
 
-    if not script.is_relative_to(root):
-        return [], ["图表映射脚本越出项目根目录"]
-    for path in _figure_files(script.parent):
-        add(str(path), root)
-    for raw in _parse_plot(script)[2]:
-        add(raw, script.parent)
+    if script is not None:
+        if not script.is_relative_to(root):
+            return [], ["图表映射脚本越出项目根目录"]
+        for path in _figure_files(script.parent):
+            add(str(path), root)
+        for raw in _parse_plot(script)[2]:
+            add(raw, script.parent)
     framework = root / "模型论文框架.md"
     text = ARTIFACT_FINGERPRINT.framework_section_text(framework, "## 图表证据链") or ""
     question_text = ARTIFACT_FINGERPRINT.framework_section_text(
@@ -394,7 +393,7 @@ def _snapshot_ordinary_plan(root: Path, state: Mapping[str, Any], entry: Mapping
 def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: Mapping[str, Any], *,
                        project_root: Path | None = None,
                        state: Mapping[str, Any] | None = None) -> list[str]:
-    objective, structures, problem_types, capabilities = _classification(entry)
+    objective, structures, capabilities = _classification(entry)
     try:
         source: Path | bytes = path
         ordinary_experiments = None
@@ -411,7 +410,7 @@ def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: 
                     state = state_snapshot.payload()
                 ordinary_experiments = _snapshot_ordinary_plan(project_root, state, entry, source, schema)
         WORKBOOK_VALIDATION.validate_workbook_file(
-            source, kind, schema=schema, problem_types=problem_types,
+            source, kind, schema=schema,
             capabilities=capabilities, objective=objective, structures=structures,
             require_quality_passed=True,
             analysis_methods=entry.get("analysis_methods", ()),
@@ -576,7 +575,9 @@ def python_figure_forbidden_calls(script: Path) -> list[str]:
     return sorted(matches)
 
 
-def _parse_plot(script: Path) -> tuple[bool, list[str], list[str]]:
+def _parse_plot(script: Path | None) -> tuple[bool, list[str], list[str]]:
+    if script is None:
+        return False, [], []
     return _parse_python_plot(script) if script.suffix.lower() == ".py" else _parse_matlab(script)
 
 
@@ -593,7 +594,9 @@ def _snapshot_question(
 ) -> dict[str, Any]:
     root = root.resolve()
     key = question_key(chinese_name)
-    ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=key, project_root=root)
+    ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope=key, project_root=root)
+    if state is not None:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
     result_dir = _question_dir(root, chinese_name)
     expected_solution = result_dir / f"{chinese_name}求解结果.xlsx"
     expected_analysis = result_dir / f"{chinese_name}结果深化分析.xlsx"
@@ -668,14 +671,16 @@ def _snapshot_question(
         provenance_warnings.extend(f"{stage}: {item}" for item in record.get("provenance_warnings", []))
     primary_code, analysis_code = code_paths["primary"], code_paths["analysis"]
     number = question_number(chinese_name)
+    plot = plot_field = None
+    plot_backend_issue = None
     try:
-        plot_ref = PLOT_BACKEND.resolve_question_script(root, state or {}, key, chinese_name, number or 0)
-        plot = plot_ref.path
-        plot_field = plot_ref.hash_field
-        plot_backend_issue = None
+        plotting = PLOT_BACKEND.inspect_plotting(state or {})
+        if plotting["issues"]:
+            raise PLOT_BACKEND.PlotBackendError("; ".join(plotting["issues"]))
+        if plotting["kind"] == "selected":
+            plot_ref = PLOT_BACKEND.resolve_question_script(root, state, key, chinese_name, number or 0)
+            plot, plot_field = plot_ref.path, plot_ref.hash_field
     except PLOT_BACKEND.PlotBackendError as exc:
-        plot = result_dir / (f"q{number}_plot.m" if number else "q_plot.m")
-        plot_field = "matlab_script"
         plot_backend_issue = str(exc)
     figures, figure_issues = scoped_figure_files(root, plot, entry)
     if plot_backend_issue:
@@ -835,13 +840,15 @@ def _snapshot_question(
         issues.append("结果深化分析工作簿缺少分析设计或结论稳定性汇总")
 
     plot_has_title, workbook_refs, exports = _parse_plot(plot)
-    if formal_figures and plot_field == "plot_script" and plot.is_file():
+    if formal_figures and plot_field == "plot_script" and plot is not None and plot.is_file():
         forbidden = python_figure_forbidden_calls(plot)
         if forbidden:
             issues.append("Python正式Figure源码不得重算模型、清洗证据或写回工作簿: "
                           + ", ".join(forbidden))
     if delivery_scope == "figures":
-        if not plot.is_file():
+        if plot is None:
+            issues.append("数值图表交付前须显式选择项目绘图后端")
+        elif not plot.is_file():
             issues.append("图表交付缺少Python脚本" if plot_field == "plot_script" else "图表交付缺少MATLAB脚本")
         else:
             if plot_has_title:
@@ -874,10 +881,11 @@ def _snapshot_question(
         "analysis_code": sha256_file(analysis_code) if analysis_code else None,
         "solution_workbook": sha256_file(solution) if solution and solution.is_file() else None,
         "result_analysis_workbook": sha256_file(analysis_workbook) if analysis_workbook and analysis_workbook.is_file() else None,
-        plot_field: sha256_file(plot) if plot.is_file() else None,
         "figure_bundle": combined_hash(figures, root),
         "framework": framework_section_hash(framework, str(entry.get("framework_section", ""))),
     }
+    if plot is not None and plot.is_file():
+        hashes[plot_field] = sha256_file(plot)
     hashes = {name: value for name, value in hashes.items() if value}
     return {
         "key": key,
@@ -900,9 +908,9 @@ def _snapshot_question(
         "result_quality_report": quality_exists,
         "result_analysis_report": analysis_report_exists,
         "matlab_script": plot.relative_to(root).as_posix()
-            if plot_field == "matlab_script" and plot.is_file() else None,
+            if plot_field == "matlab_script" and plot is not None and plot.is_file() else None,
         "plot_script": plot.relative_to(root).as_posix()
-            if plot_field == "plot_script" and plot.is_file() else None,
+            if plot_field == "plot_script" and plot is not None and plot.is_file() else None,
         "matlab_has_title": plot_has_title if plot_field == "matlab_script" else False,
         "plot_has_title": plot_has_title,
         "workbook_references": workbook_refs,

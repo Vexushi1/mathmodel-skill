@@ -69,8 +69,8 @@ class UserExecutionContractTests(unittest.TestCase):
                 "result_quality_status": "pending", "result_analysis_status": "pending",
                 "framework_section": "Q1", "result_summary_status": "pending"}},
             "variables": {"locked": [], "source": {}},
-            "paper_framework": {"path": "模型论文框架.md", "version": "1", "sync_status": "stale",
-                "last_sync_scope": "design", "proposition_limit": 4, "proposition_count": 0,
+            "paper_framework": {"path": "模型论文框架.md", "version": "v0.8-project-memory", "sync_status": "current",
+                "last_sync_scope": "design", "proposition_default_budget": 4, "proposition_count": 0,
                 "proposition_status": "not_assessed", "propositions": []},
             "artifacts": {"code": [], "results": [], "figures": [], "papers": []},
             "risks": [], "next_gate": {"module": "solve_validate", "condition": "code"},
@@ -760,8 +760,8 @@ class UserExecutionContractTests(unittest.TestCase):
             self.assertEqual(file_hash(official), accepted)
             self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
-    def test_malformed_schema_context_returns_issues_without_qualification(self):
-        for field in ("classification", "problem_types", "capabilities"):
+    def test_malformed_capability_context_returns_issues_without_qualification(self):
+        for field in ("capabilities",):
             for invalid in ([], ["unexpected"], "unexpected"):
                 with self.subTest(field=field, invalid=invalid), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp).resolve()
@@ -774,6 +774,51 @@ class UserExecutionContractTests(unittest.TestCase):
                     entry[field] = invalid
                     issues = self.accept_workbook(root, workbook, state)
                     self.assertTrue(any(field in issue and "Schema" in issue for issue in issues), issues)
+                    self.assertNotEqual(entry["primary_execution_status"], "accepted")
+                    self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
+
+    def test_retired_or_malformed_question_context_is_rejected_before_qualification(self):
+        cases = (
+            ("problem_types", None, "problem_types"),
+            ("problem_types", {}, "problem_types"),
+            ("model_hash", None, "model_hash"),
+            ("validation_status", "passed", "validation_status"),
+            ("classification", [], "classification"),
+            ("classification", {"capabilities": {}}, "classification.capabilities"),
+            ("classification", {"legacy_task_packs": []}, "classification.legacy_task_packs"),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            code = self.make_project(root)
+            issues, config = CODE.validate_script(root, code, "primary")
+            self.assertEqual(issues, [])
+            CODE.update_state(root, config, code)
+            workbook = self.make_primary_workbook(root, code)
+            captured = workbook.read_bytes()
+            baseline = self.read_state(root)
+            for field, invalid, diagnostic in cases:
+                with self.subTest(field=field, value=invalid):
+                    state = deepcopy(baseline)
+                    entry = state["subproblems"]["Q1"]
+                    entry[field] = invalid
+                    self.write_state(root, state)
+                    before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+                    observed = {"project": {}, "skill": {}}
+                    issues, context_valid = RECEIPT._workbook_schema_issues(
+                        captured, entry, "primary", observed, require_ordinary_method_coverage=False,
+                    )
+                    self.assertFalse(context_valid)
+                    self.assertTrue(any(diagnostic in issue for issue in issues), issues)
+                    self.assertIn("core/workbook_schema.yaml", observed["skill"])
+                    issues = RECEIPT.validate_one(root, workbook, state, False)
+                    self.assertTrue(any(f"subproblems.Q1.{diagnostic}" in issue for issue in issues), issues)
+                    issues, _ = CODE.validate_script(root, code, "primary")
+                    self.assertTrue(any(diagnostic in issue for issue in issues), issues)
+                    with self.assertRaises(RECEIPT.ARTIFACT_IDENTITY.ArtifactIdentityError):
+                        RECEIPT.promote_candidate(root, workbook, write=True)
+                    with self.assertRaises(CODE.ARTIFACT_IDENTITY.ArtifactIdentityError):
+                        CODE.update_state(root, config, code)
+                    self.assertEqual({path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
                     self.assertNotEqual(entry["primary_execution_status"], "accepted")
                     self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
 

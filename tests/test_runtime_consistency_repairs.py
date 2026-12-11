@@ -20,6 +20,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import read_stage
 from reading_plan import validate_chunk_coverage
 from resolve_runtime import resolve_runtime
+from runtime_assurance import ProjectStateShapeError
 import workflow_plan
 import plot_backend
 import sync_project
@@ -169,8 +170,18 @@ class ActionAndProjectionTests(unittest.TestCase):
                     script = root / "问题一求解/q1_plot.py"
                     script.write_text("# synthetic source; not executed\n", encoding="utf-8")
                     q["plot_script"] = script.relative_to(root).as_posix()
-                    q["validated_artifact_hashes"]["plot_script"] = hashlib.sha256(script.read_bytes()).hexdigest()
+                    script_hash = hashlib.sha256(script.read_bytes()).hexdigest()
+                    q["validated_artifact_hashes"]["plot_script"] = script_hash
                     state["plotting"] = {"backend": "python", "selection_reason": "synthetic whole-project choice"}
+                    path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+                    contradictory = file_bytes(root)
+                    with self.assertRaisesRegex(ProjectStateShapeError, "ambiguous dual current Figure identities") as caught:
+                        resolve_runtime("figures", request="只改配色和线宽", project_root=root, question="Q1")
+                    self.assertIn("current Figure script/hash conflicts with project backend", str(caught.exception))
+                    self.assertEqual(file_bytes(root), contradictory)
+                    for field in ("artifact_hashes", "validated_artifact_hashes"):
+                        q[field].pop("matlab_script")
+                        q[field]["plot_script"] = script_hash
                     path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
                 before = file_bytes(root)
                 plan = resolve_runtime("figures", request="只改配色和线宽", project_root=root, question="Q1")

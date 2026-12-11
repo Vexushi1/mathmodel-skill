@@ -94,9 +94,9 @@ class PhaseII2LegacyWriterRetirementBehaviorTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed", report)
         self.assertEqual(
             report["identity_modes"],
-            {"Q1": "semantic_identity_v1", "Q2": "legacy_text_hash"},
+            {"Q1": "semantic_identity_v1", "Q2": "missing"},
         )
-        self.assertEqual(report["legacy_write_blocked_sources"], ["Q2"])
+        self.assertEqual(report["missing_identity_sources"], ["Q2"])
         self.assertEqual(report["migration_sources"], ["Q1", "Q2"])
         self.assertEqual(before, after)
         self.assertEqual(saved["project"]["state_generation"], 7)

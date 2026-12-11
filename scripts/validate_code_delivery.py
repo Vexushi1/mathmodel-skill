@@ -436,7 +436,7 @@ def validate_script(
 
         try:
             state = PROJECT_TX.require_current_project(project_root)
-        except PROJECT_TX.ProjectTransactionError as exc:
+        except (PROJECT_TX.ProjectTransactionError, ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
             return [*issues, str(exc)], config
         try:
             validate_consumed_state_shapes(state, project_root=project_root.resolve())
@@ -950,7 +950,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
     try:
         ARTIFACT_IDENTITY.canonicalize_entry_hashes(entry)
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
-        raise ValueError(f"artifact identity alias conflict: {exc}") from exc
+        raise ValueError(str(exc)) from exc
     phase = str((state.get("project") or {}).get("current_phase", ""))
     cleanup_only = False
     if stage == "primary":

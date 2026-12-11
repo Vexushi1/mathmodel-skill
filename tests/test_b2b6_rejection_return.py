@@ -87,13 +87,11 @@ class B2b6SchemaTests(unittest.TestCase):
                 "Q3": {"depends_on": [{"question": "Q1", "kind": "result"}]},
                 "Q4": {"depends_on": [{"question": "Q1", "kind": "parameter"}]},
                 "Q5": {"depends_on": [{"question": "Q1", "kind": "data"}]},
-                "Q6": {"depends_on": ["Q1"]},
                 "Q7": model,
                 "Q8": {"depends_on": [{"question": "Q7", "kind": "model"}]},
                 "Q9": {"depends_on": [{"question": "Q7", "kind": "result"}]},
                 "Q10": {"depends_on": [{"question": "Q7", "kind": "parameter"}]},
                 "Q11": {"depends_on": [{"question": "Q7", "kind": "data"}]},
-                "Q12": {"depends_on": ["Q7"]},
                 "Q13": {},
             },
         }
@@ -105,14 +103,27 @@ class B2b6SchemaTests(unittest.TestCase):
             self.assertFalse(scoped[question]["blocks_model"], question)
         self.assertTrue(scoped["Q3"]["blocks_primary"])
         self.assertFalse(scoped["Q3"]["blocks_model"])
-        self.assertTrue(scoped["Q6"]["blocks_primary"])
-        self.assertTrue(scoped["Q6"]["blocks_model"])
-        for question in ("Q8", "Q12"):
+        for question in ("Q8",):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertTrue(scoped[question]["blocks_model"], question)
         for question in ("Q9", "Q10", "Q11"):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertFalse(scoped[question]["blocks_model"], question)
+
+        for question, source in (("Q6", "Q1"), ("Q12", "Q7")):
+            malformed = deepcopy(state)
+            malformed["subproblems"][question] = {"depends_on": [source]}
+            before = deepcopy(malformed)
+            with self.subTest(untyped=question):
+                with self.assertRaisesRegex(runtime_assurance.ProjectStateShapeError,
+                                            question + r"\.depends_on"):
+                    runtime_assurance.validate_consumed_state_shapes(malformed)
+                guarded = runtime_assurance._current_structured_rejections(malformed, malformed["subproblems"])
+                for row in guarded.values():
+                    self.assertTrue(row["blocks_primary"])
+                    self.assertTrue(row["blocks_model"])
+                    self.assertTrue(any(question + ".depends_on" in issue for issue in row["conflicts"]), row)
+                self.assertEqual(malformed, before)
 
         table_only = deepcopy(state)
         table_only["paper_framework"]["claim_consumption_policy"].pop("figure_bindings")
@@ -386,12 +397,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         save(self.root, self.state)
         dependent["depends_on"] = [{"question": "q2", "kind": "result"}]
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependency = runtime_assurance.hydrate_project_context(self.root, "Q1")
+        self.assertFalse(malformed_dependency["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependency["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependency)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependency["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on[0].question" in item
+            for item in malformed_dependency["conflicts"]
         ), malformed_dependency)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
 
         dependent["depends_on"] = [{"question": "Q2", "kind": "result"}]
         save(self.root, self.state)
@@ -475,12 +492,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
             "question": "Q2", "kind": "result",
         }
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependencies = runtime_assurance.hydrate_project_context(self.root)
+        self.assertFalse(malformed_dependencies["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependencies["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependencies)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependencies["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on: must be a list" in item
+            for item in malformed_dependencies["conflicts"]
         ), malformed_dependencies)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
         self.state["subproblems"]["Q1"].pop("depends_on")
 
         row["disposition"] = "modify"

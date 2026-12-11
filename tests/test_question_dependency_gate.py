@@ -121,9 +121,10 @@ class TypedQuestionDependencyGateTests(unittest.TestCase):
             state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
             state["subproblems"]["Q2"]["depends_on"] = ["Q1"]
             state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
-            legacy = GATE.inspect(root, "Q2")
-            self.assertEqual(legacy["status"], "failed", legacy)
-            self.assertTrue(any("legacy" in issue for issue in legacy["issues"]))
+            before = state_path.read_bytes()
+            with self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                GATE.inspect(root, "Q2")
+            self.assertEqual(state_path.read_bytes(), before)
             set_dependency(root, "Q2", "Q1", "parameter", selector="P1")
             param = GATE.inspect(root, "Q2")
             self.assertEqual(param["status"], "failed", param)
@@ -396,34 +397,36 @@ class TypedQuestionDependencyGateTests(unittest.TestCase):
             self.assertEqual(blocked["status"], "failed", blocked)
             self.assertTrue(any("Q1/result" in issue for issue in blocked["issues"]), blocked)
 
-    def test_legacy_dependency_keeps_model_approval_read_compatibility_but_blocks_delivery(self):
+    def test_untyped_dependency_is_rejected_by_approval_and_delivery_without_writes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state_path, _ = build_three_question_project(root)
             current = yaml.safe_load(state_path.read_text(encoding="utf-8"))
             current["subproblems"]["Q2"]["depends_on"] = ["Q1"]
             state_path.write_text(yaml.safe_dump(current, allow_unicode=True, sort_keys=False), encoding="utf-8")
-            # Historical string dependencies are read-compatible for the
-            # mathematical Model Approval itself (no invented kind here).
-            self.assertEqual(APPROVAL.validate_state(state_path, ["Q2"], project_root=root), [])
-            # New numerical execution cannot assume the untyped edge is result,
-            # model, data or parameter; the code-delivery prerequisite stays hard.
-            delivery = GATE.inspect(root, "Q2")
-            self.assertEqual(delivery["status"], "failed", delivery)
-            self.assertTrue(any("legacy" in issue for issue in delivery["issues"]), delivery)
+            before = state_path.read_bytes()
+            with self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                APPROVAL.validate_state(state_path, ["Q2"], project_root=root)
+            with self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                GATE.inspect(root, "Q2")
+            self.assertEqual(state_path.read_bytes(), before)
 
-    def test_malformed_dependency_is_reported_without_crashing_unrelated_model_approval(self):
+    def test_malformed_full_graph_blocks_scoped_read_without_revoking_unrelated_approval(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state_path, _ = build_three_question_project(root)
+            self.assertEqual(APPROVAL.validate_state(state_path, ["Q3"], project_root=root), [])
             state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
             state["subproblems"]["Q2"]["depends_on"] = 7
             state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
-            invalid = APPROVAL.validate_state(state_path, ["Q2"], project_root=root)
-            self.assertTrue(any("depends_on" in issue for issue in invalid), invalid)
-            # Q3 is independent: one malformed Q2 list cannot raise TypeError
-            # or revoke the unrelated current Model Approval.
-            self.assertEqual(APPROVAL.validate_state(state_path, ["Q3"], project_root=root), [])
+            before = state_path.read_bytes()
+            independent = deepcopy(state["subproblems"]["Q3"])
+            for selected in ([], ["Q2"], ["Q3"]):
+                with self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                    APPROVAL.validate_state(state_path, selected, project_root=root)
+            self.assertEqual(state_path.read_bytes(), before)
+            self.assertEqual(yaml.safe_load(before)["subproblems"]["Q3"], independent)
+            self.assertEqual(independent["human_model_approval_status"], "approved")
 
     def test_accepted_primary_only_does_not_clear_required_analysis_wait(self):
         from tests.test_v10_project_delivery_receipt import ProjectDeliveryReceiptTests

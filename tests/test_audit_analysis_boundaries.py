@@ -22,6 +22,24 @@ CONTRACT = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_te
 
 
 class AnalysisBoundaryTests(unittest.TestCase):
+    def test_single_question_prerequisites_preserve_shape_diagnostics(self):
+        helper = CODE.ANALYSIS_PREREQUISITES
+        state = {"project": {"evidence_format": "2.0.0"},
+                 "execution": {"solver_backend": "python", "solver_backend_selection_reason": "Current fixture"},
+                 "subproblems": {}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            for entry, field in ((None, "subproblem"), ([], "subproblem"),
+                                 ({"model_hash": None}, "subproblem.model_hash"),
+                                 ({"classification": {"capabilities": {}}}, "subproblem.classification.capabilities")):
+                with self.subTest(entry=entry):
+                    before = deepcopy(entry)
+                    issues = helper.analysis_issues(root, state, entry)
+                    self.assertTrue(any(field in issue for issue in issues), issues)
+                    self.assertFalse(helper.accepted_analysis_workbook_matches(root, entry, root / "unused.xlsx"))
+                    self.assertEqual(entry, before)
+            self.assertEqual(list(root.iterdir()), [])
+
     def project(self, root, *, delivered=True):
         fixture = fixtures.UserExecutionContractTests()
         primary = fixture.make_project(root)
@@ -261,7 +279,7 @@ class ConditionalAnalysisStateTests(unittest.TestCase):
         entry.update(status=status, result_analysis_status="not_required",
                      result_analysis_requirement_reason="Only the exact supplied scalar equation is claimed",
                      result_summary_status="current", result_summary_anchor=SECTION,
-                     artifacts_stale=False, stale_layers=[], validation_status="passed",
+                     artifacts_stale=False, stale_layers=[],
                      evidence=[entry["solution_workbook"], "模型论文框架.md"])
         save_state(root, state)
         return state

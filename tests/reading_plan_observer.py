@@ -107,6 +107,16 @@ def collect(repo):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--worker", required=True, nargs=2, metavar=("CHECKOUT", "CASE_INDEX"))
-    target, case_index = parser.parse_args().worker
-    print(json.dumps(worker(Path(target).resolve(), int(case_index)), ensure_ascii=False))
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--worker", nargs=2, metavar=("CHECKOUT", "CASE_INDEX"))
+    mode.add_argument("--model-approval", nargs=2, metavar=("CHECKOUT", "QUESTION"))
+    args = parser.parse_args()
+    if args.worker:
+        target, case_index = args.worker
+        result = worker(Path(target).resolve(), int(case_index))
+    else:
+        target, question = args.model_approval
+        sys.path.insert(0, str(Path(target).resolve() / "scripts"))
+        from validate_model_approval import validate_question
+        result = validate_question(question, json.load(sys.stdin))
+    print(json.dumps(result, ensure_ascii=False))

@@ -368,15 +368,42 @@ class TestResultIO(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "质量门存在未通过项"):
                 MOD.validate_workbook_file(path, "solution")
 
-    def test_legacy_optimization_fallback_requires_constraint_sheet(self):
-        with self.assertRaisesRegex(ValueError, "约束违反检查"):
-            MOD.validate_workbook_tables(self.solution_tables(), "solution", problem_types=("optimization",))
+    def test_retired_classification_arguments_are_rejected_without_writes(self):
+        tables = self.solution_tables()
+        schema = MOD.load_workbook_schema()
+        validator = MOD.WORKBOOK_VALIDATION
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "result.xlsx"
+            MOD.write_workbook(path, tables)
+            before = path.read_bytes()
+            calls = (
+                (MOD.validate_workbook_tables, (tables, "solution"), {}),
+                (MOD.validate_workbook_file, (path, "solution"), {}),
+                (MOD.write_workbook, (path, tables), {}),
+                (validator.validate_tables, (tables, "solution"), {"schema": schema}),
+                (validator.validate_workbook_file, (path, "solution"), {"schema": schema}),
+                (validator.validate_pair, (path, None), {"schema": schema, "require_solution": True}),
+            )
+            for function, args, keywords in calls:
+                for value in ((), ("optimization",), {"has_explicit_constraints": True}):
+                    with self.subTest(function=function.__qualname__, third_positional=value):
+                        with self.assertRaises(TypeError):
+                            function(*args, value, **keywords)
+                for value in (None, (), ("optimization",)):
+                    with self.subTest(function=function.__qualname__, problem_types=value):
+                        with self.assertRaisesRegex(TypeError, "problem_types"):
+                            function(*args, problem_types=value, **keywords)
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(list(root.iterdir()), [path])
+            with self.assertRaisesRegex(TypeError, "problem_types"):
+                MOD.write_workbook(root / "new/result.xlsx", tables, problem_types=())
+            self.assertEqual(list(root.iterdir()), [path])
 
-    def test_explicit_capabilities_override_problem_type_fallback(self):
+    def test_explicit_capabilities_do_not_invent_constraint_evidence(self):
         prepared = MOD.validate_workbook_tables(
             self.solution_tables(),
             "solution",
-            problem_types=("mechanism",),
             capabilities=self.all_capabilities(),
         )
         self.assertEqual({name for name, _ in prepared}, {"运行配置", "核心指标", "数据审计", "主结果质量门"})
@@ -403,6 +430,11 @@ class TestResultIO(unittest.TestCase):
             "solution",
             capabilities=self.all_capabilities(has_explicit_constraints=True),
         )
+        tables["约束违反检查"].loc[0, "违反量"] = 1.0
+        with self.assertRaisesRegex(ValueError, "是否满足与残差/容差不一致"):
+            MOD.validate_workbook_tables(
+                tables, "solution", capabilities=self.all_capabilities(has_explicit_constraints=True),
+            )
 
     def test_duplicate_record_key_is_rejected(self):
         tables = self.solution_tables()

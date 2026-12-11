@@ -301,15 +301,15 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
         self.assertEqual(diagnostic["unresolved_result_cycles"], ["Q1 -> Q2 -> Q1"])
         self.assertIn("code_delivery", still_blocked["runtime_plan"]["pre_delivery_gate_names"])
 
-    def test_legacy_and_model_edges_do_not_close_a_result_cycle(self):
+    def test_model_edges_do_not_close_a_result_cycle(self):
         self.approved_question_scope(depends_on=[{"question": "Q2", "kind": "result"}])
         self.approve_additional_question("Q2", depends_on=[
-            {"question": "Q1", "kind": "model", "note": "joint model equations"}, "Q1",
+            {"question": "Q1", "kind": "model", "note": "joint model equations"},
             {"question": "Q4", "kind": "result"},
         ])
         plan, diagnostic = self.dependency_plan("Q1")
         self.assertEqual(diagnostic["unresolved_result_cycles"], [])
-        self.assertIn({"question": "Q2", "upstream": "Q1"}, diagnostic["legacy_dependencies"])
+        self.assertNotIn("legacy_dependencies", diagnostic)
         self.assertEqual(
             [(row["question"], row["upstream"], row["status"])
              for row in diagnostic["result_dependencies"]],
@@ -323,6 +323,16 @@ class ProjectDeliveryReceiptTests(unittest.TestCase):
                          [("Q4", "unregistered")])
         _, diagnostic = self.dependency_plan("Q1", intent="returned_workbook_validation")
         self.assertIsNone(diagnostic)
+
+    def test_untyped_dependency_rejects_runtime_before_any_project_update(self):
+        self.approved_question_scope()
+        state = self.state()
+        state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
+        self.save(state)
+        before = self.state_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, r"Q1\.depends_on"):
+            self.dependency_plan("Q1")
+        self.assertEqual(self.state_path.read_bytes(), before)
 
     def test_unregistered_execution_inputs_do_not_revoke_an_approved_model(self):
         for kind in ("data", "parameter"):

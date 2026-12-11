@@ -21,6 +21,10 @@ def full_machine_state():
     return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
 
 
+def changed_state_text(case):
+    return case.get("after_start_state_text", "project:\n  evidence_format: 1.0.0\n")
+
+
 def prepare_case(root, backend, case):
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -67,14 +71,16 @@ def prepare_case(root, backend, case):
         code = root / code_name
     if case.get("after_start"):
         source = code.read_text(encoding="utf-8")
+        raw = changed_state_text(case).encode("utf-8")
         if backend == "python":
             source = source.replace("    return run.write(tables)",
-                "    (run.root / 'state/project_state.yaml').write_text('project:\\n  evidence_format: 1.0.0\\n', encoding='utf-8', newline='\\n')\n"
+                f"    (run.root / 'state/project_state.yaml').write_bytes(bytes.fromhex({raw.hex()!r}))\n"
                 "    return run.write(tables)")
         else:
+            values = " ".join(str(byte) for byte in raw)
             source = source.replace("stage.finish(sheets);",
                 "fid=fopen(fullfile(fileparts(fileparts(entrypoint)),'state','project_state.yaml'),'wb');\n"
-                "assert(fid>=0); fprintf(fid,'project:\\n  evidence_format: 1.0.0\\n'); fclose(fid);\n"
+                f"assert(fid>=0); fwrite(fid,uint8([{values}]),'uint8'); fclose(fid);\n"
                 "stage.finish(sheets);")
         code.write_text(source, encoding="utf-8", newline="\n")
     return code, model if case["allowed"] or case.get("after_start") else root / "missing.xlsx"
@@ -98,6 +104,15 @@ def extra_cases():
          "state_text": "project:\n  evidence_format: 2.0.0\n"},
         {"name": "state_changes_after_start", "allowed": False, "after_start": True,
          "state_text": "project:\n  evidence_format: 2.0.0\n"},
+        {"name": "retired_field_after_start", "allowed": False, "after_start": True,
+         "state_text": "project:\n  evidence_format: 2.0.0\n",
+         "after_start_state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {semantic_hash: null}}\n"},
+        {"name": "untyped_dependency_after_start", "allowed": False, "after_start": True,
+         "state_text": "project:\n  evidence_format: 2.0.0\n",
+         "after_start_state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [Q2]}}\n"},
+        {"name": "unselected_plot_hash_after_start", "allowed": False, "after_start": True,
+         "state_text": "project:\n  evidence_format: 2.0.0\n",
+         "after_start_state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {artifact_hashes: {matlab_script: null}}}\n"},
     ]
 
 
@@ -129,6 +144,7 @@ def prepare_native_context_cases(root, canonical_state):
                          "directory": code.parent.relative_to(root).as_posix(),
                          "model": model.relative_to(root).as_posix(),
                          "state_changes_after_start": bool(case.get("after_start")),
+                         "expected_state_text": changed_state_text(case) if case.get("after_start") else "",
                          "repeat": bool(case.get("repeat")),
                          "expected_identifier": case.get("expected_identifier", "HSK:ProjectContext")})
     (root / "context-cases.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")

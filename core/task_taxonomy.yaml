@@ -8,10 +8,6 @@ classification_contract:
   authoritative_locations:
     objective_and_structures: subproblem.classification
     capabilities: subproblem.capabilities
-  deprecated_aliases:
-    classification.capabilities: must_equal_top_level
-    problem_types: derived_compatibility_only
-    legacy_task_packs: derived_compatibility_only
   capabilities_are_independent: true
 
 objectives:

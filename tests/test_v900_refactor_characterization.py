@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+from tests.test_v900_semantic_governance import framework, identity_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,7 +84,6 @@ def semantic_subproblem() -> dict:
         "human_model_approval_status": "approved",
         "result_quality_status": "passed",
         "result_analysis_status": "passed",
-        "validation_status": "passed",
         "result_summary_status": "current",
         "artifacts_stale": False,
         "stale_layers": [],
@@ -120,9 +120,11 @@ class TestV900RefactorCharacterization(unittest.TestCase):
                         "model_challenge_status": "passed",
                         "human_model_approval_status": "approved",
                         "semantic_revision": 3,
-                        "semantic_hash": state_hash,
+                        "semantic_identity_schema_version": "1.0.0",
+                        "semantic_identity_hash": state_hash,
+                        "validated_semantic_identity_hash": state_hash,
                         "approved_semantic_revision": 3,
-                        "approved_semantic_hash": state_hash,
+                        "approved_semantic_identity_hash": state_hash,
                         "primary_execution_status": "pending",
                         "analysis_execution_status": "pending",
                         "result_quality_status": "pending",
@@ -135,7 +137,7 @@ class TestV900RefactorCharacterization(unittest.TestCase):
                 encoding="utf-8",
             )
             # Deliberately write current framework semantics that cannot hash to state_hash.
-            (root / "模型论文框架.md").write_text(FRAMEWORK, encoding="utf-8")
+            (root / "模型论文框架.md").write_text(framework(identity_payload()), encoding="utf-8")
 
             hydrated = RUNTIME_ASSURANCE.hydrate_project_context(root, "Q1")
             row = next(
@@ -152,7 +154,7 @@ class TestV900RefactorCharacterization(unittest.TestCase):
         self.assertIsNotNone(row["actual_sha256"])
         self.assertNotEqual(row["actual_sha256"], state_hash)
 
-    def test_legacy_wording_only_framework_edit_still_changes_historical_text_hash(self):
+    def test_historical_text_hash_changes_do_not_restore_retired_state_reading(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "state").mkdir()
@@ -181,7 +183,10 @@ class TestV900RefactorCharacterization(unittest.TestCase):
                 "- 复审结论：passed", "- 复审结论：passed。"
             )
             (root / "模型论文框架.md").write_text(changed, encoding="utf-8")
-            report = SEMANTIC.validate_project(root, write=False, strict=True)
+            before_state = state_path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "semantic_hash.*已退役"):
+                SEMANTIC.validate_project(root, write=False, strict=True)
+            self.assertEqual(state_path.read_bytes(), before_state)
             changed_section = SEMANTIC._semantic_scope(
                 SEMANTIC._question_sections(changed)["Q1"]
             )
@@ -189,12 +194,6 @@ class TestV900RefactorCharacterization(unittest.TestCase):
             after = SEMANTIC.sha256_text(changed_section)
 
         self.assertNotEqual(before, after)
-        self.assertEqual(report["changed_sources"], ["Q1"])
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(
-            any("semantic_revision未递增" in item for item in report["issues"]),
-            report,
-        )
 
     def test_dependency_kind_now_controls_transition_propagation(self):
         state = {
@@ -230,7 +229,8 @@ class TestV900RefactorCharacterization(unittest.TestCase):
             self.assertIn("STATE_TRANSITIONS", text)
         contract = (ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8")
         self.assertIn("semantic_identity_changed", contract)
-        self.assertIn("legacy_untyped", contract)
+        self.assertNotIn("legacy_untyped", contract)
+        self.assertIn("question_dependencies", STATE_TRANSITION_CONTRACT["state_shape"])
 
     def test_artifact_hash_primary_code_now_has_explicit_implementation_identity(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -86,6 +86,9 @@ class AssuredResolverCharacterizationTests(unittest.TestCase):
     def test_metrics_do_not_claim_actual_read_tokens(self):
         for identifier, row in self.cases.items():
             with self.subTest(case=identifier):
+                if identifier == "hydrated_legacy":
+                    self.assertIsNone(row["measurement"])
+                    continue
                 metric = row["measurement"]
                 self.assertIsNone(metric["required_read_bytes"])
                 self.assertIsNone(metric["actual_read_tokens"])
@@ -97,6 +100,9 @@ class AssuredResolverCharacterizationTests(unittest.TestCase):
     def test_machine_contracts_and_authority_are_not_dropped(self):
         for identifier, row in self.cases.items():
             with self.subTest(case=identifier):
+                if identifier == "hydrated_legacy":
+                    self.assertIsNone(row["authority_fingerprint"])
+                    continue
                 self.assertEqual(row["behavior"]["dependency_closure"]["missing_aliases"], [])
                 fingerprint = row["authority_fingerprint"]
                 self.assertEqual(len(fingerprint["sha256"]), 64)
@@ -104,11 +110,23 @@ class AssuredResolverCharacterizationTests(unittest.TestCase):
                 self.assertTrue(all(item["sha256"] for item in fingerprint["sources"]))
 
     def test_no_approval_never_crosses_user_approval_boundary(self):
-        for identifier in ("full_solution_no_approval", "hydrated_unapproved", "hydrated_identity_drift", "hydrated_legacy"):
+        for identifier in ("full_solution_no_approval", "hydrated_unapproved", "hydrated_identity_drift"):
             with self.subTest(case=identifier):
                 behavior = self.cases[identifier]["behavior"]
                 self.assertEqual(behavior["pause_state"], "awaiting_model_approval")
                 self.assertNotIn("modules/03_solve_validate.md", behavior["modules"])
+
+    def test_retired_text_hash_state_is_an_actual_read_only_rejection(self):
+        row = self.cases["hydrated_legacy"]
+        self.assertIsNone(row["behavior"])
+        self.assertIsNone(row["measurement"])
+        self.assertIsNone(row["authority_fingerprint"])
+        self.assertEqual(row["rejection"]["type"], "ProjectStateShapeError")
+        self.assertEqual(row["rejection"]["code"], "invalid_project_state")
+        self.assertEqual(row["rejection"]["field"], "subproblems.Q1.semantic_hash")
+        self.assertIn("已退役", row["rejection"]["reason"])
+        self.assertTrue(row["project_read_only"])
+        self.assertTrue(row["project_read_only_applicable"])
 
     def test_approved_and_wording_only_keep_user_execution_boundary(self):
         for identifier in ("hydrated_approved", "hydrated_wording_only"):
@@ -125,6 +143,9 @@ class AssuredResolverCharacterizationTests(unittest.TestCase):
                 with self.subTest(case=identifier):
                     self.assertTrue(row["project_read_only"])
                     self.assertTrue(row["project_read_only_applicable"])
+                    if identifier == "hydrated_legacy":
+                        self.assertIsNone(row["behavior"])
+                        continue
                     self.assertTrue(row["behavior"]["context"]["project_state_loaded"])
                     self.assertNotIn("hsk-opt-synthetic-", json.dumps(row["behavior"]))
 

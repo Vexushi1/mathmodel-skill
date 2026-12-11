@@ -221,7 +221,7 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
 
     def test_optional_policy_is_closed_and_legacy_state_is_unchanged(self) -> None:
         schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(schema["version"], "8.17.0")
+        self.assertEqual(schema["version"], "9.0.0")
         policy_schema = schema["$defs"]["review_receipt_policy"]
         self.assertEqual(self.inspect("model_challenge")["status"], "not_assessed")
         good = self.activate("model_challenge")
@@ -417,6 +417,9 @@ class ReviewReceiptConsumptionTests(unittest.TestCase):
 
     def test_active_approved_figure_requires_both_role_object_coverage(self) -> None:
         self.prepare_paper()
+        self.state["plotting"] = {
+            "backend": "matlab", "selection_reason": "Synthetic approved Figure uses q1_plot.m",
+        }
         image = self.root / "figures/q1.png"
         image.parent.mkdir()
         image.write_bytes(b"synthetic approved Figure identity")

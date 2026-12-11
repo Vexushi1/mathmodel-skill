@@ -45,10 +45,10 @@ class TestResultStateSemantics(unittest.TestCase):
         state = {
             "result_quality_status": "pending",
             "result_analysis_status": "pending",
-            "artifact_hashes": {"model": "a" * 64},
-            "validated_artifact_hashes": {"model": "b" * 64},
+            "artifact_hashes": {"primary_code": "a" * 64},
+            "validated_artifact_hashes": {"primary_code": "b" * 64},
             "artifacts_stale": True,
-            "stale_layers": ["model", "framework"],
+            "stale_layers": ["primary_code", "framework"],
         }
         issues = validator._validate_hashes("Q1", state, "designed")
         self.assertTrue(any("must equal changed validated layers" in issue for issue in issues), issues)

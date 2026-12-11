@@ -214,10 +214,10 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
-    # Pin D1/H inputs, D2 retired artifact aliases and current-only paper records.
+    # Pin the full current State schema, including typed dependencies and current SIB fields.
     approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
         "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
-        "6803184d7a08114c27244e7a59170572699263f0b909cc8ffa14e2dea7adf028",  # D2 State 8.17.0
+        "76c3c24da84699db40dac4614bd542d1c7641b28a3d50c2f352b73a7183c8f00",  # D2 State 9.0.0
     )
     results = []
     coverage_cache = {}
@@ -287,7 +287,7 @@ def compare_current(before, after, reference_root, source_root):
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
         "state_schema_semantics_changed": schema_changed,
-        "approved_state_schema_change": "8.17.0 input receipts, current-only paper records and retired robustness alias" if approved_schema_change else None,
+        "approved_state_schema_change": "9.0.0 current input receipts, typed dependencies, SIB approval and current-only paper/artifact fields" if approved_schema_change else None,
         "cases": results,
     }
 
@@ -464,12 +464,36 @@ def _consume_c2(fixture_module, names):
 
 
 def _endpoint_state_base(base, schema):
+    """Project only frozen pending defaults removed by this endpoint's schema."""
     value = deepcopy(base)
     project = schema["properties"]["project"]
     if "evidence_format" in project["required"]:
         if project["properties"]["evidence_format"] != {"const": "2.0.0"}:
             raise ValueError("Unexpected current project format")
         value["project"]["evidence_format"] = "2.0.0"
+    if schema.get("version") == "9.0.0":
+        framework_schema = schema["properties"]["paper_framework"]
+        question_schema = schema["properties"]["subproblems"]["additionalProperties"]
+        retired = {"proposition_budget_status": "within_default_budget", "proposition_budget_reason": ""}
+        if (framework_schema.get("additionalProperties") is not False
+                or set(retired) & framework_schema["properties"].keys()
+                or question_schema.get("additionalProperties") is not False
+                or "validation_status" in question_schema["properties"]):
+            raise ValueError("current State schema does not retire the registered pending fields")
+        framework = value["paper_framework"]
+        if set(retired) & framework.keys():
+            expected = {**retired, "proposition_default_budget": 4, "proposition_count": 0,
+                        "proposition_status": "not_assessed", "propositions": []}
+            if any(key not in framework or framework[key] != item for key, item in expected.items()):
+                raise ValueError("frozen proposition defaults differ from the registered empty budget")
+            for key in retired:
+                del framework[key]
+        for question in value["subproblems"].values():
+            if "validation_status" in question:
+                if any(question.get(key) != "pending" for key in
+                       ("validation_status", "result_quality_status", "result_analysis_status")):
+                    raise ValueError("frozen question validation is not an unqualified pending default")
+                del question["validation_status"]
     return value
 
 
@@ -619,6 +643,9 @@ def _check_c2_sources(checkout, row):
     expected_fields = {"/review_receipt_policy", "/subproblems/Q1/semantic_revision",
                        "/subproblems/Q1/semantic_identity_hash"}
     for record in records:
+        criteria = yaml.safe_load(checkout.source("core/model_approval_contract.yaml"))["version"]
+        _require(record["criteria_version"] == criteria,
+                 "C2 receipt criteria version differs from its Git authority")
         _require(record["gate"] == "model_challenge" and
                  record["scope"] == {"questions": ["Q1"], "object_ids": ["Q1:model"]},
                  "C2 receipt input scope differs")

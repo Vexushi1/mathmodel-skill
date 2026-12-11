@@ -81,9 +81,10 @@ def project_state(root: Path, *, status="designed", phase="model_design", object
     solved = status in {"solved", "analyzed", "validated", "written", "completed"}
     analyzed = status in {"analyzed", "validated", "written", "completed"}
     payload = {
-        "project": {"competition": "测试", "problem": "A", "current_phase": phase},
+        "project": {"competition": "测试", "problem": "A", "current_phase": phase, "evidence_format": "2.0.0"},
         "requirements": {"total": 0, "completed": [], "pending": []},
         "decisions": {},
+        "plotting": {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"},
         "subproblems": {
             "Q1": {
                 "status": status,
@@ -92,7 +93,6 @@ def project_state(root: Path, *, status="designed", phase="model_design", object
                 "capabilities": caps(),
                 "result_quality_status": "passed" if solved else "pending",
                 "result_analysis_status": "passed" if analyzed else "pending",
-                "validation_status": "passed" if status in {"validated", "written", "completed"} else "pending",
                 "framework_section": "### Q1",
                 "result_summary_status": "current" if solved else "pending",
                 "result_summary_anchor": "### Q1" if solved else "",
@@ -107,9 +107,9 @@ def project_state(root: Path, *, status="designed", phase="model_design", object
         },
         "variables": {"locked": [], "source": {}},
         "paper_framework": {
-            "path": "模型论文框架.md", "version": "1", "mode": "compact",
+            "path": "模型论文框架.md", "version": "v0.8-project-memory", "mode": "compact",
             "sync_status": "current", "last_sync_scope": "design",
-            "proposition_limit": 4, "proposition_count": 0,
+            "proposition_count": 0,
             "proposition_status": "not_assessed", "propositions": [],
         },
         "artifacts": {"code": [], "results": [], "figures": [], "papers": []},
@@ -124,7 +124,8 @@ def project_state(root: Path, *, status="designed", phase="model_design", object
 def framework_text() -> str:
     return (
         "# 模型论文框架\n只保留当前有效版本\n"
-        "## 当前有效口径\n## 各问模型与结果\n### Q1\n"
+        "## 当前有效口径\n### Terminology Registry\n### Numeric Profile\n"
+        "## 各问模型与结果\n### Q1\n"
         "## 图表证据链\n## 待办与缺口\n"
     )
 
@@ -218,8 +219,8 @@ class TestV632DeliveryGateClosure(unittest.TestCase):
 
     def test_hash_mismatch_forces_stale_even_when_solved(self):
         state = {
-            "artifact_hashes": {"model": "a" * 64},
-            "validated_artifact_hashes": {"model": "b" * 64},
+            "artifact_hashes": {"primary_code": "a" * 64},
+            "validated_artifact_hashes": {"primary_code": "b" * 64},
             "artifacts_stale": False,
             "stale_layers": [],
         }

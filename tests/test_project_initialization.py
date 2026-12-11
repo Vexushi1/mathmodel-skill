@@ -317,6 +317,34 @@ class ProjectInitializationTests(unittest.TestCase):
                         TX.recover_project_transaction(root)
                     self.assertEqual(tree_bytes(root), before)
 
+    def test_initialization_recovery_checks_raw_staged_state_after_framework_publish(self):
+        from tests.test_current_project_writes import tree_bytes
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = put_spec(root, specification(1))
+
+            def interrupt(step):
+                if step == "after_replace:模型论文框架.md":
+                    raise RuntimeError("framework published")
+
+            with self.assertRaisesRegex(RuntimeError, "framework published"):
+                INITIALIZE.initialize_project(root, source, write=True, failure_hook=interrupt)
+            self.assertTrue((root / TX.FRAMEWORK_RELATIVE_PATH).is_file())
+            self.assertFalse((root / TX.STATE_RELATIVE_PATH).exists())
+            journal_path = root / TX.JOURNAL_RELATIVE_PATH
+            journal = yaml.safe_load(journal_path.read_bytes())
+            entry = next(item for item in journal["entries"] if item["path"] == TX.STATE_RELATIVE_PATH)
+            staged = root / entry["staged"]
+            staged.write_bytes(staged.read_bytes() + b"\nsubproblems: {}\n")
+            entry["new_sha256"] = TX.sha256_file(staged)
+            journal_path.write_text(yaml.safe_dump(journal, allow_unicode=True), encoding="utf-8")
+            (root / TX.LOCK_RELATIVE_PATH).unlink()
+            before = tree_bytes(root)
+            with self.assertRaisesRegex(TX.ProjectFormatError, "subproblems.*duplicate"):
+                TX.recover_project_transaction(root)
+            self.assertEqual(tree_bytes(root), before)
+
     def test_existing_old_or_conflicting_state_is_not_reinitialized(self):
         from tests.test_current_project_writes import tree_bytes
 

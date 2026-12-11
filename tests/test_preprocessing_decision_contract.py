@@ -299,8 +299,17 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         project_state = {"preprocessing": {"decision": "project_level"}}
         raw_required = self.sync.stage_requirements("figures", self.output, raw_state)
         project_required = self.sync.stage_requirements("figures", self.output, project_state)
-        self.assertNotIn("preprocessing_matlab_script", raw_required)
-        self.assertIn("preprocessing_matlab_script", project_required)
+        self.assertNotIn("preprocessing_workbook", raw_required)
+        self.assertIn("preprocessing_workbook", project_required)
+        for required in (raw_required, project_required):
+            self.assertFalse(set(required) & {
+                "matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
+                "preprocessing_python_plot_script",
+            }, required)
+        with tempfile.TemporaryDirectory() as temp:
+            issues = self.sync._preprocessing_artifact_issues(
+                Path(temp), set(project_required), project_state)
+        self.assertIn("project_level正式交付缺少数据预处理/数据预处理结果.xlsx", issues)
 
     def test_runtime_forbidden_matlab_calls_match_contract_and_block_reprocessing(self):
         declared = set(self.contract["preprocessing_figure_contract"]["runtime_forbidden_matlab_functions"])
@@ -324,7 +333,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             issues = self.sync._preprocessing_artifact_issues(
                 root,
                 {"preprocessing_matlab_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "matlab", "selection_reason": "全题预处理数值图采用 MATLAB"}},
             )
             self.assertTrue(any("normalize" in item for item in issues))
 
@@ -335,7 +345,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             issues = self.sync._preprocessing_artifact_issues(
                 root,
                 {"preprocessing_matlab_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "matlab", "selection_reason": "全题预处理数值图采用 MATLAB"}},
             )
             self.assertFalse(any("不得重新执行预处理" in item for item in issues))
 
@@ -346,7 +357,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             issues = self.sync._preprocessing_artifact_issues(
                 root,
                 {"preprocessing_matlab_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "matlab", "selection_reason": "全题预处理数值图采用 MATLAB"}},
             )
             self.assertTrue(any("动态调用" in item and "feval" in item for item in issues))
 
@@ -357,7 +369,8 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
             issues = self.sync._preprocessing_artifact_issues(
                 root,
                 {"preprocessing_matlab_script"},
-                {"preprocessing": {"decision": "project_level"}},
+                {"preprocessing": {"decision": "project_level"},
+                 "plotting": {"backend": "matlab", "selection_reason": "全题预处理数值图采用 MATLAB"}},
             )
             self.assertTrue(any("函数句柄" in item and "normalize" in item for item in issues))
 

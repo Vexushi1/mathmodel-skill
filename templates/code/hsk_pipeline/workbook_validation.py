@@ -156,7 +156,6 @@ def _required_sheet_schemas(
 
 def _conditional_required_sheets(
     schema: Mapping[str, Any],
-    problem_types: Sequence[str],
     capabilities: Mapping[str, bool] | None,
 ) -> set[str]:
     contract = schema.get("capability_contract", {})
@@ -170,9 +169,6 @@ def _conditional_required_sheets(
             if enabled:
                 required.update(contract.get("required_sheets", {}).get(capability, []))
         return required
-    fallback = contract.get("legacy_problem_type_fallback", {})
-    if set(problem_types).intersection(fallback.get("problem_types", [])):
-        required.update(fallback.get("required_sheets", []))
     return required
 
 
@@ -180,7 +176,6 @@ def _profile_requirements(
     schema: Mapping[str, Any],
     objective: str | None,
     structures: Sequence[str],
-    problem_types: Sequence[str],
 ) -> list[tuple[str, set[str]]]:
     section = schema.get("solution_workbook", {})
     requirements: list[tuple[str, set[str]]] = []
@@ -192,12 +187,6 @@ def _profile_requirements(
         required = set(section.get("structure_profiles", {}).get(structure, {}).get("required_any", []))
         if required:
             requirements.append((f"structure:{structure}", required))
-    if not objective and not structures:
-        profiles = section.get("task_profiles", {})
-        for problem_type in problem_types:
-            required = set((profiles.get(problem_type, {}) or {}).get("required_any", []))
-            if required:
-                requirements.append((f"legacy:{problem_type}", required))
     return requirements
 
 
@@ -610,16 +599,16 @@ class _AnalysisOptions(NamedTuple):
 
 
 def _check_solution_profiles(
-    names: set[str], schema: Mapping[str, Any], problem_types: Sequence[str],
+    names: set[str], schema: Mapping[str, Any],
     capabilities: Mapping[str, bool] | None, objective: str | None, structures: Sequence[str],
 ) -> None:
-    required = _conditional_required_sheets(schema, problem_types, capabilities)
+    required = _conditional_required_sheets(schema, capabilities)
     missing_conditional = sorted(required - names)
     if missing_conditional:
         active = sorted(name for name, enabled in (capabilities or {}).items() if enabled)
         note = f"；启用的capabilities: {active}" if active else ""
         raise ValueError(f"求解工作簿缺少必需工作表: {missing_conditional}{note}")
-    for profile, required_any in _profile_requirements(schema, objective, structures, problem_types):
+    for profile, required_any in _profile_requirements(schema, objective, structures):
         if required_any and not names.intersection(required_any):
             raise ValueError(f"分类剖面“{profile}”至少需要一个专项工作表: {sorted(required_any)}")
 
@@ -645,7 +634,6 @@ def validate_tables(
     workbook_kind: str,
     *,
     schema: Mapping[str, Any],
-    problem_types: Sequence[str] = (),
     capabilities: Mapping[str, bool] | None = None,
     objective: str | None = None,
     structures: Sequence[str] = (),
@@ -681,7 +669,7 @@ def validate_tables(
         label = "求解" if kind == "solution" else "结果深化分析"
         raise ValueError(f"{label}工作簿缺少必需工作表: {missing}")
     if kind == "solution":
-        _check_solution_profiles(names, schema, problem_types, capabilities, objective, structures)
+        _check_solution_profiles(names, schema, capabilities, objective, structures)
     else:
         section = schema["result_analysis_workbook"]
         _check_analysis_sheet_names(names, section, sheet_schemas, ordinary_sheets, options)
@@ -726,7 +714,6 @@ def validate_workbook_file(
     workbook_kind: str,
     *,
     schema: Mapping[str, Any],
-    problem_types: Sequence[str] = (),
     capabilities: Mapping[str, bool] | None = None,
     objective: str | None = None,
     structures: Sequence[str] = (),
@@ -742,7 +729,7 @@ def validate_workbook_file(
             raise FileNotFoundError(path)
     return validate_tables(
         read_workbook_tables(path, allow_empty=ordinary_experiments is not None), workbook_kind, schema=schema,
-        problem_types=problem_types, capabilities=capabilities,
+        capabilities=capabilities,
         objective=objective, structures=structures,
         require_quality_passed=require_quality_passed,
         analysis_methods=analysis_methods, comparison_plan=comparison_plan,
@@ -758,7 +745,6 @@ def validate_pair(
     schema: Mapping[str, Any],
     require_solution: bool,
     require_result_analysis: bool = False,
-    problem_types: Sequence[str] = (),
     capabilities: Mapping[str, bool] | None = None,
     objective: str | None = None,
     structures: Sequence[str] = (),
@@ -776,7 +762,7 @@ def validate_pair(
             continue
         try:
             validate_workbook_file(
-                Path(path), kind, schema=schema, problem_types=problem_types,
+                Path(path), kind, schema=schema,
                 capabilities=capabilities, objective=objective, structures=structures,
                 require_quality_passed=require_quality_passed if kind == "solution" else True,
             )

@@ -1,4 +1,4 @@
-version: 1.4.0
+version: 2.0.0
 status: active
 purpose: >-
   Define the pre-code Model Challenge and explicit Human Model Approval gate.
@@ -165,10 +165,8 @@ human_approval:
       Compatibility field; it may be not_applicable. When alternatives or comparators exist, use it
       for why an alternative was rejected or why a comparator did not become the current main model.
   identity_mode_selection:
-    principle: structured_identity_preferred_legacy_only_when_absent
-    structured_when: any semantic_identity_* field is present for the current question
-    legacy_when: no semantic_identity_* field is present for the current question
-    no_partial_fallback: true
+    principle: current_structured_identity
+    missing_identity: establish_the_current_SIB_before_explicit_machine_validation
   binding:
     scope: explicit_machine_validation
     semantic_revision: required
@@ -177,19 +175,12 @@ human_approval:
       semantic_identity_hash: required
       validated_semantic_identity_hash_must_equal_current: true
       approved_semantic_identity_hash_must_equal_current: true
-    legacy_compatibility:
-      semantic_hash: historical_read_only
-      approved_semantic_hash: historical_read_only
-      allowed_only_when_structured_identity_absent: true
-      pre_code_gate_must_require_sib_migration: true
   approved_state_fields:
     common:
     - human_model_approval_status
     - approved_semantic_revision
     structured:
     - approved_semantic_identity_hash
-    legacy_read_only:
-    - approved_semantic_hash
   approval_write_rule: >-
     Save the user's statement, its source and approved questions with the current model
     and review conclusions in the framework. Set human_model_approval_status to approved
@@ -203,8 +194,7 @@ human_approval:
     For explicit machine validation, establish the current validated SIB first, then
     check the saved two-pass review and user approval against that model. Restore the
     corresponding challenge/approval statuses and bind approved_semantic_identity_hash
-    to the validated identity. Validation does not create user approval; legacy
-    approved_semantic_hash remains historical read-only provenance.
+    to the validated identity. Validation records the saved approval for that model.
 
 analysis_comparison_approval:
   activation: selected_model_or_algorithm_comparison
@@ -257,7 +247,7 @@ analysis_comparison_approval:
   scope_only_change: invalidate_scope_approval_and_analysis_chain_preserve_unchanged_primary_lock_and_acceptance
   actual_primary_change: original_semantic_revision_and_identity_stale_policy
   c_review_policy: consume_comparison_scope_objects_when_explicitly_declared_never_reuse_main_only_receipts_as_comparison_review
-  compatibility: absent_new_scope_preserves_existing_primary_and_legacy_analysis_rules
+  absent_scope: preserve_the_primary_model_and_ordinary_analysis_rules
 
 lock_semantics:
   before_approval: proposed_model_spec
@@ -311,21 +301,14 @@ persistence:
     - human_model_approval_status
     - approved_semantic_revision
     - approved_semantic_identity_hash_for_structured_identity
-    - approved_semantic_hash_for_legacy_read_only_compatibility
   forbidden_new_project_reports:
   - HUMAN_MODEL_REVIEW.md
   - MODEL_REVIEW_AI.md
   - AGENT_RUNS.md
 
-compatibility:
-  old_projects_without_fields: restore_current_framework_review_and_approval
-  dual_read_rule: >-
-    Questions with no semantic_identity_* fields may still be read and audited through
-    their v8 semantic_hash provenance. Presence of any structured identity field disables
-    legacy fallback for that question so partial or stale structured state fails closed.
-  migration_trigger: >-
-    For explicit machine validation of an old project, establish a complete current
-    SIB and its validated baseline, then apply human_approval.machine_binding_rule.
-    Ordinary continuation uses the saved current model, review and approval. A real
-    model change requires the corresponding review and user approval again.
-  historical_results_do_not_require_retroactive_approval_for_read_only_review: true
+project_upgrade:
+  old_projects: use_their_original_fixed_commit
+  machine_validation: >-
+    In an explicit upgrade copy, establish the current SIB and its validated baseline,
+    then bind the saved review and user approval under human_approval.machine_binding_rule.
+    A real model change requires review and explicit approval again.

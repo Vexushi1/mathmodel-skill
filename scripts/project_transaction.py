@@ -236,6 +236,10 @@ def _read_current_state_file(path: Path) -> dict[str, Any]:
             raise ProjectFormatError(f"{path.name}: 缺少当前项目 State；请用初始化入口或原固定提交处理")
         text = path.read_bytes().decode("utf-8-sig")
         node = yaml.compose(text, Loader=yaml.SafeLoader)
+        try:
+            artifact_identity.validate_state_mapping_nodes(node)
+        except artifact_identity.ArtifactIdentityError as exc:
+            raise ProjectFormatError(f"{path.name}: {exc}") from exc
 
         def mapping(value: Any, label: str) -> list:
             if (not isinstance(value, yaml.MappingNode) or value.flow_style
@@ -329,7 +333,11 @@ def _require_initial_project(root: Path) -> None:
 
 def _live_generation(root: Path, state_relative: str = STATE_RELATIVE_PATH) -> int:
     state_path = _resolve_inside(root, state_relative)
-    return state_generation(_load_yaml_mapping(state_path)) if state_path.is_file() else 0
+    if not state_path.is_file():
+        return 0
+    state = _read_current_state_file(state_path)
+    artifact_identity.validate_project_artifact_names(state, project_root=root)
+    return state_generation(state)
 
 
 def _journal_path(root: Path) -> Path:
@@ -483,6 +491,7 @@ def _check_recovery_identity(root: Path) -> None:
                 raise TransactionRecoveryError(f"initialization staging is unavailable: {entry['path']}")
             new_files[entry["path"]] = staged
     candidate = _read_current_state_file(new_files[STATE_RELATIVE_PATH])
+    artifact_identity.validate_project_artifact_names(candidate, project_root=root)
     framework = candidate.get("paper_framework")
     if (state_generation(candidate) != 1 or not isinstance(framework, Mapping)
             or framework.get("path") != FRAMEWORK_RELATIVE_PATH
@@ -1305,7 +1314,8 @@ def _commit_project_state_locked(
         _invoke_failure(failure_hook, "after_stage")
 
         staged_state = staged_map[STATE_RELATIVE_PATH]
-        parsed_state = _load_yaml_mapping(staged_state)
+        parsed_state = _read_current_state_file(staged_state)
+        artifact_identity.validate_project_artifact_names(parsed_state, project_root=root)
         if state_generation(parsed_state) != target_generation:
             raise ProjectTransactionError("staged state generation self-check failed")
         for validator in validators:

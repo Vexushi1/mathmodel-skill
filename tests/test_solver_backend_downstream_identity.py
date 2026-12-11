@@ -225,6 +225,7 @@ def shared_trace_fixture(root, state, *, q2_anchor=None, q2_link="A1", extra_row
     if q2_anchor is not None:
         anchors["Q2"] = q2_anchor
     text = trace_fixture.TestV781AlgorithmClosure.shared_framework(anchors, extra_rows=extra_rows)
+    text = trace_fixture.TestV781AlgorithmClosure.current_framework(text)
     prefix, q2 = text.split("### Q2：测试", 1)
     q2 = q2.replace("- 关联 Algorithm ID：`A1`", f"- 关联 Algorithm ID：{q2_link}")
     text = prefix + "### Q2：测试" + q2

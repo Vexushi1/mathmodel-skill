@@ -16,6 +16,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stage_code as STAGE_CODE
 import analysis_comparison as COMPARISON
+import artifact_identity as ARTIFACT_IDENTITY
 from semantic_identity import (
     FENCE_RE, Q_HEADING_RE, SemanticIdentityError, question_sections as _question_sections,
 )
@@ -54,8 +55,7 @@ FRAMEWORK_REQUIRED_PHASES = {
 PROPOSITION_DEFAULT_BUDGET = 4
 PROPOSITION_ID_PATTERN = re.compile(r"^P[1-9][0-9]*$")
 PROPOSITION_STATE_FIELDS = {
-    "proposition_limit", "proposition_default_budget", "proposition_count",
-    "proposition_status", "proposition_budget_status", "propositions",
+    "proposition_default_budget", "proposition_count", "proposition_status", "propositions",
 }
 TERM_ID_PATTERN = re.compile(r"^T[1-9][0-9]*$")
 NUMERIC_ID_PATTERN = re.compile(r"^N[1-9][0-9]*$")
@@ -100,8 +100,11 @@ TRACE_HEADERS = {
 }
 
 
-def load_yaml(path: Path) -> Any:
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+def _read_state(path: Path) -> Any:
+    text = path.read_text(encoding="utf-8")
+    ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+    value = yaml.safe_load(text)
+    return {} if value is None else value
 
 
 def sha256_text(text: str) -> str:
@@ -122,23 +125,6 @@ def infer_mode(text: str, state: Mapping[str, Any] | None, explicit: str | None)
     if mode not in VALID_MODES:
         raise ValueError(f"unknown framework mode: {mode}")
     return mode
-
-
-def infer_framework_version(text: str, state: Mapping[str, Any] | None) -> str:
-    if isinstance(state, Mapping):
-        value = str((state.get("paper_framework", {}) or {}).get("version", "")).strip()
-        if value:
-            return value
-    match = re.search(r"(?mi)^-\s*框架版本\s*[:：]\s*`?([^`\n]+)`?\s*$", text)
-    return match.group(1).strip() if match else ""
-
-
-def _uses_fragment_stale(version: str, state: Mapping[str, Any] | None) -> bool:
-    if version.startswith("v0.8"):
-        return True
-    if isinstance(state, Mapping):
-        return "paper_fragments" in (state.get("paper_framework", {}) or {})
-    return False
 
 
 def required_headings(mode: str) -> tuple[str, ...]:
@@ -900,6 +886,18 @@ def validate_framework_text(
     question_scope: Iterable[str] | None = None,
 ) -> list[str]:
     issues: list[str] = []
+    if state is not None:
+        try:
+            ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=project_root)
+        except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+            return [str(exc)]
+    body_versions = re.findall(r"(?mi)^-[ \t]*框架版本[ \t]*[:：][ \t]*`?([^`\n]*?)`?[ \t]*$", text)
+    for version in body_versions:
+        if version.strip() != ARTIFACT_IDENTITY.CURRENT_FRAMEWORK_VERSION:
+            issues.append(f"框架版本 must be {ARTIFACT_IDENTITY.CURRENT_FRAMEWORK_VERSION}; got {version.strip()!r}")
+    if issues:
+        return issues
+    current_framework = state is not None or bool(body_versions)
     scoped = set(question_scope) if question_scope is not None else None
     try:
         _question_sections(text)
@@ -909,8 +907,6 @@ def validate_framework_text(
         resolved_mode = infer_mode(text, state, mode)
     except ValueError as exc:
         return [str(exc)]
-    framework_version = infer_framework_version(text, state)
-    fragment_mode = _uses_fragment_stale(framework_version, state)
     facts = _FrameworkFacts(text)
     issues.extend(facts.issues)
     proposition_refs: set[str] = set()
@@ -920,7 +916,7 @@ def validate_framework_text(
                 proposition_refs.update(subproblem.get("proposition_refs", []) or [])
 
     headings = list(required_headings(resolved_mode))
-    if framework_version.startswith("v0.8"):
+    if current_framework:
         headings.extend(V08_HEADINGS)
         if resolved_mode == "full":
             headings.extend(V08_FULL_HEADINGS)
@@ -947,7 +943,7 @@ def validate_framework_text(
         issues.append("framework must state that only the current effective project state is retained")
 
     semantic_ids: dict[str, set[str]] = {"terminology": set(), "numeric": set(), "title": set(), "fragments": set()}
-    if framework_version.startswith("v0.8"):
+    if current_framework:
         semantic_issues, semantic_ids = _validate_v08_semantic_tables(text, mode=resolved_mode, strict=strict)
         issues.extend(semantic_issues)
 
@@ -975,7 +971,7 @@ def validate_framework_text(
         algorithm_by_id=algorithm_by_id,
         state=state,
         strict=strict,
-        required=framework_version.startswith("v0.8"), question_scope=scoped,
+        required=current_framework, question_scope=scoped,
     ))
 
     if strict:
@@ -991,8 +987,8 @@ def validate_framework_text(
     state_mode = str(framework.get("mode", resolved_mode))
     if state_mode != resolved_mode:
         issues.append(f"paper_framework.mode ({state_mode}) does not match validated mode ({resolved_mode})")
-    if fragment_mode and framework.get("sync_status") != "current":
-        issues.append("paper_framework.sync_status must be current for v0.8+; local stale is tracked by paper_fragments")
+    if framework.get("sync_status") != "current":
+        issues.append("paper_framework.sync_status must be current; local stale is tracked by paper_fragments")
     expected_hash = framework.get("sha256")
     if expected_hash and expected_hash.lower() != sha256_text(text):
         issues.append("paper_framework.sha256 does not match 模型论文框架.md")
@@ -1017,7 +1013,7 @@ def validate_framework_text(
         if not proposition_ids and state_ids and resolved_mode == "full":
             issues.append("project-state propositions exist but full framework has no proposition rows")
 
-    if framework_version.startswith("v0.8"):
+    if current_framework:
         state_map = {
             "terminology": {str(item.get("id", "")) for item in framework.get("terminology_registry", []) or [] if isinstance(item, Mapping)},
             "numeric": {str(item.get("id", "")) for item in framework.get("numeric_profile", []) or [] if isinstance(item, Mapping)},
@@ -1073,13 +1069,16 @@ def validate_framework_file(
     strict: bool = False,
     mode: str | None = None,
 ) -> list[str]:
-    if not framework_path.is_file():
-        return [f"framework file not found: {framework_path}"]
-    state = load_yaml(state_path) if state_path and state_path.is_file() else None
-    return validate_framework_text(
-        framework_path.read_text(encoding="utf-8"), state=state, strict=strict, mode=mode,
-        project_root=framework_path.resolve().parent,
-    )
+    try:
+        state = _read_state(state_path) if state_path and state_path.is_file() else None
+        if not framework_path.is_file():
+            return [f"framework file not found: {framework_path}"]
+        return validate_framework_text(
+            framework_path.read_text(encoding="utf-8"), state=state, strict=strict, mode=mode,
+            project_root=framework_path.resolve().parent,
+        )
+    except (OSError, UnicodeError, yaml.YAMLError, ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
+        return [str(exc)]
 
 
 def framework_required_from_state(state: Mapping[str, Any]) -> bool:
@@ -1096,16 +1095,21 @@ def main() -> int:
     args = parser.parse_args()
     framework_path = Path(args.framework).resolve()
     state_path = Path(args.state).resolve()
-    state = load_yaml(state_path) if state_path.is_file() else {}
-    if state and not framework_path.is_file() and not framework_required_from_state(state):
-        print("HSK model paper framework: NOT REQUIRED YET")
-        return 0
-    issues = validate_framework_file(
-        framework_path,
-        state_path=state_path if state_path.is_file() else None,
-        strict=args.strict,
-        mode=args.mode,
-    )
+    try:
+        state = _read_state(state_path) if state_path.is_file() else None
+        if state is not None:
+            ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=framework_path.parent)
+        if state and not framework_path.is_file() and not framework_required_from_state(state):
+            print("HSK model paper framework: NOT REQUIRED YET")
+            return 0
+        issues = (
+            validate_framework_text(
+                framework_path.read_text(encoding="utf-8"), state=state,
+                strict=args.strict, mode=args.mode, project_root=framework_path.parent,
+            ) if framework_path.is_file() else [f"framework file not found: {framework_path}"]
+        )
+    except (OSError, UnicodeError, yaml.YAMLError, ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
+        issues = [str(exc)]
     if issues:
         print("HSK model paper framework: ISSUES FOUND")
         for issue in issues:

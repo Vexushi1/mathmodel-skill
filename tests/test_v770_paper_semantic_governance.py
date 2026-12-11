@@ -142,7 +142,7 @@ class TestV770PaperSemanticGovernance(unittest.TestCase):
                 {"id": "paper.background", "kind": "paper_section", "scope": "global", "depends_on": [], "anchor": "background", "status": "current"},
             ]
         }
-        stale = self.semantic._mark_paper_fragments_stale(framework, {"Q3"})
+        stale = self.semantic.STATE_TRANSITIONS.mark_paper_fragments_stale(framework, {"Q3"})
         self.assertEqual(stale, ["paper.abstract.q3", "paper.q3.result", "paper.title.tc1"])
         status = {item["id"]: item["status"] for item in framework["paper_fragments"]}
         self.assertEqual(status["paper.q1.result"], "current")

@@ -702,27 +702,17 @@ def _figure_binding(root: Path, state: dict[str, Any], question: str) -> list[st
     hashes = item.get("validated_artifact_hashes") or {}
     try:
         root = root.resolve()
-        if state.get("plotting") is None:
-            # Preserve exactly the established historical MATLAB read path.
-            # Neither change existing Style approvals nor infer a new backend.
-            field = "matlab_script"
-            script = _inside(root, item.get(field, ""))
-            if script.suffix.lower() != ".m":
-                return ["validated figure script is not a MATLAB source"]
-            if hashes.get(field) != sha256_file(script):
-                return ["current MATLAB script is not bound to its validated hash"]
-        else:
-            from project_snapshot import chinese_question_name, question_number
-            name = chinese_question_name(question)
-            ref = PLOT_BACKEND.resolve_question_script(
-                root, state, question, name, question_number(name) or 0,
-            )
-            field = ref.hash_field
-            script = _inside(root, item.get(field, ""))
-            if script != ref.path:
-                return ["validated Figure script does not match the selected project backend"]
-            if hashes.get(field) != sha256_file(script):
-                return ["current Figure script is not bound to its validated hash"]
+        from project_snapshot import chinese_question_name, question_number
+        name = chinese_question_name(question)
+        ref = PLOT_BACKEND.resolve_question_script(
+            root, state, question, name, question_number(name) or 0,
+        )
+        field = ref.hash_field
+        script = _inside(root, item.get(field, ""))
+        if script != ref.path:
+            return ["validated Figure script does not match the selected project backend"]
+        if hashes.get(field) != sha256_file(script):
+            return ["current Figure script is not bound to its validated hash"]
         approved = {_inside(root, p) for p in state.get("artifacts", {}).get("approved_figures", [])}
         figures, discovery_issues = scoped_figure_files(root, script, item)
         if discovery_issues:
@@ -992,8 +982,7 @@ def _project_reads(
         pending = list(scope_questions)
         questions = state.get("subproblems", {})
         upstream = {}
-        # Names from legacy untyped edges identify what to read, not what
-        # evidence is current or what kind of dependency was approved.
+        # Parse the complete declared graph before selecting a question closure.
         for edge in dependency_edges(questions):
             upstream.setdefault(edge["target"], []).append(edge["source"])
         while pending:
@@ -1023,6 +1012,8 @@ def _project_reads(
         report = PLOT_BACKEND.inspect_plotting(state)
         if report["issues"]:
             raise ValueError("Figure backend conflict: " + "; ".join(report["issues"]))
+        if report["kind"] != "selected":
+            raise ValueError("Figure style reading requires an explicit plotting backend")
         role = "plot_script" if report["backend"] == "python" else "matlab_script"
         rows.append(reader.describe({"path": state["subproblems"][scope_questions[0]][role]}))
     return reader.consolidate(rows), missing_sections
