@@ -166,12 +166,25 @@ def _open_rows(raw, spec, resources):
 
 def _columns(rows, formulas, spec):
     header = next(rows, ())
-    if not header or len(header) > MAX_SHEET_COLUMNS or any(not isinstance(s, str) or not s for s in header):
+    if not header or len(header) > MAX_SHEET_COLUMNS:
         raise ValueError("the first row must contain field names")
-    if len(set(header)) != len(header):
-        raise ValueError("input contains duplicate field names")
-    names = [f["name"] for f in spec.get("fields", [])] or list(header)
-    positions = [header.index(name) for name in names]
+    names = [f["name"] for f in spec.get("fields", [])]
+    selected = set(names) if spec["format"] == "xlsx" else set()
+    columns = {}
+    for index, name in enumerate(header):
+        if selected and name not in selected:
+            continue
+        if not isinstance(name, str) or not name:
+            raise ValueError("the first row must contain field names")
+        if name in columns:
+            raise ValueError("input contains duplicate field names")
+        columns[name] = index
+    if not names:
+        names = list(header)
+    missing = [name for name in names if name not in columns]
+    if missing:
+        raise ValueError(f"missing input fields: {missing}")
+    positions = [columns[name] for name in names]
     if formulas is not None:
         cells = next(formulas)
         if any(cells[p].data_type in ("e", "f") for p in positions):
@@ -201,10 +214,14 @@ def _read_rows(rows, formulas, header, names, positions, spec):
     fields, fmt = spec.get("fields"), spec["format"]
     stable = bool(fields) and not spec.get("format_sensitive", False)
     values_digest = sha256()
+    width = len(header)
     for index, row in enumerate(rows, 2):
         if index > last:
             break
-        if index * len(header) > MAX_CELLS or len(row) > len(header):
+        if fields and fmt == "xlsx":
+            # A formatted blank cell can extend a row beyond the named columns.
+            width = max(width, len(row))
+        if width > MAX_SHEET_COLUMNS or index * width > MAX_CELLS or len(row) > width:
             raise ValueError("input exceeds the read budget or header width")
         cells = next(formulas) if formulas is not None else None
         if index < first:

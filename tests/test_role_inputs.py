@@ -64,6 +64,44 @@ class RoleInputTests(unittest.TestCase):
         self.assertTrue(observed["trusted_members"][0]["distributable"])
         self.assertEqual(observed["observed_sources"]["project"], {"换盘/交付表.xlsx": sha256(new.read_bytes()).hexdigest()})
 
+    def test_selected_xlsx_fields_ignore_unrelated_cells(self):
+        self.write_rows([row[:2] for row in self.rows])
+        old = self.read()
+        book = openpyxl.load_workbook(self.path)
+        book.active["C1"].font = Font(bold=True)
+        book.active["D2"].number_format = "0.00"
+        book.save(self.path)
+        book.close()
+        current = inputs.reobserve_accepted_roles(self.root, old["trusted_members"], self.state)
+        self.assertEqual(current["issues"], [])
+        self.assertEqual(current["semantic_data_sha256"], old["semantic_data_sha256"])
+        self.assertNotEqual(current["data_sha256"], old["data_sha256"])
+
+        self.write_rows([["旁注", "需水量", None, "编号", "旁注"],
+                         ["一", 20, None, "A", "甲"], ["二", 40, None, "B", "乙"]])
+        self.assertEqual(self.read()["semantic_data_sha256"], old["semantic_data_sha256"])
+
+    def test_selected_xlsx_fields_must_be_unique_and_present(self):
+        for header, error in ((["编号", "需水量", "编号"], "duplicate"),
+                              (["编号", None, "旁注"], "missing")):
+            with self.subTest(header=header):
+                self.write_rows([header, *self.rows[1:]])
+                with self.assertRaisesRegex(ValueError, error):
+                    self.read()
+
+    def test_xlsx_selection_keeps_width_and_whole_sheet_checks(self):
+        self.write_rows([["编号", "需水量", None], *self.rows[1:]])
+        book = openpyxl.load_workbook(self.path)
+        book.active["C1"].font = Font(bold=True)
+        book.save(self.path)
+        book.close()
+        whole = {k: v for k, v in self.role.items() if k not in ("fields", "keys")}
+        with self.assertRaisesRegex(ValueError, "field names"):
+            inputs.capture_roles([whole], {"demand": self.path})
+        self.write_rows([self.rows[0], ["A", 20] + [None] * 1022 + ["远列"]])
+        with self.assertRaisesRegex(ValueError, "budget"):
+            self.read()
+
     def test_key_type_unit_role_order_and_scope(self):
         base = self.read()
         for rows in ([self.rows[0], self.rows[2], self.rows[1]], [self.rows[0], ["A", 21, ""], self.rows[2]]):
