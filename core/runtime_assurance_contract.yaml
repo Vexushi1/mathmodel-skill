@@ -1,5 +1,5 @@
 version: 3.0.0
-skill_compatibility: '>=10.0.0,<12.0.0'
+skill_compatibility: '>=12.0.0,<13.0.0'
 purpose: >-
   显式调用 resolver 时，补齐项目上下文、记录意图来源、核验产物、展开合同依赖并绑定源文件。
   普通规则读取见 reading_plan.formal_rule_delivery；批准和结果交接按各自合同执行。

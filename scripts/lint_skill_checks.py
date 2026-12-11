@@ -393,8 +393,8 @@ def check_versions(errors: list[str]) -> None:
     if workbook.get("schema_version") != "3.0.0":
         errors.append("workbook schema version must be 3.0.0")
     compatibility = str(workbook.get("skill_compatibility", ""))
-    if compatibility != ">=6.3.2,<12.0.0":
-        errors.append("workbook schema compatibility must cover 6.3.2 through v11")
+    if compatibility != ">=12.0.0,<13.0.0":
+        errors.append("workbook schema compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_governance_metadata(errors: list[str], text: str, skill_version: str) -> None:
@@ -451,22 +451,22 @@ def check_bootstrap_and_governance(errors: list[str]) -> None:
             errors.append(f"repository maintenance mismatch: {key}")
     governance = read_text(ROOT / "SKILL_CHANGE_GOVERNANCE.md")
     check_governance_metadata(errors, governance, str(data.get("skill_version", "")))
-    for relative, lower in (
-        ("core/global_preprocessing_contract.yaml", "7.4.2"),
-        ("core/code_quality_contract.yaml", "7.4.2"),
-        ("core/numerical_verification_contract.yaml", "7.14.0"),
+    for relative in (
+        "core/global_preprocessing_contract.yaml",
+        "core/code_quality_contract.yaml",
+        "core/numerical_verification_contract.yaml",
     ):
         contract = load_structured(ROOT / relative) or {}
         if "skill_version" in contract:
             errors.append(f"subordinate contract must not declare current-release skill_version: {relative}")
         compatibility = str(contract.get("skill_compatibility", ""))
-        if compatibility != f">={lower},<12.0.0":
-            errors.append(f"subordinate contract compatibility must retain its lower bound and cover v11: {relative}")
+        if compatibility != ">=12.0.0,<13.0.0":
+            errors.append(f"subordinate contract compatibility must be >=12.0.0,<13.0.0: {relative}")
     execution = load_structured(ROOT / "core/user_execution_contract.yaml") or {}
     if execution.get("version") != "4.0.0":
         errors.append("A2 execution contract must declare its independent 4.0.0 version")
-    if str(execution.get("skill_compatibility")) != ">=10.0.0,<12.0.0":
-        errors.append("user execution compatibility must retain its v10 lower bound and cover v11")
+    if str(execution.get("skill_compatibility")) != ">=12.0.0,<13.0.0":
+        errors.append("user execution compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_taxonomy(errors: list[str]) -> None:
@@ -480,8 +480,8 @@ def check_taxonomy(errors: list[str]) -> None:
     if data.get("classification_contract", {}).get("authoritative_locations", {}).get("capabilities") != "subproblem.capabilities":
         errors.append("taxonomy must declare top-level capabilities as authoritative")
     compatibility = str(data.get("skill_compatibility", ""))
-    if compatibility != ">=6.3.1,<12.0.0":
-        errors.append("task taxonomy compatibility must retain its lower bound and cover v11")
+    if compatibility != ">=12.0.0,<13.0.0":
+        errors.append("task taxonomy compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_router(errors: list[str]) -> None:

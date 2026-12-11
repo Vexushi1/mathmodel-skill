@@ -189,7 +189,7 @@ class TestReadPathSemanticClosure(unittest.TestCase):
 
     def test_figure_reference_does_not_supply_numerical_evidence(self):
         assets = yaml.safe_load((ROOT / "assets/figure_assets.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(assets["skill_compatibility"], ">=7.4.2,<12.0.0")
+        self.assertEqual(assets["skill_compatibility"], ">=12.0.0,<13.0.0")
         self.assertFalse(assets["default_load"])
         comparison = assets["reference_index"]["evidence_structures"]["simple_comparison"][0]
         picture = assets["assets"][comparison]["path"]

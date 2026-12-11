@@ -288,11 +288,22 @@ class SelectedLatexEntrypointTests(unittest.TestCase):
 
 class DocxSubmissionClosureTests(unittest.TestCase):
     def test_docx_submission_fails_closed_without_pdf_provenance(self):
+        from pypdf import PdfReader, PdfWriter
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary).resolve()
             (project / "state").mkdir()
             (project / "draft_docx").mkdir()
             (project / "draft_docx/paper.docx").write_bytes(b"docx")
+            old_pdf = project / "draft_docx/paper.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=595, height=842)
+            writer.add_metadata({"/Title": "Unrelated archived project"})
+            with old_pdf.open("wb") as handle:
+                writer.write(handle)
+            with old_pdf.open("rb") as handle:
+                reader = PdfReader(handle)
+                self.assertEqual(len(reader.pages), 1)
+                self.assertEqual(reader.metadata.title, "Unrelated archived project")
             (project / "state/project_state.yaml").write_text(yaml.safe_dump({
                 "project": {"evidence_format": "2.0.0"},
                 "paper_framework": {"claim_consumption_policy": selected_policy("docx")},

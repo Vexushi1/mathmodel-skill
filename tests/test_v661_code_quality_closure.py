@@ -54,7 +54,7 @@ class TestV661CodeQualityClosure(unittest.TestCase):
         # The contract version is independent of the Skill compatibility range.
         self.assertEqual(data["version"], "1.4.0")
         self.assertNotIn("introduced_in_skill_version", data)
-        self.assertEqual(str(data["skill_compatibility"]), ">=7.4.2,<12.0.0")
+        self.assertEqual(str(data["skill_compatibility"]), ">=12.0.0,<13.0.0")
         self.assertNotIn("skill_version", data)
         self.assertEqual(data["line_count"]["target_max"], 500)
         self.assertEqual(data["line_count"]["hard_max"], 700)

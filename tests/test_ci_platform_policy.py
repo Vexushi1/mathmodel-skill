@@ -53,6 +53,21 @@ class TestCiPlatformPolicy(unittest.TestCase):
             unittest_lines,
             [f"python -m unittest discover -s tests {pattern}" for pattern in TARGETED_PATTERNS],
         )
+        steps = characterize["steps"]
+        rehearsal = next(step for step in steps
+                         if "v12_release_rehearsal.py" in step.get("run", ""))
+        g6 = next(step for step in steps
+                  if "tests/g6a_blocked_diagnostic_probe.py" in step.get("run", ""))
+        self.assertGreater(steps.index(rehearsal), steps.index(g6))
+        self.assertEqual(rehearsal["env"]["V12_SOURCE_SHA"],
+                         "${{ github.event.pull_request.head.sha || github.sha }}")
+        self.assertIn("287b4ed0f8a2185750872cd181a2b5674070b9ed", rehearsal["run"])
+        self.assertIn("--candidate-sha $env:V12_SOURCE_SHA", rehearsal["run"])
+        upload = next(step for step in steps
+                      if step.get("with", {}).get("name") == "v12-release-rehearsal-3.14")
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+        self.assertTrue(upload["with"]["include-hidden-files"])
 
 
 if __name__ == "__main__":

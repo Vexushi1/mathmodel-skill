@@ -86,7 +86,7 @@ def measure_scenarios(root, project, candidate_commit=None):
     from reading_plan_cases import CASES, build_project
     from resolve_runtime import resolve_runtime
 
-    def read(plan, surface, *, target=None, heading=None, **selection):
+    def read(plan, surface, *, target=None, heading=None, capture=None, **selection):
         rows, _ = select_sources(plan, root, surface, **selection)
         if target is not None:
             rows = [row for row in rows if row["path"] == target]
@@ -102,9 +102,11 @@ def measure_scenarios(root, project, candidate_commit=None):
             first = extract(plan, root, source_commit, surface, path, **options)
             if first["resolution"] != "exact":
                 raise ValueError(f"{path}: {first['resolution']}")
+            chunks = [first]
             pieces = [first["returned_chunk"]["text"]]
             for index in range(1, first["chunk_count"]):
                 part = extract(plan, root, source_commit, surface, path, chunk_index=index, **options)
+                chunks.append(part)
                 pieces.append(part["returned_chunk"]["text"])
             source = ((project if origin == "project" else root) / path).read_bytes()
             lines = source.splitlines(keepends=True)
@@ -115,6 +117,9 @@ def measure_scenarios(root, project, candidate_commit=None):
                     or len(expected) != first.get("planned_bytes", row["planned_bytes"])):
                 raise ValueError(f"Source read differs from its original bytes: {path}")
             actual.append(dict(row, ranges=ranges, planned_bytes=len(expected)))
+            if capture is not None:
+                capture.append({"source": row, "actual_bytes": len(expected),
+                                "returned_sha256": sha256(expected).hexdigest(), "chunks": chunks})
         return actual
 
     def count(plan, groups):
@@ -138,6 +143,12 @@ def measure_scenarios(root, project, candidate_commit=None):
             if not any(row["path"] == path and row["planned_bytes"] == (root / path).stat().st_size for row in rows):
                 raise ValueError("Mathematical dispute did not load the complete reasoning authority")
         results[label] = count(writing, [("read_now", initial), ("writing_stage", rows)])
+    if candidate_commit:
+        captured = []
+        abstract = read(writing, "writing_stage", stage_id="abstract_title_and_keywords", capture=captured)
+        results["abstract_title_and_keywords"] = {
+            **count(writing, [("writing_stage", abstract)]), "actual_reads": captured,
+        }
     code = resolve_runtime("code_and_solution", **common, request="交付问题一的 Python 主求解代码。",
                            solver_backend="python", preprocessing_decision="not_needed")
     primary_rows = read(code, "read_now")
