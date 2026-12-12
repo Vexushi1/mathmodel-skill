@@ -1,4 +1,4 @@
-"""Synthetic XLSX boundary regressions; no task-specific entrypoint is executed."""
+"""Current candidate and accepted-workbook read boundaries using actual small runs."""
 from __future__ import annotations
 
 from contextlib import redirect_stdout
@@ -15,6 +15,7 @@ import yaml
 
 from tests import test_user_execution_contract as fixtures
 from tests import test_solver_backend_preprocessing as preprocessing_fixtures
+from tests.current_receipt_fixture import instantiate_stage, load_state, replace_config, save_state
 
 CODE = fixtures.CODE
 RECEIPT = fixtures.RECEIPT
@@ -24,7 +25,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.fixture = fixtures.UserExecutionContractTests()
 
     def primary(self, *, accepted=False):
@@ -57,23 +58,39 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         book.save(workbook)
         book.close()
 
+    def check(self, workbook, state, write=True, *, conformance_read_set=None):
+        if state != self.fixture.read_state(self.root):
+            self.fixture.write_state(self.root, state)
+        if workbook.relative_to(self.root).parts[0] != "_candidates":
+            return RECEIPT.validate_one(self.root, workbook, state, write,
+                                        conformance_read_set=conformance_read_set)
+        original = RECEIPT._validate_one
+        def observe(*args, **kwargs):
+            try:
+                return original(*args, **kwargs)
+            finally:
+                if conformance_read_set is not None:
+                    conformance_read_set.update(deepcopy(kwargs["conformance_read_set"]))
+        with mock.patch.object(RECEIPT, "_validate_one", side_effect=observe):
+            return self.fixture.accept_workbook(self.root, workbook, state)
+
     def run_cli(self, workbook):
         output = io.StringIO()
         with mock.patch("sys.argv", ["validate_user_execution.py", str(self.root),
                                      "--workbook", str(workbook), "--write", "--strict"]), redirect_stdout(output):
-            result = RECEIPT._main()
+            result = RECEIPT.main()
         return result, output.getvalue()
 
     def test_missing_primary_source_or_input_is_pending_in_api_and_strict_cli(self):
         for missing in ("source", "input"):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temp:
                 # Each iteration has independently delivered source and captured XLSX.
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 code, workbook, state = self.primary()
                 (code if missing == "source" else self.root / "data.csv").unlink()
                 before = deepcopy(state)
                 observed = {"project": {}, "skill": {}}
-                issues = RECEIPT.validate_one(self.root, workbook, state, True,
+                issues = self.check(workbook, state, True,
                                               conformance_read_set=observed)
                 self.assertTrue(any("验收资料不完整" in item for item in issues), issues)
                 self.assertEqual(state, before)
@@ -94,7 +111,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         entry.pop("data_hash")
         entry["capabilities"] = ["scope metadata is not available as a mapping"]
         before = deepcopy(state)
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(any("项目状态缺少已交付代码哈希" in item for item in issues), issues)
         self.assertTrue(any("capabilities" in item and "Schema" in item for item in issues), issues)
         self.assertEqual(state, before)
@@ -103,16 +120,16 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def test_unreadable_input_is_unfinished_without_fake_missing_hash_or_state_rejection(self):
         _, workbook, state = self.primary()
         before = deepcopy(state)
-        original = RECEIPT.sha256_file
+        original = Path.open
 
-        def unreadable(path):
+        def unreadable(path, *args, **kwargs):
             if Path(path).resolve() == (self.root / "data.csv").resolve():
                 raise PermissionError("assistant cannot read this input")
-            return original(path)
+            return original(path, *args, **kwargs)
 
         observed = {"project": {}, "skill": {}}
-        with mock.patch.object(RECEIPT, "sha256_file", side_effect=unreadable):
-            issues = RECEIPT.validate_one(self.root, workbook, state, True,
+        with mock.patch.object(Path, "open", unreadable):
+            issues = self.check(workbook, state, True,
                                           conformance_read_set=observed)
             result, output = self.run_cli(workbook)
         self.assertTrue(any("尚不可读取" in item for item in issues), issues)
@@ -130,11 +147,11 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         entry["artifacts_stale"] = True
         before = deepcopy(state)
         code.unlink()
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(issues)
         self.assertEqual(state, before)
 
-    def test_primary_missing_source_still_reports_numerical_counterexample_and_invalidates_current(self):
+    def test_primary_missing_source_reports_numerical_counterexample_without_writing(self):
         code, workbook, state = self.primary(accepted=True)
         self.mutate_workbook(workbook, lambda book: setattr(book["主结果质量门"]["G2"], "value", False))
         # Simulate a historically accepted artifact whose same bytes are now
@@ -144,11 +161,11 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         entry["validated_artifact_hashes"]["solution_workbook"] = digest
         entry["artifact_hashes"]["solution_workbook"] = digest
         before_hashes = deepcopy(entry["validated_artifact_hashes"])
+        before = deepcopy(state)
         code.unlink()
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(any("数值" in item or "实际值" in item or "证据" in item for item in issues), issues)
-        self.assertIn("solution_workbook", entry["stale_layers"])
-        self.assertNotEqual(entry["result_quality_status"], "passed")
+        self.assertEqual(state, before)
         self.assertEqual(entry["validated_artifact_hashes"], before_hashes)
         self.assertNotEqual(entry.get("primary_execution_status"), "rejected")
 
@@ -161,19 +178,19 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         entry["artifact_hashes"]["solution_workbook"] = digest
         self.fixture.write_state(self.root, state)
         code.unlink()
+        before_bytes = (self.root / "state/project_state.yaml").read_bytes()
         result, output = self.run_cli(workbook)
         self.assertEqual(result, 1)
         self.assertIn("工作簿结构Schema未通过", output)
         self.assertIn("验收资料不完整", output)
         saved = self.fixture.read_state(self.root)["subproblems"]["Q1"]
-        self.assertIn("solution_workbook", saved["stale_layers"])
+        self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before_bytes)
         self.assertEqual(saved["validated_artifact_hashes"]["solution_workbook"], digest)
-        self.assertNotEqual(saved["result_quality_status"], "passed")
 
     def test_missing_input_does_not_mask_observed_source_or_helper_drift(self):
         for changed in ("source", "helper"):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 code, workbook, state = self.primary(accepted=True)
                 if changed == "source":
                     code.write_text(code.read_text(encoding="utf-8") + "\n# actual changed delivery\n", encoding="utf-8")
@@ -189,30 +206,25 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
                     helper.write_text("VALUE = 2\n", encoding="utf-8")
                 (self.root / "data.csv").unlink()
                 hashes = deepcopy(state["subproblems"]["Q1"]["validated_artifact_hashes"])
-                issues = RECEIPT.validate_one(self.root, workbook, state, True)
+                issues = self.check(workbook, state, True)
                 self.assertTrue(any("SHA-256" in item for item in issues), issues)
-                self.assertIn("primary_code", state["subproblems"]["Q1"]["stale_layers"])
+                self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
                 self.assertEqual(state["subproblems"]["Q1"]["validated_artifact_hashes"], hashes)
 
     def test_context_issues_block_acceptance_even_when_original_binding_would_pass(self):
-        code, workbook, state = self.primary()
-        # Current input violates strict project-relative spelling; the bundle
-        # still exists, so issues must be present before the acceptance write.
-        config = self.fixture.config("primary", "问题一求解结果.xlsx")
-        config["data_paths"] = ["../outside.csv"]
-        self.fixture.write_code(code, config)
-        entry = state["subproblems"]["Q1"]
-        entry["primary_code_sha256"] = hashlib.sha256(code.read_bytes()).hexdigest()
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
-        self.assertTrue(any("路径" in item for item in issues), issues)
-        self.assertNotEqual(entry.get("primary_execution_status"), "accepted")
-        self.assertNotIn("solution_workbook", entry.get("validated_artifact_hashes", {}))
+        _, workbook, state = self.primary()
+        state["data"]["sources"][0]["path"] = "../outside.csv"
+        before = deepcopy(state)
+        issues = self.check(workbook, state)
+        self.assertTrue(any("路径" in item or "越出" in item for item in issues), issues)
+        self.assertEqual(state, before)
+        self.assertNotIn("solution_workbook", state["subproblems"]["Q1"].get("validated_artifact_hashes", {}))
 
     def test_missing_analysis_source_preserves_primary_and_pending_analysis(self):
         _, analysis, workbook, state = self.analysis()
         before = deepcopy(state)
         analysis.unlink()
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(any("验收资料不完整" in item for item in issues), issues)
         self.assertEqual(state, before)
 
@@ -221,7 +233,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         self.mutate_workbook(workbook, lambda book: book.remove(book["参数敏感性"]))
         primary.unlink()
         primary_hashes = deepcopy(state["subproblems"]["Q1"]["validated_artifact_hashes"])
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(any("工作簿结构Schema未通过" in item for item in issues), issues)
         entry = state["subproblems"]["Q1"]
         self.assertIn("result_analysis_workbook", entry["stale_layers"])
@@ -233,9 +245,9 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         primary = self.root / state["subproblems"]["Q1"]["solution_workbook"]
         self.mutate_workbook(primary, lambda book: setattr(book["核心指标"]["B2"], "value", 2))
         analysis.unlink()
-        issues = RECEIPT.validate_one(self.root, workbook, state, True)
+        issues = self.check(workbook, state, True)
         self.assertTrue(any("accepted主工作簿当前SHA-256" in item for item in issues), issues)
-        self.assertIn("solution_workbook", state["subproblems"]["Q1"]["stale_layers"])
+        self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "accepted")
 
     def delivery_cli(self, *, script=None):
         output = io.StringIO()
@@ -246,39 +258,26 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
             result = CODE.main()
         return result, yaml.safe_load(output.getvalue())
 
-    def accepted_preprocessing(self, *, combined=False):
-        from artifact_fingerprint import combined_hash
-
+    def accepted_preprocessing(self):
         fixture = preprocessing_fixtures.SolverBackendPreprocessingTests()
         fixture.prepare_root(self.root)
-        if combined:
-            digest = combined_hash([self.root / "data/raw.csv"], self.root)
-            fixture.pre_config["data_sha256"] = digest
-            fixture.write_pre_code()
         result, report = self.delivery_cli()
         self.assertEqual(result, 0, report)
-        self.assertNotEqual(self.fixture.read_state(self.root)["preprocessing"]["status"], "accepted")
         fixture.preprocessing_workbook()
         result, output = self.run_cli(fixture.pre_workbook)
         self.assertEqual(result, 0, output)
-        fixture.state = self.fixture.read_state(self.root)
+        fixture.state = load_state(self.root)
+        fixture.pre_workbook = fixture.official
         self.assertEqual(fixture.state["preprocessing"]["status"], "accepted")
         self.assertEqual(fixture.state["preprocessing"]["quality_status"], "passed")
         return fixture
 
     def register_discoverable_primary(self, fixture):
         state = fixture.state
-        digest = state["preprocessing"]["workbook_sha256"]
-        config = fixture.solver.config(
-            "python", data_paths=[fixture.pre_workbook.relative_to(self.root).as_posix()],
-            data_sha256=digest, data_identity_mode="preprocessing_workbook",
-        )
-        source = fixture.solver.source(config)
-        state["execution"] = {
-            "solver_backend": "python", "solver_backend_selection_reason": "Synthetic project fixture",
-        }
-        # Discovery requires a registered path. Leave execution pending to prove
-        # this invocation actually delivers (or, on failure, does not deliver) Q1.
+        source, _, _ = instantiate_stage(self.root,
+            fixtures.ROOT / "templates/code/current/q1_solver.py", "问题一求解/问题一求解.py",
+            updates={"input_roles": [preprocessing_fixtures.MODEL_ROLE]})
+        state["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "Synthetic project fixture"}
         state["subproblems"]["Q1"]["code"] = source.relative_to(self.root).as_posix()
         fixture.save_state()
         return source
@@ -286,28 +285,25 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
     def test_default_redelivery_preserves_accepted_preprocessing_and_delivers_primary(self):
         from runtime_assurance import hydrate_project_context
 
-        for combined in (False, True):
-            with self.subTest(combined=combined), tempfile.TemporaryDirectory() as temp:
-                self.root = Path(temp)
-                fixture = self.accepted_preprocessing(combined=combined)
-                before = (self.root / "state/project_state.yaml").read_bytes()
-                for _ in range(2):
-                    result, report = self.delivery_cli()
-                    self.assertEqual(result, 0, report)
-                    self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
-                source = self.register_discoverable_primary(fixture)
-                result, report = self.delivery_cli()
-                self.assertEqual(result, 0, report)
-                self.assertCountEqual(report["checked_scripts"], [
-                    fixture.pre_code.relative_to(self.root).as_posix(), source.relative_to(self.root).as_posix(),
-                ])
-                state = self.fixture.read_state(self.root)
-                self.assertEqual(state["preprocessing"], fixture.state["preprocessing"])
-                self.assertEqual(state["data"], fixture.state["data"])
-                self.assertEqual(state["project"]["current_phase"], "solve_validate")
-                self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "awaiting_user_execution")
-                restored = hydrate_project_context(self.root, question="Q1")
-                self.assertIn("accepted_preprocessing_workbook", restored["verified_artifacts"])
+        fixture = self.accepted_preprocessing()
+        before = (self.root / "state/project_state.yaml").read_bytes()
+        for _ in range(2):
+            result, report = self.delivery_cli()
+            self.assertEqual(result, 0, report)
+            self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
+        source = self.register_discoverable_primary(fixture)
+        result, report = self.delivery_cli()
+        self.assertEqual(result, 0, report)
+        self.assertCountEqual(report["checked_scripts"], [
+            fixture.pre_code.relative_to(self.root).as_posix(), source.relative_to(self.root).as_posix(),
+        ])
+        state = self.fixture.read_state(self.root)
+        self.assertEqual(state["preprocessing"], fixture.state["preprocessing"])
+        self.assertEqual(state["data"], fixture.state["data"])
+        self.assertEqual(state["project"]["current_phase"], "solve_validate")
+        self.assertEqual(state["subproblems"]["Q1"]["primary_execution_status"], "awaiting_user_execution")
+        restored = hydrate_project_context(self.root, question="Q1")
+        self.assertIn("accepted_preprocessing_workbook", restored["verified_artifacts"])
 
     def test_missing_preprocessing_input_does_not_authorize_discovered_primary(self):
         fixture = self.accepted_preprocessing()
@@ -320,16 +316,16 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
 
     def test_confirmed_preprocessing_drift_invalidates_downstream_data(self):
-        for changed, label in (("source", "源码"), ("raw", "原始输入"), ("workbook", "工作簿")):
+        for changed, label in (("source", "源码"), ("raw", "input differs"), ("workbook", "工作簿")):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
-                self.root = Path(temp)
+                self.root = Path(temp).resolve()
                 fixture = self.accepted_preprocessing()
                 self.register_discoverable_primary(fixture)
                 if changed == "source":
                     with fixture.pre_code.open("a", encoding="utf-8") as source:
                         source.write("\n# new preprocessing revision\n")
                 elif changed == "raw":
-                    (self.root / "data/raw.csv").write_text("key,value\nA,9\n", encoding="utf-8")
+                    (self.root / "data/raw.csv").write_text('coefficient,right_hand_side,sensitivity_coefficients\n2,9,"[1.5,2,3]"\n', encoding="utf-8")
                 else:
                     self.mutate_workbook(fixture.pre_workbook,
                                          lambda book: setattr(book["模型输入"]["A2"], "value", 7))
@@ -348,7 +344,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
 
     def test_old_preprocessing_return_cannot_restore_acceptance_after_raw_drift(self):
         fixture = self.accepted_preprocessing()
-        (self.root / "data/raw.csv").write_text("key,value\nA,19\n", encoding="utf-8")
+        (self.root / "data/raw.csv").write_text('coefficient,right_hand_side,sensitivity_coefficients\n2,19,"[1.5,2,3]"\n', encoding="utf-8")
         self.delivery_cli()
         before = self.fixture.read_state(self.root)["preprocessing"]
         self.assertNotEqual(before["status"], "accepted")
@@ -429,13 +425,13 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
         fixture.preprocessing_workbook()
         (self.root / "data/raw.csv").unlink()
         before = deepcopy(fixture.state)
-        issues = RECEIPT.validate_one(self.root, fixture.pre_workbook, fixture.state, True)
+        issues = self.check(fixture.pre_workbook, fixture.state, True)
         self.assertTrue(any("验收资料不完整" in item for item in issues), issues)
         self.assertEqual(fixture.state, before)
         self.mutate_workbook(fixture.pre_workbook, lambda book: setattr(book["预处理质量门"]["B2"], "value", False))
-        issues = RECEIPT.validate_one(self.root, fixture.pre_workbook, fixture.state, True)
+        issues = self.check(fixture.pre_workbook, fixture.state, True)
         self.assertTrue(any("预处理质量门未通过" in item for item in issues), issues)
-        self.assertEqual(fixture.state["preprocessing"]["status"], "stale")
+        self.assertEqual(fixture.state, before)
         self.assertNotEqual(fixture.state["preprocessing"]["quality_status"], "passed")
 
     def test_missing_input_remains_strict_in_underlying_gate_and_does_not_hide_later_aliases(self):
@@ -450,9 +446,10 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
             input_files(self.root, ["missing.csv", "../outside.csv"])
         self.assertNotIsInstance(captured.exception, InputUnavailableError)
         config = self.fixture.config("primary", "问题一求解结果.xlsx")
-        config["data_paths"] = ["missing.csv"]
+        state = {"project": {"evidence_format": "2.0.0"}, "preprocessing": {"decision": "not_needed"},
+                 "data": {"sources": [{"name": "samples", "path": "missing.csv", "role": "raw"}]}}
         with self.assertRaises(InputUnavailableError):
-            observe_inputs(self.root, config, {"preprocessing": {"decision": "not_needed"}})
+            observe_inputs(self.root, config, state)
 
     def test_missing_input_observation_is_rechecked_before_typed_state_changes(self):
         code, workbook, state = self.primary(accepted=True)
@@ -469,7 +466,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
 
         with mock.patch.object(RECEIPT, "_validate_captured_receipt", side_effect=material_appears):
             with self.assertRaises(RECEIPT.PROJECT_TX.ReadSetConflictError):
-                RECEIPT.validate_one(self.root, workbook, state, True)
+                self.check(workbook, state, True)
         self.assertEqual(state, before)
 
     def test_helper_current_bytes_are_rechecked_before_receipt_acceptance(self):
@@ -482,7 +479,7 @@ class ReceiptContextBoundaryTests(unittest.TestCase):
             return issues
 
         with mock.patch.object(RECEIPT, "validate_execution_evidence", side_effect=source_changes):
-            issues = RECEIPT.validate_one(self.root, workbook, state, True)
+            issues = self.check(workbook, state, True)
         self.assertTrue(issues)
         self.assertNotEqual(state["subproblems"]["Q1"].get("primary_execution_status"), "accepted")
         self.assertNotIn("solution_workbook", state["subproblems"]["Q1"].get("validated_artifact_hashes", {}))

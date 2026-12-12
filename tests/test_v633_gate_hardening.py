@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 import yaml
-from openpyxl import Workbook
+from tests.current_receipt_fixture import load_state, save_state
+from tests.test_sync_project import setup_project as current_project
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,44 +24,6 @@ SYNC = load_module("sync_v633", ROOT / "scripts/sync_project.py")
 SCHEMA = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_text(encoding="utf-8"))
 
 
-def append_sheet(book: Workbook, title: str, headers, row):
-    if len(book.sheetnames) == 1 and book.active["A1"].value is None:
-        sheet = book.active
-        sheet.title = title
-        sheet.delete_rows(1, 1)
-    else:
-        sheet = book.create_sheet(title)
-    sheet.append(list(headers))
-    sheet.append(list(row))
-
-
-def write_solution(path: Path):
-    book = Workbook()
-    append_sheet(book, "核心指标", ["指标", "数值"], ["目标值", 1.0])
-    append_sheet(book, "数据审计", ["等级", "检查项", "信息", "处理方式"], ["Info", "字段", "通过", "无"])
-    append_sheet(book, "主结果质量门", ["检查项", "是否通过", "证据"], ["收敛", True, "通过"])
-    append_sheet(book, "推荐方案", ["方案"], ["A"])
-    book.save(path)
-
-
-def write_analysis(path: Path):
-    book = Workbook()
-    append_sheet(
-        book,
-        "分析设计",
-        ["风险来源", "分析问题", "方法", "指标", "通过标准"],
-        ["算法", "一致性", "多算法", "差异", "小于1%"],
-    )
-    append_sheet(book, "算法一致性", ["算法", "重复编号", "目标值", "是否可行"], ["A", 1, 1.0, True])
-    append_sheet(
-        book,
-        "结论稳定性汇总",
-        ["核心结论", "分析方法", "稳定范围", "是否保持"],
-        ["方案A", "多算法", "三种算法", True],
-    )
-    book.save(path)
-
-
 def capabilities():
     return {name: False for name in SCHEMA["capability_contract"]["allowed"]}
 
@@ -73,6 +36,7 @@ def framework_text() -> str:
         "- 最近同步时间：`x`\n"
         "- 当前状态：`current`\n\n"
         "## 当前有效口径\n\n"
+        "### Terminology Registry\n\n### Numeric Profile\n\n"
         "## 各问模型与结果\n\n"
         "### Q1\n\n"
         "## 图表证据链\n\n"
@@ -85,7 +49,7 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
     solved = status in {"solved", "analyzed", "validated", "written", "completed"}
     analyzed = status in {"analyzed", "validated", "written", "completed"}
     payload = {
-        "project": {"competition": "测试", "problem": "A", "current_phase": phase},
+        "project": {"competition": "测试", "problem": "A", "current_phase": phase, "evidence_format": "2.0.0"},
         "requirements": {"total": 0, "completed": [], "pending": []},
         "decisions": {},
         "subproblems": {
@@ -96,7 +60,6 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
                 "capabilities": capabilities(),
                 "result_quality_status": "passed" if solved else "pending",
                 "result_analysis_status": "passed" if analyzed else "pending",
-                "validation_status": "passed" if status in {"validated", "written", "completed"} else "pending",
                 "framework_section": "### Q1",
                 "result_summary_status": "stale" if stale else "current" if solved else "pending",
                 "result_summary_anchor": "### Q1" if solved else "",
@@ -112,11 +75,10 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
         "variables": {"locked": [], "source": {}},
         "paper_framework": {
             "path": "模型论文框架.md",
-            "version": "1",
+            "version": "v0.8-project-memory",
             "mode": "compact",
-            "sync_status": "stale" if stale else "current",
+            "sync_status": "current",
             "last_sync_scope": "design",
-            "proposition_limit": 4,
             "proposition_count": 0,
             "proposition_status": "not_assessed",
             "propositions": [],
@@ -131,16 +93,15 @@ def write_state(root: Path, *, status="designed", phase="model_design", stale=Fa
 
 
 def setup_project(root: Path, *, status="designed", phase="model_design", stale=False):
-    (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
-    write_state(root, status=status, phase=phase, stale=stale)
-    (root / "问题一求解.py").write_text(
-        "def main():\n    return 1\n\nif __name__ == '__main__':\n    main()\n",
-        encoding="utf-8",
-    )
-    result = root / "结果数据表/问题一"
-    result.mkdir(parents=True, exist_ok=True)
-    write_solution(result / "问题一求解结果.xlsx")
-    write_analysis(result / "问题一结果深化分析.xlsx")
+    result = current_project(root, status=status, phase=phase)
+    if stale:
+        state = load_state(root)
+        state["subproblems"]["Q1"].update(
+            artifacts_stale=True, stale_layers=["primary_code"], result_summary_status="stale"
+        )
+        for fragment in state["paper_framework"]["paper_fragments"]:
+            fragment["status"] = "stale"
+        save_state(root, state)
     return result
 
 
@@ -171,7 +132,8 @@ class TestV633GateHardening(unittest.TestCase):
             SYNC.synchronize(root, write=True, delivery_scope="design")
             state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             self.assertTrue(state["subproblems"]["Q1"]["artifacts_stale"])
-            self.assertEqual(state["paper_framework"]["sync_status"], "stale")
+            self.assertEqual(state["paper_framework"]["sync_status"], "current")
+            self.assertEqual(state["paper_framework"]["paper_fragments"][0]["status"], "stale")
 
     def test_manifest_references_output_contract_stage_requirements(self):
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))

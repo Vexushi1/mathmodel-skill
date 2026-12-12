@@ -1,10 +1,11 @@
-"""Submission success must bind the bytes consumed even without B2 enabled."""
+"""Current submission success binds every consumed project and authority input."""
 from __future__ import annotations
 
 from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -20,7 +21,19 @@ from tests.test_audit_package_completeness import (
     PACK, VALIDATOR, archive, compile_fixture, complete_project, profile, save_state,
 )
 import project_transaction
+import review_receipt_consumption
 import submission_requirements
+from claim_consumption import formal_paper_gate
+
+
+def copy_observed_authority(root, destination):
+    gate = formal_paper_gate(root)
+    if gate["status"] != "passed":
+        raise AssertionError(gate["issues"])
+    for relative in {*gate["observed_sources"]["skill"], "core/compile_profiles.yaml"}:
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, target)
 
 
 class SubmissionPackageReadSetTests(unittest.TestCase):
@@ -57,7 +70,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         return archive(root, files=files or [root / state["artifacts"]["compiled_pdf"]],
                        kind="official", metadata=metadata)
 
-    def test_stable_b2_off_input_passes_without_writes(self):
+    def test_stable_current_input_passes_without_writes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             complete_project(root)
@@ -68,7 +81,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed", report["issues"])
             self.assertEqual({path: path.read_bytes() for path in paths}, before)
 
-    def test_b2_off_rejects_archived_payload_changed_before_finish(self):
+    def test_current_package_rejects_archived_payload_changed_before_finish(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             complete_project(root)
@@ -110,6 +123,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as authority:
             root, skill = Path(temp), Path(authority)
             complete_project(root)
+            copy_observed_authority(root, skill)
             profile_path = profile(skill, ["final_latex/main.pdf"])
             package = self.official_archive(root, profile_path)
             original = profile_path.read_bytes()
@@ -207,8 +221,8 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as authority:
             root, skill = Path(temp), Path(authority)
             complete_project(root)
+            copy_observed_authority(root, skill)
             contract = skill / "core/output_contract.yaml"
-            contract.parent.mkdir()
             original = submission_requirements.OUTPUT_CONTRACT.read_bytes()
             contract.write_bytes(original)
             with patch.object(submission_requirements, "OUTPUT_CONTRACT", contract):
@@ -237,7 +251,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
                     self.assertEqual(len(mutations), 1, "authority mutation hook must execute")
             self.assert_read_conflict(report, "core/output_contract.yaml")
 
-    def test_b2_off_observes_consumed_compile_report_inputs(self):
+    def test_current_package_observes_consumed_compile_report_inputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)
@@ -303,16 +317,24 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             state = complete_project(root)
+            model = yaml.safe_load((ROOT / "core/model_approval_contract.yaml").read_bytes())
+            requirement = {
+                "gate": "model_challenge", "questions": ["Q1"], "object_ids": ["Q1:model"],
+                "roles": [{"role": role, "check_ids": model["model_challenge"][pass_name]["must_check"]}
+                          for role, pass_name in review_receipt_consumption.MODEL_ROLES.items()],
+            }
             state["review_receipt_policy"] = {"protocol_version": "1.0.0", "mode": "enforce_scoped",
-                                              "requirements": []}
+                                              "requirements": [requirement]}
             save_state(root, state)
+            compile_fixture(root, state)
             package = archive(root)
+            stable = VALIDATOR.validate_package(root, package)
+            self.assertEqual(stable["status"], "passed", stable["issues"])
             path = root / "模型论文框架.md"
-            first = hashlib.sha256(path.read_bytes()).hexdigest()
-            state_hash = hashlib.sha256((root / "state/project_state.yaml").read_bytes()).hexdigest()
-            claim = {"status": "not_enabled", "issues": [], "observed_sources": {
-                "project": {"state/project_state.yaml": state_hash, str(path.resolve()): first}, "skill": {},
-            }}
+            claim = formal_paper_gate(root)
+            self.assertEqual(claim["status"], "passed", claim["issues"])
+            observed = claim["observed_sources"]["project"]
+            observed[str(path.resolve())] = observed.pop(path.relative_to(root).as_posix())
 
             def changed_review(*_args, **_kwargs):
                 path.write_bytes(b"C2 consumed a changed source")
@@ -321,7 +343,7 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
                     "skill": {},
                 }}
 
-            with (patch("claim_consumption.formal_text_gate", return_value=claim),
+            with (patch("claim_consumption.formal_paper_gate", return_value=claim),
                   patch("review_receipt_consumption.evaluate_gate", side_effect=changed_review)):
                 report = VALIDATOR.validate_package(root, package)
             self.assertTrue(any("首次观察与后续读集冲突" in item and path.name in item
@@ -397,13 +419,10 @@ class SubmissionPackageReadSetTests(unittest.TestCase):
             state = complete_project(root)
             report_path, _report = compile_fixture(root, state)
             package = archive(root)
-            state_hash = hashlib.sha256((root / "state/project_state.yaml").read_bytes()).hexdigest()
-            gate = {"status": "passed", "issues": [], "observed_sources": {
-                "project": {"state/project_state.yaml": state_hash}, "skill": {},
-            }}
+            gate = formal_paper_gate(root)
+            self.assertEqual(gate["status"], "passed", gate["issues"])
             report_path.write_bytes(b"source_files: [")
-            with patch("claim_consumption.formal_text_gate", return_value=gate):
-                report = VALIDATOR.validate_package(root, package)
+            report = VALIDATOR.validate_package(root, package)
             self.assertEqual(report["status"], "failed", report)
             self.assertTrue(any("B2编译证明输入无法复核" in item
                                 for item in report["issues"]), report["issues"])

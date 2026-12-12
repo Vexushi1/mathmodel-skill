@@ -1,10 +1,13 @@
 import importlib.util
+import io
 import json
 import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -104,14 +107,14 @@ class TestTooling(unittest.TestCase):
         }
         self.assertEqual(module.validate_framework_text(text, state=state), [])
 
-    def test_framework_validator_rejects_stale_solved_summary(self):
+    def test_framework_validator_rejects_stale_written_summary(self):
         module = load_module("validate_model_paper_framework_stale", ROOT / "scripts/validate_model_paper_framework.py")
         text = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
         state = {
             "paper_framework": {"sync_status": "stale"},
             "subproblems": {
                 "Q1": {
-                    "status": "solved",
+                    "status": "written",
                     "framework_section": "### Q1：__QUESTION_NAME__",
                     "result_summary_status": "stale",
                     "result_summary_anchor": "",
@@ -122,6 +125,67 @@ class TestTooling(unittest.TestCase):
         issues = module.validate_framework_text(text, state=state)
         self.assertTrue(any("sync_status" in issue for issue in issues), issues)
         self.assertTrue(any("result_summary_status" in issue for issue in issues), issues)
+
+    def test_framework_version_cannot_downgrade_state_or_explicit_body_checks(self):
+        module = load_module("framework_current_version", ROOT / "scripts/validate_model_paper_framework.py")
+        plain = "# 模型论文框架\n只保留当前有效版本\n## 当前有效口径\n## 各问模型与结果\n## 图表证据链\n## 待办与缺口\n"
+        current = plain.replace("## 当前有效口径\n", "## 当前有效口径\n### Terminology Registry\n### Numeric Profile\n")
+        version = "v0.8-project-memory"
+        state = {"paper_framework": {"mode": "compact", "version": version, "sync_status": "current"},
+                 "subproblems": {}}
+        self.assertEqual(module.validate_framework_text(plain), [])
+        self.assertEqual(module.validate_framework_text(current, state=state), [])
+        self.assertTrue(any("Terminology Registry" in issue
+                            for issue in module.validate_framework_text(plain, state=state)))
+        for retired in ("1", "v0.8", "v0.8-other", "v99"):
+            with self.subTest(version=retired):
+                body = current + f"\n- 框架版本：`{retired}`\n"
+                for context in (None, state):
+                    issues = module.validate_framework_text(body, state=context)
+                    self.assertTrue(any("框架版本" in issue and version in issue for issue in issues), issues)
+                old_state = {"paper_framework": {**state["paper_framework"], "version": retired}, "subproblems": {}}
+                issues = module.validate_framework_text(current + f"\n- 框架版本：`{version}`\n", state=old_state)
+                self.assertTrue(any("paper_framework.version" in issue for issue in issues), issues)
+
+    def test_raw_state_duplicates_are_rejected_by_custom_state_framework_and_early_cli(self):
+        state_module = load_module("raw_custom_state_validator", ROOT / "scripts/validate_project_state.py")
+        framework_module = load_module("raw_framework_validator", ROOT / "scripts/validate_model_paper_framework.py")
+        cases = (
+            ("subproblems.Q1.classification", "subproblems:\n  Q1:\n    classification: {capabilities: {}}\n    classification: {}\n"),
+            ("paper_framework.version", "paper_framework:\n  version: '1'\n  version: v0.8-project-memory\n"),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            state_path = root / "custom-state.yaml"
+            framework_path = root / "模型论文框架.md"
+            framework_path.write_text("# 模型论文框架\n", encoding="utf-8")
+            absent = root / "not-created.md"
+            original_read = Path.read_text
+            for field, declaration in cases:
+                with self.subTest(field=field):
+                    state_path.write_text("project:\n  current_phase: problem_analysis\n" + declaration, encoding="utf-8")
+                    before = {path.name: path.read_bytes() for path in root.iterdir()}
+                    reads = []
+                    def observe(path, *args, **kwargs):
+                        if path == state_path:
+                            reads.append(path)
+                        return original_read(path, *args, **kwargs)
+                    with patch.object(Path, "read_text", observe):
+                        issues = state_module.validate_state_file(state_path, project_root=root)
+                        self.assertTrue(any(field in issue and "duplicate" in issue for issue in issues), issues)
+                        self.assertEqual(reads, [state_path])
+                        reads.clear()
+                        issues = framework_module.validate_framework_file(framework_path, state_path=state_path)
+                        self.assertTrue(any(field in issue and "duplicate" in issue for issue in issues), issues)
+                        self.assertEqual(reads, [state_path])
+                        reads.clear()
+                        output = io.StringIO()
+                        with patch.object(sys, "argv", ["framework", str(absent), "--state", str(state_path)]), redirect_stdout(output):
+                            self.assertEqual(framework_module.main(), 1)
+                        self.assertEqual(reads, [state_path])
+                    self.assertIn(field, output.getvalue())
+                    self.assertNotIn("NOT REQUIRED YET", output.getvalue())
+                    self.assertEqual({path.name: path.read_bytes() for path in root.iterdir()}, before)
 
     def test_framework_validator_rejects_duplicate_real_question_scope(self):
         module = load_module("validate_model_paper_framework_duplicates", ROOT / "scripts/validate_model_paper_framework.py")
@@ -198,7 +262,11 @@ class TestTooling(unittest.TestCase):
         self.assertNotIn("title(", code)
         self.assertNotIn("sgtitle(", code)
         self.assertIn("LaTeX/DOCX caption", plotting)
-        self.assertIn("Scientific Figure Synthesis Gate", plotting)
+        for authority in ("modules/04_figure_evidence.md", "templates/figure/chart_selection.md"):
+            self.assertIn(authority, plotting)
+            self.assertTrue((ROOT / authority).is_file())
+        self.assertIn("connectPoints = false", code)
+        self.assertIn('if connectPoints, lineStyle = "-"; end', code)
         self.assertIn("seriesColors = zeros(0, 3)", plotting)
         self.assertIn('"Color", seriesColors(1, :)', plotting)
         self.assertIn("apply_publication_style(fig, style)", plotting)

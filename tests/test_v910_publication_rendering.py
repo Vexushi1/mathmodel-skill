@@ -22,37 +22,37 @@ class TestV910PublicationRendering(unittest.TestCase):
         self.assertIn("## Previous release: 9.2.0", changelog)
         self.assertIn("9.1.0", changelog)
 
-    def test_figure_authority_owns_publication_rendering_grammar(self):
+    def test_publication_choices_belong_to_the_selected_chart_handbook(self):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
-        for token in (
-            "Publication Rendering Grammar",
-            "competition_high_contrast",
-            "journal_balanced",
-            "monochrome_print",
-            "Adaptive Canvas",
-            "Dedicated Legend Tile",
-            "Axis Range / Baseline Honesty",
-            "Explicit Export Profile",
-        ):
-            self.assertIn(token, module)
-        self.assertIn("Module 04", (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8"))
+        chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        self.assertIn("templates/figure/chart_selection.md", module)
+        cases = {
+            "面板与画布": ("最终栏宽", "边距", "面板数"),
+            "坐标范围与基线": ("条形、堆叠长度通常从零起", "比较幅度时保持共同尺度"),
+            "配色与线型": ("同一对象", "实际参照值", "线型", "灰度"),
+            "字体与图例": ("独立图例格", "遮住极值", "保留定位参照"),
+            "导出与裁切": ("可见图窗", "确认后按要求导出", "PDF、SVG", "300 DPI", "600 DPI"),
+        }
+        for heading, evidence in cases.items():
+            section = chart.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+            with self.subTest(heading=heading):
+                for item in evidence:
+                    self.assertIn(item, section)
 
-    def test_publication_pattern_library_covers_c9_to_c16_and_layouts(self):
-        patterns = (ROOT / "templates/figure/figure_enhancement_patterns.md").read_text(encoding="utf-8")
-        for token in (
-            "C9 Multi-Metric Comparison Strip",
-            "C10 Ordered Ablation Ladder",
-            "C11 Composition / Decomposition",
-            "C12 Evidence Matrix",
-            "C13 Milestone-aware Trend",
-            "C14 Normalized Multi-Criteria Radar",
-            "C15 Density / Manifold / State-Space Evidence",
-            "C16 Comparative Performance Matrix",
-            "L1 Dedicated Legend Tile",
-            "L2 Adaptive Canvas",
-            "L3 Open-axis Publication Frame",
-        ):
-            self.assertIn(token, patterns)
+    def test_chart_specific_patterns_keep_their_data_requirements(self):
+        chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        cases = {
+            "比较与指标矩阵": ("共享对象顺序", "列内标准化", "独立色条", "边际数取实际样本或总量",
+                            "真正嵌套", "独立方法用普通类别", "堆叠只用于可加的量",
+                            "百分比注明分母", "无量纲指标", "不用多边形面积证明优劣"),
+            "时间与状态轨迹": ("里程碑来自已知条件或实际记录", "准确时刻"),
+            "高密度散点": ("真实点", "罕见失败样本", "分箱尺度", "带宽", "同一坐标或嵌入空间"),
+        }
+        for heading, evidence in cases.items():
+            section = chart.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+            with self.subTest(heading=heading):
+                for item in evidence:
+                    self.assertIn(item, section)
 
     def test_style_kernel_profiles_and_backward_aliases(self):
         profile = (ROOT / "templates/matlab/hsk_publication_profile.m").read_text(encoding="utf-8")
@@ -94,7 +94,8 @@ class TestV910PublicationRendering(unittest.TestCase):
             self.assertNotIn("title(", code)
             self.assertNotIn("sgtitle(", code)
             self.assertNotIn("exportgraphics", code)
-        self.assertIn("每问五文件", (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8"))
+        guide = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
+        self.assertIn("单独复制 `qX_plot.m` 或 `data_process.m` 时，脚本内的排版函数即可运行", guide)
 
     def test_static_entry_rgb_validation_precedes_any_figure_creation(self):
         # These inspect source contracts; they do not run MATLAB or a renderer.
@@ -172,16 +173,13 @@ class TestV910PublicationRendering(unittest.TestCase):
 
     def test_qa_covers_publication_honesty_and_print_safety(self):
         qa = (ROOT / "templates/figure/result_figure_qa.md").read_text(encoding="utf-8")
-        for token in (
-            "RGB / colormap",
-            "legend 是否遮挡核心证据",
-            "Adaptive Canvas",
-            "bar / stacked bar 的零基线",
-            "heatmap / performance matrix",
-            "radar 若使用",
-            "黑白打印/色觉安全",
-        ):
-            self.assertIn(token, qa)
+        for requirement in ("最终栏宽打开最新成图", "图例", "裁切", "灰度或色觉变化",
+                            "条形长度和矩阵色限", "阈值及极端样本不被隐藏",
+                            "图族细节在[选图与排版](chart_selection.md)"):
+            self.assertIn(requirement, qa)
+        chart = (ROOT / "templates/figure/chart_selection.md").read_text(encoding="utf-8")
+        self.assertIn("条形、堆叠长度通常从零起", chart)
+        self.assertIn("不用多边形面积证明优劣", chart)
 
 
 if __name__ == "__main__":

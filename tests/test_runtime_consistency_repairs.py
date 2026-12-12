@@ -20,7 +20,8 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import read_stage
 from reading_plan import validate_chunk_coverage
 from resolve_runtime import resolve_runtime
-import resolve_workflow
+from runtime_assurance import ProjectStateShapeError
+import workflow_plan
 import plot_backend
 import sync_project
 from reading_plan_cases import build_project
@@ -53,8 +54,8 @@ class ActionAndProjectionTests(unittest.TestCase):
         plan = resolve_runtime(request="不审稿，生成 Word 草稿")
         self.assertEqual(plan["intents"], ["docx"])
         router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
-        self.assertFalse(resolve_workflow.review_only_request("不修改模型，只调整图例", router))
-        self.assertFalse(resolve_workflow.review_only_request("审查后同步项目状态", router))
+        self.assertFalse(workflow_plan.review_only_request("不修改模型，只调整图例", router))
+        self.assertFalse(workflow_plan.review_only_request("审查后同步项目状态", router))
         scoring_model = resolve_runtime("full_solution", request="求解评分模型", solver_backend="auto")
         self.assertEqual(scoring_model["intents"], ["full_solution"])
 
@@ -66,24 +67,21 @@ class ActionAndProjectionTests(unittest.TestCase):
             "请按完整流程，先审题，再分析变量、假设、目标函数和约束，最后终审",
             "请按全流程，先审题，再梳理变量、假设、目标函数和约束",
         ):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["full_workflow"])
-                    self.assertEqual(plan["pause_state"], "awaiting_model_approval")
-                    self.assertNotIn("modules/06_review_delivery.md", plan["modules"])
-                    self.assertFalse(plan["task_code_execution_allowed"])
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["full_workflow"])
+                self.assertEqual(plan["pause_state"], "awaiting_model_approval")
+                self.assertNotIn("modules/06_review_delivery.md", plan["modules"])
+                self.assertFalse(plan["task_code_execution_allowed"])
 
     def test_full_workflow_request_preserves_explicit_intent_contracts(self):
         request = "请按全流程，先审题，最后终审"
-        for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-            with self.subTest(resolver=resolver.__name__):
-                plan = resolver("full_workflow", request=request)
-                self.assertEqual(plan["intents"], ["full_workflow"])
-                self.assertEqual(plan["pause_state"], "awaiting_model_approval")
+        plan = resolve_runtime("full_workflow", request=request)
+        self.assertEqual(plan["intents"], ["full_workflow"])
+        self.assertEqual(plan["pause_state"], "awaiting_model_approval")
         self.assertEqual(resolve_runtime("problem_analysis", request=request)["intents"],
                          ["problem_analysis"])
-        self.assertEqual(resolve_workflow.resolve_workflow("problem_analysis", request=request)["intents"],
+        self.assertEqual(resolve_runtime(["problem_analysis", "full_workflow"], request=request)["intents"],
                          ["problem_analysis", "full_workflow"])
 
     def test_review_of_a_workflow_does_not_request_its_execution(self):
@@ -98,31 +96,26 @@ class ActionAndProjectionTests(unittest.TestCase):
             "按完整流程，为什么要先审题和终审？",
             "最后终审",
         ):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["review"])
-                    self.assertIn("review_report", plan["terminal_outputs"])
-                    self.assertFalse(any("--write" in gate["command"] for gate in plan["pre_delivery_gates"]))
-        for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-            with self.subTest(resolver=resolver.__name__):
-                with self.assertRaisesRegex(ValueError, "review-only"):
-                    resolver("full_workflow", request="只审查全流程，不修改")
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["review"])
+                self.assertIn("review_report", plan["terminal_outputs"])
+                self.assertFalse(any("--write" in gate["command"] for gate in plan["pre_delivery_gates"]))
+        with self.assertRaisesRegex(ValueError, "review-only"):
+            resolve_runtime("full_workflow", request="只审查全流程，不修改")
 
     def test_a_request_limited_to_problem_analysis_stops_after_that_stage(self):
         for request in ("不要执行全流程，只审题", "请按完整流程，只做审题"):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    plan = resolver(request=request)
-                    self.assertEqual(plan["intents"], ["problem_analysis"])
-                    self.assertIsNone(plan["pause_state"])
+            with self.subTest(request=request):
+                plan = resolve_runtime(request=request)
+                self.assertEqual(plan["intents"], ["problem_analysis"])
+                self.assertIsNone(plan["pause_state"])
 
     def test_workflow_descriptions_do_not_introduce_inference_keywords(self):
         for request in ("完整流程", "比赛流程", "我运行一个数学建模比赛主要的大致流程是什么"):
-            for resolver in (resolve_workflow.resolve_workflow, resolve_runtime):
-                with self.subTest(resolver=resolver.__name__, request=request):
-                    with self.assertRaisesRegex(ValueError, "no workflow intent resolved"):
-                        resolver(request=request)
+            with self.subTest(request=request):
+                with self.assertRaisesRegex(ValueError, "no workflow intent resolved"):
+                    resolve_runtime(request=request)
 
     def test_workflow_mention_preserves_existing_independent_action_pairs(self):
         cases = (
@@ -132,7 +125,7 @@ class ActionAndProjectionTests(unittest.TestCase):
         for request, expected in cases:
             with self.subTest(request=request):
                 self.assertEqual(resolve_runtime(request=request)["intents"], expected)
-                self.assertCountEqual(resolve_workflow.resolve_workflow(request=request)["intents"], expected)
+                self.assertEqual(resolve_runtime(expected, request=request)["intents"], expected)
 
     def test_python_and_matlab_plot_requests(self):
         for text in ("Python绘图", "Python 绘图", "请用Python绘图", "python  绘图", "MATLAB绘图"):
@@ -140,6 +133,18 @@ class ActionAndProjectionTests(unittest.TestCase):
 
     def test_all_solver_plot_preprocessing_analysis_role_combinations(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_bytes())
+        manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_bytes())
+        router = yaml.safe_load((ROOT / "core/workflow_router.yaml").read_bytes())
+        module_outputs = manifest["modules"]["figure_evidence"]["outputs"]
+        terminal_outputs = router["routing"]["figures"]["terminal_outputs"]
+        for roles in (module_outputs, terminal_outputs):
+            self.assertTrue({"figure_scripts", "preprocessing_plot_script"} <= set(roles))
+            self.assertFalse(set(roles) & {"matlab_scripts", "plot_scripts", "preprocessing_matlab_script",
+                                          "preprocessing_python_plot_script"})
+        self.assertIn("result_figures", module_outputs)
+        self.assertNotIn("result_figures", terminal_outputs)
+        self.assertNotIn("selected_backend_outputs", manifest["modules"]["figure_evidence"])
+        self.assertNotIn("project_plotting_outputs", router["routing"]["figures"])
         for solver, plot, decision, analysis in itertools.product(
             ("python", "matlab"), ("python", "matlab"),
             ("not_needed", "question_local", "project_level"), ("required", "not_required"),
@@ -149,17 +154,34 @@ class ActionAndProjectionTests(unittest.TestCase):
                          "plotting": {"backend": plot, "selection_reason": "synthetic whole-project choice"},
                          "preprocessing": {"decision": decision}, "subproblems": {"Q1": {"result_analysis_status": analysis}}}
                 roles = plot_backend.project_figure_roles(
-                    ["matlab_scripts", "preprocessing_matlab_script", "preprocessing_figures"], output, plot, decision)
+                    terminal_outputs, output, plot, decision)
                 expected = "plot_scripts" if plot == "python" else "matlab_scripts"
                 other = "matlab_scripts" if plot == "python" else "plot_scripts"
                 self.assertIn(expected, roles)
                 self.assertNotIn(other, roles)
                 self.assertEqual("preprocessing_figures" in roles, decision == "project_level")
+                selected_preprocessing = ("preprocessing_python_plot_script" if plot == "python"
+                                          else "preprocessing_matlab_script")
+                other_preprocessing = ("preprocessing_matlab_script" if plot == "python"
+                                       else "preprocessing_python_plot_script")
+                self.assertEqual(selected_preprocessing in roles, decision == "project_level")
+                self.assertNotIn(other_preprocessing, roles)
+                self.assertFalse(set(roles) & {"figure_scripts", "preprocessing_plot_script"})
                 required = sync_project.stage_requirements("figures", output, state)
                 self.assertIn(expected, required)
                 self.assertNotIn(other, required)
+                self.assertEqual(selected_preprocessing in required, decision == "project_level")
+                self.assertNotIn(other_preprocessing, required)
+                if analysis == "not_required":
+                    self.assertNotIn("result_analysis_code", required)
+                    self.assertNotIn("result_analysis_workbook", required)
 
     def test_actual_project_plan_and_read_source_agree(self):
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        manuals = {
+            "python": ("templates/plot/python/README.md", "## 预览与导出"),
+            "matlab": ("templates/matlab/README.md", "## MATLAB 配色与排版参数"),
+        }
         for backend in ("python", "matlab"):
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -172,14 +194,45 @@ class ActionAndProjectionTests(unittest.TestCase):
                     script = root / "问题一求解/q1_plot.py"
                     script.write_text("# synthetic source; not executed\n", encoding="utf-8")
                     q["plot_script"] = script.relative_to(root).as_posix()
-                    q["validated_artifact_hashes"]["plot_script"] = hashlib.sha256(script.read_bytes()).hexdigest()
+                    script_hash = hashlib.sha256(script.read_bytes()).hexdigest()
+                    q["validated_artifact_hashes"]["plot_script"] = script_hash
                     state["plotting"] = {"backend": "python", "selection_reason": "synthetic whole-project choice"}
+                    path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+                    contradictory = file_bytes(root)
+                    with self.assertRaisesRegex(ProjectStateShapeError, "ambiguous dual current Figure identities") as caught:
+                        resolve_runtime("figures", request="只改配色和线宽", project_root=root, question="Q1")
+                    self.assertIn("current Figure script/hash conflicts with project backend", str(caught.exception))
+                    self.assertEqual(file_bytes(root), contradictory)
+                    for field in ("artifact_hashes", "validated_artifact_hashes"):
+                        q[field].pop("matlab_script")
+                        q[field]["plot_script"] = script_hash
                     path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
                 before = file_bytes(root)
                 plan = resolve_runtime("figures", request="只改配色和线宽", project_root=root, question="Q1")
                 expected = "plot_scripts" if backend == "python" else "matlab_scripts"
                 self.assertIn(expected, plan["terminal_outputs"])
                 self.assertNotIn("preprocessing_matlab_script", plan["terminal_outputs"])
+                for field in ("available_after_modules", "available_after_plan"):
+                    self.assertEqual(plan[field], sorted(set(plan[field])), (backend, field))
+                    self.assertIn(expected, plan[field])
+                    self.assertNotIn("figure_scripts", plan[field])
+                terminal = [expected, "figure_contracts", "approved_figures", "model_paper_framework"]
+                self.assertEqual(plan["module_terminal_outputs"], terminal)
+                self.assertEqual(plan["terminal_outputs"],
+                                 [*terminal, "semantic_governance_report", "project_state", "sync_report"])
+                self.assertEqual(plan["runtime_plan"]["terminal_outputs"], plan["terminal_outputs"])
+                reading = plan["reading_plan"]
+                self.assertEqual(reading["profile"], "figure_style")
+                handbook, heading = manuals[backend]
+                available = {row["path"] for row in reading["conditional"]}
+                self.assertEqual(available.intersection(path for path, _ in manuals.values()), {handbook})
+                section = read_stage.extract(plan, ROOT, commit, "conditional", handbook,
+                                             condition=f"{backend}_plot_api_in_scope", heading=heading)
+                self.assertEqual(section["resolution"], "exact")
+                ranges = section["required_ranges"]
+                source = (ROOT / handbook).read_text(encoding="utf-8").splitlines()
+                self.assertEqual(source[ranges[-1][0] - 1], heading)
+                self.assertLessEqual(ranges[-1][0] + 1, ranges[-1][1])
                 self.assertEqual(file_bytes(root), before)
 
     def test_missing_optional_pack_falls_back_without_missing_loads(self):
@@ -193,14 +246,14 @@ class ActionAndProjectionTests(unittest.TestCase):
                 self.assertNotIn("packs/competition/cumcm.md", plan["load_order"])
                 self.assertIn("packs/competition/auto.md", plan["load_order"])
                 self.assertTrue(plan["resource_fallbacks"])
-        with mock.patch.object(resolve_workflow, "resolve_competition_pack", return_value="../unsafe.md"):
+        with mock.patch.object(workflow_plan, "resolve_competition_pack", return_value="../unsafe.md"):
             with self.assertRaisesRegex(ValueError, "escapes"):
-                resolve_workflow.available_competition_pack("CUMCM", {})
+                workflow_plan.available_competition_pack("CUMCM", {})
         with tempfile.TemporaryDirectory(dir=ROOT / "packs/competition") as directory:
             relative = Path(directory).relative_to(ROOT).as_posix()
-            with mock.patch.object(resolve_workflow, "resolve_competition_pack", return_value=relative):
+            with mock.patch.object(workflow_plan, "resolve_competition_pack", return_value=relative):
                 with self.assertRaisesRegex(ValueError, "not a file"):
-                    resolve_workflow.available_competition_pack("CUMCM", {})
+                    workflow_plan.available_competition_pack("CUMCM", {})
 
 
 class CurrentPlanReaderTests(unittest.TestCase):
@@ -223,11 +276,20 @@ class CurrentPlanReaderTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "rerun resolve_runtime"):
                 read_stage.extract(changed, ROOT, self.commit, "read_now", "core/hsk_core_policy.md")
 
-    def test_figure_backend_preamble_is_actually_read(self):
+    def test_figure_and_review_read_project_backend_selection(self):
         for intent in ("figures", "review"):
             plan = resolve_runtime(intent)
-            out = read_stage.extract(plan, ROOT, self.commit, "read_now", "modules/04_figure_evidence.md", chunk_lines=4096)
-            self.assertIn("plotting.backend=python|matlab", out["returned_chunk"]["text"])
+            path = "modules/04_figure_evidence.md"
+            first = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096)
+            chunks = [first["returned_chunk"]]
+            for index in range(1, first["chunk_count"]):
+                out = read_stage.extract(plan, ROOT, self.commit, "read_now", path, chunk_lines=4096, chunk_index=index)
+                chunks.append(out["returned_chunk"])
+            coverage = validate_chunk_coverage(first["required_ranges"], chunks, expected_source=(ROOT / path).read_bytes())
+            self.assertTrue(coverage["complete"], coverage)
+            selected = "".join(chunk["text"] for chunk in chunks)
+            self.assertIn("选定统一的 Python 或 MATLAB 绘图后端", selected)
+            self.assertIn("与数值求解后端分别选择", selected)
 
     def test_project_sources_keep_separate_snapshot_identity(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -300,8 +362,10 @@ class MechanismScopeTests(unittest.TestCase):
             plan = resolve_runtime("editable_mechanism_diagram", project_root=root, question="Q1")
             self.assertEqual(plan["delivery_scope"], "mechanism")
             self.assertNotIn("figure_evidence:solution_workbook", plan["missing_prerequisites"])
-            for artifact in ("matlab_scripts", "plot_scripts", "result_figures", "sync_report"):
+            for artifact in ("figure_scripts", "preprocessing_plot_script", "matlab_scripts", "plot_scripts",
+                             "preprocessing_matlab_script", "preprocessing_python_plot_script", "result_figures", "sync_report"):
                 self.assertNotIn(artifact, plan["available_after_plan"])
+                self.assertNotIn(artifact, plan["terminal_outputs"])
             self.assertIn("mechanism_delivery_report", plan["terminal_outputs"])
             report = sync_project.synchronize(root, delivery_scope="mechanism", write=True)
             self.assertEqual(report["status"], "passed", report["issues"])

@@ -41,6 +41,69 @@ class StageTextExtractionTests(unittest.TestCase):
                 "core/source.md", chunk_lines=length, chunk_index=index,
             )
 
+    def test_conditional_handbook_lists_titles_and_returns_only_the_selected_section(self):
+        text = "# 图册\n前言\n## 图族\n适用范围\n### 轨迹\n路径数据\n```text\n## 示例标记\n```\n### 矩阵\n矩阵值\n"
+        self.path.write_bytes(text.encode("utf-8"))
+        source = SourceReader(self.root)
+        menu = source.describe({"path": "core/source.md", "when": "chosen_handbook", "section_index": True})
+        self.assertEqual(menu["resolution"], "exact")
+        self.assertEqual(menu["ranges"], [[1, 3], [5, 5], [10, 10]])
+        plan = {"reading_plan": {"profile": "figure_style", "conditional": [menu], "read_now": [self.row]}}
+        profiles = {"figure_style": {"conditional": [
+            {"path": "core/source.md", "when": "chosen_handbook", "section_index": True},
+        ]}}
+        committed = mock.Mock(returncode=0, stdout=text.encode("utf-8"))
+        with mock.patch.object(READER, "verify_plan_context", return_value=profiles), \
+                mock.patch.object(READER, "verify_checkout", return_value=COMMIT), \
+                mock.patch.object(READER.subprocess, "run", return_value=committed):
+            def extract(index=0, heading=None):
+                return READER.extract(plan, self.root, COMMIT, "conditional", "core/source.md",
+                                      condition="chosen_handbook", heading=heading, chunk_index=index)
+            index_text = "".join(extract(i)["returned_chunk"]["text"] for i in range(extract()["chunk_count"]))
+            self.assertEqual(index_text, "# 图册\n前言\n## 图族\n### 轨迹\n### 矩阵\n")
+            chosen = extract(heading="### 矩阵")
+            self.assertEqual(chosen["selected_heading"], "### 矩阵")
+            chunks = [extract(i, "### 矩阵")["returned_chunk"] for i in range(chosen["chunk_count"])]
+            body = "".join(chunk["text"] for chunk in chunks)
+            self.assertEqual(body, "# 图册\n前言\n## 图族\n适用范围\n### 矩阵\n矩阵值\n")
+            self.assertEqual(chosen["planned_bytes"], len(body.encode("utf-8")))
+            coverage = validate_chunk_coverage(chosen["required_ranges"], chunks, expected_source=text.encode("utf-8"))
+            self.assertTrue(coverage["complete"], coverage)
+            for invalid in ("## 示例标记", "### 无此小节", "# 图册"):
+                with self.subTest(heading=invalid), self.assertRaises(ValueError):
+                    extract(heading=invalid)
+            with self.assertRaises(ValueError):
+                READER.extract(plan, self.root, COMMIT, "read_now", "core/source.md", heading="### 矩阵")
+            plan["reading_plan"]["profile"] = "review"
+            with self.assertRaisesRegex(ValueError, "not registered"):
+                extract(heading="### 矩阵")
+            plan["reading_plan"]["profile"] = "figure_style"
+            # An external plan cannot promote an unregistered source or condition to a handbook.
+            for field, replacement in (("path", "core/other.md"), ("when", "another_task"),
+                                       ("section_index", False)):
+                canonical = profiles["figure_style"]["conditional"][0]
+                original = canonical[field]
+                canonical[field] = replacement
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "not registered"):
+                    extract(heading="### 矩阵")
+                canonical[field] = original
+            plan["reading_plan"]["conditional"] = [dict(self.row, when="chosen_handbook")]
+            with self.assertRaises(ValueError):
+                extract(heading="### 矩阵")
+
+    def test_handbook_rejects_ambiguous_heading(self):
+        text = b"# Title\n## A\n### Note\nOne\n## B\n### Note\nTwo\n"
+        self.path.write_bytes(text)
+        menu = SourceReader(self.root).describe({"path": "core/source.md", "when": "selected", "section_index": True})
+        plan = {"reading_plan": {"profile": "test", "conditional": [menu]}}
+        profiles = {"test": {"conditional": [{"path": "core/source.md", "when": "selected", "section_index": True}]}}
+        with mock.patch.object(READER, "verify_plan_context", return_value=profiles), \
+                mock.patch.object(READER, "verify_checkout", return_value=COMMIT), \
+                mock.patch.object(READER.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=text)):
+            with self.assertRaisesRegex(ValueError, "not unique"):
+                READER.extract(plan, self.root, COMMIT, "conditional", "core/source.md",
+                               condition="selected", heading="### Note")
+
     def test_chunk_returns_original_source_and_parent_scope(self):
         out = self._extract()
         self.assertEqual(out["source_identity"]["sha256"], hashlib.sha256(self.path.read_bytes()).hexdigest())

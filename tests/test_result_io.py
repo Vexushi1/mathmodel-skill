@@ -131,7 +131,9 @@ class TestResultIO(unittest.TestCase):
 
     def quality_table(self):
         return pd.DataFrame(
-            {"检查项": ["收敛"], "是否通过": [True], "证据": ["达到终止条件"]}
+            {"Verification ID": ["PQ-Q1-01"], "检查项": ["目标值"], "是否通过": [True],
+             "证据": ["合成目标值绝对值不超过1"], "判定关系": ["abs<="], "阈值或容差": [1.0], "实际值": [1.0],
+             "证据工作表": ["核心指标"], "阈值来源": ["mathematical_definition"]}
         )
 
     def run_config(self, stage="primary"):
@@ -320,10 +322,14 @@ class TestResultIO(unittest.TestCase):
     def test_only_logical_quality_row_may_omit_unit_without_audit(self):
         tables = self.solution_tables()
         tables["主结果质量门"] = pd.DataFrame({
+            "Verification ID": ["PQ-Q1-01", "PQ-Q1-02"],
             "检查项": ["收敛", "残差"],
             "是否通过": [True, True],
             "证据": ["达到终止条件", "由结果重算"],
             "判定关系": ["bool_true", "<="],
+            "阈值或容差": [True, 1e-10], "实际值": [True, 0.0],
+            "证据工作表": ["核心指标", "核心指标"],
+            "阈值来源": ["mathematical_definition", "solver_tolerance"],
             "单位": [None, "1"],
         })
         MOD.validate_workbook_tables(tables, "solution")
@@ -362,15 +368,42 @@ class TestResultIO(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "质量门存在未通过项"):
                 MOD.validate_workbook_file(path, "solution")
 
-    def test_legacy_optimization_fallback_requires_constraint_sheet(self):
-        with self.assertRaisesRegex(ValueError, "约束违反检查"):
-            MOD.validate_workbook_tables(self.solution_tables(), "solution", problem_types=("optimization",))
+    def test_retired_classification_arguments_are_rejected_without_writes(self):
+        tables = self.solution_tables()
+        schema = MOD.load_workbook_schema()
+        validator = MOD.WORKBOOK_VALIDATION
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "result.xlsx"
+            MOD.write_workbook(path, tables)
+            before = path.read_bytes()
+            calls = (
+                (MOD.validate_workbook_tables, (tables, "solution"), {}),
+                (MOD.validate_workbook_file, (path, "solution"), {}),
+                (MOD.write_workbook, (path, tables), {}),
+                (validator.validate_tables, (tables, "solution"), {"schema": schema}),
+                (validator.validate_workbook_file, (path, "solution"), {"schema": schema}),
+                (validator.validate_pair, (path, None), {"schema": schema, "require_solution": True}),
+            )
+            for function, args, keywords in calls:
+                for value in ((), ("optimization",), {"has_explicit_constraints": True}):
+                    with self.subTest(function=function.__qualname__, third_positional=value):
+                        with self.assertRaises(TypeError):
+                            function(*args, value, **keywords)
+                for value in (None, (), ("optimization",)):
+                    with self.subTest(function=function.__qualname__, problem_types=value):
+                        with self.assertRaisesRegex(TypeError, "problem_types"):
+                            function(*args, problem_types=value, **keywords)
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(list(root.iterdir()), [path])
+            with self.assertRaisesRegex(TypeError, "problem_types"):
+                MOD.write_workbook(root / "new/result.xlsx", tables, problem_types=())
+            self.assertEqual(list(root.iterdir()), [path])
 
-    def test_explicit_capabilities_override_problem_type_fallback(self):
+    def test_explicit_capabilities_do_not_invent_constraint_evidence(self):
         prepared = MOD.validate_workbook_tables(
             self.solution_tables(),
             "solution",
-            problem_types=("mechanism",),
             capabilities=self.all_capabilities(),
         )
         self.assertEqual({name for name, _ in prepared}, {"运行配置", "核心指标", "数据审计", "主结果质量门"})
@@ -397,6 +430,11 @@ class TestResultIO(unittest.TestCase):
             "solution",
             capabilities=self.all_capabilities(has_explicit_constraints=True),
         )
+        tables["约束违反检查"].loc[0, "违反量"] = 1.0
+        with self.assertRaisesRegex(ValueError, "是否满足与残差/容差不一致"):
+            MOD.validate_workbook_tables(
+                tables, "solution", capabilities=self.all_capabilities(has_explicit_constraints=True),
+            )
 
     def test_duplicate_record_key_is_rejected(self):
         tables = self.solution_tables()
@@ -425,8 +463,88 @@ class TestResultIO(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "未登记工作表"):
             MOD.validate_workbook_tables(tables, "result_analysis")
 
-    def test_legacy_robustness_kind_is_read_compatible(self):
-        MOD.validate_workbook_tables(self.analysis_tables(), "robustness")
+    def test_retired_robustness_kind_is_rejected_by_both_validators(self):
+        with self.assertRaisesRegex(ValueError, "robustness"):
+            MOD.validate_workbook_tables(self.analysis_tables(), "robustness")
+        with self.assertRaisesRegex(ValueError, "workbook_kind"):
+            MOD.WORKBOOK_VALIDATION.validate_tables(
+                self.analysis_tables(), "robustness", schema=MOD.load_workbook_schema())
+        with self.assertRaises(TypeError):
+            MOD.WORKBOOK_VALIDATION.validate_pair(
+                None, None, schema=MOD.load_workbook_schema(), require_solution=False,
+                require_robustness=True)
+        issues = MOD.WORKBOOK_VALIDATION.validate_pair(
+            None, None, schema=MOD.load_workbook_schema(), require_solution=False,
+            require_result_analysis=True)
+        self.assertEqual(issues, ["缺少标准结果深化分析工作簿"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "robustness"):
+                MOD.write_workbook(root / "new/analysis.xlsx", self.analysis_tables(),
+                                   workbook_kind="robustness")
+            self.assertEqual(list(root.iterdir()), [])
+        MOD.validate_workbook_tables(self.analysis_tables(), "result_analysis")
+
+    def test_retired_output_names_cannot_use_explicit_or_generic_writer(self):
+        paths = (
+            "问题一求解/问题一敏感性与鲁棒性结果.xlsx",
+            "结果数据表/问题一/问题一求解结果.xlsx",
+            "结果数据表/问题一/问题一结果深化分析.xlsx",
+        )
+
+        def snapshot(root):
+            return {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                    for p in root.rglob("*")}
+
+        for relative in paths:
+            for kind in (None, "solution", "result_analysis"):
+                for existing in (False, True):
+                    with self.subTest(path=relative, kind=kind, existing=existing), tempfile.TemporaryDirectory() as directory:
+                        root = Path(directory)
+                        path = root / relative
+                        if existing:
+                            path.parent.mkdir(parents=True)
+                            pd.DataFrame({"原始数据": [27]}).to_excel(path, index=False)
+                        before = snapshot(root)
+                        tables = self.solution_tables() if kind == "solution" else self.analysis_tables()
+                        with self.assertRaisesRegex(ValueError, "已退役"):
+                            MOD.write_workbook(path, tables, workbook_kind=kind)
+                        self.assertEqual(snapshot(root), before)
+                        if existing:
+                            raw = MOD.read_workbook_tables(path)
+                            self.assertEqual(raw["Sheet1"].loc[0, "原始数据"], 27)
+
+    def test_project_root_requires_current_layout_or_a_project_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "结果数据表/问题一"
+            old.mkdir(parents=True)
+            source = old / "input.txt"
+            source.write_text("raw input", encoding="utf-8")
+            self.assertEqual(MOD.find_project_root(source), old.resolve())
+            (root / "模型论文框架.md").write_text("# 项目", encoding="utf-8")
+            self.assertEqual(MOD.find_project_root(source), root.resolve())
+
+    def test_retired_directory_alias_cannot_write_to_a_current_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current = root / "问题一求解"
+            current.mkdir()
+            alias = root / "结果数据表/问题一"
+            alias.parent.mkdir()
+            try:
+                alias.symlink_to(current, target_is_directory=True)
+            except OSError:
+                self.skipTest("directory symlinks are unavailable")
+            target = current / "values.xlsx"
+            MOD.write_workbook(target, {"结果": [{"值": 27}]})
+            before = target.read_bytes()
+            paths = set(root.rglob("*"))
+            with self.assertRaisesRegex(ValueError, "旧结果数据表目录已退役"):
+                MOD.write_workbook(alias / target.name, {"结果": [{"值": 2700}]})
+            self.assertEqual(target.read_bytes(), before)
+            self.assertEqual(set(root.rglob("*")), paths)
+            self.assertTrue(alias.is_symlink())
 
     def test_selected_ordinary_methods_need_each_evidence_table(self):
         tables = self.analysis_tables()
@@ -717,7 +835,8 @@ else:
         self.assertEqual(current["comparison_method_sheets"], fallback["comparison_method_sheets"])
         for sheet in ("多模型检验", "同模型多算法检验"):
             self.assertEqual(current["sheet_schemas"][sheet]["required_columns"], fallback["sheet_schemas"][sheet]["required_columns"])
-            self.assertEqual(fallback["sheet_schemas"][sheet]["optional_columns"], ["差异单位"])
+            self.assertEqual(current["sheet_schemas"][sheet]["optional_columns"],
+                             fallback["sheet_schemas"][sheet]["optional_columns"])
             self.assertEqual(current["sheet_schemas"][sheet]["optional_columns"].count("差异单位"), 1)
 
 

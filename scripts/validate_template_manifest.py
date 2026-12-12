@@ -130,8 +130,8 @@ def validate_template_manifest(path: str | Path) -> list[str]:
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     template_root = manifest_path.parent
 
-    if manifest.get("schema_version") != "1.0.0":
-        errors.append("schema_version must be 1.0.0 for v8")
+    if manifest.get("schema_version") != "2.0.0":
+        errors.append("schema_version must be 2.0.0")
     if manifest.get("authoring_execution_pointer") != (
         "core/writing_runtime_contract.yaml#template_first_progressive_authoring"
     ):
@@ -145,6 +145,16 @@ def validate_template_manifest(path: str | Path) -> list[str]:
     ):
         if forbidden not in forbidden_template_authority:
             errors.append(f"template authority boundary missing: {forbidden}")
+
+    summary = manifest.get("core_model_summary_rendering") or {}
+    modes = summary.get("semantic_to_rendering_mode") if isinstance(summary, dict) else None
+    rendering = summary.get("rendering_mode") if isinstance(summary, dict) else None
+    declared = rendering.get("values") if isinstance(rendering, dict) else None
+    if (not isinstance(modes, dict) or set(modes) != {"required", "inline", "not_applicable"}
+            or not isinstance(declared, list) or len(declared) != len(modes)
+            or not all(isinstance(item, str) for item in [*declared, *modes.values()])
+            or len(set(declared)) != len(declared) or set(declared) != set(modes.values())):
+        errors.append("core_model_summary_rendering must map each semantic mode to a declared rendering mode")
 
     canonical = manifest.get("canonical_template", {})
     entry = canonical.get("entry")

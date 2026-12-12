@@ -1,28 +1,35 @@
 # HSK Active Template Index
 
-当前 Skill 版本：11.6.4
+当前 Skill 版本：12.0.0
 
 本索引仅覆盖活动 Skill；历史文件通过 `legacy/README.md` 追溯。
 
+- `templates/code/current/README.md`
+- `templates/code/current/analysis_comparison.py`
+- `templates/code/current/analysis_comparison_example.m`
+- `templates/code/current/hsk_stage_run.m`
+- `templates/code/current/preprocessing.py`
+- `templates/code/current/q1_analysis.m`
+- `templates/code/current/q1_analysis.py`
+- `templates/code/current/q1_solver.m`
+- `templates/code/current/q1_solver.py`
+- `templates/code/current/stage_run.py`
 - `templates/code/hsk_pipeline/README.md`
 - `templates/code/hsk_pipeline/__init__.py`
 - `templates/code/hsk_pipeline/main_pipeline.py`
 - `templates/code/hsk_pipeline/result_io.py`
+- `templates/code/hsk_pipeline/role_inputs.py`
 - `templates/code/hsk_pipeline/workbook_validation.py`
 - `templates/code/matlab/README.md`
-- `templates/code/matlab/analysis_comparison_example.m`
 - `templates/code/matlab/hsk_comparison_fit.m`
-- `templates/code/matlab/q1_analysis.m`
-- `templates/code/matlab/q1_solver.m`
+- `templates/code/matlab/hsk_read_roles.m`
 - `templates/code/requirements.txt`
 - `templates/code/starter/README.md`
-- `templates/code/starter/analysis_comparison.py`
 - `templates/code/starter/classification.py`
 - `templates/code/starter/comparison_numerics.py`
 - `templates/code/starter/evaluation.py`
 - `templates/code/starter/optimization.py`
 - `templates/code/starter/prediction.py`
-- `templates/code/starter/q1_analysis.py`
 - `templates/code/starter/simulation.py`
 - `templates/figure/chart_selection.md`
 - `templates/figure/figure_enhancement_patterns.md`
@@ -31,10 +38,8 @@
 - `templates/figure/mechanism_contract.md`
 - `templates/figure/mechanism_drawio_patterns.md`
 - `templates/figure/mechanism_drawio_spec.yaml`
-- `templates/figure/mechanism_placeholder.md`
 - `templates/figure/mechanism_practical_check.md`
 - `templates/figure/mechanism_qa.md`
-- `templates/figure/per_question_mechanism_plan.md`
 - `templates/figure/result_figure_contract.md`
 - `templates/figure/result_figure_qa.md`
 - `templates/latex/cumcm/cumcmthesis/cumcmthesis.cls`

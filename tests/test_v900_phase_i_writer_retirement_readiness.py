@@ -69,28 +69,28 @@ class PhaseII2WriterRetirementTests(unittest.TestCase):
 
         self.assertNotIn("semantic_hash", assigned)
         self.assertNotIn("validated_semantic_hash", assigned)
-        semantic_text = SEMANTIC_GOVERNANCE_PATH.read_text(encoding="utf-8")
-        self.assertIn("legacy_write_blocked_sources", semantic_text)
-        self.assertIn("write_allowed = write and not legacy_write_blocked_sources", semantic_text)
-        self.assertIn("historical provenance only", semantic_text)
+        self.assertNotIn("approved_semantic_identity_hash", assigned)
 
-    def test_current_schema_and_historical_reader_boundaries(self):
+    def test_current_schema_and_approval_api_reject_retired_identity_fields(self):
         schema = yaml.safe_load(SCHEMA_PATH.read_text(encoding="utf-8"))
         subproblem_fields = schema["properties"]["subproblems"]["additionalProperties"]["properties"]
         for key in ("semantic_hash", "validated_semantic_hash", "approved_semantic_hash"):
             with self.subTest(field=key):
-                field = subproblem_fields[key]
-                self.assertEqual(field["type"], "string")
-                self.assertIn("只读", field["description"])
+                self.assertNotIn(key, subproblem_fields)
         self.assertNotIn("model_hash", subproblem_fields)
         self.assertNotIn("validated_model_hash", subproblem_fields)
 
-        approval_text = MODEL_APPROVAL_PATH.read_text(encoding="utf-8")
-        self.assertIn("allow_legacy_read_only", approval_text)
-        self.assertIn("legacy semantic_hash approval is read-only compatibility", approval_text)
+        from tests.test_v900_semantic_identity_binding import APPROVAL, structured_question
 
-        runtime_text = RUNTIME_ASSURANCE_PATH.read_text(encoding="utf-8")
-        self.assertIn("legacy_review_required", runtime_text)
+        self.assertEqual(APPROVAL.validate_question("Q1", structured_question()), [])
+        for field in LEGACY_FIELDS:
+            with self.subTest(field=field):
+                entry = structured_question()
+                entry[field] = None
+                self.assertTrue(any(field in issue and "已退役" in issue
+                                    for issue in APPROVAL.validate_question("Q1", entry)))
+        with self.assertRaisesRegex(TypeError, "allow_legacy_read_only"):
+            APPROVAL.validate_question("Q1", structured_question(), allow_legacy_read_only=False)
 
 
 if __name__ == "__main__":

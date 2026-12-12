@@ -15,7 +15,6 @@ from tests import test_b2b5_continuous_acceptance as b2b5
 from tests.test_model_code_conformance import save
 import claim_consumption
 import resolve_runtime as runtime_resolver
-import resolve_workflow
 import runtime_assurance
 import sync_project as synchronizer
 import validate_project_state
@@ -25,10 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class B2b6SchemaTests(unittest.TestCase):
-    def test_schema_adds_exact_1_4_pair_and_structured_disposition_fields(self):
+    def test_schema_requires_current_paper_and_structured_dispositions(self):
         schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
         policy = schema["$defs"]["claim_consumption_policy"]
-        self.assertIn("1.4.0", policy["properties"]["protocol_version"]["enum"])
+        self.assertEqual(policy["properties"]["protocol_version"], {"const": "2.0.0"})
+        self.assertNotIn("mode", policy["properties"])
         validator = Draft202012Validator({
             "$ref": "#/$defs/analysis_evidence_entry", "$defs": schema["$defs"],
         })
@@ -46,13 +46,14 @@ class B2b6SchemaTests(unittest.TestCase):
 
     def test_runtime_guard_projects_structured_rejection_through_dependencies(self):
         policy = {
-            "protocol_version": "1.4.0", "mode": "enforce_latex_text_and_figure_chain",
+            "protocol_version": "2.0.0",
+            "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
             "required_consumptions": [{
                 "claim_id": "Q1_answer", "fragment_kinds": ["question_result_text"],
             }],
             "figure_bindings": [{
                 "figure_id": "Q1_F01", "fragment_id": "paper.q1.figure",
-                "latex_label": "fig:q1", "image_path": "figures/q1.png",
+                "carrier_locator": {"kind": "latex_label", "value": "fig:q1"}, "image_path": "figures/q1.png",
                 "source_bindings": [{
                     "source_id": "Q1_answer", "sheet": "主结果",
                     "required_headers": ["指标", "数值"],
@@ -78,6 +79,7 @@ class B2b6SchemaTests(unittest.TestCase):
             }],
         }
         state = {
+            "project": {"evidence_format": "2.0.0"},
             "paper_framework": {"claim_consumption_policy": policy},
             "subproblems": {
                 "Q1": core,
@@ -85,13 +87,11 @@ class B2b6SchemaTests(unittest.TestCase):
                 "Q3": {"depends_on": [{"question": "Q1", "kind": "result"}]},
                 "Q4": {"depends_on": [{"question": "Q1", "kind": "parameter"}]},
                 "Q5": {"depends_on": [{"question": "Q1", "kind": "data"}]},
-                "Q6": {"depends_on": ["Q1"]},
                 "Q7": model,
                 "Q8": {"depends_on": [{"question": "Q7", "kind": "model"}]},
                 "Q9": {"depends_on": [{"question": "Q7", "kind": "result"}]},
                 "Q10": {"depends_on": [{"question": "Q7", "kind": "parameter"}]},
                 "Q11": {"depends_on": [{"question": "Q7", "kind": "data"}]},
-                "Q12": {"depends_on": ["Q7"]},
                 "Q13": {},
             },
         }
@@ -103,17 +103,37 @@ class B2b6SchemaTests(unittest.TestCase):
             self.assertFalse(scoped[question]["blocks_model"], question)
         self.assertTrue(scoped["Q3"]["blocks_primary"])
         self.assertFalse(scoped["Q3"]["blocks_model"])
-        self.assertTrue(scoped["Q6"]["blocks_primary"])
-        self.assertTrue(scoped["Q6"]["blocks_model"])
-        for question in ("Q8", "Q12"):
+        for question in ("Q8",):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertTrue(scoped[question]["blocks_model"], question)
         for question in ("Q9", "Q10", "Q11"):
             self.assertTrue(scoped[question]["blocks_primary"], question)
             self.assertFalse(scoped[question]["blocks_model"], question)
 
+        for question, source in (("Q6", "Q1"), ("Q12", "Q7")):
+            malformed = deepcopy(state)
+            malformed["subproblems"][question] = {"depends_on": [source]}
+            before = deepcopy(malformed)
+            with self.subTest(untyped=question):
+                with self.assertRaisesRegex(runtime_assurance.ProjectStateShapeError,
+                                            question + r"\.depends_on"):
+                    runtime_assurance.validate_consumed_state_shapes(malformed)
+                guarded = runtime_assurance._current_structured_rejections(malformed, malformed["subproblems"])
+                for row in guarded.values():
+                    self.assertTrue(row["blocks_primary"])
+                    self.assertTrue(row["blocks_model"])
+                    self.assertTrue(any(question + ".depends_on" in issue for issue in row["conflicts"]), row)
+                self.assertEqual(malformed, before)
+
+        table_only = deepcopy(state)
+        table_only["paper_framework"]["claim_consumption_policy"].pop("figure_bindings")
+        table_guard = runtime_assurance._current_structured_rejections(table_only, ["Q1"])
+        self.assertTrue(table_guard["Q1"]["blocks_primary"])
+        self.assertFalse(table_guard["Q1"]["blocks_model"])
+        self.assertEqual(table_guard["Q1"]["conflicts"], [])
+
         incomplete = deepcopy(state)
-        incomplete["paper_framework"]["claim_consumption_policy"].pop("figure_bindings")
+        incomplete["paper_framework"]["claim_consumption_policy"].pop("paper_source")
         incomplete_guard = runtime_assurance._current_structured_rejections(incomplete, ["Q1"])
         self.assertTrue(incomplete_guard["Q1"]["blocks_primary"])
         self.assertTrue(incomplete_guard["Q1"]["blocks_model"])
@@ -133,7 +153,7 @@ class B2b6SchemaTests(unittest.TestCase):
 
 
 class B2b6RejectionReturnTests(unittest.TestCase):
-    """Exercise the new policy without weakening the historical 1.3.0 fixture."""
+    """Keep distinct wording, numerical-result and model rejection scopes."""
 
     save_projection = b2b5.B2b5ContinuousAcceptanceTests.save_projection
     set_caption = b2b5.B2b5ContinuousAcceptanceTests.set_caption
@@ -156,7 +176,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
     def setUp(self):
         b2b5.B2b5ContinuousAcceptanceTests.setUp(self)
         policy = self.state["paper_framework"]["claim_consumption_policy"]
-        policy["protocol_version"] = "1.4.0"
+        self.assertEqual(policy["protocol_version"], "2.0.0")
         self.state["project"]["current_phase"] = "writing_latex"
         self.state["next_gate"] = {
             "module": "writing_latex", "condition": "Synthetic downstream state",
@@ -192,14 +212,8 @@ class B2b6RejectionReturnTests(unittest.TestCase):
 
     def runtime_plan(self):
         context = runtime_assurance.hydrate_project_context(self.root)
-        entry = self.state["subproblems"]["Q1"]
-        classification = entry["classification"]
-        plan = resolve_workflow.resolve_workflow(
-            "full_workflow",
-            objective=classification["objective"],
-            structures=classification["structures"],
-            available_artifacts=context["verified_artifacts"],
-            preprocessing_decision=self.state["preprocessing"]["decision"],
+        plan = runtime_resolver.resolve_runtime(
+            "full_workflow", project_root=self.root, question="Q1",
         )
         return context, plan
 
@@ -210,13 +224,13 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         ):
             self.assertNotIn(artifact, context["verified_artifacts"])
 
-    def test_1_4_inherits_current_figure_chain_and_v5_delivery_options(self):
+    def test_current_policy_keeps_figure_chain_and_v5_delivery_options(self):
         import claim_consumption
         import latex_delivery
 
-        gate = claim_consumption.formal_figure_gate(self.root)
+        gate = claim_consumption.formal_paper_gate(self.root)
         self.assertEqual(gate["status"], "passed", gate)
-        self.assertEqual(gate["policy_protocol_version"], "1.4.0")
+        self.assertEqual(gate["policy_protocol_version"], "2.0.0")
         options = latex_delivery._v5_live_figure_options(self.latex / "main.tex")
         self.assertTrue(options["allowed_external_graphics"])
         audit, compile_report = self.proof()
@@ -253,7 +267,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         state_issues = validate_project_state.validate_state_file(
             self.root / "state/project_state.yaml", project_root=self.root)
         self.assertEqual(state_issues, [])
-        self.assertEqual(claim_consumption.formal_figure_gate(self.root)["status"], "failed")
+        self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
         self.assert_old_proof_rejected(old_audit, old_compile)
         self.assertEqual(package_validator.validate_package(self.root, old_package)["status"], "failed")
         context, plan = self.runtime_plan()
@@ -278,7 +292,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         state_issues = validate_project_state.validate_state_file(
             self.root / "state/project_state.yaml", project_root=self.root)
         self.assertEqual(state_issues, [])
-        self.assertEqual(claim_consumption.formal_figure_gate(self.root)["status"], "failed")
+        self.assertEqual(claim_consumption.formal_paper_gate(self.root)["status"], "failed")
         context, plan = self.runtime_plan()
         self.assertNotIn("locked_model_spec", context["verified_artifacts"])
         self.assert_result_qualification_revoked(context)
@@ -383,12 +397,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         save(self.root, self.state)
         dependent["depends_on"] = [{"question": "q2", "kind": "result"}]
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependency = runtime_assurance.hydrate_project_context(self.root, "Q1")
+        self.assertFalse(malformed_dependency["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependency["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependency)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependency["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on[0].question" in item
+            for item in malformed_dependency["conflicts"]
         ), malformed_dependency)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
 
         dependent["depends_on"] = [{"question": "Q2", "kind": "result"}]
         save(self.root, self.state)
@@ -404,7 +424,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         )
         self.assertIn("modules/03_solve_validate.md", resolved["modules"])
 
-    def test_malformed_current_reject_fails_closed_only_under_exact_1_4_policy(self):
+    def test_malformed_current_reject_and_policy_downgrade_cannot_keep_qualification(self):
         row = self.disposition(
             identifier="E12", target="answer_claim", action="reject",
             impact_scope="core_answer", return_stage="solve_validate",
@@ -416,7 +436,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         exact = runtime_assurance.hydrate_project_context(self.root)
         self.assertNotIn("locked_model_spec", exact["verified_artifacts"])
         self.assert_result_qualification_revoked(exact)
-        self.assertTrue(any("current B2 1.4" in item for item in exact["conflicts"]), exact)
+        self.assertTrue(any("malformed current B2" in item and "impact_scope" in item for item in exact["conflicts"]), exact)
 
         row["impact_scope"] = ["core_answer"]
         save(self.root, self.state)
@@ -472,12 +492,18 @@ class B2b6RejectionReturnTests(unittest.TestCase):
             "question": "Q2", "kind": "result",
         }
         save(self.root, self.state)
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         malformed_dependencies = runtime_assurance.hydrate_project_context(self.root)
+        self.assertFalse(malformed_dependencies["loaded"])
         self.assertNotIn("locked_model_spec", malformed_dependencies["verified_artifacts"])
         self.assert_result_qualification_revoked(malformed_dependencies)
         self.assertTrue(any(
-            "dependency declarations" in item for item in malformed_dependencies["conflicts"]
+            "invalid_project_state" in item and "subproblems.Q1.depends_on: must be a list" in item
+            for item in malformed_dependencies["conflicts"]
         ), malformed_dependencies)
+        self.assertEqual({path.relative_to(self.root): path.read_bytes()
+                          for path in self.root.rglob("*") if path.is_file()}, before)
         self.state["subproblems"]["Q1"].pop("depends_on")
 
         row["disposition"] = "modify"
@@ -497,7 +523,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         partial_policy = runtime_assurance.hydrate_project_context(self.root)
         self.assertNotIn("locked_model_spec", partial_policy["verified_artifacts"])
         self.assert_result_qualification_revoked(partial_policy)
-        self.assertTrue(any("policy pair" in item for item in partial_policy["conflicts"]), partial_policy)
+        self.assertTrue(any("2.0.0" in item and "论文主张记录" in item for item in partial_policy["conflicts"]), partial_policy)
 
         row.pop("impact_scope")
         row.pop("return_stage")
@@ -507,9 +533,9 @@ class B2b6RejectionReturnTests(unittest.TestCase):
         )
         save(self.root, self.state)
         legacy = runtime_assurance.hydrate_project_context(self.root)
-        self.assertIn("locked_model_spec", legacy["verified_artifacts"])
-        self.assertIn("accepted_solution_workbook", legacy["verified_artifacts"])
-        self.assertFalse(any("invalid current B2 1.4 rejection" in item for item in legacy["conflicts"]))
+        self.assertNotIn("locked_model_spec", legacy["verified_artifacts"])
+        self.assert_result_qualification_revoked(legacy)
+        self.assertTrue(legacy["conflicts"])
 
     def test_malformed_subproblem_and_validator_containers_do_not_crash(self):
         original = deepcopy(self.state["subproblems"]["Q1"])
@@ -604,7 +630,7 @@ class B2b6RejectionReturnTests(unittest.TestCase):
                     self.root / "state/project_state.yaml", project_root=self.root)
                 self.assertEqual(state_issues, [])
 
-    def test_new_policy_requires_modify_and_reject_impact_scope_but_legacy_remains_readable(self):
+    def test_current_dispositions_require_impact_scope_and_downgrade_cannot_enable_write(self):
         for action in ("modify", "reject"):
             with self.subTest(action=action):
                 row = self.disposition(
@@ -623,10 +649,11 @@ class B2b6RejectionReturnTests(unittest.TestCase):
 
         self.state["paper_framework"]["claim_consumption_policy"]["protocol_version"] = "1.3.0"
         save(self.root, self.state)
+        before = (self.root / "state/project_state.yaml").read_bytes()
         legacy = synchronizer.synchronize(self.root, write=True)
-        self.assertTrue(legacy["write_performed"], legacy["issues"])
-        self.reload()
-        self.assertEqual(self.state["project"]["current_phase"], "writing_latex")
+        self.assertEqual(legacy["status"], "failed")
+        self.assertFalse(legacy["write_performed"])
+        self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
 
 
 if __name__ == "__main__":

@@ -133,15 +133,20 @@ class TestActionsRuntimeModernization(unittest.TestCase):
             "Prepare separate same-backend projects and execute Python Q1/Q2/analysis",
             "Run native MATLAB Q2 consuming accepted MATLAB Q1 workbook",
             "Accept same-backend stages and reject mixed numerical delivery",
-            "Prepare accepted preprocessing 1.0 fixture and deliver MATLAB 1.1 primary",
+            "Prepare accepted preprocessing and deliver native primary code",
             "Run native primary from accepted preprocessing XLSX",
             "Accept preprocessed-input primary and deliver analysis",
             "Run native analysis from accepted preprocessing XLSX",
             "Verify preprocessing identity and workbook preservation",
             "Verify uppercase source input and accepted-primary hashes in native stages",
-            "Verify native auxiliary-input receipt 1.2 without changing preprocessing identity",
+            "Verify native auxiliary input without changing preprocessing identity",
             "Verify A2 opted-in structural delivery and receipt bindings natively",
             "Read native primary and analysis evidence through opt-in B1",
+            "Deliver current role-bound MATLAB solver",
+            "Run the current MATLAB producer against the declared input",
+            "Verify and promote the native workbook",
+            "Run current MATLAB sensitivity analysis and typed table reader",
+            "Verify current MATLAB analysis and cross-check table values",
             "Assert nonempty Windows MATLAB evidence",
             "Upload actual MATLAB execution evidence",
         )
@@ -149,7 +154,14 @@ class TestActionsRuntimeModernization(unittest.TestCase):
         self.assertEqual(indices, sorted(indices))
         self.assertEqual(next(step["with"]["release"] for step in steps
                               if step.get("uses") == "matlab-actions/setup-matlab@v3"), "R2024b")
-        self.assertEqual(sum(step.get("uses") == "matlab-actions/run-command@v3" for step in steps), 5)
+        native_runs = {step["name"] for step in steps if step.get("uses") == "matlab-actions/run-command@v3"}
+        self.assertEqual(native_runs, {
+            "Run native MATLAB primary solver", "Run native MATLAB analysis solver",
+            "Run native MATLAB Q2 consuming accepted MATLAB Q1 workbook",
+            "Run native primary from accepted preprocessing XLSX", "Run native analysis from accepted preprocessing XLSX",
+            "Run the current MATLAB producer against the declared input",
+            "Run current MATLAB sensitivity analysis and typed table reader",
+        })
         launcher = next(step["run"] for step in steps if step.get("name") == required[0])
         self.assertIn("/dist/bin/win64/run-matlab-command.exe", launcher)
         self.assertIn('args[0] != "-batch"', launcher)

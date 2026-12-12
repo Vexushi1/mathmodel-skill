@@ -1,18 +1,12 @@
-# HSK 主模型与 Comparator 比较表
+# 主模型与对照方案比较表
 
-> 本模板保留 `route_comparison` 兼容产物名称，但不再要求“经典稳健 + 高级创新”固定双路线。每问先形成一个 current 最小充分主模型；Comparator 为 `0..N`，只有在能回答明确比较问题时才保留。高级方法可以是主模型或 comparator，但“更高级”本身不是角色或准入理由。
+每问选一个最小充分主模型（`main_model`），说明哪些条件决定了模型结构。题目或用户要求两条路线时，分别写出数学原理、所需数据、求解代价、误差来源和推荐理由。需要用对照回答具体问题时，填写 `comparator` 行；实际计算的对照可有 0 至多项。
 
-| 小问 | 角色 | 模型/结构 | 题目条件与数学后果 | Reduction Provenance | 回答目的 / comparison question | 数据与计算支撑 | 关键局限 | 是否当前主模型 |
-|---|---|---|---|---|---|---|---|---|
-| Q1 | main_model |  |  | exact / proven_sufficient / heuristic / not_applicable | 完整回答本问 |  |  | yes |
-| Q1 | comparator（可选） |  |  | exact / proven_sufficient / heuristic / not_applicable |  |  |  | no |
-| Q2 | main_model |  |  | exact / proven_sufficient / heuristic / not_applicable | 完整回答本问 |  |  | yes |
-| Q2 | comparator（可选） |  |  | exact / proven_sufficient / heuristic / not_applicable |  |  |  | no |
+| 小问 | 角色 | 模型及关键关系 | 决定结构的题目条件 | 化简依据 | 回答的具体问题 | 数据与计算代价 | 局限、误差和选择理由 |
+|---|---|---|---|---|---|---|---|
+| Q1 | main_model | | | | 完整回答本问 | | |
+| Q1 | comparator（按需） | | | | | | |
 
-## 使用说明
+化简填 `exact / proven_sufficient / heuristic / not_applicable`，写明等价或充分的依据；启发式说明可能丢失的解。对照可以是简单基线、替代结构、消融、解析界或独立求解器。写明与主模型的差异，以及比较结果能检验哪项结论。
 
-- `main_model`：当前题意下的最小充分主模型，不是“最简单模型”的同义词。
-- `comparator`：数量可以为 0；启用时必须写清 comparison question、相对主模型增加/删除的结构、证据目标和为什么不作为当前主模型。
-- simple baseline、high-fidelity、advanced method、ablation、alternative structure、bound、independent solver 等都可以成为 comparator。
-- 若 comparator 证明主模型遗漏题面必要结构，应返回模型设计并只加回最小必要结构，而不是自动把最复杂模型升级为主模型。
-- Challenge 与 Human Approval 仍服从 `core/model_approval_contract.yaml`。
+若对照揭示了题目必要结构的遗漏，返回 [02 建模](../../modules/02_model_design.md)补入该结构，按 `core/model_approval_contract.yaml` 重审与批准。

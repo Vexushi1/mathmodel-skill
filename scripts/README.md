@@ -23,12 +23,12 @@ python scripts/resolve_runtime.py problem_analysis --objective explanation
 
 普通比赛按 `core/model_approval_contract.yaml` 和 `core/user_execution_contract.yaml#result_handoff` 接续。以下命令用于显式机器检查。
 
-- `resolve_runtime.py`：assured runtime 工具入口。在兼容旧 plan 字段及 `objective / structures / capabilities` 分类轴的基础上，可选读取 `--project-root` / `--question` 恢复 current project state，先检查全题项目后端策略，再按本次问题及实际恢复阶段验证 artifact hash，输出 intent provenance、ambiguity、declarative contract closure、authority fingerprint 与 `runtime_plan/assurance`；`auto` 或无状态兼容默认不写入项目选择。
+- `resolve_runtime.py`：公开路由入口，使用 `objective / structures / capabilities` 分类。传入项目时，先检查全题后端策略，再按本问及实际恢复阶段核验产物，返回当前计划、读取安排及其来源。后端未选定时使用 `auto`，由项目后端入口完成选择。
   已有项目传入 `--project-root`，定位小问时另传 `--question`。例如，从完整资源根只读解析当前问题的审题动作可用 `python scripts/resolve_runtime.py problem_analysis --project-root <项目根> --question Q1`。
   Q2 所需的 Q1 结果尚未就绪时，解析器仍可返回计划，并在 `assurance.context.dependency_diagnostics` 列出缺项；`assurance.status=pass` 表示解析完成。普通接续核对 Q2 实际需要的参数或工作簿记录：批准模型中的参数按定义、值和来源读取，求解结果按表、键、字段和单位读取。显式机器交付由 `code_delivery` 检查对应依赖。
 - `reading_plan.py`：由默认 resolver 调用，使用同一次 hydration 的原始状态快照生成带文件哈希与行范围的初始读取、条件资料和工具接口清单；读取选择服从 `core/workflow_router.yaml#reading_policy`，不改旧计划、不执行校验门、不写项目。
 - `read_stage.py`：只读消费现有 resolver 读取计划或写作阶段来源，返回指定文件的实际正文块、源身份和缺口；不裁决条件、不执行 gate、不写项目，使用边界见下节。
-- `resolve_workflow.py`：保留的无状态兼容 resolver；仍可直接解析显式 intent/classification/artifact-name 输入，但不负责 project-state hydration 或 artifact hash assurance。
+- `workflow_plan.py`：内部 `build_plan` 接收已确定的意图、分类和产物声明，按 Router 组装模块、有序门及暂停点；请求解析和项目核验由公开入口完成。
 - `validate_semantic_governance.py`：检查 Problem Contract、题面—数学—代码—输出语义闭环、Complexity Sanity Check、semantic revision、跨问 typed dependency 与 paper-fragment stale；不运行赛题代码，也不恢复数值有效性。
 - `validate_model_approval.py`：在项目级预处理或主求解代码交付前，检查 `model_challenge_status=passed`、`human_model_approval_status=approved`，并要求 approved semantic revision / structured identity 与当前 semantic revision / structured identity 完全一致；旧 approved 记录发生语义漂移后只能作为 provenance，不能继续授权新主求解。
 - `sync_project.py`：按当前 data source 和显式 delivery scope 发现产物、校验 Schema、计算分层哈希并传播 stale；不自动生成模型语义、数值结果或 `passed` 状态。显式终审回执策略激活时须先同步再终审，之后提交阶段即使传入 `--write` 也只读重验，并报告 `write_requested=true`、`write=false`，不改写被回执绑定的 `sync_report` 和框架；未激活时维持原写入行为。
@@ -36,37 +36,33 @@ python scripts/resolve_runtime.py problem_analysis --objective explanation
 - `project_transaction.py`：复用项目锁、候选验证、generation 和可恢复日志；`commit_project_state` 可选接收 `expected_file_hashes`，绑定 state、所有伴随写入目标和已声明只读来源的原始字节（值为 null 表示必须不存在）。传入时要求规范项目相对路径；存在未清理事务日志先阻断，须明确恢复后重新捕获快照。省略参数的历史调用保持原恢复行为。准备日志后仍按已有 roll-forward 恢复；保护限于声明读集合及协作式锁，不代表数值验收或文件系统级全局原子快照。
 - `project_transaction.py` 的 `prepare_history_archive` / `verify_history_archive`：显式读集合的流式原始字节归档与只读复核，布局委托 `core/output_contract.yaml#backend_migration_history`，不识别数学资格或批准。准备失败保留并报告本次目录，不递归删除历史。`commit_project_state(preserved_archives=...)` 要求同时使用字节读集合，并以 journal v2 持久保存归档引用，在提交及恢复边界复核；无归档事务仍用 v1。恢复后再次读旧原始路径不是归档复核的前提；旧实现不支持 v2，存在 v2 日志时不得先降级。`project_solver_backend.py migrate` 同事务登记归档与报告引用至当前 `execution.backend_migration_history`。
 
-## 候选正式开场的全文读取
+## 正式开场与恢复
 
-先按固定提交的 `core/bootstrap.yaml#startup_contract` 判定请求。正式开场及需要重新全读的恢复可以在业务计划产生之前取正文。助手在有执行能力时运行下列命令。将 `<SHA>` 换成项目固定的完整提交，将路径换成该提交返回的卷路径。
+网页按固定提交的 [公共分卷目录](../core/full_reading/README.md) 读齐各卷，直接审题。恢复正式项目时另读完整《模型论文框架.md》。本地工具可用同一提交获取与核对正文：
 
 ```text
-python scripts/read_stage.py formal manifest --source-commit <SHA> --offset 0 --limit 24
+python scripts/read_stage.py formal manifest --source-commit <SHA>
 python scripts/read_stage.py formal read --source-commit <SHA> --volume core/full_reading/volumes/001.md
 python scripts/read_stage.py formal verify --source-commit <SHA> --received-dir <本次响应目录>
 ```
 
-按页读完目录。已知来源时，给 manifest 命令传入 `--source <原文件路径>` 可定位对应卷和原文范围。卷内保留原文的相对链接，沿卷首或分段标题回到原文件即可使用这些链接。接收端将每次实际收到的 read 响应按 UTF-8 JSON 保存在本次专用目录。verify 将这些正文与固定 Git 提交中的独立清单对照。退出码 0 表示所交正文完整，1 表示仍有缺口，2 表示命令或来源无效。缺卷或损坏时按编号重新取回并替换损坏的响应，再核验整次接收。跨会话、只余摘要或整套规则范围已丢失时，使用新的接收目录重新全读。当前可见正文、工具能核实的接收字节、业务阶段的实际验收分别记录。
+按卷号逐个获取，保存实际收到的 JSON 响应。用 `manifest --source <原文件路径>` 可定位原文片段。`verify` 报出缺失或内容有误的卷。补齐后重新核对；退出码 0 表示所交正文完整，1 表示仍有缺口，2 表示命令或来源无效。
 
-从 GitHub 取清单和卷时优先请求固定提交的完整文件。清单较大时可按行读取目录，随后核对固定 Git blob 的完整内容。连接器对显式行范围会省略每段的末尾换行。即使响应携带正确的整卷 blob ID，直接拼接也可能损坏正文。保留每次请求的行范围和返回原文。缺段先补对应范围；段界或实际字节无法确定时只重取受影响的完整卷。若只能看到部分行或缺少独立校验能力，报告实际可见范围。已有项目恢复另取当前框架、状态和工作簿。
+GitHub 分次返回卷内行时，以请求的起止行及原始响应组成 JSON 数组，传给 `formal assemble --source-commit <SHA> --volume <卷路径> --ranges <JSON>`。按返回的 `missing_ranges` 补实际行，把拼合后的响应交给 `verify`。
 
-接收端可用下面的接口重组按行取得的单卷。`ranges.json` 是本次请求的数组，每项如 `{"start_line":1,"end_line":20,"response":{…}}`，response 原样保存 GitHub 返回的 content、encoding、sha 和 display_url。对 fork 传入实际的 `--repository owner/name`。成功响应标记 `reconstructed_github_line_ranges`，可与整卷响应一起交给 verify。缺失或损坏的行范围保留待取状态。
-
-```text
-python scripts/read_stage.py formal assemble --source-commit <SHA> --volume core/full_reading/volumes/001.md --ranges ranges.json
-```
-
-需要业务路由时，`scripts/resolve_runtime.py` 可同时接收 `--candidate-startup-event formal_single_question --source-commit <SHA>`。事件名取自启动合同。输出的 `startup_reading` 说明当前选择，实际获取仍使用上面的接口。字段解释、配色等局部动作按阶段适用范围取读。
+诊断开场用 `scripts/resolve_runtime.py`。新赛题审题和建模自动选公共分卷；已有项目按本次动作读取。可传 `--startup-event` 明确单问、咨询转正式或跨会话恢复等事件，用 `--source-commit` 核对固定提交。使用 `v11_full_read` 的旧项目回到它原来的固定提交。
 
 ## 阶段正文读取
 
-先按固定提交的 `core/bootstrap.yaml` 区分开场范围。以下工具只处理当前阶段的 `reading_plan`，其条目与输出不证明正式开场已取得全部规范。当前动作的读取服从 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol`。仅在助手具备执行工具、同版本完整 Skill 根和真实 resolver YAML 时使用下列接口；这不是用户本地 checker。`--source-commit` 使用该 Skill checkout 的完整 40 位 commit，`--path` 来自当前选定的来源：
+助手按 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 取得当前阶段的正文。在同版本 Skill 根使用当前 resolver 计划，`--source-commit` 取固定的 40 位提交，`--path` 取当前选定的来源。
 
 ```text
 python scripts/read_stage.py --root <同版本Skill根> --plan <当前resolver.yaml> --source-commit <40位commit> --surface read_now --path core/hsk_core_policy.md --chunk-index 0
 ```
 
-按返回的 `chunk_count` 逐块取得，并核对 `required_ranges` 与全部已返回块的累计覆盖、源身份及 `coverage_issues`；单个块的 `remaining_ranges` 只描述该次返回的缺口。`writing_stage` 还需传入现有写作阶段的 `--stage-id`，`conditional` 需传入已按当前事实裁决的 `--condition`；未知条件仍为未解决。接口只返回正文，不执行门禁，也不以退出码 0 证明整个阶段通过。
+按 `chunk_count` 取齐响应，合并后核对 `required_ranges`、源身份与 `coverage_issues`。`remaining_ranges` 仅显示单个响应的缺口。`writing_stage` 传当前 `--stage-id`，`conditional` 传已按项目事实确定的 `--condition`。条件未知时保留待查。验收使用 resolver 返回的门禁。
+
+条件手册先返回前言和真实小节目录。按当前图的需要，用同一条件和路径加上实际标题，例如 `--heading "## 配色与线型"`；读取器返回该节和上级适用说明。普通必读来源仍按原计划取得。
 
 当前资源根的 reader 先核对计划版本、reading schema、现有 Authority fingerprint（含 resolver/reader 实现）及 canonical 写作阶段声明；旧计划或来源失配由助手重新运行 resolver，不能只改 YAML 的版本字段。已登记但缺失的可选竞赛 Pack 回退实际存在的通用来源，并报告 `resource_fallbacks`；必需 Authority、坏配置和越界路径仍阻断。
 
@@ -199,13 +195,13 @@ python scripts/resolve_runtime.py --help
 
 只有原源码、数据、工作簿及执行证据保持且原门允许时，才可复核同一个旧工作簿而不重新执行数值模型。复验不更改工作簿，不伪称新运行或新数学批准；B1本身不执行上述命令。B2的正文定位与失效写入不在本阶段。
 
-## B2：显式论文主张消费与局部失效
+## B2：论文主张与局部失效
 
-`python scripts/claim_consumption.py <项目根目录> --tex-main final_latex/main.tex` 在 `observe/1.0.0` 和 `propagate/1.1.0` 下都只输出观察报告，不写项目状态或授予正式交付资格。缺少策略时不启用 B2 审计。
+`python scripts/claim_consumption.py <项目根目录>` 只读检查当前论文记录。`paper_source` 选择 `final_latex/*.tex` 或 `draft_docx/*.docx`，显式 `--tex-main` 仅用于核对同一 LaTeX 入口。
 
-显式 `propagate/1.1.0` 及后续 enforce 策略通过现有 `python scripts/sync_project.py <项目根目录> --write`，根据当前 `modify/reject` 处置中的同题精确 B1 claim ID，沿 `claim:<id>` 和 fragment ID 依赖将 current 片段置 stale。1.4.0/1.5.0 的结构化核心否证还会按既有 State Transition Authority 回退阶段。旧问题级失效继续生效；Framework 表格与 State 在原项目事务和读集检查内保持一致。
+`python scripts/sync_project.py <项目根目录> --write` 按当前 `modify/reject` 中的同题 B1 claim ID，沿主张和片段依赖更新失效状态，并同步框架。核心答案或模型被否定时，在同一事务中回退阶段。
 
-`1.5.0/enforce_selected_paper_claim_chain` 要求 `paper_source` 选择一个根级 `final_latex/*.tex` 或 `draft_docx/*.docx`。静态单文件/模块化 LaTeX 与有界普通 DOCX 共用 B1、fragment 和 Figure 来源链；LaTeX 的动态包含、动态命名或无界重定义、控制符定义、前言/全局渲染副作用及会改变 claim/Figure 片段的宏失败关闭；DOCX 使用 `scripts/claim_docx.py` 核对正文、同一 bookmark 的内部超链接、规范 DrawingML 图片树与唯一内嵌 media 哈希，并拒绝修订/属性变更、字段、自动编号、图表/SmartArt、图片双表示、DTD/entity、外部关系、非规范 OPC 路径或标识及超预算 ZIP。机器门不评定图形视觉或整段图注语义，`human_semantic_coverage` 始终为 `not_assessed`；DOCX submission 在缺少受支持的渲染证明时失败关闭。
+正式论文检查统一使用 `formal_paper_gate`，核对选定载体、当前工作簿、正文、表格及图表。载体支持范围、读取上限和证明要求见 `core/claim_consumption_contract.yaml`。
 
 ## 案例记忆 D1
 

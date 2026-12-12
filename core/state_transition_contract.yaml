@@ -1,6 +1,5 @@
-version: 1.7.0
+version: 2.0.0
 status: active
-introduced_in_staged_version: 9.0.0
 purpose: >-
   Own deterministic project-state invalidation and typed cross-question stale propagation.
   This contract defines how current semantic/data/code/result changes invalidate lifecycle
@@ -12,7 +11,6 @@ authority_boundary:
   - stale_layer_profiles
   - lifecycle_status_updates
   - typed_dependency_propagation
-  - legacy_untyped_dependency_fallback
   - dependency_cycle_reporting
   - transition_report_semantics
   - structured_rejection_return
@@ -25,19 +23,11 @@ authority_boundary:
     artifact_naming_migration: docs/semantic_state_runtime_refactor_plan.md#phase-e-artifact-naming-migration
     transactional_writes: docs/semantic_state_runtime_refactor_plan.md#phase-f-transactional-project-writes
 
-compatibility:
-  canonical_artifact_layer_names_use_explicit_implementation_identity: true
-  obsolete_implementation_artifact_aliases_in_active_state_supported: false
-  historical_implementation_alias_adapter: scripts/artifact_identity.py
-  historical_implementation_alias_adapter_scope: read_only_audit_or_pre_schema_migration
-  model_layer_note: >-
-    Phase I I3b retires the v8 implementation artifact layer `model` from active Project
-    State and State Transition Authority. Historical files may still be inspected or
-    mechanically normalized before active-state validation through scripts/artifact_identity.py;
-    mathematical model dependency kind `model` remains a distinct semantic dependency type.
-  legacy_string_dependency_read_supported: true
-  legacy_string_dependency_policy: conservative_full_invalidation
-  unknown_dependency_kind_policy: blocking_or_conservative_full_invalidation
+state_shape:
+  artifact_identity: scripts/artifact_identity.py
+  question_dependencies: core/project_state.schema.yaml#/$defs/dependency_entry
+  rule: Validate the complete raw dependency graph before mutation; reject retired fields and unknown or untyped edges.
+  model_kind: The mathematical dependency kind model remains distinct from the primary_code implementation layer.
 
 profiles:
   core_answer_rejection:
@@ -49,7 +39,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: redo_required
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       primary_execution_status: pending
@@ -63,7 +52,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: redo_required
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       primary_execution_status: pending
@@ -80,7 +68,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: pending
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       primary_execution_status: pending
@@ -96,7 +83,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: pending
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       analysis_execution_status: pending
@@ -109,7 +95,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: pending
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       primary_execution_status: pending
@@ -120,7 +105,6 @@ profiles:
     stale_layers: [analysis_code, result_analysis_workbook, matlab_script, figure_bundle, framework]
     set:
       result_analysis_status: pending
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       analysis_execution_status: pending
@@ -133,7 +117,6 @@ profiles:
     set:
       result_quality_status: pending
       result_analysis_status: pending
-      validation_status: pending
       result_summary_status: stale
     set_if_present:
       primary_execution_status: pending
@@ -141,12 +124,10 @@ profiles:
   matlab:
     stale_layers: [matlab_script, figure_bundle, framework]
     set:
-      validation_status: pending
       result_summary_status: stale
   python_plot:
     stale_layers: [plot_script, figure_bundle, framework]
     set:
-      validation_status: pending
       result_summary_status: stale
   figure:
     stale_layers: [figure_bundle, framework]
@@ -159,7 +140,7 @@ profiles:
 
 transition_events:
   core_answer_rejected:
-    caller_scope: explicit_B2_1.4.0_or_1.5.0_or_current_analysis_comparison_1.0.0_bound_reject_only
+    caller_scope: current_paper_policy_or_current_analysis_comparison_bound_reject
     own_profile: core_answer_rejection
     emitted_impacts: [result]
     own_status_cap: designed
@@ -170,16 +151,14 @@ transition_events:
       result: designed
       parameter: designed
       data: designed
-      legacy_untyped: audited
     dependency_clear: [proposition_refs]
     dependency_restart_phases:
       model: model_design
       result: solve_validate
       parameter: solve_validate
       data: solve_validate
-      legacy_untyped: model_design
   analysis_conclusion_rejected:
-    caller_scope: failed_analysis_conclusion_receipt_under_exact_B2_1.4.0_or_1.5.0_only
+    caller_scope: failed_analysis_conclusion_receipt_under_current_paper_policy
     own_profile: core_answer_rejection
     emitted_impacts: [result]
     own_status_cap: designed
@@ -190,16 +169,14 @@ transition_events:
       result: designed
       parameter: designed
       data: designed
-      legacy_untyped: audited
     dependency_clear: [proposition_refs]
     dependency_restart_phases:
       model: model_design
       result: solve_validate
       parameter: solve_validate
       data: solve_validate
-      legacy_untyped: model_design
   model_validity_rejected:
-    caller_scope: explicit_B2_1.4.0_or_1.5.0_or_current_analysis_comparison_1.0.0_bound_reject_only
+    caller_scope: current_paper_policy_or_current_analysis_comparison_bound_reject
     own_profile: model_validity_rejection
     emitted_impacts: [model, result, parameter, data]
     own_status_cap: audited
@@ -210,14 +187,12 @@ transition_events:
       result: designed
       parameter: designed
       data: designed
-      legacy_untyped: audited
     dependency_clear: [proposition_refs]
     dependency_restart_phases:
       model: model_design
       result: solve_validate
       parameter: solve_validate
       data: solve_validate
-      legacy_untyped: model_design
   primary_conformance_changed:
     implementation_binding: opted-in primary declaration or structural delivery/acceptance is no longer current
     own_profile: primary_result
@@ -289,7 +264,6 @@ dependency_alignment:
   framework: The structured identity retains each upstream question, dependency kind and selector.
   state: The typed depends_on edges record the distinct upstream (question, kind) pairs used for propagation.
   conflict: Report the differing edges and affected questions. Block consumption of affected model approvals until the declarations agree. Preserve both declarations for correction.
-  compatibility: A legacy string edge retains conservative untyped propagation for that upstream question.
 
 dependency_rules:
   model:
@@ -312,11 +286,6 @@ dependency_rules:
     target_profile: data_result
     emitted_impacts: [data, result]
     reason: downstream execution consumes upstream data whose identity is no longer current
-  legacy_untyped:
-    trigger_impacts: ['*']
-    target_profile: semantic
-    emitted_impacts: [model, result, parameter, data]
-    reason: legacy dependency has no kind, so invalidate conservatively rather than under-invalidate
 
 cycle_policy:
   detect_before_propagation: true
@@ -361,7 +330,7 @@ invariants:
 - Retirement events change freshness only. The migration coordinator must separately archive evidence, retire current bindings, and persist an approved whole-project change through the existing transaction; the pure engine does not authorize migration.
 - For both-stage retirement, capture affected stages before applying profiles; a primary profile may reset analysis disposition. Independent affected questions must be included explicitly, not only reached from Q1.
 - Typed result/parameter/data dependencies invalidate execution/evidence without automatically invalidating downstream mathematical approval.
-- Unknown or legacy untyped dependencies must never be treated as no-impact.
+- Validate all dependency edges before changing any status; unknown or untyped edges are errors.
 - State transition logic must not read or write project files; callers own persistence.
 - The three active stale-producing entrypoints must consume this Authority through scripts/state_transitions.py rather than maintain private stale-layer sets.
 - New transitions must emit only active Project State artifact layers; implementation layers are `primary_code` and `analysis_code`, never the retired v8 `model` alias.

@@ -45,7 +45,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
     def setUp(self):
         fixture.FigureCaptionNumericTests.setUp(self)
         self.state['paper_framework']['claim_consumption_policy'].update(
-            protocol_version='1.3.0', mode='enforce_latex_text_and_figure_chain',
+            protocol_version='2.0.0',
             required_consumptions=[{
                 'claim_id': 'answer_claim',
                 'fragment_kinds': ['abstract_claim', 'question_result_text', 'figure_or_table_claim'],
@@ -75,7 +75,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         self.assertEqual(audit['status'], 'passed', audit)
         (self.latex / 'main.pdf').write_bytes(b'%PDF-synthetic-B2b4-proof-fixture')
         (self.latex / 'main.log').write_text('This is XeTeX\n', encoding='utf-8')
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
         options = {'project_root': self.root, 'allowed_external_graphics': {
             row['image_token']: self.root / row['image_path']
@@ -96,7 +96,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         return audit, report
 
     def test_v5_audit_compile_and_submission_replay(self):
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
         self.assertEqual(gate['human_semantic_coverage'], 'not_assessed')
         self.assertEqual(gate['figure_image_paths'], ['figures/q1_f01.png'])
@@ -118,12 +118,13 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         pdf = self.latex / 'main.pdf'
         package = self.root / 'submission.zip'
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': packager.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf',
                                'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest()}]}
         with zipfile.ZipFile(package, 'w') as archive:
             archive.writestr('submission_manifest.yaml', yaml.safe_dump(manifest))
             archive.write(pdf, 'final_latex/main.pdf')
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])):
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])):
             package_report = package_validator.validate_package(self.root, package)
         self.assertEqual(package_report['status'], 'passed', package_report)
 
@@ -151,6 +152,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         pdf = self.latex / 'main.pdf'
         package = self.root / 'submission.zip'
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': packager.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf',
                                'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest()}]}
         with zipfile.ZipFile(package, 'w') as archive:
@@ -165,7 +167,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
     def test_image_change_invalidates_the_entire_formal_chain(self):
         audit, report = self._proof()
         (self.root / 'figures/q1_f01.png').write_bytes(b'replaced after proof')
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.assertTrue(delivery.verify_audit_report(
             project=self.latex, main=self.latex / 'main.tex', report=audit))
         self.assertTrue(delivery.verify_compile_report(
@@ -176,7 +178,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
         with patch.object(synchronizer, 'contract_preflight_issues', return_value=[]), \
                 patch.object(synchronizer, '_scope_artifact_issues', return_value=[]):
             report = synchronizer.synchronize(self.root, write=False, delivery_scope='latex')
-        self.assertEqual(report['claim_figure_gate']['status'], 'passed', report)
+        self.assertEqual(report['claim_paper_gate']['status'], 'passed', report)
         self.assertNotIn('claim_text_gate', report)
 
     def test_formal_sync_preserves_current_v5_proof_sources(self):
@@ -189,7 +191,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
             entry['artifacts_stale'] = False
             entry['stale_layers'] = []
         self.save_projection()
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         audit, compile_report = self._proof()
         state_before = (self.root / 'state/project_state.yaml').read_bytes()
         framework_before = (self.root / '模型论文框架.md').read_bytes()
@@ -198,7 +200,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
                 patch.object(synchronizer, '_scope_artifact_issues', return_value=[]):
             report = synchronizer.synchronize(self.root, write=True, delivery_scope='latex')
         self.assertEqual(report['status'], 'passed', report['issues'])
-        self.assertEqual(report['claim_figure_gate']['status'], 'passed', report)
+        self.assertEqual(report['claim_paper_gate']['status'], 'passed', report)
         self.assertFalse(report['state_write_performed'], report)
         self.assertEqual((self.root / 'state/project_state.yaml').read_bytes(), state_before)
         self.assertEqual((self.root / '模型论文框架.md').read_bytes(), framework_before)
@@ -230,7 +232,7 @@ class FigureFormalChainIntegrationTests(unittest.TestCase):
             encoding='utf-8')
         apply_cumcm_class(main)
         self.save_projection()
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         audit = latex_audit.write_audit_report(
             main_file=main, findings=[], framework_path=self.root / '模型论文框架.md')
         self.assertEqual(audit['status'], 'passed', audit)

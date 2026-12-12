@@ -1,119 +1,77 @@
-# 结果图型选择索引
+# 选图与排版
 
-使用前先取得 `modules/04_figure_evidence.md` 中当前动作适用的完整原文。根据 Figure Contract 的 Core conclusion、Evidence Structure 与真实数据，按 **Evidence Structure → Scientific Visual Structure** 查找候选。
+新图按证据选图，改外观直达对应小节。核对数据和成图见[绘图正文](../../modules/04_figure_evidence.md)。
 
-## 可选视觉参考
+## 按证据选图
 
-只有图型选择或多面板布局需要外部视觉对照时，才按 `assets/figure_assets.yaml` 加载对应资产。图集不提供数据、结论或固定配色，不能替代工作簿、Figure Contract、`模型论文框架.md` 和 `q{x}_plot.m`。
+| 读者要判断什么 | 图族与所需证据 |
+|---|---|
+| 对象大小、名次、前后变化或组件贡献 | 比较与指标矩阵。需要同口径的对象值，连线还需要同一个对象键 |
+| 样本异质性、失败比例、尾部 | 分布与样本。需要逐个样本、分组、样本量及失败/缺测说明 |
+| 预测可信度、模型误差 | 拟合与预测。需要按样本配对的真实值、预测值和实际验证条件 |
+| 状态何时改变、调度先后或资源冲突 | 时间与状态轨迹。需要真实时间、分段和对应状态、作业或占用 |
+| 参数怎样改变结果，可行、稳定或失效的边界在哪里 | 参数响应与可行域。需要真实扫描点、响应，以及主张涉及的阈值或可行标记 |
+| 路径、流量、局部空间聚集或边界 | 空间与网络。需要坐标、节点和边，附相应字段及单位 |
+| 改进一个目标需牺牲哪个目标 | 优化与权衡。需要完整候选的目标、可行性和已验收前沿 |
+| 大量重叠样本的密度、稀有区域或状态转移 | 高密度散点。需要全体样本及分箱或密度口径 |
 
-需要具体绘制方法时，按需查 [绘图技巧第 12 节](figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧)：12.1 排序与区间点图、12.2 真实键配对、12.3 趋势与真实区间、12.4 原始点与 ECDF、12.5 多指标矩阵、12.6 空间/Pareto/真实基准消融。每节同时说明适用证据、可调参数和误用边界；不要求每张图组合这些技巧。
+同一组点连成线仍是一份数据。若一个点图、条形图或折线图已能支撑当前判断，即可入文。如果结论依赖的区间、基准或边界尚无数据，先定位缺项。需要外部版式参考时按证据或布局在 `assets/figure_assets.yaml` 选择对应图例。
 
-## Scientific Figure Synthesis 快速索引
+## 分布与样本
 
-| Evidence Structure | 可选科学视觉结构 | 须避免的信息遗漏 | 需要检查的底层数据 |
-|---|---|---|---|
-| 简单离散比较 | dot / sorted dot / bar；有真实区间或基准时按需补充 | 未说明比较对象、口径或必要基准 | 对象、指标；区间/基准仅在真实存在时使用 |
-| 分布 | raw scatter、box、ECDF；必要时组合分位数或密度 | 结论涉及分布尾部或异质性却只展示均值 | 逐样本值、组别、样本量、分位数 |
-| 时间演化 | line / state trajectory；必要时补真实区间、事件或 detail | 关键时间关系、状态切换或局部差异不可辨 | 时间、状态；区间/事件/阶段按结论需要检查 |
-| 空间结构 | spatial field+path+boundary、节点/流量高亮 | 位置、路径或边界关系被区域均值遮蔽 | 坐标、节点/网格值、路径、边界 |
-| 机制关系 | trajectory+critical state、phase/response relation | 结论所需状态关系或临界条件缺失 | 机制变量、状态量、临界点/边界 |
-| 约束/可行域 | feasible region+boundary+recommended point、violation structure | 可行边界或违反位置被数量汇总遮蔽 | 约束值、容差、变量、可行状态 |
-| 参数响应 | curve / heatmap；按需补真实阈值、contour 或 operating point | 结论所需响应关系或失效边界缺失 | 参数网格、响应、阈值、可行状态 |
-| 不确定性 | interval、raw points、ECDF、quantile band；按需组合 | 区间含义、失败样本或尾部风险未说明 | 重复/场景结果、分位数、失败标记 |
-| 多目标权衡 | candidates + Pareto；推荐点、可行状态或 zoom 按需补充 | 各目标关系和权衡不能直接判断 | 全部候选方案、各目标、推荐点 |
-| 稳定/失效区域 | response；有真实边界时补 threshold / semantic background | 缺失“稳定”的判据、范围或失效条件 | 扫描点、状态/策略、失效标记 |
-| 网络/流 | network+weighted flow+focus highlighting | 结论所需连通关系或流向缺失 | 节点、边、权重、流量、路径 |
-| 调度/资源 | Gantt；占用或冲突结构按需补充 | 任务时间、资源关系或冲突被总量遮蔽 | 作业、资源、起止、占用/冲突 |
-| 预测/诊断 | observed-vs-predicted / residual；CI 或 marginal 按需组合 | 结论所需误差结构或验证条件未显示 | 逐样本真实/预测/残差/区间 |
-| 全局—局部 | global view + Local Zoom / detached detail | 局部判别缺少全局尺度和位置上下文 | 全局序列、ROI、临界/局部状态 |
+小样本直接画原始点。箱线表示中位数、四分位距与须，按需叠原始点。类别轴可轻微错位以分开重合点，数值轴保留真实位置。比较分布尾部或累计比例时使用已验收 ECDF 节点画阶梯，保留有效样本数、失败样本及分母。不同确定性方案属于不同对象。样本足以估计密度且形状有意义时可用直方、KDE 或小提琴图，说明带宽或分箱，核对双峰与离群值在原始点中是否有依据。
 
-## Composite Encoding 快速索引
+## 拟合与预测
 
-多个编码共享同一证据空间并共同回答一个 Primary question，且有真实互补信息和可读性增益时，才考虑组合。以下模式按需选用：
+按同一对象键、时点和验证集配对真实值与预测值。等值线表示预测等于观测，拟合线来自指定的已验模型。检查误差随水平或时间是否变化时使用真实残差。训练、测试和外部验证用形状或线型区分。只有实际计算并说明水平的置信区间、预测区间才画带。边际分布、校准曲线或残差图只有在回答同一个可信度问题时才与主图组合。相关性展示限于相关结论。
 
-- `box + raw scatter`；
-- `violin + raw scatter + median/quartile`；
-- `line + CI / prediction interval`；
-- `scatter + fit/identity + CI`；
-- `scatter + marginal histogram/KDE`；
-- `bar + errorbar + benchmark`；
-- `bar + line`（仅在联合语义明确且双轴不会误导时）；
-- `heatmap + annotation / contour / feasible boundary`；
-- `Pareto + recommendation + Local Zoom`；
-- `trajectory + field + boundary`；
-- `3D surface + 2D contour projection`（仅第三维真实且 2D 损失结构时）。
+## 时间与状态轨迹
 
-组合图应保留当前结论需要的真实样本、统计结构、阈值/边界或模型关系。相同 x/y 的线与点仍是一份证据；没有实际区间不画带，没有真实配对不画配对线。
+连续过程可画全时域主线。离散事件用点或阶梯。先核同一轨迹的真实键、时间顺序与单位。缺测、重启和不同轨迹断开绘制。稀疏显示标记仍保留全部有效主线和孤立点。区间带仅连接同一段内上下限都有效的连续行，孤立有效区间可画竖线，缺带处仍保留有效中心值。注明 CI、PI、分位区间或其他区间的实际含义。阈值、政策阶段和里程碑来自已知条件或实际记录，按需要标在准确时刻。时序只说明趋势时，一条主线就够。调度可用带作业/资源键的甘特图，需要解释冲突时再加资源占用阶梯或冲突矩阵。
 
-## Scientific Rendering Profile 快速索引
+## 参数响应与可行域
 
-| Profile | 按证据选用的元素 | 典型用途 |
-|---|---|---|
-| Distribution | raw points + box/violin/ECDF + median/quantile | 分组、鲁棒性、重复试验 |
-| Regression / Prediction | scatter + identity/fit + CI + residual/marginal | 预测、拟合、分类概率诊断 |
-| Dynamic | trajectory + interval + event/threshold + zoom | 时序、状态演化、控制过程 |
-| Parameter Surface | heatmap + contour + point + feasible boundary | 参数敏感性、双因素响应 |
-| Spatial | field + path/flow + node + boundary + colorbar | 选址、路径、覆盖、空间残差 |
-| Optimization / Pareto | candidates + Pareto + feasible state + knee/recommendation | 单/多目标优化、方案选择 |
-| High-density Scatter | alpha scatter / binned density / 2D density contour | 大样本仿真、预测、候选解云 |
+单因素优先使用响应曲线，需要比较参数影响幅度时可用有真实基准的区间图或龙卷风图。双因素有规则网格时可用热力图或等值线，稀疏或不规则扫描标出采样点及可解释范围。用独立线型标实际阈值或可行/失效边界，标明可行侧，按需标推荐点。填色映射响应数值，色条标单位。缺测处留空。用单一情形所得曲线只能说明该条件下的变化。
 
-## Publication Rendering 候选补充
+## 空间与网络
 
-在 `Evidence Structure → Scientific Visual Structure` 已确定后，可按下列结构进入 publication rendering pattern。
+空间场对齐坐标参考系、投影、尺度、单位和物理长宽比。按真实数据叠加路径、障碍、边界或关键节点。同口径空间图保留可比色限。插值仅在已有模型及验证支持该分辨率时展示，并说明与原始观测的差别。网络用真实连接、方向和权重表达流量或路径，必要时突出少数节点。边过密可用邻接矩阵或分组表示。背景色、流线粗细或节点面积若代表测量值，均需绑定对应数值源。
 
-| 证据结构 | 新候选结构 | 关键准入条件 |
-|---|---|---|
-| 同对象多指标 benchmark | Multi-Metric Comparison Strip + shared/dedicated legend | 指标量纲/量程不同但对象集合一致；跨 panel 保持对象语义 |
-| 有序组件增量 | Ordered Ablation Ladder | 必须是真实嵌套/递进，不得给独立方法制造等级感 |
-| 可加和构成 | Composition / Decomposition + print-safe encoding | 总量/分母定义清楚，颜色与 hatch 不过载 |
-| 规则二维矩阵 | Evidence Matrix + marginal context | cell/marginal 值来自真实证据；normalization 可解释 |
-| 带真实事件的动态过程 | Milestone-aware Trend | event/phase/milestone 有题面或工作簿事实来源 |
-| 少量标准化多指标画像 | Normalized Multi-Criteria Radar | 方向统一、归一化明确、通常 5--8 轴且对象很少 |
-| 状态空间/候选解云 | Density / Manifold / State-Space | density 只辅助，不隐藏原始样本/关键状态 |
-| method × metric performance | Comparative Performance Matrix | 原始值与相对改善语义分离，列独立 normalization 不伪装跨列可比 |
+## 优化与权衡
 
-`Palette profile / open-axis / adaptive canvas / legend strategy` 属于渲染实现层；图型选择仍以 Module 04 的 Core conclusion 与 Evidence Structure 为先。
+多目标图以已验收的全部候选作背景，区分可行、不合格和失败状态，叠加真实 Pareto 前沿或非支配点，标出推荐点及选择依据。仅在推荐点或膝点附近差异被压缩时增加局部视图。绘图程序直接取已有目标值、约束和前沿记录。多算法比较用同一实例和相同预算，比速度和精度可用误差—耗时点图或性能曲线。结论涉及可行性时一并展示。只比较单个同口径指标时，直接用点图。
 
-## Figure Enhancement 快速索引
+## 高密度散点
 
-基础科学视觉结构和布局确定后，按 `modules/04_figure_evidence.md` 的 Figure Enhancement Gate 判断是否需要增强；具体实现模式见 `templates/figure/figure_enhancement_patterns.md`。
+先保留真实点和关键少数对象，再按遮挡程度选透明散点、二维分箱、六边形频数或密度等值线。注明样本量、分箱尺度、带宽及颜色代表计数还是密度。密度、原始样本、主轨迹和临界状态使用同一坐标或嵌入空间，异常和罕见失败样本要能辨认。检查分箱或透视是否掩盖空洞、边界和局部聚集。统计显示限于已有证据和已确定的显示口径。
 
-| 当前视觉问题 | 优先增强 | 典型用途 |
-|---|---|---|
-| 全局尺度压缩关键差异、交点或阈值 | Local Zoom | 临界点、Pareto 膝点、局部误差、关键时间窗 |
-| 多条曲线大量交叉、遮挡、图例搜索成本高 | Small Multiples | 多算法、多区域、多对象时序、参数组曲线 |
-| 对象很多但核心判断只依赖少量对象 | Focus Highlighting | 推荐方案 vs 基准、关键站点、代表性样本 |
-| 存在稳定区、风险区、可行区、阶段区间 | Semantic Background | 参数敏感性、鲁棒性、阈值、状态分类 |
-| 中心关系、边际分布和残差共同回答可信度 | Composite Diagnostic | 回归、预测、分类、聚类、优化诊断 |
-| 第三维具有真实结构且二维会损失信息 | Conditional 3D | 双因素响应、三目标 Pareto、空间场、约束曲面 |
+## 比较与指标矩阵
 
-Enhancement 默认是 `none`。若增强后不能增加可验证信息、降低视觉搜索成本或强化关键证据，则不使用。
+- **同口径对象。** 用排序点图或条形图。比较对象、数值、区间及标签共用一个排序索引，并列保留其真实关系。误差线和基准线从实际字段取得。某方案两次测量可用哑铃或斜率图，须按唯一对象键配对，单列未配对样本。不同对象各自排序后不可直接相连。
+- **同一批对象的不同指标。** 每指标可占一个窄面板，共享对象顺序、颜色、形状和图例，各轴标本指标单位和范围。规则的对象×指标矩阵可用热图。列内标准化写明公式、方向及基准，独立范围用独立色条。常数列保持一致。数字标注保留精确量，行列边际数取实际样本或总量。相对改进与原始值分开显示。
+- **消融、排名与构成。** 消融只连接真正嵌套、依次加入组件的方案，差异绑定明确基准。独立方法用普通类别。排名变化可用真实排名热图、斜率或 Top-k 重合率。堆叠只用于可加的量，百分比注明分母。类别太多时按有意义的分类合并或改为矩阵。不同量联合才可考虑双轴，明确关联、单位及分图的取舍。
+- **多指标画像。** 雷达图只用于少量对象、方向统一、规范化定义明确的无量纲指标，一般取 5–8 轴、约三个以内对象，旁给原始值。精确比较看轴值，不用多边形面积证明优劣。指标或对象过多时用标准化点图、热图或平行坐标。
 
-## 题型候选索引
+## 面板与画布
 
-| 证据任务 | 常用候选 | 有额外信息收益时的候选 | 主要准入条件与风险控制 |
-|---|---|---|---|
-| 方案/类别数值比较 | dot、排序点图、bar；真实区间/基准按需补充 | dumbbell、slopegraph、少量类别比例图 | 清楚的基础图可承担核心结论；配对变化须有真实配对关系 |
-| 时间趋势与预测 | line、真实—预测、残差时序；真实 interval 按需加入 | Small Multiples、Local Zoom、状态阶段背景 | 多线遮挡优先分面；不能用平滑掩盖误差 |
-| 参数敏感性 | 参数—响应+基准/阈值、tornado、heatmap+contour | Local Zoom、Semantic Background、3D response surface | 论证稳定范围或失效边界时须展示相应真实证据；单纯响应趋势可以用清楚曲线 |
-| 鲁棒性与扰动 | box/violin+raw points、ECDF、quantile interval | raincloud、Small Multiples、threshold background | 结论涉及尾部、失败场景或分布差异时须保留相应证据，不能只展示均值 |
-| 多算法比较 | performance profile、error-time scatter、interval dot | Small Multiples、Focus Highlighting、parallel coordinates | 按当前比较判断选图；实例/重复、时间和可行性中有必要的信息不得遗漏 |
-| 排名稳定性 | rank heatmap、slopegraph、Top-k overlap | Focus Highlighting、ranking flow | 不把名次变化压成平均名次柱状 |
-| 分布差异 | ECDF、box/violin+raw points | Composite Diagnostic、ridge/raincloud | 高级分布图必须保留样本量与可核对统计量 |
-| 相关性与变量结构 | correlation matrix、scatter matrix、loadings | Composite Diagnostic、network | 不得由相关直接宣称因果 |
-| 空间分布 | spatial field、local statistic、spatial residual | Focus Highlighting、3D surface/flow field | 投影、坐标、单位和 colorbar 正确 |
-| 路径与网络 | path highlight、weighted flow、adjacency heatmap | Focus Highlighting、Sankey/3D network | 控制节点和边数量，避免毛线团 |
-| 调度与资源占用 | Gantt+resource step、conflict matrix | Semantic Background、resource flow | 高级图不能替代可行性检查 |
-| 多目标权衡 | Pareto+recommendation、parallel coordinates | Local Zoom、3D Pareto | 推荐点/膝点可局部放大；三目标才考虑 3D |
-| 约束与可行域 | feasible region、critical boundary、violation points | Local Zoom、Semantic Background、3D feasible surface | 必须标明边界和可行侧，不替代约束检查表 |
-| 模型拟合与诊断 | observed-vs-fit+identity、residual、calibration | Composite Diagnostic、Local Zoom | 高级图必须提升异质性/局部结构识别，不只报 $R^2$ |
-| 构成比例与层级 | sorted/stacked bar、treemap | sunburst、Sankey | 饼图仅少量类别且整体口径明确 |
-| 多指标画像 | parallel coordinates、standardized dot、heatmap | Focus Highlighting、radar | 雷达图仅少量同向标准化指标 |
+单图先回答一个主要问题。两个面板用于同口径的成对比较、主结果与残差、全局与局部等互补证据。按比较方向与标签空间横排或竖排。三个面板只用于不可拆的三段序列。四面板适合清楚的交叉或配对结构，需满足同一主结论、每格不可替换、主要视觉编码通常不超过两类、拆成两组将损失直接比较，并能用一句图注统领。其他情况按问题或证据层级拆图。超过四格主要用于面板本身构成地图、参数或快照比较矩阵的情况。
 
-## 核心证据覆盖检查
+画布随最终栏宽、面板数、标签、图例及色条调整。长名称先转横向或增加边距。多数图在同一层级只突出两三个对象，标少量关键点，大量精确值放表。并列指标才按需横向扩展。边距和文字在最终显示尺寸下检查。
 
-按 Module 04 的 Figure Portfolio Scientific Quality Gate 和 Missing Scientific Evidence Check 复查图表集合。发现必要信息缺口时，先回查 current 合法工作簿；若所需证据被汇总而无法支持结论，再检查本次求解实现是否遗漏真实产生的 Evidence Capture。绘图入口不重算或伪造底层序列。
+## 坐标范围与基线
 
-## 权威边界
+条形、堆叠长度通常从零起。要看细小差异可改用有清晰刻度的点图或局部放大。多面板需要比较幅度时保持共同尺度，仅比较各自形状且需要不同纵轴时，在各轴及图注说明。发散色标的中心须有零、基线或目标差等真实含义。比较图用同单位、同范围和同归一化口径。对数轴、断轴与截取区间须能从刻度辨认，保留异常、负值和失败场景的位置或说明。
 
-本文件提供候选结构、Rendering Profile 与局部准入条件。通用绘图规则由 Module 04 维护；增强的实现模式见 `templates/figure/figure_enhancement_patterns.md`。
+## 配色与线型
+
+先明确颜色要表示什么，再选具体 RGB 或色图。无序类别用可区分的颜色，连续数值用明暗有序的色图，有实际参照值的正负偏差可用发散色图。项目内同一对象、状态或含义沿用相同映射。线宽、线型、标记、边框或直接标签辅助灰度与色觉辨认。同等重要的比较对象保持相当的辨识度。图中只改线色、线宽时保留数据、单位和其余指定样式。避免无序彩虹或仅以红绿区分类别。在白底、目标尺寸和实际输出介质上核对对比度。使用实测量控制颜色、大小或线宽时，保留其数值来源、范围和图例。
+
+## 字体与图例
+
+字号按最终宽度设置，使中文标签、单位、图例与色条可读。脚本集中配置可用字体回退、线宽和间距。普通二维直角坐标可弱化上、右边框、刻度向外。矩阵、极坐标、三维或边界具有含义时保留定位参照。需要网格时使其浅、稀且位于数据后方。标签和图例生成后只应用一次基础样式，再做局部修改。
+
+条目少且无遮挡可在图内或图外放图例。同一组对象跨面板可用共享图例。曲线末端有空间时直接标名。长图例或颜色与形状各有独立含义时，可用独立图例格，分组解释编码。检查图例没有遮住极值、区间或关键对照。正式图号、图名及必要样本/统计口径写在论文图注，多面板只按需标字母。
+
+## 导出与裁切
+
+脚本运行后保留可见图窗，供核对实际成图。需要正式文件时，在确认后按要求导出到项目级 `figures/`。线图和文字优先采用目标格式支持的 PDF、SVG 或 EPS，位图可从约 300 DPI 起，密集矩阵或散点按最终尺寸需要提高到约 600 DPI。按最终栏宽查看导出文件。图例、坐标标签、箭头及色条完整，字体可读。登记实际格式和文件，再核对论文中插入的是这张图。

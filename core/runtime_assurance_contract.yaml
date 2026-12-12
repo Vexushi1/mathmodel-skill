@@ -1,6 +1,5 @@
-version: 2.5.0
-introduced_in_skill_version: 10.0.0
-skill_compatibility: '>=10.0.0,<12.0.0'
+version: 3.0.0
+skill_compatibility: '>=12.0.0,<13.0.0'
 purpose: >-
   显式调用 resolver 时，补齐项目上下文、记录意图来源、核验产物、展开合同依赖并绑定源文件。
   普通规则读取见 reading_plan.formal_rule_delivery；批准和结果交接按各自合同执行。
@@ -44,23 +43,22 @@ runtime_context:
   - 数值或模型设计入口未指定具体后端时使用 auto，优先采用当前项目配置；auto 表示尚未选定。非数值路线不预载求解模板。
   - 先检查全项目声明，再筛选 Qn；从 execution.solver_backend 取得唯一当前后端。缺少配置时不能交付数值代码或验收回执，也不默认 Python。
   - 显式指定的 Python/MATLAB 与当前选择冲突时标记 review_required。历史阶段选择仅用于迁移诊断，不充当当前后端或使旧结果在新后端下合格。
-  - 仅旧 resolve_workflow CLI/API 在省略后端时保留 Python 计划投影。新入口即使无项目根目录也使用中性产物名；计划本身不授予数值交付资格。
-  - Python 保留 python_code/stage_python_code 兼容输出；MATLAB 和未决 auto 使用 primary_code/stage_code。
+  - 计划统一使用 primary_code/stage_code；按实际阶段和已选后端加载代码资源，数值交付资格由对应门核验。
   - 提供 project_root 时，从当前 State 补齐竞赛、预处理决定、题型和已核验产物。框架正文用于定位，不能替代已核验数值产物。
   - 显式参数优先；与 State 的冲突写入 assurance.context.conflicts。范围内各问分类一致时才自动补齐题型，否则报告歧义；需要 task pack 的路线须明确分类。
   - 上下文、分析前提、产物核验和读取计划共用同一已验证 ProjectStateSnapshot 的字节与 generation；快照变化时完整重规划，否则停止。
-  - Exact claim-consumption policies 1.4.0 and 1.5.0 validate current modify/reject rows before sync. Malformed rows block qualification. Core-answer rejection revokes results; model-validity rejection also revokes model lock. State Transition Authority propagates these effects through typed or legacy dependencies.
+  - 当前项目按 claim_consumption_contract 核对 modify/reject 记录。核心答案被否定时撤销结果资格，模型成立条件被否定时同时撤销模型锁定资格，再沿 State 实际依赖传播。
 
   dependency_diagnostics:
     output: assurance.context.dependency_diagnostics
-    activation: a loaded project with an effective primary or analysis code_delivery gate and a relevant result or legacy dependency
-    fields: [stage, result_dependencies, unresolved_result_cycles, legacy_dependencies]
+    activation: a loaded project with an effective primary or analysis code_delivery gate and a relevant result dependency
+    fields: [stage, result_dependencies, unresolved_result_cycles]
     edge_fields: [question, upstream]
     result_dependency_fields: [question, upstream, status, reason]
     rules:
     - 从选定 Qn 沿传入的 result 边检查；项目范围检查全部已登记问。复用同一 State 快照和 accepted_solution_workbook 资格，报告未登记的上游问。
     - 已核验主工作簿满足可用性检查并终止该边遍历；仅报告可达、已知且仍缺核验结果的问之间的环。
-    - 这些是待审视的启动依赖。State 边未定义强制阶段、联合求解、初值或迭代规则；legacy 边仅展示，不解释为结果前提。
+    - 这些是待审视的启动依赖。State 边未定义强制阶段、联合求解、初值或迭代规则。
     - 报告供检查模型和启动输入使用；gate 资格、stale 传播和执行授权仍按各自合同。
 
   state_read_consistency:
@@ -93,7 +91,7 @@ question_selection:
 
 intent_resolution:
   explicit_intent_priority: true
-  inference_source: core/workflow_router.yaml:routing.*.infer_keywords
+  inference_source: core/workflow_router.yaml:routing.*
   score_meaning: sum_of_matched_keyword_character_lengths_not_probability
   selection_rule: explicit_intents_else_top_specificity_candidates_with_bounded_independent_clauses
   confidence_bands:
@@ -111,6 +109,7 @@ intent_resolution:
   - ambiguity
   - selection_reason
   rules:
+  - 使用路线的 infer_keywords；未声明时使用 triggers，显式空列表保持为空。
   - 确定性推断记录每个候选的命中关键词、数量和 specificity 分数。显式 intent 优先；关键词此时只作来源记录，不增添路线。
   - 评分前执行 Router 的 review_action_policy 和 paper_carrier_disambiguation。仅审查请求只读取指定载体；显式意图冲突时在写作规划前停止。
   - 普通推断选择最高分候选；并列最高分标记歧义。补齐上下文后仍缺必要分类时，由现有 resolver 前提检查停止。
@@ -119,15 +118,14 @@ intent_resolution:
   - G2 混合范围在独立组合读取方案验收前读取完整规则。载体提及或选中意图不等于写作许可；Model Approval、用户执行和交付 gate 继续决定推进。
 
 artifact_assurance:
-  legacy_name_only_input: available_artifacts
-  legacy_status: declared_unverified
+  name_only_input: available_artifacts
+  declaration_status: declared_unverified
   project_path_boundary: artifact paths hydrated from project state must resolve inside project_root
+  source_identity_authority: core/output_contract.yaml#project_sync.source_identity_lifecycle
+  source_identity_scope: 当前执行核对当前交付身份；figures、docx、latex对原已验结果的只读消费，按该Authority的范围与条件核验。
   semantic_identity_mode_selection:
-    principle: structured_identity_preferred_legacy_only_when_absent
-    structured_state_when: any semantic_identity_* field is present for the current question
-    structured_framework_when: current question contains a complete valid HSK Semantic Identity Block
-    legacy_when: both state has no semantic_identity_* fields and framework has no SIB markers
-    partial_or_mode_mismatch_fails_closed: true
+    principle: current_structured_identity
+    missing_identity: report_missing_and_require_current_SIB_for_machine_qualification
   verified_state_sources:
     locked_model_spec:
       kind: semantic_file_backed
@@ -138,20 +136,13 @@ artifact_assurance:
       - declared current/approved/validated semantic revisions are positive integers, never booleans, floats or strings
       - current 模型论文框架.md exists
       - current question semantic scope exists in 模型论文框架.md
-      - no exact policy 1.4.0 or 1.5.0 current model-validity rejection applies directly or through State Transition Authority dependency propagation
+      - no current model-validity rejection applies directly or through State Transition Authority dependencies
       structured_requires:
       - semantic_identity_schema_version == current supported SIB schema version
       - current framework SIB parses and validates
       - hash(current canonical SIB) == semantic_identity_hash
       - semantic_identity_hash == validated_semantic_identity_hash
       - validated_semantic_identity_hash == approved_semantic_identity_hash
-      legacy_read_only_evidence:
-      - no semantic_identity_* state fields exist
-      - current framework semantic scope contains no SIB markers
-      - approved_semantic_hash == semantic_hash
-      - sha256(current framework semantic scope) == semantic_hash
-      - status is legacy_review_required, never verified
-      - migration to a current validated and explicitly approved SIB is required before new preprocessing or primary-solve code delivery
     preprocessing_workbook:
       kind: file_backed
       requires:
@@ -167,13 +158,13 @@ artifact_assurance:
       - result_quality_status == passed
       - no stale data, primary_code, or solution_workbook layer
       - declared primary code and project-level preprocessing remain bound to current accepted file and data identities under the shared analysis prerequisite check
-      - protocol 1.1/1.2 primary backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
+      - current primary backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
       - workbook path resolves inside project_root
       - workbook path exists
       - validated or current workbook sha256 exists
       - actual sha256 == expected sha256
-      - current primary data_paths and any receipt-1.2 auxiliary inputs are observed against delivered identity without requiring prior sync
-      - no exact policy 1.4.0 or 1.5.0 current core-answer or model-validity rejection applies directly or through State Transition Authority dependency propagation
+      - current primary input roles and auxiliary inputs are observed against delivered identities without requiring prior sync
+      - no current core-answer or model-validity rejection applies directly or through State Transition Authority dependencies
     accepted_result_analysis_workbook:
       kind: file_backed
       requires:
@@ -181,12 +172,12 @@ artifact_assurance:
       - analysis_execution_status == accepted
       - result_analysis_status == passed
       - no stale analysis_code or result_analysis_workbook layer
-      - protocol 1.1/1.2 analysis backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
+      - current analysis backend, entrypoint and actual source bundle match delivered and validated identities without requiring a prior sync
       - workbook path resolves inside project_root
       - workbook path exists
       - validated or current workbook sha256 exists
       - actual sha256 == expected sha256
-      - current analysis data_paths and any receipt-1.2 auxiliary inputs are observed against delivered identity without requiring prior sync
+      - current analysis input_roles inherit the primary base data identity and match their own delivered auxiliary identity without requiring prior sync
       - when analysis comparison is declared, its current scope and frozen plan match delivered code and receipt and every required comparison has current captured source evidence and disposition
   scope_rules:
   - validated_results 要求范围内每问具备当前已核验主结果，以及已核验分析或有理由的 not_required 决定。存在当前 required 分析比较项时不能选 not_required；比较覆盖不代替数学与模型独立审查。
@@ -195,7 +186,7 @@ artifact_assurance:
   - 未指定 Qn 时，范围内每问都满足对应条件才认定通用 locked_model_spec、accepted_solution_workbook 或 accepted_result_analysis_workbook；旧模型身份仅保留来源记录。
   - available_artifacts 名称不能使已知 stale、被拒绝、哈希不符、缺失、格式错误、身份模式不符、待迁移或项目外产物合格。
   - 从当前模型论文框架.md 重算语义证据，State 中字段相等不足以认定 locked_model_spec。结构化 SIB 和批准绑定仍有效时，SIB 外纯措辞变化即使改变 semantic_text_hash，也不使 locked_model_spec 失效。
-  - 精确策略 1.4.0 或 1.5.0 的当前 modify/reject 行格式错误，或策略启用不完整／不受支持时，阻止模型与结果资格并记录上下文冲突；有效旧 1.0.0～1.3.0 策略对保留原有处置语义。
+  - 当前 modify/reject 记录或已声明论文策略格式错误时，报告上下文冲突，修正后再认定模型与结果资格。
   required_evidence_fields:
   - artifact
   - source
@@ -239,9 +230,7 @@ contract_dependency_closure:
   - 别名或合同路径缺失时报告配置错误并停止。
 
 assurance_envelope:
-  additive_backward_compatibility: true
-  legacy_top_level_plan_preserved: true
-  new_top_level_sections: [runtime_plan, assurance, reading_plan]
+  top_level_sections: [runtime_plan, assurance, reading_plan]
   runtime_plan_fields:
   - selected_intents
   - delivery_scope
@@ -261,8 +250,8 @@ assurance_envelope:
   review_required_when:
   - intent ambiguity remains unresolved
   - explicit input conflicts with current project state
-  - a legacy artifact declaration conflicts with known stale or invalid current-state evidence
-  - current model evidence is legacy_review_required and the selected route requires a locked_model_spec
+  - a declared artifact conflicts with known stale or invalid current-state evidence
+  - current model evidence is missing or invalid and the selected route requires a locked_model_spec
 
 authority_fingerprint:
   algorithm: sha256
@@ -281,7 +270,7 @@ authority_fingerprint:
   - core/writing_runtime_contract.yaml
   - templates/latex/cumcm/hsk/template_manifest.yaml
   - modules/05_writing/paper_writing_protocol.md
-  - scripts/resolve_workflow.py
+  - scripts/workflow_plan.py
   - scripts/resolve_runtime.py
   - scripts/question_scheduler.py
   - scripts/reading_plan.py
@@ -289,17 +278,10 @@ authority_fingerprint:
   - scripts/plot_backend.py
   purpose: 将运行计划绑定到实际生成其路由、写作包和核验语义的权威文件。
 
-compatibility:
-  legacy_resolver_entrypoint: scripts/resolve_workflow.py
-  legacy_cli_supported: true
-  new_default_entrypoint: scripts/resolve_runtime.py
-  old_projects_without_state: supported_via_legacy_arguments
-  legacy_semantic_hash_read_supported: true
-  legacy_semantic_hash_is_read_only_provenance: true
-  structured_identity_is_new_write_and_lock_path: true
-  project_state_schema_change_required: project_backend_policy_schema_8_0_0
-  workbook_schema_change_required: false
-  task_code_interface_change_required: current_numerical_stage_binding_requires_project_backend
+current_formats:
+  project_state_schema: 9.0.0
+  model_identity: current_validated_and_approved_SIB
+  task_code_interface: current_numerical_stage_binding_requires_project_backend
 
 
 reading_plan:
@@ -309,9 +291,9 @@ reading_plan:
     reader: scripts/read_stage.py
     selector: core/bootstrap.yaml#startup_contract
     version_binding: 将选定 ref 解析为完整 Git commit，从该提交读取清单和正文。
-    github_only: 读完 manifest 列出的全部分卷，再审题。
+    github_only: 按启动合同的 volume_index 依次读取公共分卷，再审题。
     github_line_ranges: 按源顺序读取完整章节及父级上下文，补齐缺失或截断的区间。
-    continuity: 补齐已知缺卷和缺段；跨会话恢复或读取范围丢失时，重新读全套规则和当前项目框架。
+    continuity: 缺卷或缺段时补齐原文。跨会话恢复正式任务或范围丢失时，重读公共分卷和完整项目框架。
   modular_review_sources: core/module_manifest.yaml#modules.review_delivery.reading_sources
   modular_review_consumption: >-
     将旧审查入口和标题映射到已登记原文。草稿读入口与共用审查，终稿再读最终交付。

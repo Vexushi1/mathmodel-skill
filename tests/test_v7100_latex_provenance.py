@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from tests.current_paper_fixture import attest_current_paper
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/latex_delivery.py"
 
@@ -63,20 +65,7 @@ class TestV7100LatexProvenance(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             log.write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-
-            source_hash = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": source_hash,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.
@@ -127,20 +116,7 @@ class TestV7100LatexProvenance(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             log.write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-
-            source_hash = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": source_hash,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.

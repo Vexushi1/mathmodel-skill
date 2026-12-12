@@ -1,5 +1,6 @@
 semantic_governance_version: 1.0.0
 project:
+  evidence_format: 2.0.0
   competition: CUMCM
   problem: A
   current_phase: model_design
@@ -81,7 +82,6 @@ subproblems:
     proposition_refs: []
     result_quality_status: pending
     result_analysis_status: pending
-    validation_status: pending
     optimality_claim: none
     artifacts_stale: false
     random_seed: 2026
@@ -107,8 +107,6 @@ paper_framework:
   title_claims: []
   paper_fragments: []
   proposition_default_budget: 4
-  proposition_budget_status: within_default_budget
-  proposition_budget_reason: ''
   proposition_count: 0
   proposition_status: not_assessed
   propositions: []

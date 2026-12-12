@@ -85,10 +85,12 @@ class ModelApprovalContractTests(unittest.TestCase):
 
     def test_model_design_distinguishes_proposed_and_locked_specs(self):
         text = (ROOT / "modules" / "02_model_design.md").read_text(encoding="utf-8")
-        self.assertIn("Independent Model Challenge", text)
-        self.assertIn("Devil's Advocate", text)
+        review = text.split("## 独立审查和用户批准", 1)[1].split("\n## ", 1)[0]
+        sequence = ["正向审查", "反方复核", "阻断项清零", "awaiting_model_approval",
+                    "明确批准", "locked_model_spec"]
+        positions = [review.index(step) for step in sequence]
+        self.assertEqual(positions, sorted(positions))
         self.assertIn("proposed_model_spec", text)
-        self.assertIn("Human Model Approval", text)
         self.assertIn("core/model_approval_contract.yaml#human_approval", text)
         for relative in (
             "templates/model/model_approval_section.md",
@@ -170,7 +172,7 @@ class ModelApprovalValidatorTests(unittest.TestCase):
             ],
         }
 
-    def test_approved_matching_legacy_revision_and_hash_is_read_only_compatible(self):
+    def test_approved_matching_legacy_revision_and_hash_is_rejected(self):
         path = self.write_state({
             "model_challenge_status": "passed",
             "human_model_approval_status": "approved",
@@ -180,24 +182,17 @@ class ModelApprovalValidatorTests(unittest.TestCase):
             "approved_semantic_hash": self.hash_value,
         })
         try:
-            errors = self.validator.validate_state(path, ["Q1"])
-            self.assertTrue(any("read-only compatibility" in item for item in errors))
-            self.assertEqual(
-                self.validator.validate_state(path, ["Q1"], allow_legacy_read_only=True),
-                [],
-            )
+            before = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "semantic_hash.*已退役"):
+                self.validator.validate_state(path, ["Q1"])
+            with self.assertRaisesRegex(TypeError, "allow_legacy_read_only"):
+                self.validator.validate_state(path, ["Q1"], allow_legacy_read_only=True)
+            self.assertEqual(path.read_bytes(), before)
         finally:
             path.unlink(missing_ok=True)
 
     def test_pending_approval_fails(self):
-        path = self.write_state({
-            "model_challenge_status": "passed",
-            "human_model_approval_status": "pending",
-            "semantic_revision": 3,
-            "approved_semantic_revision": 3,
-            "semantic_hash": self.hash_value,
-            "approved_semantic_hash": self.hash_value,
-        })
+        path = self.write_state(self.current_structured_model(approval="pending"))
         try:
             errors = self.validator.validate_state(path, ["Q1"])
             self.assertTrue(any("human_model_approval_status" in item for item in errors))
@@ -270,18 +265,13 @@ class ModelApprovalValidatorTests(unittest.TestCase):
             path.unlink(missing_ok=True)
 
     def test_semantic_revision_or_hash_drift_fails(self):
-        path = self.write_state({
-            "model_challenge_status": "passed",
-            "human_model_approval_status": "approved",
-            "semantic_revision": 4,
-            "approved_semantic_revision": 3,
-            "semantic_hash": "b" * 64,
-            "approved_semantic_hash": self.hash_value,
-        })
+        spec = self.current_structured_model()
+        spec.update(semantic_revision=4, semantic_identity_hash="b" * 64)
+        path = self.write_state(spec)
         try:
             errors = self.validator.validate_state(path, ["Q1"])
             self.assertTrue(any("approved_semantic_revision" in item for item in errors))
-            self.assertTrue(any("approved_semantic_hash" in item for item in errors))
+            self.assertTrue(any("approved_semantic_identity_hash" in item for item in errors))
         finally:
             path.unlink(missing_ok=True)
 
@@ -296,6 +286,7 @@ class ModelApprovalSemanticInvalidationTests(unittest.TestCase):
             (root / "state").mkdir()
             state_path = root / "state" / "project_state.yaml"
             state = {
+                "project": {"evidence_format": "2.0.0"},
                 "semantic_governance_version": "1.0.0",
                 "subproblems": {
                     "Q1": {
@@ -311,7 +302,6 @@ class ModelApprovalSemanticInvalidationTests(unittest.TestCase):
                         "approved_semantic_revision": 1,
                         "result_quality_status": "passed",
                         "result_analysis_status": "passed",
-                        "validation_status": "passed",
                         "result_summary_status": "current",
                         "depends_on": [],
                         "artifacts_stale": False,
@@ -360,11 +350,10 @@ class ModelApprovalSemanticInvalidationTests(unittest.TestCase):
             self.assertIn("primary_code", q1["stale_layers"])
             self.assertTrue(q1["artifacts_stale"])
 
-    def test_old_project_without_approval_fields_is_not_backfilled(self):
+    def test_current_entry_without_approval_fields_is_not_backfilled(self):
         entry = {
             "result_quality_status": "passed",
             "result_analysis_status": "passed",
-            "validation_status": "passed",
             "result_summary_status": "current",
         }
         self.semantic._mark_stale(entry)

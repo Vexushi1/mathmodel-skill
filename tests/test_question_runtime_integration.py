@@ -59,6 +59,7 @@ def build_three_question_project(root: Path) -> tuple[Path, Path]:
         sections.append(section)
 
     state["project"] = {
+        "evidence_format": "2.0.0",
         "competition": "CUMCM",
         "problem": "A",
         "current_phase": "solve_validate",
@@ -121,7 +122,6 @@ def add_unfinished_questions_to_sync_project(root: Path) -> None:
             primary_execution_status="awaiting_user_execution",
             result_quality_status="pending",
             result_analysis_status="pending",
-            validation_status="pending",
             result_summary_status="pending",
             result_summary_anchor="",
             artifact_hashes={},
@@ -266,7 +266,6 @@ class QuestionRuntimeCharacterizationTests(unittest.TestCase):
                 "analysis_execution_status": "accepted",
                 "result_quality_status": "passed",
                 "result_analysis_status": "passed",
-                "validation_status": "passed",
                 "result_summary_status": "current",
                 "artifacts_stale": False,
                 "stale_layers": [],

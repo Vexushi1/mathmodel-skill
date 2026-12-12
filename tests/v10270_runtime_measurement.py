@@ -186,12 +186,14 @@ def differences(a: Any, b: Any, prefix: str = "", *, strict: bool = False) -> li
 def compare_current(before, after, reference_root, source_root):
     """Compare live behavior at two measured endpoints without consulting migration history."""
     from g1a_current_behavior import (
-        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, state_schema_equivalent,
+        GROUPS, REFERENCE, STATE_SCHEMA, VerifiedCheckout, current_case, current_figure_terminal_outputs,
+        current_stage_output_identity,
+        planner_authority_paths, state_schema_equivalent, yaml_identity,
     )
 
     from shared_template_expectations import (
-        FIGURE, MATLAB_README, PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft,
-        figure_expected, matlab_plot_expected, preprocessing_figure_expected,
+        FIGURE, PROTOCOL, WORD_REVIEW_LOAD, expected_cumcm_draft,
+        figure_expected, remap_figure_rows,
         word_review_expected, word_review_protocol_expected,
     )
 
@@ -213,11 +215,19 @@ def compare_current(before, after, reference_root, source_root):
     reference_schema = reference.source(STATE_SCHEMA)
     current_schema = candidate.source(STATE_SCHEMA)
     schema_changed = not state_schema_equivalent(reference_schema, current_schema)
+    # Pin the full current State schema, including typed dependencies and current SIB fields.
+    approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
+        "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
+        "76c3c24da84699db40dac4614bd542d1c7641b28a3d50c2f352b73a7183c8f00",  # D2 State 9.0.0
+    )
     results = []
     coverage_cache = {}
     for old, new in zip(before["cases"], after["cases"]):
         left, old_paths = current_case(old, reference, coverage_cache)
         right, new_paths = current_case(new, candidate, coverage_cache)
+        if "terminal_outputs" in left:
+            left["terminal_outputs"] = current_figure_terminal_outputs(left["terminal_outputs"])
+        old_paths = planner_authority_paths(old_paths, new_paths, reference, candidate)
         if new["id"] in {"two_carrier_legacy_protected", "natural_language_two_actions_probe"}:
             left["paper_template"] = expected_cumcm_draft(candidate)
         if "paper_template" in new:
@@ -230,44 +240,29 @@ def compare_current(before, after, reference_root, source_root):
                         conditional=word_review_expected(reference, candidate))
             for projected, observed in zip(right["conditional"], new["behavior"]["conditional"]):
                 projected["ranges"] = observed["ranges"]
-        handled = set()
-        if new["id"] in {"pure_python_figures", "explicit_figure_scope"}:
-            updates = [("read_now", figure_expected(reference, candidate, "figure_design")),
-                       ("conditional", preprocessing_figure_expected(reference, candidate))]
-            for group, expected in updates:
-                positions = [i for i, row in enumerate(left[group])
-                             if row["path"] == FIGURE and row["when"] == expected["when"]]
-                if len(positions) != 1:
-                    raise ValueError("Figure reading source is missing or duplicated")
-                index = positions[0]
-                left[group][index] = expected
-                if index < len(right[group]):
-                    right[group][index]["ranges"] = new["behavior"][group][index]["ranges"]
-                handled.add((group, index))
-            positions = [i for i, row in enumerate(left["conditional"]) if row["path"] == MATLAB_README]
-            if positions and positions != [len(left["conditional"]) - 1]:
-                raise ValueError("MATLAB API condition is duplicated or reordered")
-            expected = matlab_plot_expected(reference, candidate)
-            if positions:
-                left["conditional"][-1] = expected
-            else:
-                left["conditional"].append(expected)
-            index = len(left["conditional"]) - 1
-            if index < len(right["conditional"]):
-                right["conditional"][index]["ranges"] = new["behavior"]["conditional"][index]["ranges"]
-            handled.add(("conditional", index))
-        # For identical blobs the observed physical ranges must remain exactly equal.
-        # Changed blobs retain independently checked physical evidence in both captures.
+        figure_design = new["id"] in {"pure_python_figures", "explicit_figure_scope"}
         for group in GROUPS:
             if word_review and group == "conditional":
-                continue  # The expected source content was checked in its own checkout above.
+                continue
+            handled = set()
+            if figure_design:
+                handled = remap_figure_rows(
+                    reference, candidate, "figure_design", group, left[group], right[group],
+                    old["behavior"][group], new["behavior"][group],
+                )
+            old_rows = old["behavior"][group]
+            old_indices = {(row["path"], row["when"], json.dumps(row["selectors"], sort_keys=True)): index
+                           for index, row in enumerate(old_rows)}
             for i, (a, b) in enumerate(zip(left[group], right[group])):
-                if (group, i) in handled:
-                    continue  # New rows have no reference SHA at this position.
-                if a["path"] != b["path"]:
+                if i in handled or a["path"] != b["path"]:
                     continue
+                if (a["path"] == "core/output_contract.yaml"
+                        and a["selectors"] == {"yaml_paths": ["per_question"]}):
+                    source_index = old_indices.get((a["path"], a["when"], json.dumps(a["selectors"], sort_keys=True)))
+                    if source_index is not None:
+                        a["ranges"] = current_stage_output_identity(old_rows[source_index], reference.source(a["path"]))
+                        continue
                 if word_review and group == "read_now" and a["path"] == PROTOCOL:
-                    # The complete review selection also applies to router-only changes.
                     left[group][i] = word_review_protocol_expected(reference, candidate)
                     b["ranges"] = new["behavior"][group][i]["ranges"]
                     continue
@@ -275,10 +270,11 @@ def compare_current(before, after, reference_root, source_root):
                     left[group][i] = figure_expected(reference, candidate, "review")
                     b["ranges"] = new["behavior"][group][i]["ranges"]
                     continue
-                old_sha = old["read_source_sha256"][group][i]
-                new_sha = new["read_source_sha256"][group][i]
-                if old_sha == new_sha:
-                    a["ranges"] = old["behavior"][group][i]["ranges"]
+                # Explicit chart selections can move an unrelated resource down the list.
+                # Compare physical ranges at that resource's original position in the pin.
+                old_index = old_indices.get((a["path"], a["when"], json.dumps(a["selectors"], sort_keys=True))) if figure_design else i
+                if old_index is not None and old["read_source_sha256"][group][old_index] == new["read_source_sha256"][group][i]:
+                    a["ranges"] = old_rows[old_index]["ranges"]
                     b["ranges"] = new["behavior"][group][i]["ranges"]
         deltas = differences(left, right, strict=True)
         deltas.extend(differences(old_paths, new_paths, "authority_paths"))
@@ -287,13 +283,15 @@ def compare_current(before, after, reference_root, source_root):
             "source_identity_before": old["source_identity"],
             "source_identity_after": new["source_identity"],
         })
-    failures = sum(len(row["behavior_deltas"]) for row in results) + int(schema_changed)
+    failures = sum(len(row["behavior_deltas"]) for row in results) + int(schema_changed and not approved_schema_change)
     return {
         "schema_version": SCHEMA, "method": "current_behavior_against_pinned_reference",
         "status": "blocked" if failures else "pass", "unapproved_delta_count": failures,
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
-        "state_schema_semantics_changed": schema_changed, "cases": results,
+        "state_schema_semantics_changed": schema_changed,
+        "approved_state_schema_change": "9.0.0 current input receipts, typed dependencies, SIB approval and current-only paper/artifact fields" if approved_schema_change else None,
+        "cases": results,
     }
 
 
@@ -468,6 +466,40 @@ def _consume_c2(fixture_module, names):
     return rows, setup_seconds, consumption_seconds
 
 
+def _endpoint_state_base(base, schema):
+    """Project only frozen pending defaults removed by this endpoint's schema."""
+    value = deepcopy(base)
+    project = schema["properties"]["project"]
+    if "evidence_format" in project["required"]:
+        if project["properties"]["evidence_format"] != {"const": "2.0.0"}:
+            raise ValueError("Unexpected current project format")
+        value["project"]["evidence_format"] = "2.0.0"
+    if schema.get("version") == "9.0.0":
+        framework_schema = schema["properties"]["paper_framework"]
+        question_schema = schema["properties"]["subproblems"]["additionalProperties"]
+        retired = {"proposition_budget_status": "within_default_budget", "proposition_budget_reason": ""}
+        if (framework_schema.get("additionalProperties") is not False
+                or set(retired) & framework_schema["properties"].keys()
+                or question_schema.get("additionalProperties") is not False
+                or "validation_status" in question_schema["properties"]):
+            raise ValueError("current State schema does not retire the registered pending fields")
+        framework = value["paper_framework"]
+        if set(retired) & framework.keys():
+            expected = {**retired, "proposition_default_budget": 4, "proposition_count": 0,
+                        "proposition_status": "not_assessed", "propositions": []}
+            if any(key not in framework or framework[key] != item for key, item in expected.items()):
+                raise ValueError("frozen proposition defaults differ from the registered empty budget")
+            for key in retired:
+                del framework[key]
+        for question in value["subproblems"].values():
+            if "validation_status" in question:
+                if any(question.get(key) != "pending" for key in
+                       ("validation_status", "result_quality_status", "result_analysis_status")):
+                    raise ValueError("frozen question validation is not an unqualified pending default")
+                del question["validation_status"]
+    return value
+
+
 def _state_consumer_worker(root):
     """Run only in the isolated subprocess, importing this endpoint's consumers."""
     from decimal import Decimal
@@ -496,22 +528,27 @@ def _state_consumer_worker(root):
     validators = {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
                   for name in ("claim_derivation", "claim_evidence")}
     full = Draft202012Validator(schema)
+    endpoint_base = _endpoint_state_base(payload["state_base"], schema)
 
     def state(record):
-        value = deepcopy(payload["state_base"])
+        value = deepcopy(endpoint_base)
         value["paper_framework"]["claim_evidence"] = record
         return value
 
     started = perf_counter()
     Draft202012Validator.check_schema(schema)
-    base_valid = full.is_valid(payload["state_base"])
+    base_valid = full.is_valid(endpoint_base)
     shapes = []
     for case in payload["shapes"]:
         record = _consumer_record(template, case)
         value = state(record)
         before = digest(_json_bytes({"node": case["node"], "state": value}))
+        business_state = deepcopy(payload["state_base"])
+        business_state["paper_framework"]["claim_evidence"] = record
         shapes.append({"id": case["id"], "local_valid": validators["claim_derivation"].is_valid(case["node"]),
-                       "state_valid": full.is_valid(value), "input_sha256": before,
+                       "state_valid": full.is_valid(value),
+                       "input_sha256": digest(_json_bytes({"node": case["node"], "state": business_state})),
+                       "endpoint_state_sha256": digest(_json_bytes(value)),
                        "input_unchanged": before == digest(_json_bytes({"node": case["node"], "state": value}))})
     timings["schema_validation_seconds"] = perf_counter() - started
     timings.update(b1_validation_seconds=0.0, b1_evaluation_seconds=0.0)
@@ -559,6 +596,7 @@ def _state_consumer_worker(root):
         "schema_bytes": len(schema_raw), "input_sha256": digest(raw_input),
         "input_after_sha256": digest(_json_bytes(payload)), "modules": modules,
         "base_state_valid": base_valid, "base_state_sha256": digest(_json_bytes(payload["state_base"])),
+        "endpoint_state_base_sha256": digest(_json_bytes(endpoint_base)),
         "fixture_record_sha256": digest(_json_bytes(template)),
         "shapes": shapes, "b1": b1, "c2": c2_rows, "timings": timings,
     }
@@ -608,6 +646,9 @@ def _check_c2_sources(checkout, row):
     expected_fields = {"/review_receipt_policy", "/subproblems/Q1/semantic_revision",
                        "/subproblems/Q1/semantic_identity_hash"}
     for record in records:
+        criteria = yaml.safe_load(checkout.source("core/model_approval_contract.yaml"))["version"]
+        _require(record["criteria_version"] == criteria,
+                 "C2 receipt criteria version differs from its Git authority")
         _require(record["gate"] == "model_challenge" and
                  record["scope"] == {"questions": ["Q1"], "object_ids": ["Q1:model"]},
                  "C2 receipt input scope differs")
@@ -654,6 +695,9 @@ def _check_state_consumers(checkout, payload, raw_input, report):
     _require(report["base_state_valid"] is True and
              report["base_state_sha256"] == digest(_json_bytes(payload["state_base"])),
              "shared State base is invalid or differs")
+    _require(report["endpoint_state_base_sha256"] == digest(_json_bytes(
+        _endpoint_state_base(payload["state_base"], yaml.safe_load(schema)))),
+        "endpoint project format differs")
     modules = report["modules"]
     required = {"tests.test_claim_graph": "tests/test_claim_graph.py",
                 "tests.claim_fixture": "tests/claim_fixture.py", "claim_evidence": "scripts/claim_evidence.py",
@@ -732,7 +776,9 @@ def _check_state_consumers(checkout, payload, raw_input, report):
         _check_c2_sources(checkout, row)
     _require(all(type(value) in (int, float) and 0 <= value < float("inf")
                  for value in report["timings"].values()), "invalid consumer timing")
-    return {**{key: report[key] for key in ("base_state_valid", "base_state_sha256", "fixture_record_sha256", "shapes", "b1")},
+    return {**{key: report[key] for key in ("base_state_valid", "base_state_sha256", "fixture_record_sha256", "b1")},
+            "shapes": [{key: value for key, value in row.items() if key != "endpoint_state_sha256"}
+                       for row in report["shapes"]],
             "c2": [{key: value for key, value in row["report"].items()
                     if key not in {"observed_sources", "selected_snapshots"}} for row in report["c2"]]}
 

@@ -13,17 +13,17 @@ CANONICAL_PATHS = (ENTRY, CONTENT, FINAL)
 # Independent expectations: each business section has one current owner.
 # Runtime dispatch remains in core/module_manifest.yaml.
 SECTION_SOURCES = (
-    ("## 一、评审分级", ENTRY),
-    ("## 二、题意、框架与局部 stale 审查", CONTENT),
-    ("## 三、公式、模型角色、算法、命题与数值证据审查", CONTENT),
-    ("## 四、Terminology、Numeric Style 与 Claim Strength 审查", CONTENT),
-    ("## 五、Title Claim、正文结构与 Paragraph Necessity", CONTENT),
-    ("## 六、深化分析、图表与结果证据审查", CONTENT),
-    ("## 七、Citation Evidence 与参考文献审查", CONTENT),
-    ("## 八、编译、复现与提交包", FINAL),
-    ("## 九、Final Submission Compliance & Evidence Sweep", FINAL),
-    ("## 十、返修优先级", ENTRY),
-    ("## 十一、Blocking 条件", ENTRY),
+    ("## 判断问题轻重", ENTRY),
+    ("## 对照原题和本问证据", CONTENT),
+    ("## 复核建模推导与算法", CONTENT),
+    ("## 核对章节与行文", CONTENT),
+    ("## 核对术语与精度并判断结论强度", CONTENT),
+    ("## 核对图表和真实结果", CONTENT),
+    ("## 核对引用", CONTENT),
+    ("## 核对本次成品", FINAL),
+    ("## 记录覆盖与交付结论", FINAL),
+    ("## 安排返修", ENTRY),
+    ("## 判断能否交付", ENTRY),
 )
 
 

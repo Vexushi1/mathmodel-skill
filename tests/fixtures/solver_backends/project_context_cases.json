@@ -1,0 +1,487 @@
+[
+  {
+    "name": "plain",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "quoted_crlf_bom",
+    "allowed": true,
+    "state_text": "﻿# current\r\nproject:\r\n  evidence_format: \"2.0.0\" # current marker\r\n  title: \"A: B\"\r\nsubproblems: {}\r\n"
+  },
+  {
+    "name": "ordinary_values",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: '2.0.0'\n  title: 'training set'\n  notes: >-\n    project:\n      evidence_format: 1.0.0\nsubproblems:\n  Q1:\n    capabilities: {}\n    empty: []\n    title: 'ordinary\n      multiline text'\n"
+  },
+  {
+    "name": "flow_value",
+    "allowed": true,
+    "state_text": "notes: [\n  \"project:\",\n  \"  evidence_format: 1.0.0\"\n]\nproject:\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "missing_marker",
+    "allowed": false,
+    "state_text": "project:\n  title: current\n"
+  },
+  {
+    "name": "old_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 1.4.0\n"
+  },
+  {
+    "name": "unknown_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 9.0.0\n"
+  },
+  {
+    "name": "duplicate_project",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nproject:\n  title: duplicate\n"
+  },
+  {
+    "name": "quoted_project",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n'project':\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "duplicate_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "quoted_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  \"evidence_format\": 1.0.0\n"
+  },
+  {
+    "name": "flow_project",
+    "allowed": false,
+    "state_text": "project: {evidence_format: 2.0.0}\n"
+  },
+  {
+    "name": "flow_root",
+    "allowed": false,
+    "state_text": "{project: {evidence_format: 2.0.0}}\n"
+  },
+  {
+    "name": "alias_project",
+    "allowed": false,
+    "state_text": "template: &current\n  evidence_format: 2.0.0\nproject: *current\n"
+  },
+  {
+    "name": "merged_project",
+    "allowed": false,
+    "state_text": "project:\n  <<: *old\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "tag_marker",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: !!str 2.0.0\n"
+  },
+  {
+    "name": "multiple_documents",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n---\nproject:\n  evidence_format: 1.0.0\n"
+  },
+  {
+    "name": "nested_marker",
+    "allowed": false,
+    "state_text": "project:\n  metadata:\n    evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "block_fake_marker",
+    "allowed": false,
+    "state_text": "notes: |\n  project:\n    evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "quoted_fake_marker",
+    "allowed": false,
+    "state_text": "notes: \"\nproject:\n  evidence_format: 2.0.0\n\"\n"
+  },
+  {
+    "name": "flow_fake_marker",
+    "allowed": false,
+    "state_text": "notes: [\nproject:\n  evidence_format: 2.0.0\n]\n"
+  },
+  {
+    "name": "mixed_indent",
+    "allowed": false,
+    "state_text": "project:\n    evidence_format: 1.0.0\n  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "unclosed_value",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nnotes: \"unclosed\n"
+  },
+  {
+    "name": "bare_cr",
+    "allowed": false,
+    "state_text": "project:\r  evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "tab_indent",
+    "allowed": false,
+    "state_text": "project:\n\tevidence_format: 2.0.0\n"
+  },
+  {
+    "name": "indentless_lists",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  objectives:\n  - explanation\n  - optimization\nrisks:\n- known risk\n"
+  },
+  {
+    "name": "project_as_sequence",
+    "allowed": false,
+    "state_text": "project:\n- evidence_format: 2.0.0\n"
+  },
+  {
+    "name": "marker_as_sequence",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format:\n  - 2.0.0\n"
+  },
+  {
+    "name": "unattached_project_sequence",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  - unbound\n"
+  },
+  {
+    "name": "current_flow_continuation",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {\n  Q1: {classification: {objective: explanation, structures: [],}, capabilities: {}, depends_on: []},\n  Q2: {depends_on: [{question: Q1, kind: data, note: '沿用数据, 保留原模型: a*x=b'},]},\n}\n"
+  },
+  {
+    "name": "current_quoted_keys",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems:\n  \"Q1\":\n    'classification': {\"objective\": explanation, 'structures': []}\n    \"artifact_hashes\": {}\n    'validated_artifact_hashes': null\n    \"stale_layers\": null\n    'depends_on': []\n"
+  },
+  {
+    "name": "typed_indentless_block_note",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems:\n  Q1:\n    depends_on:\n    - note: |\n        model_hash: only a description\n        depends_on: [not a question edge]\n      question: Q2\n      kind: data\n  Q2:\n    depends_on: [{question: Q1, kind: model, note: ''}]\n"
+  },
+  {
+    "name": "current_quoted_continuation",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems:\n  Q1:\n    depends_on: [{question: Q2, kind: parameter,\n      note: \"This isn't a new\n        mathematical model\"}]\n"
+  },
+  {
+    "name": "current_unselected_mechanism",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nmetadata: &description\n  model_hash: text only\n  classification: {capabilities: old text only}\nnotes: *description\nsubproblems:\n  Q1: {capabilities: {}, artifact_hashes: {figure_bundle: null}, stale_layers: []}\npaper_framework:\n  version: v0.8-project-memory\n  paper_fragments:\n  - id: paper.result.q1\n    depends_on: ['claim:answer', Q1.model]\n"
+  },
+  {
+    "name": "current_python_plot_selection",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting: {backend: python, selection_reason: '全题数值图'}\nsubproblems: {Q1: {plot_script: 问题一求解/q1_plot.py, artifact_hashes: {plot_script: null}}}\n"
+  },
+  {
+    "name": "current_matlab_block_reason",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting:\n  backend: matlab\n  selection_reason: |\n    使用当前 MATLAB 绘图源。\nsubproblems:\n  Q1: {matlab_script: 问题一求解/q1_plot.m, validated_artifact_hashes: {matlab_script: null}}\n"
+  },
+  {
+    "name": "current_artifact_paths_and_raw_old_name",
+    "allowed": true,
+    "state_text": "project:\n  evidence_format: 2.0.0\ndata: {sources: [{path: 结果数据表/问题一/问题一求解结果.xlsx, role: raw}]}\nsubproblems:\n  Q1: {code: 问题一求解/问题一求解.py, result_analysis_workbook: 问题一求解/问题一结果深化分析.xlsx}\n"
+  },
+  {
+    "name": "retired_question_problem_types",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {problem_types: null}}\n"
+  },
+  {
+    "name": "retired_question_model_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {model_hash: null}}\n"
+  },
+  {
+    "name": "retired_question_validated_model_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validated_model_hash: null}}\n"
+  },
+  {
+    "name": "retired_question_semantic_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {semantic_hash: null}}\n"
+  },
+  {
+    "name": "retired_question_validated_semantic_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validated_semantic_hash: null}}\n"
+  },
+  {
+    "name": "retired_question_approved_semantic_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {approved_semantic_hash: null}}\n"
+  },
+  {
+    "name": "retired_question_validation_status",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validation_status: null}}\n"
+  },
+  {
+    "name": "retired_question_robustness_workbook",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {robustness_workbook: null}}\n"
+  },
+  {
+    "name": "retired_project_problem_types",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  problem_types: []\n"
+  },
+  {
+    "name": "retired_classification_capabilities",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems:\n  Q1:\n    classification:\n      \"capabilities\": null\n"
+  },
+  {
+    "name": "retired_classification_legacy_task_packs",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems:\n  Q1:\n    classification:\n      \"legacy_task_packs\": null\n"
+  },
+  {
+    "name": "retired_framework_proposition_limit",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {proposition_limit: null}\n"
+  },
+  {
+    "name": "retired_framework_proposition_budget_status",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {proposition_budget_status: null}\n"
+  },
+  {
+    "name": "retired_framework_proposition_budget_reason",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {proposition_budget_reason: null}\n"
+  },
+  {
+    "name": "retired_artifact_hashes_model",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {artifact_hashes: {model: null}}}\n"
+  },
+  {
+    "name": "retired_artifact_hashes_robustness_workbook",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {artifact_hashes: {robustness_workbook: null}}}\n"
+  },
+  {
+    "name": "retired_validated_artifact_hashes_model",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validated_artifact_hashes: {model: null}}}\n"
+  },
+  {
+    "name": "retired_validated_artifact_hashes_robustness_workbook",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validated_artifact_hashes: {robustness_workbook: null}}}\n"
+  },
+  {
+    "name": "retired_stale_model",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {stale_layers: [model]}}\n"
+  },
+  {
+    "name": "retired_stale_robustness_workbook",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {stale_layers: [robustness_workbook]}}\n"
+  },
+  {
+    "name": "retired_escaped_key",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {\"model\\u005fhash\": null}}\n"
+  },
+  {
+    "name": "old_framework_version",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {version: v0.7}\n"
+  },
+  {
+    "name": "null_framework_version",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {version: null}\n"
+  },
+  {
+    "name": "dependency_untyped",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [Q2]}}\n"
+  },
+  {
+    "name": "dependency_null",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: null}}\n"
+  },
+  {
+    "name": "dependency_missing_kind",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2}]}}\n"
+  },
+  {
+    "name": "dependency_unknown_kind",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2, kind: unknown}]}}\n"
+  },
+  {
+    "name": "dependency_null_note",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2, kind: result, note: null}]}}\n"
+  },
+  {
+    "name": "dependency_unknown_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2, kind: model, extra: true}]}}\n"
+  },
+  {
+    "name": "dependency_bad_question",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q02, kind: data}]}}\n"
+  },
+  {
+    "name": "unrelated_bad_dependency",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {}, Q2: {depends_on: [Q1]}}\n"
+  },
+  {
+    "name": "null_plotting",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting: null\n"
+  },
+  {
+    "name": "unselected_matlab_source",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {matlab_script: 问题一求解/q1_plot.m}}\n"
+  },
+  {
+    "name": "unselected_python_source",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {plot_script: 问题一求解/q1_plot.py}}\n"
+  },
+  {
+    "name": "unselected_matlab_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {validated_artifact_hashes: {matlab_script: null}}}\n"
+  },
+  {
+    "name": "selected_python_stale_matlab_hash",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting: {backend: python, selection_reason: current}\nsubproblems: {Q1: {artifact_hashes: {matlab_script: null}}}\n"
+  },
+  {
+    "name": "selected_matlab_python_source",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting: {backend: matlab, selection_reason: current}\nsubproblems: {Q1: {plot_script: 问题一求解/q1_plot.py}}\n"
+  },
+  {
+    "name": "duplicate_root_subproblems",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {model_hash: null}}\nsubproblems: {}\n"
+  },
+  {
+    "name": "duplicate_project_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n  title: one\n  title: two\n"
+  },
+  {
+    "name": "duplicate_question",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {semantic_hash: null}, Q1: {}}\n"
+  },
+  {
+    "name": "duplicate_question_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {capabilities: []}, classification: {}}}\n"
+  },
+  {
+    "name": "duplicate_classification_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {objective: explanation, \"objective\": optimization}}}\n"
+  },
+  {
+    "name": "duplicate_hash_key",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {artifact_hashes: {primary_code: null, \"primary_code\": null}}}\n"
+  },
+  {
+    "name": "duplicate_framework_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\npaper_framework: {version: v0.7, version: v0.8-project-memory}\n"
+  },
+  {
+    "name": "duplicate_plotting_field",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nplotting: {backend: matlab, backend: python, selection_reason: current}\n"
+  },
+  {
+    "name": "duplicate_dependency_kind",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2, kind: unknown, kind: data}]}}\n"
+  },
+  {
+    "name": "related_alias",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nmetadata: &entry {classification: {objective: explanation}}\nsubproblems: {Q1: *entry}\n"
+  },
+  {
+    "name": "related_anchor",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: &questions {Q1: {}}\n"
+  },
+  {
+    "name": "related_tag",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: !!map {Q1: {}}\n"
+  },
+  {
+    "name": "related_merge",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {<<: {}, objective: explanation}}}\n"
+  },
+  {
+    "name": "related_complex_key",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {? [objective]: explanation}}}\n"
+  },
+  {
+    "name": "nonstring_mapping_key",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {classification: {true: explanation}}}\n"
+  },
+  {
+    "name": "retired_output_directory",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {solution_workbook: './结果数据表/问题一/问题一求解结果.xlsx'}}\n"
+  },
+  {
+    "name": "retired_output_root_entry",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {code: './问题一求解.py'}}\n"
+  },
+  {
+    "name": "retired_analysis_output_name",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {result_analysis_workbook: '问题一求解\\问题一敏感性与鲁棒性结果.xlsx'}}\n"
+  },
+  {
+    "name": "dependency_flow_without_separator",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question:Q2, kind:data}]}}\n"
+  },
+  {
+    "name": "dependency_timestamp_note",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [{question: Q2, kind: data, note: 2026-12-10}]}}\n"
+  },
+  {
+    "name": "empty_flow_mapping",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {,}\n"
+  },
+  {
+    "name": "empty_flow_dependency_list",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\nsubproblems: {Q1: {depends_on: [, ]}}\n"
+  },
+  {
+    "name": "marker_plain_continuation",
+    "allowed": false,
+    "state_text": "project:\n  evidence_format: 2.0.0\n    extra marker text\n"
+  }
+]

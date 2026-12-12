@@ -2,11 +2,8 @@
 % 仅 preprocessing_decision=project_level 时实例化并放入“数据预处理/”。
 % 只读取“数据预处理结果.xlsx”中 Python 已输出的处理前/后与验证底层数据。
 % 禁止在 MATLAB 中重新清洗、插值、滤波、重采样、训练填补模型或重新选择参数。
-% 先执行 modules/04_figure_evidence.md 的 Scientific Figure Synthesis Gate 与 Basic-form Challenge；清楚的前后折线或点图可直接承担核心证据。
-% Composite Encoding 仅在真实互补信息和可读性增益同时存在时使用；没有实际区间就不画带，不因额外维度存在而强制组合。
-% 选定视觉结构后进入对应 Scientific Rendering Profile，再通过 Figure Layout Gate 与 Figure Enhancement Gate。
-% 视觉结构确定后再进入 Publication Rendering Grammar：palette profile / open-axis / adaptive canvas / legend strategy；样式不得改变预处理证据语义。
-% Enhancement 的实现模式参考 templates/figure/figure_enhancement_patterns.md。
+% 按 modules/04_figure_evidence.md 核对预处理前后要比较的量、实际配对键和误差来源。
+% 选图与版式见 templates/figure/chart_selection.md，只有关键关系仍看不清时才取 templates/figure/figure_enhancement_patterns.md 对应段。
 % 正式论文图不设置整体 title/sgtitle；正式图题由 LaTeX/DOCX caption 承担，多面板按需只保留 a/b/c/d 等 panel label。
 
 clearvars;

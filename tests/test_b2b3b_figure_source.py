@@ -31,6 +31,7 @@ class FigureSourceTests(unittest.TestCase):
 
     def setUp(self):
         figure_fixture.B2b3FigureAuditTests.setUp(self)
+        self.state['plotting'] = {'backend': 'matlab', 'selection_reason': 'Synthetic Figure source audit'}
         entry = self.state['subproblems']['Q1']
         workbook = entry['solution_workbook']
         script_relative = '问题一求解/q1_plot.m'
@@ -47,8 +48,8 @@ class FigureSourceTests(unittest.TestCase):
         entry['validated_artifact_hashes']['figure_bundle'] = bundle
         entry['artifacts_stale'] = False
         entry['stale_layers'] = []
-        self.registry_row = self.registry_row.replace('问题1求解/问题1求解结果.xlsx', workbook)
-        self.registry_row = self.registry_row.replace('问题1求解/q1_plot.m', script_relative)
+        self.assertIn(workbook, self.registry_row)
+        self.assertIn(script_relative, self.registry_row)
         self.binding = self.state['paper_framework']['claim_consumption_policy']['figure_bindings'][0]
         self.binding['source_bindings'] = [
             {'source_id': 'answer', 'sheet': '核心指标', 'required_headers': ['数值']}]

@@ -404,14 +404,15 @@ class CaseMemoryTests(unittest.TestCase):
     def test_unknown_schema_fields_and_authority_identifiers_are_rejected(self) -> None:
         path = self.root / "schema.yaml"
         original = yaml.safe_load(path.read_text(encoding="utf-8"))
-        changes = {
-            "unexpected_schema_field": "unsupported",
-            "$id": "https://example.invalid/other-authority.yaml",
-            "$schema": "https://json-schema.org/draft/2019-09/schema",
-            "introduced_in_skill_version": "999.0.0",
-        }
-        for field, value in changes.items():
-            with self.subTest(field=field):
+        changes = (
+            ("unexpected_schema_field", "unsupported"),
+            ("$id", "https://example.invalid/other-authority.yaml"),
+            ("$schema", "https://json-schema.org/draft/2019-09/schema"),
+            ("introduced_in_skill_version", "10.16.0"),
+            ("introduced_in_skill_version", "999.0.0"),
+        )
+        for field, value in changes:
+            with self.subTest(field=field, value=value):
                 schema = deepcopy(original)
                 schema[field] = value
                 path.write_text(yaml.safe_dump(schema, sort_keys=False), encoding="utf-8")

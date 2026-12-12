@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from tests.current_paper_fixture import attest_current_paper
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
@@ -32,13 +34,13 @@ def load_module(name: str, path: Path):
 class TestV790RuntimeClosure(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.resolver = load_module("resolver_v790_runtime", SCRIPTS / "resolve_workflow.py")
+        cls.resolver = load_module("resolver_v790_runtime", SCRIPTS / "workflow_plan.py")
         cls.audit = load_module("audit_v790_runtime", SCRIPTS / "audit_latex_project.py")
         cls.delivery = load_module("latex_delivery_v790", SCRIPTS / "latex_delivery.py")
         cls.sync = load_module("sync_v790_runtime", SCRIPTS / "sync_project.py")
 
     def test_full_workflow_loads_downstream_artifact_packs_and_final_package(self):
-        plan = self.resolver.resolve_workflow(
+        plan = self.resolver.build_plan(
             "full_workflow",
             objective="optimization",
             competition="CUMCM",
@@ -74,9 +76,13 @@ class TestV790RuntimeClosure(unittest.TestCase):
 
     def test_public_latex_audit_entrypoint_is_project_wrapper(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(output["writing_policy"]["latex_audit_entrypoint"], "scripts/audit_latex_project.py")
+        script = output["writing_policy"]["latex_audit_entrypoint"]
+        self.assertEqual(script, "scripts/audit_latex_project.py")
+        self.assertIn("core/bootstrap.yaml", (ROOT / "SKILL.md").read_text(encoding="utf-8"))
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_bytes())
+        self.assertEqual(bootstrap["entrypoints"]["audit_latex_project"], "python " + script)
         for relative in (
-            "SKILL.md", "PROJECT_INSTRUCTIONS.md", "RUNTIME_ROUTER.md",
+            "PROJECT_INSTRUCTIONS.md", "RUNTIME_ROUTER.md",
             "modules/05_writing/latex.md", "modules/05_writing/ai_cleanup.md",
         ):
             text = (ROOT / relative).read_text(encoding="utf-8")
@@ -146,20 +152,8 @@ class TestV790RuntimeClosure(unittest.TestCase):
             main.write_text(r"\documentclass{article}\begin{document}\input{sections/q1}\end{document}", encoding="utf-8")
             child.write_text("v1", encoding="utf-8")
             pdf.write_bytes(b"pdf-v1")
-            framework.write_text("framework", encoding="utf-8")
             (final / "main.log").write_text("This is XeTeX\n", encoding="utf-8")
-            source_hash = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit_report = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": source_hash,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit_report, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             cumcm_profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.

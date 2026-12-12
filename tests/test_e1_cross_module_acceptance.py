@@ -49,27 +49,20 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
             code, config = original(root, backend, stage, state)
             helper = code.parent / "e1_helper.py"
             helper.write_text("def checked_solution(value):\n    return value\n", encoding="utf-8")
-            old_config = repr(config)
-            config["code_dependencies"] = [{
+            config["code_dependencies"].append({
                 "path": helper.relative_to(root).as_posix(), "sha256": digest(helper),
-            }]
+            })
+            from tests.current_receipt_fixture import replace_config
             text = code.read_text(encoding="utf-8")
-            marker = "RUN_CONFIG = " + old_config
+            text = text.replace("from stage_run import StageRun",
+                                "from stage_run import StageRun\nfrom e1_helper import checked_solution", 1)
+            marker = "solution = rhs / coefficient" if stage == "primary" else "values = [number(rhs / a) for a in grid]"
+            replacement = ("solution = checked_solution(rhs / coefficient)" if stage == "primary"
+                           else "values = [checked_solution(number(rhs / a)) for a in grid]")
             if text.count(marker) != 1:
-                raise AssertionError("synthetic RUN_CONFIG marker is ambiguous")
-            text = text.replace(marker, "RUN_CONFIG = " + repr(config), 1)
-            old_bundle = 'digest(root, [code.relative_to(root).as_posix()])'
-            if text.count(old_bundle) != 1:
-                raise AssertionError("synthetic receipt bundle marker is ambiguous")
-            text = text.replace(old_bundle,
-                                'digest(root, [code.relative_to(root).as_posix(), '
-                                '*[row["path"] for row in config["code_dependencies"]]])', 1)
-            # The helper participates in the calculation and in both stage
-            # receipt bundles. A later helper change cannot reuse the seed.
-            text = text.replace("solution = b / a", "solution = checked_solution(b / a)", 1)
-            text = text.replace("import openpyxl\n",
-                                "import openpyxl\nfrom e1_helper import checked_solution\n", 1)
-            code.write_text(text, encoding="utf-8")
+                raise AssertionError("Current scalar computation marker is ambiguous")
+            text = text.replace(marker, replacement, 1)
+            code.write_text(replace_config(text, config), encoding="utf-8", newline="\n")
             return code, config
 
         with patch.object(claim_fixture.smoke, "instantiate_stage", side_effect=with_helper):
@@ -87,17 +80,10 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         framework = self.state["paper_framework"]
         framework["claim_consumption_policy"].update(
-            protocol_version="1.5.0", mode="enforce_selected_paper_claim_chain",
+            protocol_version="2.0.0",
             paper_source={"format": "latex", "entrypoint": "final_latex/main.tex"},
         )
-        # C2 paper consumption requires selected carrier 1.5. Reuse the
-        # existing complete Figure fixture instead of declaring an incomplete
-        # selected policy on a text-only fixture. Its image is an identity
-        # fixture; neither review below claims rendered or visual approval.
-        for binding in framework["claim_consumption_policy"]["figure_bindings"]:
-            binding["carrier_locator"] = {
-                "kind": "latex_label", "value": binding.pop("latex_label"),
-            }
+        framework["claim_consumption_policy"].pop("mode", None)
         main = self.root / "final_latex/main.tex"
         main.write_text(main.read_text(encoding="utf-8").replace(
             "\\begin{document}", "\\title{Synthetic scalar equation study}\n\\begin{document}", 1),
@@ -128,9 +114,7 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
                               "object_ids": objects, "roles": roles}],
         }
         contract = yaml.safe_load((ROOT / "core/review_receipt_contract.yaml").read_text(encoding="utf-8"))
-        authority_paths = set(contract["required_authority_paths"])
-        authority_paths.update(contract["gate_authorities"][gate]["required_paths"])
-        authority_paths.update(contract["gate_authorities"][gate]["latex_required_paths"])
+        authority_paths = set(review_receipts.authority_paths(contract, gate, "latex"))
         authority_paths.add("core/review_receipt_consumption_contract.yaml")
         authorities = [{"path": path, "sha256": digest(ROOT / path)}
                        for path in sorted(authority_paths)]
@@ -197,6 +181,24 @@ class CrossModuleAcceptanceTests(unittest.TestCase):
         self.assertEqual(c_report["status"], "passed", c_report)
         self.assertIn("accepted_solution_workbook",
                       runtime_assurance.hydrate_project_context(self.root)["verified_artifacts"])
+
+    def test_current_final_review_replays_paper_after_a_reviewer_misses_a_number(self):
+        policy = self.state["paper_framework"]["claim_consumption_policy"]
+        policy["protocol_version"] = "2.0.0"
+        policy.pop("mode", None)
+        self.save_projection()
+        self.install_bound_review_pair()
+        gate = review_consumption.evaluate_gate(self.root, "final_review_and_delivery")
+        self.assertEqual(gate["issues"], [])
+        with (self.root / "final_latex/main.tex").open("r+", encoding="utf-8") as source:
+            text = source.read().replace(r"\end{document}", r"Extra 17.\end{document}")
+            source.seek(0)
+            source.write(text)
+            source.truncate()
+        self.install_bound_review_pair()
+        gate = review_consumption.evaluate_gate(self.root, "final_review_and_delivery")
+        self.assertEqual(gate["status"], "failed")
+        self.assertTrue(any("numeric" in issue for issue in gate["issues"]), gate["issues"])
 
     def test_helper_drift_rejects_a_b_and_explicitly_bound_old_c_pass(self):
         entry = self.state["subproblems"]["Q1"]

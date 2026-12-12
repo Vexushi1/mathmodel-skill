@@ -47,9 +47,10 @@ class TestV780AlgorithmPresentation(unittest.TestCase):
 
     def test_router_uses_precise_paper_algorithm_triggers(self):
         route = self.router["routing"]["algorithm_presentation"]
+        keywords = route.get("infer_keywords", route.get("triggers", []))
         for token in ("算法流程", "伪代码", "论文算法", "算法步骤"):
-            self.assertIn(token, route["infer_keywords"])
-        self.assertNotIn("算法", route["infer_keywords"])
+            self.assertIn(token, keywords)
+        self.assertNotIn("算法", keywords)
         self.assertIn("packs/artifact/algorithm_flow.md", route["load"])
         self.assertIn("core/writing_reasoning_contract.yaml", route["load"])
         self.assertIn("modules/05_writing/latex.md", route["load"])
@@ -59,7 +60,7 @@ class TestV780AlgorithmPresentation(unittest.TestCase):
         self.assertIn("### Algorithm Trace", self.framework)
         self.assertIn("算法流程呈现：`not_needed / stepwise / pseudocode`", self.framework)
         self.assertIn("关联 Algorithm ID", self.framework)
-        self.assertIn("Formula / Proposition / Constraint 锚点", self.framework)
+        self.assertIn("| Formula/Proposition/Constraint 锚点 |", self.framework)
         semantic_categories = self.schema["$defs"]["semantic_change_category"]["enum"]
         self.assertIn("algorithm", semantic_categories)
         self.assertNotIn("algorithm_trace", self.schema["properties"]["paper_framework"]["properties"])
@@ -71,15 +72,15 @@ class TestV780AlgorithmPresentation(unittest.TestCase):
             self.assertIn("pseudocode", text)
             self.assertIn("Algorithm Trace", text)
             self.assertIn("packs/artifact/algorithm_flow.md", text)
-        self.assertIn("伪代码环境只呈现数学对象和控制逻辑", self.latex)
+        self.assertIn("依据已核对的 Algorithm Trace，排出真实数学操作及分支", self.latex)
 
     def test_pack_supports_both_requested_styles_without_raw_code(self):
-        self.assertIn("控制流伪代码版", self.pack)
-        self.assertIn("分阶段数学步骤版", self.pack)
-        self.assertIn("range(len(...))", self.pack)
-        self.assertIn("不把求解源码改写成缩进版论文", self.pack)
-        self.assertIn("公式回答“关系为何成立以及去哪里”", self.pack)
-        self.assertIn("算法 Trace 回答“这些关系以什么顺序、状态和判定被计算”", self.pack)
+        self.assertIn("循环、分支、状态更新、回退或停止判定决定结果", self.pack)
+        self.assertIn("每一步写明输入、数学操作和新对象", self.pack)
+        self.assertIn("文件路径、DataFrame 操作、日志、异常处理和完整代码留在工程或附录", self.pack)
+        self.assertIn("按真实实现排列判定、更新与返回", self.pack)
+        self.assertIn("公式给出数学关系", self.pack)
+        self.assertIn("Trace 记录各步如何用它更新状态、选择分支和交回结果", self.pack)
 
     def test_output_contract_exposes_single_authority_pointer(self):
         policy = self.output["writing_policy"]
@@ -97,13 +98,14 @@ class TestV780AlgorithmPresentation(unittest.TestCase):
 
     def test_upgrade_preserves_numerical_interfaces(self):
         self.assertEqual(
-            self.output["per_question"]["base_default_files"],
-            ["问题{中文序号}求解.py", "问题{中文序号}求解结果.xlsx", "q{阿拉伯序号}_plot.m"],
+            self.output["per_question"]["mandatory_workbooks"],
+            {"solution": "问题{中文序号}求解结果.xlsx"},
         )
         self.assertEqual(
-            self.output["per_question"]["analysis_required_additional_files"],
-            ["问题{中文序号}结果深化分析.py", "问题{中文序号}结果深化分析.xlsx"],
+            self.output["per_question"]["conditional_workbooks"]["result_analysis"],
+            {"path": "问题{中文序号}结果深化分析.xlsx", "when": "result_analysis_status == passed"},
         )
+        self.assertEqual(set(self.output["per_question"]["solver_scripts"]), {"python", "matlab"})
         self.assertEqual(self.output["semantic_governance"]["version"], "1.0.0")
         self.assertEqual(self.output["model_paper_framework"]["current_template_version"], "v0.8-project-memory")
 

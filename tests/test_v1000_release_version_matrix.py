@@ -17,22 +17,22 @@ def load(relative):
 class V1100ReleaseVersionMatrixTests(unittest.TestCase):
     def test_current_skill_carriers_and_single_backend_cli(self):
         bootstrap = load("core/bootstrap.yaml")
-        self.assertEqual(str(bootstrap["skill_version"]), "11.6.4")
+        self.assertEqual(str(bootstrap["skill_version"]), "12.0.0")
         plugin = load(".codex-plugin/plugin.json")
-        self.assertEqual(plugin["version"], "11.6.4")
+        self.assertEqual(plugin["version"], "12.0.0")
         self.assertIn("one project-wide Python/MATLAB numerical backend", plugin["description"])
-        self.assertEqual(bootstrap["startup_contract"]["activation"]["candidate_selector"], "v11_full_read")
+        self.assertEqual(bootstrap["startup_contract"]["events"]["new_contest"], "formal")
         instructions = (ROOT / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
-        self.assertIn("未指定时使用 v11.6.4", instructions)
-        self.assertIn("未指定时用 v11.6.4", instructions)
-        self.assertIn("v11_full_read", instructions)
+        self.assertIn("未选版本时用 v12.0.0", instructions)
+        self.assertIn("旧版本按其原启动合同工作", instructions)
+        self.assertIn(bootstrap["startup_contract"]["volume_index"], instructions)
         for relative in (
             "core/workflow_router.yaml", "core/module_manifest.yaml",
             "core/output_contract.yaml", "core/writing_runtime_contract.yaml",
             "config/prose_audit_patterns.yaml",
         ):
             with self.subTest(relative=relative):
-                self.assertEqual(str(load(relative)["version"]), "11.6.4")
+                self.assertEqual(str(load(relative)["version"]), "12.0.0")
         self.assertEqual(
             bootstrap["entrypoints"]["project_solver_backend"],
             "python scripts/project_solver_backend.py",
@@ -42,56 +42,58 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
         )
         root_skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(root_skill, (ROOT / "skills/mathmodel-skill/SKILL.md").read_text(encoding="utf-8"))
-        self.assertIn("version: 11.6.4", root_skill)
+        self.assertIn("version: 12.0.0", root_skill)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(readme.startswith("# mathmodel-skill v11.6.4"))
-        self.assertEqual(readme.splitlines()[0], "# mathmodel-skill v11.6.4")
-        self.assertTrue(changelog.startswith("# Changelog\n\n## 11.6.4\n"))
-        self.assertTrue((ROOT / "core/hsk_core_policy.md").read_text(encoding="utf-8").startswith("# HSK Core Policy v11.6.4"))
+        self.assertTrue(readme.startswith("# mathmodel-skill v12.0.0"))
+        self.assertEqual(readme.splitlines()[0], "# mathmodel-skill v12.0.0")
+        self.assertTrue(changelog.startswith("# Changelog\n\n## 12.0.0\n"))
+        self.assertTrue((ROOT / "core/hsk_core_policy.md").read_text(encoding="utf-8").startswith("# HSK Core Policy v12.0.0"))
 
     def test_independent_protocol_versions_are_not_skill_versions(self):
         bootstrap = load("core/bootstrap.yaml")
         execution = load("core/user_execution_contract.yaml")
-        self.assertEqual(bootstrap["bootstrap_schema_version"], "1.1.0")
-        self.assertEqual(load("core/project_state.schema.yaml")["version"], "8.16.0")
+        self.assertEqual(bootstrap["bootstrap_schema_version"], "2.0.0")
+        self.assertEqual(load("core/project_state.schema.yaml")["version"], "9.0.0")
         self.assertEqual(load("core/review_receipt_contract.yaml")["version"], "1.0.0")
         self.assertEqual(load("core/review_receipt_consumption_contract.yaml")["version"], "1.0.0")
         case_schema = load("knowledge/case_memory/schema.yaml")
         self.assertEqual(case_schema["version"], "1.0.0")
-        self.assertEqual(case_schema["introduced_in_skill_version"], "10.16.0")
+        self.assertNotIn("introduced_in_skill_version", case_schema)
         self.assertEqual(load("core/case_memory_retrieval_contract.yaml")["version"], "1.0.0")
         self.assertEqual(load("core/literature_research_contract.yaml")["version"], "1.3.0")
-        self.assertEqual(execution["version"], "3.3.0")
-        self.assertEqual(load("core/runtime_assurance_contract.yaml")["version"], "2.5.0")
-        self.assertEqual(load("core/state_transition_contract.yaml")["version"], "1.7.0")
-        self.assertEqual(load("core/claim_consumption_contract.yaml")["version"], "1.8.0")
-        self.assertEqual(load("core/writing_reasoning_contract.yaml")["schema_version"], "1.11.0")
-        self.assertEqual(load("core/workbook_schema.yaml")["schema_version"], "2.4.0")
-        self.assertEqual(load("core/model_approval_contract.yaml")["version"], "1.4.0")
+        self.assertEqual(execution["version"], "4.0.0")
+        self.assertEqual(load("core/runtime_assurance_contract.yaml")["version"], "3.0.0")
+        self.assertEqual(load("core/state_transition_contract.yaml")["version"], "2.0.0")
+        self.assertEqual(load("core/claim_consumption_contract.yaml")["version"], "2.0.0")
+        self.assertEqual(load("core/writing_reasoning_contract.yaml")["schema_version"], "2.0.0")
+        self.assertEqual(load("core/workbook_schema.yaml")["schema_version"], "3.0.0")
+        self.assertEqual(load("core/model_approval_contract.yaml")["version"], "2.0.0")
         self.assertEqual(execution["code_bundle"]["protocol_version"], "1.1.0")
-        self.assertEqual(execution["code_delivery"]["run_receipt_protocol"]["current_version_by_stage"],
-                         {"preprocessing": "1.0.0", "primary": "1.1.0", "analysis": "1.1.0"})
-        self.assertEqual(execution["code_delivery"]["primary_quality_protocol_version"], "1.0.0")
+        self.assertEqual(execution["code_delivery"]["run_receipt_protocol"]["current_version"], "2.0.0")
+        self.assertEqual(execution["code_delivery"]["run_receipt_protocol"]["supported_versions"], ["2.0.0"])
+        self.assertEqual(execution["current_receipt"]["format"]["value"], "2.0.0")
+        self.assertEqual(execution["current_receipt"]["stages"], ["preprocessing", "primary", "analysis"])
+        self.assertNotIn("primary_quality_protocol_version", execution["code_delivery"])
         self.assertEqual(load("core/output_contract.yaml")["model_paper_framework"]["current_template_version"],
                          "v0.8-project-memory")
 
-    def test_renewed_applicability_preserves_each_lower_bound(self):
+    def test_current_contract_applicability_starts_at_v12(self):
         expected = {
-            "core/runtime_assurance_contract.yaml": ">=10.0.0,<12.0.0",
-            "core/user_execution_contract.yaml": ">=10.0.0,<12.0.0",
-            "core/task_taxonomy.yaml": ">=6.3.1,<12.0.0",
-            "core/workbook_schema.yaml": ">=6.3.2,<12.0.0",
-            "core/global_preprocessing_contract.yaml": ">=7.4.2,<12.0.0",
-            "core/code_quality_contract.yaml": ">=7.4.2,<12.0.0",
-            "assets/figure_assets.yaml": ">=7.4.2,<12.0.0",
-            "core/numerical_verification_contract.yaml": ">=7.14.0,<12.0.0",
+            "core/runtime_assurance_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/user_execution_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/task_taxonomy.yaml": ">=12.0.0,<13.0.0",
+            "core/workbook_schema.yaml": ">=12.0.0,<13.0.0",
+            "core/global_preprocessing_contract.yaml": ">=12.0.0,<13.0.0",
+            "core/code_quality_contract.yaml": ">=12.0.0,<13.0.0",
+            "assets/figure_assets.yaml": ">=12.0.0,<13.0.0",
+            "core/numerical_verification_contract.yaml": ">=12.0.0,<13.0.0",
         }
         for relative, compatibility in expected.items():
             with self.subTest(relative=relative):
                 self.assertEqual(load(relative)["skill_compatibility"], compatibility)
 
-    def test_active_solver_mapping_is_bilingual_and_python_lists_are_legacy_projections(self):
+    def test_active_solver_mapping_is_bilingual_without_legacy_projections(self):
         output = load("core/output_contract.yaml")["per_question"]
         execution = load("core/user_execution_contract.yaml")["code_delivery"]
         self.assertEqual(output["solver_scripts"], {
@@ -99,10 +101,10 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
         })
         self.assertEqual(execution["stage_scripts_authority"], "core/output_contract.yaml#per_question.solver_scripts")
-        self.assertEqual(output["python_scripts"], output["solver_scripts"]["python"])
-        self.assertEqual(output["base_default_files"][0], output["solver_scripts"]["python"]["primary"])
-        self.assertEqual(output["analysis_required_additional_files"][0],
-                         output["solver_scripts"]["python"]["result_analysis"])
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, output)
+        self.assertNotIn("stage_scripts", execution)
 
     def test_readme_routes_current_work_and_preserves_historical_sources(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -121,7 +123,7 @@ class V1100ReleaseVersionMatrixTests(unittest.TestCase):
             "docs/v840_author_reasoning_evaluation.md",
             "docs/v860_model_construction_solution_rationale_evaluation.md",
             "docs/v870_question_writing_capability_preflight_evaluation.md",
-            "templates/figure/figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧",
+            "templates/figure/chart_selection.md#按证据选图",
             "templates/matlab/README.md",
         ):
             with self.subTest(target=target):

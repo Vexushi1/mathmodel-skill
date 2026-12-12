@@ -255,9 +255,6 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertEqual(["key_bridge_relation"], content["include_when_recoverability_requires"])
         self.assertEqual(["supporting_derivation", "routine_algebra"], content["exclude_by_default"])
         self.assertTrue(content["no_formula_dump_rule"])
-        self.assertIn("final_model_relation", self.protocol)
-        self.assertIn("key_bridge_relation", self.protocol)
-        self.assertIn("公式大全", self.protocol)
 
     def test_direct_readout_and_full_inheritance_can_keep_summary_off(self):
         summary = self.reasoning["adaptive_core_model_summary"]
@@ -273,30 +270,26 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
         self.assertTrue(case["expect"]["must_not_repeat_entire_parent_model"])
         progression = self.reasoning["cross_question_progression"]
         self.assertIn("increment", str(progression).lower())
-        self.assertIn("不从头复制", self.protocol)
 
-    def test_protocol_requires_preflight_without_prompt_keyword(self):
-        self.assertIn("### 1.1 Per-Question Writing Capability Preflight", self.protocol)
-        self.assertIn("用户未再次提醒", self.protocol)
-        self.assertIn("missing", self.protocol)
-        self.assertIn("stale", self.protocol)
-        self.assertIn("求解段开始前再次消费本问 Preflight", self.protocol)
+    def test_author_checks_each_question_before_drafting(self):
+        source = self.protocol.split("## 确认本轮写作输入\n", 1)[1].split("\n## ", 1)[0]
+        for decision in ("哪些公式供求解", "集中展示最终模型", "有需证明的性质吗",
+                         "短文、分步还是伪代码", "记录缺失、结果过期或不同记录冲突"):
+            self.assertIn(decision, source)
 
     def test_cleanup_preserves_final_and_bridge_relations(self):
         self.assertIn("final_model_relation", self.cleanup)
         self.assertIn("key_bridge_relation", self.cleanup)
         self.assertIn("routine_algebra", self.cleanup)
         self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
-        self.assertIn("用户本轮没有再次提到这些能力", self.cleanup)
+        self.assertIn("承载数学前提、适用条件和推理的中文句子", self.cleanup)
 
     def test_review_checks_state_to_activation_instead_of_keywords(self):
-        self.assertIn("### Question Writing Capability Activation Review", self.review)
-        self.assertIn("项目状态是否在该出现时真的激活了相应能力", self.review)
-        self.assertIn("planned/current", self.review)
-        self.assertIn("stepwise/pseudocode", self.review)
-        self.assertIn("Compact Runtime Boundary", self.review)
+        for cue in ("writing_runtime_contract.yaml#per_question_writing_capability_preflight",
+                    "needs_adjudication", "已计划且当前有效的命题", "`stepwise` 或 `pseudocode`"):
+            self.assertIn(cue, self.review)
 
-    def test_output_contract_exposes_current_pointers_without_deleting_v7_alias(self):
+    def test_output_contract_exposes_current_pointers_without_retired_aliases(self):
         policy = self.output["writing_policy"]
         self.assertEqual(
             "core/writing_reasoning_contract.yaml#formula_reasoning_chain.formula_role_taxonomy",
@@ -310,14 +303,19 @@ class TestV870QuestionWritingCapabilityPreflight(unittest.TestCase):
             "core/writing_runtime_contract.yaml#per_question_writing_capability_preflight",
             policy["per_question_writing_preflight_contract"],
         )
-        self.assertEqual("deprecated_v7_read_compatibility", policy["core_model_summary_policy_status"])
+        self.assertEqual(
+            "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering",
+            policy["core_model_summary_rendering_authority"],
+        )
+        self.assertNotIn("core_model_summary_policy", policy)
+        self.assertNotIn("core_model_summary_policy_status", policy)
 
     def test_framework_records_preflight_and_formula_roles_as_project_facts(self):
         self.assertIn("### 逐问写作能力预检", self.framework)
         self.assertIn("Formula Roles", self.framework)
         self.assertIn("Writing Capability Preflight", self.framework)
         self.assertIn("final_model_relation / key_bridge_relation / supporting_derivation", self.framework)
-        self.assertIn("`stepwise/pseudocode` 算法按状态加载原文并在正文呈现", self.framework)
+        self.assertIn("| Algorithm Presentation | 需加载的条件资源 |", self.framework)
 
     def test_resolver_projects_question_preflight_without_eager_full_authority(self):
         result = subprocess.run(

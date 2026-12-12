@@ -31,9 +31,19 @@ from tests.test_solver_backend_downstream_identity import project_fixture, packa
 from tests.test_solver_backend_runtime_resume import legacy_primary_project
 from tests.test_solver_backend_end_to_end import save_state, file_hash
 from tests.test_audit_package_completeness import archive, VALIDATOR
+from tests.current_receipt_fixture import deliver_stage, replace_config, run_python_stage, promote_stage
+from tests.test_solver_backend_downstream_identity import record_summaries
 
 
 class PythonExecutionReferenceTests(unittest.TestCase):
+    def historical_workbook_state(self, fixture, entry, workbook):
+        """Explicit false-acceptance setup: matching hashes do not qualify unsafe code."""
+        entry.update(primary_execution_status="accepted", result_quality_status="passed",
+                     solution_workbook=workbook.relative_to(fixture.root).as_posix(),
+                     artifact_hashes={"solution_workbook": file_hash(workbook)},
+                     validated_artifact_hashes={"solution_workbook": file_hash(workbook)})
+        return fixture.state(entry)
+
     def check(self, text):
         return execution_reference_issues(ast.parse(text))
 
@@ -244,6 +254,7 @@ class PythonExecutionReferenceTests(unittest.TestCase):
         entry = fixture.entry(source, config, accepted=True)
         state = fixture.state(entry)
         book = fixture.primary_workbook(source, config, entry["solver_execution"]["primary"]["bundle_sha256"])
+        state = self.historical_workbook_state(fixture, entry, book)
         before = deepcopy(state)
         self.assertTrue(DELIVERY.validate_script(fixture.root, source)[0])
         for validated in (False, True):
@@ -263,6 +274,7 @@ class PythonExecutionReferenceTests(unittest.TestCase):
                 entry = fixture.entry(source, config, accepted=True)
                 state = fixture.state(entry)
                 book = fixture.primary_workbook(source, config, entry["solver_execution"]["primary"]["bundle_sha256"])
+                state = self.historical_workbook_state(fixture, entry, book)
                 self.assertTrue(DELIVERY.validate_script(fixture.root, source)[0])
                 self.assertTrue(STAGE.validate_stage_binding(fixture.root, entry, "primary", require_validated=True))
                 self.assertTrue(any("命名空间" in row for row in RECEIPT.validate_one(fixture.root, book, state, False)))
@@ -276,10 +288,22 @@ class PythonExecutionReferenceTests(unittest.TestCase):
             with self.subTest(body=body):
                 source = fixture.source(config, body)
                 entry = {"code": source.relative_to(fixture.root).as_posix(), "primary_code_sha256": file_hash(source)}
-                self.assertEqual(STAGE.validate_stage_binding(fixture.root, entry, "primary"), [])
+                fixture.state(entry)
+                before = {path.relative_to(fixture.root): path.read_bytes()
+                          for path in fixture.root.rglob("*") if path.is_file()}
+                self.assertTrue(any("run_receipt_protocol_version" in issue
+                    for issue in STAGE.validate_stage_binding(fixture.root, entry, "primary")))
+                self.assertEqual(before, {path.relative_to(fixture.root): path.read_bytes()
+                                         for path in fixture.root.rglob("*") if path.is_file()})
 
 
 class PythonExecutionDownstreamTests(unittest.TestCase):
+    def unchecked_archive(self, root):
+        files = [path for path in root.rglob("*") if path.is_file()
+                 and not {"_candidates", "submission", "__pycache__"}.intersection(path.relative_to(root).parts)
+                 and not path.name.startswith(".")]
+        return archive(root, files=files)
+
     def rebind_historical_fixture(self, root, state, stage="primary", *, unsafe=True):
         """Record bytes as an old checker could; never call it a new acceptance."""
         entry = state["subproblems"]["Q1"]
@@ -320,15 +344,15 @@ class PythonExecutionDownstreamTests(unittest.TestCase):
                 self.assertEqual(before, (root / "state/project_state.yaml").read_bytes())
                 package_fixture(root, state)
                 self.assertTrue(any("导入搜索环境" in issue for issue in reproducibility_requirements(root, state)[1]))
-                self.assertEqual(VALIDATOR.validate_package(root, archive(root))["status"], "failed")
+                with self.assertRaises(SystemExit):
+                    archive(root)
+                self.assertEqual(VALIDATOR.validate_package(root, self.unchecked_archive(root))["status"], "failed")
 
     def test_sync_read_and_write_invalidate_without_rebinding(self):
         for stage in ("primary", "analysis"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 state = project_fixture(root, ("python",), analysis=True)
-                if stage == "analysis":
-                    stage_fixture(root, state["subproblems"]["Q1"], "Q1", "python", "analysis", ["input.json"])
                 self.rebind_historical_fixture(root, state, stage)
                 expected = deepcopy(state["subproblems"]["Q1"])
                 before = (root / "state/project_state.yaml").read_bytes()
@@ -357,7 +381,9 @@ class PythonExecutionDownstreamTests(unittest.TestCase):
             self.rebind_historical_fixture(root, state)
             package_fixture(root, state)
             self.assertTrue(any("动态Python" in row for row in reproducibility_requirements(root, state)[1]))
-            report = VALIDATOR.validate_package(root, archive(root))
+            with self.assertRaises(SystemExit):
+                archive(root)
+            report = VALIDATOR.validate_package(root, self.unchecked_archive(root))
             self.assertEqual(report["status"], "failed")
             self.assertTrue(any("动态Python" in row for row in report["issues"]))
 
@@ -371,9 +397,24 @@ class PythonExecutionDownstreamTests(unittest.TestCase):
             helper = code.parent / "helper.py"
             helper.write_text("FACTOR = 1.0\n", encoding="utf-8")
             relative = helper.relative_to(root).as_posix()
-            config["code_dependencies"] = [{"path": relative, "sha256": file_hash(helper)}]
-            code.write_text("RUN_CONFIG = " + repr(config) + "\nimport helper\ndef solve_fixture():\n    return 3 * helper.FACTOR\n", encoding="utf-8")
-            self.rebind_historical_fixture(root, state, unsafe=False)
+            config["code_dependencies"].append({"path": relative, "sha256": file_hash(helper)})
+            source = code.read_text(encoding="utf-8").replace("from stage_run import StageRun",
+                "from stage_run import StageRun\nimport helper")
+            source = source.replace("solution = right_hand_side / coefficient",
+                                    "solution = right_hand_side / coefficient * helper.FACTOR")
+            self.assertIn("* helper.FACTOR", source)
+            code.write_text(replace_config(source, config), encoding="utf-8", newline="\n")
+            state["project"]["current_phase"] = "solve_validate"
+            save_state(root, state)
+            deliver_stage(root, code)
+            candidate = run_python_stage(root, code, {"model": root / "input.json"})
+            issues, _, state = promote_stage(root, candidate)
+            self.assertEqual(issues, [])
+            state["subproblems"]["Q1"].update(
+                result_analysis_status="not_required",
+                result_analysis_requirement_reason="The unchanged exact scalar equation needs no additional analysis")
+            record_summaries(root, state)
+            entry = state["subproblems"]["Q1"]
             package_fixture(root, state)
             required, issues = reproducibility_requirements(root, state)
             self.assertEqual(issues, [])

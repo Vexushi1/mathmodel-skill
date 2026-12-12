@@ -137,8 +137,10 @@ class MechanismMonochromeGeometryTests(unittest.TestCase):
         authority = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         patterns = (ROOT / "templates/figure/mechanism_drawio_patterns.md").read_text(encoding="utf-8")
         qa = (ROOT / "templates/figure/mechanism_qa.md").read_text(encoding="utf-8")
-        self.assertIn("monochrome-first", authority)
-        self.assertIn("黑白线稿", authority)
+        mechanism = authority.split("## 绘制机理和推导图", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("优先使用黑白线稿", mechanism)
+        self.assertIn("必要时加一种强调色，复杂图最多两种", mechanism)
+        self.assertIn("强调色在灰阶下也须可辨", mechanism)
         self.assertIn("规则几何", patterns)
         self.assertIn("黑白打印", qa)
 

@@ -56,11 +56,10 @@ class CUMCMWritingBTests(unittest.TestCase):
                 self.assertTrue(load_validator().validate_template_manifest(dest / "template_manifest.yaml"))
 
     def test_result_narrative_never_implies_unexecuted_03b(self):
-        for phrase in ("主结果 → 分析动机 → 真实证据 → 结论回收",
-                       "300 次与 1200 次迭代", "不能证明全局最优",
-                       "不为了语言衔接生成新 03B"):
-            self.assertIn(phrase, self.protocol)
-        self.assertIn("Paper Writing Protocol §11", self.cleanup)
+        section = self.protocol.split("## 给出结果并检验结论\n", 1)[1].split("\n## ", 1)[0]
+        for item in ("风险影响哪项结论", "确已验收", "保留历次最佳值才称搜索所得最好解", "若否决核心答案"):
+            self.assertIn(item, section)
+        self.assertIn("paper_writing_protocol.md#给出结果并检验结论", self.cleanup)
 
     def test_default_two_decimals_for_paper_display(self):
         policy = self.reasoning["numeric_style_contract"]
@@ -71,13 +70,14 @@ class CUMCMWritingBTests(unittest.TestCase):
         self.assertIn("scientific_notation_to_preserve_order_of_magnitude",
                       policy["ordinary_display_default"]["exceptions"])
         self.assertNotIn("high_precision_default", policy)
-        self.assertIn("不改计算或 accepted 工作簿", self.cleanup)
+        self.assertIn("沿用 accepted 工作簿及 Numeric Profile", self.cleanup)
 
     def test_evaluation_budget_is_not_a_hard_quota(self):
-        self.assertEqual(self.reasoning["model_evaluation"], {"authority": "modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录"})
-        self.assertIn("简要说明模型自身的优点与不足，通常列3项优点、1–2项不足。改进方向和推广按实际情况简述。", self.protocol)
-        self.assertIn("模型评价不能替代", self.protocol)
-        self.assertNotIn("模型评价中优点和缺点的数量按模型实际决定", self.protocol)
+        self.assertEqual(self.reasoning["model_evaluation"]["authority"],
+                         "modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录")
+        section = self.protocol.split("## 完成评价与结论并整理附录\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("通常选三项优点、一至两项不足", section)
+        self.assertIn("验证的具体数值留在相应问题章", section)
 
 
 if __name__ == "__main__":

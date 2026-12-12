@@ -2,7 +2,9 @@
 """Resolve an HSK workflow with declarative runtime context and assurance."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -11,8 +13,17 @@ import safe_yaml
 import stage_code as STAGE_CODE
 import question_scheduler as QUESTION_SCHEDULER
 
-from resolve_workflow import TAXONOMY_PATH, add_solver_resources, code_artifact_projection, competition_profile, paper_template, legacy_to_axes, resolve_workflow, review_only_request, route_boundary_roles
-from reading_plan import build_reading_plan
+from workflow_plan import (
+    add_solver_resources,
+    build_plan,
+    competition_profile,
+    figure_request_outputs,
+    paper_template,
+    review_only_request,
+    route_boundary_roles,
+    validate_artifact_roles,
+)
+from reading_plan import build_reading_plan, changing_scope, framework_event
 from state_transitions import dependency_cycles, dependency_edges
 from runtime_assurance import (
     ProjectStateSnapshot,
@@ -202,7 +213,7 @@ def _solver_context(
         raise ValueError(f"unknown solver backend: {requested}")
     candidate = requested if requested in {"python", "matlab"} else None
     if not project_root_supplied and requested is None:
-        return None, None, []  # Stateless legacy planning keeps its old projection.
+        return None, None, []
     if not project_root_supplied or not hydration.get("loaded"):
         scope = "stateless" if not project_root_supplied else "project"
         source = "explicit_candidate" if candidate else "unresolved"
@@ -274,7 +285,7 @@ def _project_result_prerequisites(
 
 
 def _question_receipt_target(
-    root: Path, question: str, entry: dict[str, Any]
+    root: Path, question: str, entry: dict[str, Any], returned_workbook: str | Path | None = None,
 ) -> tuple[str | None, list[str]]:
     numeral = STAGE_CODE.question_name(question).removeprefix("问题")
     output = load_yaml(ROOT / "core/output_contract.yaml")["per_question"]
@@ -287,21 +298,33 @@ def _question_receipt_target(
         stage: f"{folder.rstrip('/')}/{pattern.replace('{中文序号}', numeral)}"
         for stage, pattern in patterns.items()
     }
-    pending = {
-        stage: path for stage, path in paths.items()
-        if entry.get(f"{stage}_execution_status") == "awaiting_user_execution"
-    }
-    candidates = [
-        path for path in (pending or paths).values()
-        if STAGE_CODE._relative_path(root, path).is_file()
-    ]
-    return (candidates[0] if len(candidates) == 1 else None,
-            candidates or list((pending or paths).values()))
+    if returned_workbook is not None:
+        supplied = Path(returned_workbook)
+        relative = supplied.relative_to(root).as_posix() if supplied.is_absolute() else supplied.as_posix()
+        candidate = STAGE_CODE._relative_path(root, relative)
+        if not candidate.is_file():
+            raise ValueError(f"returned workbook is missing: {relative}")
+        parts = Path(relative).parts
+        if parts[:1] == ("_candidates",):
+            if (len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", parts[1])
+                    or candidate.name not in {Path(path).name for path in paths.values()}):
+                raise ValueError("returned candidate does not belong to this question")
+        elif relative not in paths.values():
+            raise ValueError("returned workbook does not belong to this question")
+        elif any(entry.get(f"{stage}_execution_status") == "awaiting_user_execution" for stage in paths):
+            raise ValueError("new execution requires its returned candidate")
+        return relative, [relative]
+    if any(entry.get(f"{stage}_execution_status") == "awaiting_user_execution" for stage in paths):
+        return None, ["--returned-workbook _candidates/<run-id>/<标准工作簿名>.xlsx"]
+    accepted = [path for stage, path in paths.items()
+                if entry.get(f"{stage}_execution_status") == "accepted"
+                and STAGE_CODE._relative_path(root, path).is_file()]
+    return (accepted[0] if len(accepted) == 1 else None, accepted or list(paths.values()))
 
 
 def _scope_gate_commands(
     plan: dict[str, Any], root: Path, state: dict[str, Any], question: str,
-    backend: str | None,
+    backend: str | None, returned_workbook: str | Path | None = None,
 ) -> list[str]:
     """Bind gate commands while retaining the router's ordered gate list."""
     outputs = set(plan["module_terminal_outputs"])
@@ -349,7 +372,7 @@ def _scope_gate_commands(
             target = "<returned_workbook>"
             if known:
                 try:
-                    path, candidates = _question_receipt_target(root, question, entry)
+                    path, candidates = _question_receipt_target(root, question, entry, returned_workbook)
                     if path:
                         target = path
                     else:
@@ -365,11 +388,11 @@ def _dependency_diagnostics(
     artifact_evidence: Iterable[dict[str, Any]],
 ) -> dict[str, Any]:
     """Observe scoped result dependencies without inferring execution requirements."""
-    subproblems = snapshot.payload().get("subproblems") or {}
-    incoming: dict[str, set[tuple[str, str]]] = {}
+    subproblems = snapshot.payload().get("subproblems", {})
+    incoming: dict[str, set[str]] = {}
     for edge in dependency_edges(subproblems):
-        if edge["kind"] in {"result", "legacy_untyped"}:
-            incoming.setdefault(edge["target"], set()).add((edge["source"], edge["kind"]))
+        if edge["kind"] == "result":
+            incoming.setdefault(edge["target"], set()).add(edge["source"])
 
     results = {
         row["scope"]: row for row in artifact_evidence
@@ -378,18 +401,14 @@ def _dependency_diagnostics(
     pending = [question] if question is not None else sorted(subproblems, reverse=True)
     visited: set[str] = set()
     observations = []
-    legacy = []
     unresolved: dict[str, Any] = {}
     while pending:
         target = pending.pop()
         if target in visited:
             continue
         visited.add(target)
-        for upstream, kind in sorted(incoming.get(target, ())):
+        for upstream in sorted(incoming.get(target, ())):
             edge = {"question": target, "upstream": upstream}
-            if kind == "legacy_untyped":
-                legacy.append(edge)
-                continue
             if upstream not in subproblems:
                 observations.append({**edge, "status": "unregistered",
                                      "reason": "upstream question is not registered in project state"})
@@ -408,14 +427,112 @@ def _dependency_diagnostics(
                 )
                 pending.append(upstream)
 
-    if not observations and not legacy:
+    if not observations:
         return {}
     return {
         "stage": stage,
         "result_dependencies": observations,
         "unresolved_result_cycles": dependency_cycles(unresolved),
-        "legacy_dependencies": legacy,
     }
+
+
+def _project_underway(snapshot: ProjectStateSnapshot | None, artifacts: Iterable[str]) -> bool:
+    if set(artifacts).intersection({"problem_contract", "proposed_model_spec", "locked_model_spec",
+                                    "model_paper_framework", "accepted_solution_workbook"}):
+        return True
+    state = snapshot.payload() if snapshot else {}
+    questions = state.get("subproblems") or {}
+    if not isinstance(questions, dict):
+        return False
+    return any(isinstance(row, dict) and
+               (row.get("semantic_identity_hash") or row.get("problem_contract_status") == "frozen" or row.get("status") in
+                ("audited", "designed", "solved", "analyzed", "validated", "written", "completed"))
+               for row in questions.values())
+
+
+_TERM_QUERY = re.compile(
+    r"(?:只|仅|单独|只需|只想)(?:查|问|解读|解释|咨询).{0,18}(?:字段|术语|含义|意思)|"
+    r"^(?:(?:请|先|帮我)\s*)*解释(?:一下)?.{0,15}(?:字段|术语)|^什么是|"
+    r"(?:是什么意思|是什么含义)\s*$|^(?:what (?:does|is)|explain)\b", re.I,
+)
+_REQUEST_BOUNDARY = re.compile(r"([，,。；;！？!?\n]+|后再|然后|接着|另外|同时|并且|并(?!列|行|集)|\band then\b)", re.I)
+_QUOTED_TEXT = re.compile(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|`[^`]*`')
+
+
+def _actions_beside_consultation(request: str) -> tuple[str, bool]:
+    """Keep the original action clauses for the router, excluding term questions."""
+    # Use equal-length blanks so punctuation inside a quoted example does not
+    # split an instruction, and the remaining actions retain their source text.
+    unquoted = _QUOTED_TEXT.sub(lambda value: " " * len(value[0]), request)
+    parts = []
+    consultation = False
+    start = 0
+    separator = ""
+    for boundary in [*_REQUEST_BOUNDARY.finditer(unquoted), None]:
+        end = boundary.start() if boundary else len(request)
+        clause = unquoted[start:end].strip()
+        if _TERM_QUERY.search(clause):
+            consultation = True
+        elif clause and not re.match(r"(?:请)?(?:不要|不必|不用|无需|暂不|先不|do not|don't)\s*", clause, re.I):
+            if parts:
+                parts.append(separator)
+            parts.append(request[start:end])
+        if boundary:
+            separator, start = boundary[0], boundary.end()
+    return ("".join(parts), True) if consultation else (request, False)
+
+
+def _startup_event(startup: dict, router: dict, intents: list[str], request: str,
+                   question: str | None, existing_project: bool, consultation: bool) -> str | None:
+    text = _QUOTED_TEXT.sub(" ", request).strip()
+    memory = router["project_memory_contract"]
+    event = framework_event({"intents": intents}, text, memory)
+    recovery = memory["full_read_signals"].get(event, {}).get("startup_events")
+    if recovery:
+        return recovery[0]
+
+    # Only action clauses select formal intake. An explanation may quote a task
+    # or ask what its name means before the user starts formal work.
+    boundary = r"(?:^|[，,。；;！!\n]|后再|然后(?:再)?|接着(?:再)?|并(?:且)?)\s*"
+    lead = r"(?:请|帮我|现在(?:开始)?|接下来|先|开始)*"
+    if re.search(boundary + lead + r"(?:转为|转入|转成|进入)正式建模|(?:后再|然后|接着)正式建模", text):
+        return "promote_to_formal"
+    intake_action = re.search(boundary + lead + r"(?:审题|正式建模|建立模型|构建模型)", text)
+    formal_intent = bool(set(intents).intersection(startup["formal_intake_intents"]))
+    single = bool(question or re.search(r"(?:只|仅)(?:问|做|处理|分析|完成)?(?:第[一二三四五六七八九十0-9]+问|\s*Q[1-9]\d*)", text, re.I))
+    formal_event = "formal_single_question" if single else "new_contest"
+    if consultation and intake_action and "正式建模" in intake_action[0]:
+        return "promote_to_formal"
+    if intake_action and (not existing_project or "新赛题" in text):
+        return formal_event
+
+    if re.search(r"^(?:请|帮我)?(?:维护|更新|修订)(?:本|这个|这份)?\s*(?:Skill|技能仓库)", text, re.I):
+        return "maintenance"
+    signals = router["reading_policy"]["scope_signals"]
+    if (re.search(signals["style_only"], text) and not re.search(signals["new_figure"], text)
+            and not re.search(signals["semantic_risk"], changing_scope(text, signals))):
+        return "visual_only_edit"
+    if formal_intent and not existing_project:
+        return formal_event
+    if consultation and not intents:
+        return "field_explanation"
+    return None
+
+
+def _startup_reading(event: str, source_commit: str | None, startup: dict, delivery: dict) -> dict:
+    from read_stage import checkout_commit, verify_checkout
+
+    profile = startup["events"].get(event)
+    if profile is None:
+        raise ValueError(f"unknown startup event: {event}")
+    commit = verify_checkout(ROOT, source_commit) if source_commit is not None else checkout_commit(ROOT)
+    selection = {"event": event, "profile": profile,
+                 "reading": startup["profiles"][profile]["reading"],
+                 "source_commit": commit, "status": "selection_only"}
+    if profile in {"formal", "recovery"}:
+        selection.update(volume_index=startup["volume_index"],
+                         manifest=delivery["manifest"], reader=delivery["reader"])
+    return selection
 
 
 def resolve_runtime(
@@ -425,58 +542,59 @@ def resolve_runtime(
     objective: str | None = None,
     structures: Iterable[str] | None = None,
     capabilities: Iterable[str] | None = None,
-    primary: str | None = None,
-    secondary: Iterable[str] = (),
     competition: str | None = None,
     available_artifacts: Iterable[str] | None = None,
     preprocessing_decision: str | None = None,
     solver_backend: str | None = None,
     project_root: str | Path | None = None,
     question: str | None = None,
+    startup_event: str | None = None,
     candidate_startup_event: str | None = None,
     source_commit: str | None = None,
+    returned_workbook: str | Path | None = None,
 ) -> dict[str, Any]:
+    if returned_workbook is not None and (not project_root or not question):
+        raise ValueError("--returned-workbook requires --project-root and --question")
     bootstrap = load_yaml(BOOTSTRAP_PATH)
     router = load_yaml(ROUTER_PATH)
     manifest = load_yaml(MANIFEST_PATH)
     assurance_contract = load_yaml(ASSURANCE_PATH)
 
-    if (candidate_startup_event is None) != (source_commit is None):
-        raise ValueError("candidate startup requires both an explicit event and its pinned source commit")
-    startup_reading = None
-    if candidate_startup_event is not None and source_commit is not None:
-        from read_stage import verify_checkout
+    if candidate_startup_event is not None or startup_event == "v11_full_read":
+        raise ValueError("v11_full_read 和 --candidate-startup-event 属于旧版启动约定。请回到项目原固定提交。")
+    if startup_event is not None and startup_event not in bootstrap["startup_contract"]["events"]:
+        raise ValueError(f"unknown startup event: {startup_event}")
 
-        commit = verify_checkout(ROOT, source_commit)
-
-        startup = bootstrap["startup_contract"]
-        profile = startup["candidate_events"].get(candidate_startup_event)
-        if profile is None:
-            raise ValueError(f"unknown candidate startup event: {candidate_startup_event}")
-        reading = startup["profiles"][profile]["reading"]
-        startup_reading = {
-            "selector": startup["activation"]["candidate_selector"],
-            "event": candidate_startup_event,
-            "profile": profile,
-            "reading": reading,
-            "source_commit": commit,
-            "status": "selection_only",
-        }
-        if reading != "current_action_text":
-            delivery = assurance_contract["reading_plan"]["formal_rule_delivery"]
-            startup_reading.update(manifest=delivery["manifest"], reader=delivery["reader"])
-
+    action_request, consultation = _actions_beside_consultation(request or "")
     explicit_intents = [intents] if isinstance(intents, str) else list(intents or [])
     selected_intents, intent_diagnostics = resolve_intent_assurance(
-        explicit_intents, request or "", router
+        explicit_intents, action_request, router
     )
+    available_artifacts = validate_artifact_roles(available_artifacts)
+    state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
+    startup = bootstrap["startup_contract"]
+    ongoing = _project_underway(state_snapshot, available_artifacts or ())
+    event = startup_event or _startup_event(startup, router, selected_intents, action_request, question, ongoing, consultation)
+    delivery_contract = assurance_contract["reading_plan"]["formal_rule_delivery"]
+    profile = startup["events"].get(event)
+    if profile == "scoped" and not selected_intents and event != "visual_only_edit":
+        return {"startup_reading": _startup_reading(event, source_commit, startup, delivery_contract),
+                "intents": [], "task_code_execution_allowed": False, "pre_delivery_gates": []}
+    if (profile == "formal" and not explicit_intents and not ongoing and not question
+            and state_snapshot is not None and state_snapshot.raw is not None):
+        selected_intents, intent_diagnostics = resolve_intent_assurance(["problem_analysis"], request or "", router)
+    if not selected_intents and event:
+        action = {"formal": "problem_analysis", "recovery": "framework_sync"}.get(profile)
+        if event == "visual_only_edit":
+            action = "figures"
+        if action:
+            selected_intents, intent_diagnostics = resolve_intent_assurance([action], request or "", router)
     if not selected_intents:
         raise ValueError("no workflow intent resolved; pass an intent or --request")
     if review_only_request(request or "", router) and set(explicit_intents) - {"review"}:
         raise ValueError("explicit intent conflicts with review-only request; resolve review without write actions")
 
     requested_question = question
-    state_snapshot = ProjectStateSnapshot.capture(project_root) if project_root else None
     # Explicit-Qn-only flow. Do not inspect siblings, infer "next" Qn, or
     # turn a resume keyword into authorization for another question.
     if (state_snapshot is not None and state_snapshot.raw is not None and question is None
@@ -533,22 +651,14 @@ def resolve_runtime(
                 f"explicit preprocessing_decision {preprocessing_decision} differs from project state {state_decision}"
             )
 
-    secondary = list(secondary)
-    legacy_requested = bool(primary or secondary)
-    legacy_objective, legacy_structures, _ = (
-        legacy_to_axes(primary, secondary, load_yaml(TAXONOMY_PATH))
-        if legacy_requested else (None, [], [])
-    )
     explicit_fields = {
-        "objective": objective is not None or legacy_objective is not None,
-        "structures": structures is not None or legacy_requested,
+        "objective": objective is not None,
+        "structures": structures is not None,
         "capabilities": capabilities is not None,
     }
     hydrated_classification = hydration.get("classification", {}) or {}
-    objective = objective if objective is not None else legacy_objective or hydrated_classification.get("objective")
-    structures = list(structures) if structures is not None else (
-        legacy_structures if legacy_requested else hydrated_classification.get("structures", []) or []
-    )
+    objective = objective if objective is not None else hydrated_classification.get("objective")
+    structures = list(structures) if structures is not None else hydrated_classification.get("structures", []) or []
     capabilities = list(capabilities) if capabilities is not None else hydrated_classification.get("capabilities", []) or []
     if any(explicit_fields.values()) or hydrated_classification:
         field_provenance["classification"] = "explicit" if any(explicit_fields.values()) else "project_state"
@@ -568,21 +678,28 @@ def resolve_runtime(
             state_snapshot, hydration, question, context_conflicts,
         )
 
-    plan = resolve_workflow(
+    figure_outputs = None
+    if set(selected_intents) <= {"figures", "editable_mechanism_diagram"}:
+        figure_outputs = figure_request_outputs(request or "", router.get("figure_delivery_policy", {}))
+    if figure_outputs:
+        # Keep the explicit request in diagnostics while qualifying each physical output.
+        selected_intents = list(selected_intents)
+        if "figures" not in selected_intents:
+            selected_intents.append("figures")
+        if (figure_outputs[0] == "separate" and "editable_mechanism_diagram" not in selected_intents
+                and re.search(router["figure_delivery_policy"]["editable_backend"], request or "", re.IGNORECASE)):
+            selected_intents.append("editable_mechanism_diagram")
+
+    plan = build_plan(
         selected_intents,
-        request=None,
         objective=objective,
         structures=structures,
         capabilities=capabilities,
-        primary=primary,
-        secondary=secondary,
         competition=competition,
         available_artifacts=base_available,
         preprocessing_decision=preprocessing_decision,
-        # Backend projection follows the actual resumed stage, not the request intent.
-        solver_backend=None,
         project_result_prerequisites=project_result_prerequisites,
-        figure_request=request,
+        figure_outputs=figure_outputs,
         paper_request=request,
     )
     if "figure_composition" in plan:
@@ -601,8 +718,6 @@ def resolve_runtime(
     )
     context_conflicts = _unique([*context_conflicts, *solver_conflicts])
     if solver_context is not None:
-        aliases = load_yaml(ROOT / "core/output_contract.yaml").get("solver_artifact_aliases", {})
-        plan = code_artifact_projection(plan, aliases)
         plan["solver_backend"] = solver_context
         field_provenance["solver_backend"] = solver_context["source"]
         if solver_context["selection_complete"]:
@@ -613,6 +728,11 @@ def resolve_runtime(
             add_solver_resources(plan, [effective_backend])
         elif any(module in plan["modules"] for module in ("modules/03_solve_validate.md", "modules/03_result_analysis.md")):
             plan["missing_prerequisites"] = _unique([*plan["missing_prerequisites"], "solver_backend_selection"])
+    if (state_snapshot and (state_snapshot.payload().get("project") or {}).get("evidence_format") == "2.0.0"
+            and "modules/03_data_preprocessing.md" in plan["modules"]):
+        template = "templates/code/current/preprocessing.py"
+        plan["load_order"] = _unique([*plan["load_order"], template])
+        plan["templates"] = _unique([*plan["templates"], template])
     for field, explicit in explicit_fields.items():
         if not explicit or field not in hydrated_classification:
             continue
@@ -627,35 +747,31 @@ def resolve_runtime(
         from conformance_gate import add_runtime_resources
         state_payload = state_snapshot.payload()
         add_runtime_resources(plan, state_payload, question)
+        formal_paper = plan.get("delivery_scope") in {"docx", "latex", "submission"}
+        if issue := PAPER.current_issue(state_payload, required=formal_paper):
+            context_conflicts.append(issue)
         paper_framework = state_payload.get("paper_framework")
         policy = paper_framework.get("claim_consumption_policy") if isinstance(paper_framework, dict) else None
-        claim_pair = (policy.get("protocol_version"), policy.get("mode")) if isinstance(policy, dict) else None
-        selected_pair = ("1.5.0", "enforce_selected_paper_claim_chain")
-        paper_source = policy.get("paper_source") if isinstance(policy, dict) else None
-        carrier_format = (paper_source.get("format")
-                          if claim_pair == selected_pair and isinstance(paper_source, dict)
-                          else None)
-        legacy_enabled = (
-            claim_pair in {("1.2.0", "enforce_latex_text"),
-                           ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                           ("1.4.0", "enforce_latex_text_and_figure_chain")}
-            and plan.get("delivery_scope") in {"latex", "submission"}
-        )
+        paper_source = PAPER.selected_paper_source(state_payload)
+        carrier_format = paper_source[0] if paper_source else None
+        if PAPER.current_policy(policy) and paper_source is None:
+            context_conflicts.append("当前论文记录需要有效 paper_source")
+        if (carrier_format and plan.get("delivery_scope") in {"docx", "latex"}
+                and plan["delivery_scope"] != carrier_format):
+            context_conflicts.append("请求载体与选定 paper_source 不一致")
         selected_enabled = (
-            claim_pair == selected_pair
+            PAPER.current_policy(policy)
             and ((carrier_format == "latex" and plan.get("delivery_scope") in {"latex", "submission"})
                  or (carrier_format == "docx" and plan.get("delivery_scope") in {"docx", "submission"}))
         )
-        if ((legacy_enabled or selected_enabled)
+        if (selected_enabled
                 and any(gate.get("name") == "project_sync" for gate in plan.get("pre_delivery_gates", []))):
             resources = ["core/claim_consumption_contract.yaml", "core/claim_evidence_contract.yaml",
-                         "scripts/claim_consumption.py"]
-            figure_policy = claim_pair[0] in {"1.3.0", "1.4.0", "1.5.0"}
-            if figure_policy:
-                resources.extend(["modules/04_figure_evidence.md", "scripts/claim_figure.py"])
+                         "scripts/claim_consumption.py", "modules/04_figure_evidence.md",
+                         "scripts/claim_figure.py"]
             if carrier_format == "docx":
                 resources.append("scripts/claim_docx.py")
-            elif figure_policy:
+            else:
                 resources.append("scripts/latex_delivery.py")
             for path in resources:
                 if path not in plan["load_order"]:
@@ -663,24 +779,17 @@ def resolve_runtime(
                 if path.startswith("core/") and path not in plan["contracts"]:
                     plan["contracts"].append(path)
             plan["claim_consumption_integration"] = {
-                "mode": claim_pair[1], "protocol_version": claim_pair[0],
+                "protocol_version": PAPER.CURRENT_FORMAT,
                 "scope": (
                     "declared_bounded_docx_text_and_figure_chain"
                     if carrier_format == "docx"
                     else "declared_static_selected_latex_text_and_figure_chain"
-                    if claim_pair[0] == "1.5.0"
-                    else "declared_static_modular_latex_text_and_figure_chain"
-                    if figure_policy
-                    else "declared_static_modular_latex_text_only"
                 ),
                 "consumer_gates": ["project_sync"], "resources": resources,
                 "human_semantic_coverage": "not_assessed",
+                "carrier_format": carrier_format,
+                "entrypoint": paper_source[1],
             }
-            if claim_pair == selected_pair:
-                plan["claim_consumption_integration"].update({
-                    "carrier_format": carrier_format,
-                    "entrypoint": paper_source.get("entrypoint"),
-                })
     dependency = apply_contract_dependency_closure(plan, manifest, assurance_contract)
     # Assurance closure may legitimately add the full writing reasoning contract because
     # old module dependencies still know the v7 authority graph. Apply the v8 compact
@@ -704,6 +813,8 @@ def resolve_runtime(
             plan[field] = plot_backend.project_figure_roles(
                 plan[field], output, plot["backend"], preprocessing_decision,
             )
+        for field in ("available_after_modules", "available_after_plan"):
+            plan[field].sort()
 
     fingerprint_sources = (
         assurance_contract.get("authority_fingerprint", {}) or {}
@@ -722,7 +833,7 @@ def resolve_runtime(
     if question and state_snapshot is not None:
         selected_backend = effective_backend if solver_context and solver_context["selection_complete"] else None
         context_conflicts = _unique([*context_conflicts, *_scope_gate_commands(
-            plan, state_snapshot.root, state_snapshot.payload(), question, selected_backend,
+            plan, state_snapshot.root, state_snapshot.payload(), question, selected_backend, returned_workbook,
         )])
     dependency_diagnostics = {}
     if (state_snapshot is not None and actual_stage and hydration.get("loaded")
@@ -795,10 +906,11 @@ def resolve_runtime(
             delivery["missing_verified_artifacts"] = missing
             if current.get("loaded"):
                 delivery["evidence_status"] = "missing_current_inputs" if missing else "base_inputs_verified"
-    if startup_reading is not None:
-        plan["startup_reading"] = startup_reading
-        if plan.get("writing_runtime") and startup_reading["profile"] in {"formal", "recovery"}:
-            plan["writing_runtime"]["resource_order_semantics"] = load_yaml(WRITING_RUNTIME_PATH)["candidate_formal_reading"]["stage_reading"]
+    if event:
+        plan["startup_reading"] = _startup_reading(event, source_commit, startup, delivery_contract)
+    elif source_commit is not None:
+        from read_stage import verify_checkout
+        verify_checkout(ROOT, source_commit)
     plan["reading_plan"] = build_reading_plan(
         ROOT, plan, router, manifest, request or "", state_snapshot=state_snapshot
     )
@@ -814,8 +926,6 @@ def main() -> int:
     parser.add_argument("--objective")
     parser.add_argument("--structures", nargs="*")
     parser.add_argument("--capabilities", nargs="*")
-    parser.add_argument("--primary", help="legacy compatibility label")
-    parser.add_argument("--secondary", nargs="*", default=[], help="legacy compatibility labels")
     parser.add_argument("--competition")
     parser.add_argument("--available-artifacts", nargs="*", default=None)
     parser.add_argument(
@@ -824,9 +934,11 @@ def main() -> int:
     )
     parser.add_argument("--project-root")
     parser.add_argument("--question")
+    parser.add_argument("--returned-workbook", help="actual returned candidate or accepted workbook for this question")
     parser.add_argument("--solver-backend", choices=["auto", "python", "matlab"])
-    parser.add_argument("--candidate-startup-event", help="explicitly selected event from bootstrap.startup_contract.candidate_events")
-    parser.add_argument("--source-commit", help="full selected commit for the candidate startup event")
+    parser.add_argument("--startup-event", help="event from bootstrap.startup_contract.events")
+    parser.add_argument("--candidate-startup-event", help=argparse.SUPPRESS)
+    parser.add_argument("--source-commit", help="full pinned Skill commit")
     args = parser.parse_args()
     try:
         plan = resolve_runtime(
@@ -835,15 +947,13 @@ def main() -> int:
             objective=args.objective,
             structures=args.structures,
             capabilities=args.capabilities,
-            primary=args.primary,
-            secondary=args.secondary,
             competition=args.competition,
             available_artifacts=args.available_artifacts,
             preprocessing_decision=args.preprocessing_decision,
             project_root=args.project_root,
-            question=args.question,
+            question=args.question, returned_workbook=args.returned_workbook,
             solver_backend=args.solver_backend,
-            candidate_startup_event=args.candidate_startup_event,
+            startup_event=args.startup_event, candidate_startup_event=args.candidate_startup_event,
             source_commit=args.source_commit,
         )
     except (ValueError, FileNotFoundError) as exc:

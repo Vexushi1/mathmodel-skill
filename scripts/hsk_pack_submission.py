@@ -3,14 +3,15 @@
 
 Official packages use only a verified competition-profile allowlist. Reproducibility
 packages exclude inactive contract-bound analysis artifacts and keep current source/input
-dependencies with a deterministic hash manifest. Projects without a current root backend
-retain legacy broad backup collection, not modern delivery qualification.
+dependencies with a deterministic hash manifest.
 Legacy invocations that omit ``--mode`` retain the historical output-path semantics.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import os
+import tempfile
 import sys
 import zipfile
 from datetime import datetime, timezone
@@ -22,8 +23,9 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
-from submission_requirements import bound_compile_files, current_analysis_artifacts, expand_required_allowlist
-from project_transaction import LOCK_RELATIVE_PATH
+from submission_requirements import (bound_compile_files, current_analysis_artifacts, expand_required_allowlist,
+                                     package_role_inputs, private_package_path, reproducibility_requirements)
+from project_transaction import LOCK_RELATIVE_PATH, require_current_project, ProjectTransactionError
 import stage_code as STAGE_CODE
 
 COMPETITION_PROFILES = ROOT / "config" / "competition_profiles.yaml"
@@ -61,7 +63,7 @@ def should_exclude(path: Path, root: Path, output: Path) -> bool:
     relative = path.relative_to(root)
     # The persistent writer lock is coordination state, not reproducible input.
     # Keep other similarly named files and pending journals visible to validation.
-    if relative.as_posix() == LOCK_RELATIVE_PATH:
+    if relative.as_posix() == LOCK_RELATIVE_PATH or private_package_path(relative.as_posix()):
         return True
     if any(part in EXCLUDED_DIRS for part in relative.parts):
         return True
@@ -123,31 +125,11 @@ def official_files(root: Path, competition: str) -> tuple[list[Path], dict[str, 
 
 def reproducibility_files(root: Path, output: Path) -> list[Path]:
     root = root.resolve()
-    state_path = root / "state/project_state.yaml"
-    try:
-        state = yaml.safe_load(state_path.read_bytes()) if state_path.is_file() else {}
-    except (OSError, ValueError, yaml.YAMLError) as exc:
-        raise SystemExit("reproducibility package refused: 无法读取project State: " + str(exc)) from exc
-    if state is None:
-        state = {}
-    if not isinstance(state, dict):
-        raise SystemExit("reproducibility package refused: project State必须是映射")
-    excluded, issues = current_analysis_artifacts(root, state)
+    state = require_current_project(root)
+    required, issues = reproducibility_requirements(root, state)
     if issues:
-        raise SystemExit("reproducibility package refused: " + "; ".join(issues))
-    bound, _ = bound_compile_files(root, state)
-    files: list[Path] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or (should_exclude(path, root, output) and path.resolve() not in bound):
-            continue
-        relative = path.relative_to(root).as_posix()
-        try:
-            current = STAGE_CODE._relative_path(root, relative)
-        except (ValueError, OSError) as exc:
-            raise SystemExit(f"reproducibility package refused: {relative}: {exc}") from exc
-        if current != output.resolve() and current.relative_to(root).as_posix() not in excluded:
-            files.append(current)
-    return files
+        raise SystemExit("复现包缺少验收依据：" + "，".join(issues))
+    return [STAGE_CODE._relative_path(root, item) for item in sorted(required)]
 
 
 def build_manifest(root: Path, files: Iterable[Path], *, kind: str, metadata: dict[str, Any]) -> dict[str, Any]:
@@ -196,11 +178,17 @@ def main() -> int:
     root = Path(args.project).resolve()
     if not root.is_dir():
         raise SystemExit(f"project directory not found: {root}")
+    try:
+        require_current_project(root)
+    except ProjectTransactionError as exc:
+        raise SystemExit(str(exc)) from exc
     mode = args.mode or "reproducibility"
     legacy_compat = args.mode is None
     output = resolve_output(root, args.output, mode=mode, legacy_compat=legacy_compat)
-    output.parent.mkdir(parents=True, exist_ok=True)
 
+    from runtime_assurance import ProjectStateSnapshot
+    snapshot = ProjectStateSnapshot.capture(root)
+    state = snapshot.payload()
     if mode == "official":
         if not args.competition:
             raise SystemExit("--competition is required for --mode official")
@@ -215,12 +203,33 @@ def main() -> int:
             "submission_files_allowlist": None,
         }
 
+    names = {path.relative_to(root).as_posix() for path in files}
+    if any(private_package_path(name) for name in names):
+        raise SystemExit("提交清单含候选、备份或本地路径映射")
+    roles, _, restricted = package_role_inputs(root, state)
+    if names & restricted:
+        raise SystemExit("提交清单含未获分发许可的输入")
+    if mode == "reproducibility":
+        metadata["input_roles"] = roles
     manifest = build_manifest(root, files, kind=mode, metadata=metadata)
     manifest_bytes = yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False).encode("utf-8")
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in files:
-            archive.write(path, path.relative_to(root).as_posix())
-        archive.writestr("submission_manifest.yaml", manifest_bytes)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as staged:
+        temporary = Path(staged.name)
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path, record in zip(files, manifest["files"]):
+                raw = path.read_bytes()
+                if sha256_bytes(raw) != record["sha256"]:
+                    raise ValueError(f"组包时文件发生变化：{record['path']}")
+                archive.writestr(record["path"], raw)
+            archive.writestr("submission_manifest.yaml", manifest_bytes)
+        if package_role_inputs(root, state)[0] != roles:
+            raise ValueError("组包时输入角色发生变化")
+        snapshot.assert_current()
+        os.replace(temporary, output)
+    finally:
+        temporary.unlink(missing_ok=True)
     print(output)
     return 0
 

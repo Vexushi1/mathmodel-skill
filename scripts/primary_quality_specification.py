@@ -95,7 +95,7 @@ def normalize_specification(value: Any, question: str) -> dict[str, Any]:
     contract = safe_yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
     rules = contract[SPECIFICATION_KEY]
     sources = set(rules["threshold_sources"])
-    relations = set(contract["strict_v714_trace"]["allowed_relations"])
+    relations = set(contract["quality_trace"]["allowed_relations"])
     seen_ids: set[str] = set()
     items = [_normalize_item(item, question, seen_ids, rules["id_pattern"], sources, relations)
              for item in value["items"]]

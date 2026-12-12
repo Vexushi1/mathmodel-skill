@@ -16,13 +16,15 @@ from typing import Any, Mapping, Sequence
 import yaml
 import run_config_parser
 import python_source_checks
-from execution_protocol import is_source_receipt, auxiliary_config_issues
+import artifact_identity as ARTIFACT_IDENTITY
+from execution_protocol import current_format_issues
+from artifact_fingerprint import combined_hash_from_entries
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKENDS = {"python": ".py", "matlab": ".m"}
 POLICY_FIELDS = ("solver_backend", "solver_backend_selection_reason")
 STAGE_FIELDS = {"backend", "selection_reason", "bundle_sha256", "validated_bundle_sha256",
-                "conformance_delivery", "conformance_acceptance"}
+                "conformance_delivery", "conformance_acceptance", "input_members", "delivery_auxiliary_sha256"}
 NUMERICAL_FIELDS = ("code", "result_analysis_code", "solution_workbook", "result_analysis_workbook")
 QUESTION_NUMERALS = ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
 
@@ -82,7 +84,7 @@ def inspect_project_backend_declarations(
             actual = record.get("backend")
             if legacy and (not _backend(actual) or not _reason(record.get("selection_reason"))):
                 issues.append(f"{question}.{stage} legacy backend/reason pair is malformed")
-            for field in ("bundle_sha256", "validated_bundle_sha256"):
+            for field in ("bundle_sha256", "validated_bundle_sha256", "delivery_auxiliary_sha256"):
                 value = record.get(field)
                 if field in record and (not isinstance(value, str) or len(value) != 64
                                         or any(c not in "0123456789abcdefABCDEF" for c in value)):
@@ -182,7 +184,6 @@ class StageCode:
     problem_name: str
     stage: str
     backend: str
-    legacy: bool = False
 
 
 def question_name(question: str) -> str:
@@ -204,10 +205,16 @@ def _names(problem: str, stage: str) -> dict[str, str]:
     if number is None:
         raise StageCodeError(f"无法解析问题编号: {problem}")
     contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
-    per_question = contract["per_question"]
-    mappings = per_question.get("solver_scripts") or {"python": per_question["python_scripts"]}
+    per_question = contract.get("per_question") if isinstance(contract, Mapping) else None
+    mappings = per_question.get("solver_scripts") if isinstance(per_question, Mapping) else None
+    if not isinstance(mappings, Mapping) or set(mappings) != {"python", "matlab"}:
+        raise StageCodeError("Output Authority必须声明Python和MATLAB的solver_scripts")
+    for backend, mapping in mappings.items():
+        if (not isinstance(mapping, Mapping) or set(mapping) != {"primary", "result_analysis"}
+                or any(not isinstance(name, str) or not name for name in mapping.values())):
+            raise StageCodeError(f"solver_scripts.{backend}必须声明主求解和深化分析文件名")
     key = "primary" if stage == "primary" else "result_analysis"
-    return {backend: str(mapping[key]).replace("{中文序号}", problem.removeprefix("问题"))
+    return {backend: mapping[key].replace("{中文序号}", problem.removeprefix("问题"))
             .replace("{阿拉伯序号}", str(number)) for backend, mapping in mappings.items()}
 
 
@@ -255,6 +262,10 @@ def resolve_stage_code(root: Path, question: str, stage: str,
     entry = {} if entry is None else entry
     if not isinstance(entry, Mapping):
         raise StageCodeError("阶段状态必须为映射")
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=str(question), project_root=root)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        raise StageCodeError(str(exc)) from exc
     if stage == "preprocessing":
         relative = str(entry.get("code") or "数据预处理/数据预处理.py")
         path = _relative_path(root, relative)
@@ -291,17 +302,16 @@ def resolve_stage_code(root: Path, question: str, stage: str,
     if declared:
         path = _relative_path(root, declared)
         matched = [language for language, item in candidates.items() if item == path]
-        legacy = path == root / names.get("python", "")
-        if not matched and not legacy:
+        if not matched:
             raise StageCodeError(f"状态登记的{stage}入口不符合输出合同: {declared}")
-        actual_backend = matched[0] if matched else "python"
+        actual_backend = matched[0]
         if backend and backend != actual_backend:
             raise StageCodeError("状态后端与登记入口冲突")
         if actual_backend == "matlab" and not backend:
             raise StageCodeError("MATLAB入口必须有显式后端选择")
         if not path.is_file():
             raise StageCodeError(f"已登记阶段入口不存在: {declared}")
-        return StageCode(path, problem, stage, actual_backend, legacy)
+        return StageCode(path, problem, stage, actual_backend)
     if backend:
         if backend not in candidates:
             raise StageCodeError(f"输出合同不支持后端: {backend}")
@@ -317,13 +327,18 @@ def resolve_stage_code(root: Path, question: str, stage: str,
         if language != "python":
             raise StageCodeError("MATLAB求解必须显式确定后端")
         return StageCode(path.resolve(), problem, stage, language)
-    legacy = root / names["python"]
-    return StageCode(legacy, problem, stage, "python", True) if legacy.is_file() else None
+    if (root / names["python"]).is_file():
+        raise StageCodeError("根目录阶段代码已退役；旧项目请使用原固定提交")
+    return None
 
 
 def planned_stage_code_path(root: Path, question: str, stage: str, backend: str | None,
                             *, entry: Mapping[str, Any]) -> Path:
     """Locate an explicit delivery target without treating a filename as delivered."""
+    try:
+        ARTIFACT_IDENTITY.validate_artifact_names(entry, scope=str(question), project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        raise StageCodeError(str(exc)) from exc
     if stage == "preprocessing":
         relative = "数据预处理/数据预处理.py"
         if entry.get("code") and entry["code"] != relative:
@@ -332,7 +347,7 @@ def planned_stage_code_path(root: Path, question: str, stage: str, backend: str 
     field = "code" if stage == "primary" else "result_analysis_code"
     if entry.get(field):
         bound = resolve_stage_code(root, question, stage, entry=entry, project_backend=backend)
-        if bound is None or bound.legacy:
+        if bound is None:
             raise StageCodeError(f"{question}: active {stage} delivery requires a current stage entrypoint")
         return bound.path
     problem = question_name(question)
@@ -408,16 +423,14 @@ def stage_code_fingerprint(root: Path, entrypoint: Path, dependencies: Sequence[
             raise StageCodeError(f"源码依赖重复或包含入口自身: {relative}")
         seen.add(relative.casefold())
         resolved.append((relative, path, expected))
-    digest = hashlib.sha256()
     files: list[dict[str, str]] = []
     for relative, path, expected in sorted(resolved, key=lambda item: item[0].encode("utf-8")):
         current = hashlib.sha256(path.read_bytes()).hexdigest()
         if check_declared_hashes and expected and expected != current:
             raise StageCodeError(f"源码依赖SHA-256不一致: {relative}")
         files.append({"path": relative, "sha256": current})
-        digest.update(relative.encode("utf-8") + b"\0" + bytes.fromhex(current))
     return {"entry_sha256": next(item["sha256"] for item in files if item["path"] == entry_relative),
-            "bundle_sha256": digest.hexdigest(), "files": files}
+            "bundle_sha256": combined_hash_from_entries([(item["path"], item["sha256"]) for item in files]), "files": files}
 
 
 def _python_module_files(base: Path, pieces: Sequence[str]) -> tuple[bool, list[Path]]:
@@ -657,30 +670,14 @@ def dependency_reference_issues(root: Path, entrypoint: Path, config: Mapping[st
 
 def requires_bundle_binding(root: Path, entry: Mapping[str, Any], stage: str, *,
                             project_backend: str | None = None) -> bool:
-    """Detect the new contract, without granting binding or legacy acceptance."""
-    if project_backend is not None:
-        return True
+    """Every registered numerical stage needs a source bundle."""
     if not isinstance(entry, Mapping):
         return True
     execution = entry.get("solver_execution")
     if execution is not None and not isinstance(execution, Mapping):
         return True
     selection = (execution or {}).get(stage)
-    if selection is not None and (not isinstance(selection, Mapping) or bool(selection)):
-        return True
-    relative = str(entry.get("code" if stage == "primary" else "result_analysis_code") or "")
-    if relative.endswith(".m"):
-        return True
-    if not relative.endswith(".py"):
-        return False
-    try:
-        path = _relative_path(Path(root), relative)
-        if path.is_file():
-            _, config = parse_stage_config(path, "python")
-            return is_source_receipt(config.get("run_receipt_protocol_version"))
-    except (OSError, ValueError, SyntaxError):
-        pass
-    return False
+    return bool(selection or entry.get("code" if stage == "primary" else "result_analysis_code"))
 
 
 def validate_stage_binding(root: Path, entry: Mapping[str, Any], stage: str, *,
@@ -696,16 +693,21 @@ def validate_stage_binding(root: Path, entry: Mapping[str, Any], stage: str, *,
     if selection is not None and not isinstance(selection, Mapping):
         return [f"solver_execution.{stage}必须为映射"]
     selection = selection or {}
-    if project_backend is not None:
-        if project_backend not in BACKENDS:
-            return ["项目后端必须为python或matlab"]
-        if {"backend", "selection_reason"} & set(selection):
-            return [f"{stage}当前阶段不得再保存独立后端选择"]
+    if project_backend is None:
+        try:
+            from project_transaction import require_current_project
+            project_backend = current_project_backend(require_current_project(root), required=True)
+        except (OSError, ValueError, RuntimeError) as exc:
+            return [str(exc)]
+    if project_backend not in BACKENDS:
+        return ["项目后端必须为 python 或 matlab"]
+    if {"backend", "selection_reason"} & set(selection):
+        return [f"{stage} 当前阶段不得再保存独立后端选择"]
     field = "code" if stage == "primary" else "result_analysis_code"
     hash_field = "primary_code_sha256" if stage == "primary" else "analysis_code_sha256"
     relative = str(entry.get(field) or "")
     if not relative:
-        return [f"{stage}缺少已交付入口路径"] if selection or project_backend else []
+        return [f"{stage}缺少已交付入口路径"]
     try:
         path = _relative_path(root, relative)
         if not path.is_file():
@@ -713,37 +715,28 @@ def validate_stage_binding(root: Path, entry: Mapping[str, Any], stage: str, *,
         actual_hash = hashlib.sha256(path.read_bytes()).hexdigest()
         if entry.get(hash_field) and actual_hash != str(entry[hash_field]).lower():
             raise StageCodeError(f"{stage}入口SHA-256与已交付代码不一致")
-        if project_backend is None and not selection and path.suffix == ".py":
-            # Preserve historical source-only checks, including old non-config fixtures.
-            try:
-                _, config = parse_stage_config(path, "python")
-            except (ValueError, SyntaxError):
-                return []
-            if not is_source_receipt(config.get("run_receipt_protocol_version")):
-                return auxiliary_config_issues(config)
-        else:
-            _, config = parse_stage_config(path)
+        _, config = parse_stage_config(path)
         identity = script_identity(path)
         if require_delivered and not re.fullmatch(r"[0-9a-fA-F]{64}", str(entry.get(hash_field, ""))):
-            raise StageCodeError(f"{stage}新协议缺少已交付入口SHA-256")
-        backend = project_backend if project_backend is not None else selection.get("backend")
+            raise StageCodeError(f"{stage}缺少已交付入口SHA-256")
+        backend = project_backend
         if not isinstance(backend, str) or backend not in BACKENDS or backend != identity.backend or config.get("solver_backend") != backend:
             raise StageCodeError(f"{stage}状态、入口及RUN_CONFIG后端不一致")
         if config.get("stage") != stage or config.get("problem_name") != identity.problem_name:
             raise StageCodeError(f"{stage}配置与目录身份不一致")
-        if not is_source_receipt(config.get("run_receipt_protocol_version")):
-            raise StageCodeError("新后端绑定必须使用RUN_RECEIPT 1.1.0/1.2.0")
-        auxiliary_issues = auxiliary_config_issues(config)
-        if auxiliary_issues:
-            raise StageCodeError("; ".join(auxiliary_issues))
+        format_issues = current_format_issues(config)
+        if format_issues:
+            raise StageCodeError("; ".join(format_issues))
+        if "code_dependencies" not in config:
+            raise StageCodeError("运行配置缺少 code_dependencies")
         if stage == "analysis":
             accepted_hashes = entry.get("validated_artifact_hashes")
             accepted_primary = accepted_hashes.get("solution_workbook") if isinstance(accepted_hashes, Mapping) else None
             upstream = config.get("primary_workbook_sha256")
             if not re.fullmatch(r"[0-9a-fA-F]{64}", str(upstream or "")):
-                raise StageCodeError("1.1 analysis必须声明有效primary_workbook_sha256")
+                raise StageCodeError("analysis必须声明有效primary_workbook_sha256")
             if not accepted_primary or str(upstream).lower() != str(accepted_primary).lower():
-                raise StageCodeError("1.1 analysis源码必须绑定当前accepted主工作簿SHA-256")
+                raise StageCodeError("analysis源码必须绑定当前accepted主工作簿SHA-256")
         fingerprint = stage_code_fingerprint(root, path, config.get("code_dependencies", []))
         issues = dependency_reference_issues(root, path, config)
         if require_delivered and fingerprint["bundle_sha256"] != str(selection.get("bundle_sha256", "")).lower():

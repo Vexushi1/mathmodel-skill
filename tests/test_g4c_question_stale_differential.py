@@ -1,13 +1,9 @@
-"""G4-C admission only: exact question-level stale closure parity across consumers.
-
-These tests deliberately do not replace or modify the production stale writers.
-They also preserve the distinct, stricter claim-reference semantics and the
-project-backend migration consumer of sync_project's compatibility entrypoint.
-"""
+"""Question-fragment closure, shared consumers and distinct claim semantics."""
 from __future__ import annotations
 
 from copy import deepcopy
 import inspect
+import re
 import random
 import sys
 import unittest
@@ -42,7 +38,7 @@ def observation(fn: Any, fragments: Any, questions: set[str]) -> dict[str, Any]:
         result: dict[str, Any] = {
             "ok": True, "returned_ids": value, "error": None,
         }
-    except Exception as exc:  # noqa: BLE001 - compare historical failure behavior.
+    except Exception as exc:  # noqa: BLE001 - preserve the helper's failure observation.
         result = {
             "ok": False, "returned_ids": None,
             "error": (type(exc).__name__, str(exc)),
@@ -52,18 +48,15 @@ def observation(fn: Any, fragments: Any, questions: set[str]) -> dict[str, Any]:
     return result
 
 
-class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
-    def assert_equivalent(self, label: str, fragments: Any, questions: set[str],
-                          expected: list[str] | None = None) -> None:
+class QuestionFragmentClosureTests(unittest.TestCase):
+    def assert_closure(self, label: str, fragments: Any, questions: set[str],
+                       expected: list[str]) -> None:
         before = deepcopy(fragments)
-        a = observation(SYNC._mark_paper_fragments_stale, fragments, questions)
-        b = observation(SEMANTIC._mark_paper_fragments_stale, fragments, questions)
-        self.assertEqual(a, b, msg=f"question stale consumer drift: {label}")
+        actual = observation(TRANSITIONS.mark_paper_fragments_stale, fragments, questions)
         self.assertEqual(fragments, before, msg=f"probe mutated its inputs: {label}")
-        self.assertTrue(a["unrelated_untouched"])
-        if expected is not None:
-            self.assertTrue(a["ok"], msg=f"unexpected error: {a['error']}")
-            self.assertEqual(a["returned_ids"], expected, msg=label)
+        self.assertTrue(actual["unrelated_untouched"])
+        self.assertTrue(actual["ok"], msg=f"unexpected error: {actual['error']}")
+        self.assertEqual(actual["returned_ids"], expected, msg=label)
 
     def test_exact_question_tokens_and_prefix_boundary(self):
         deps = [
@@ -74,7 +67,7 @@ class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
             fragment("paper.q1.exact", deps=["Q1"]),
             fragment("paper.other", deps=["Q10.parameter"]),
         ]
-        self.assert_equivalent(
+        self.assert_closure(
             "no Q1 -> Q10 collision", deps, {"Q1"},
             ["paper.q1.colon", "paper.q1.dot", "paper.q1.exact", "paper.q1.scope"],
         )
@@ -83,8 +76,8 @@ class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
             ("Q10", False), ("Q1x", False), ("Q1_model", False),
         ]:
             with self.subTest(token=token):
-                self.assertEqual(SYNC._dependency_hits_question(token, "Q1"), expected)
-                self.assertEqual(SEMANTIC._dependency_hits_question(token, "Q1"), expected)
+                self.assert_closure(token, [fragment("paper.token", deps=[token])], {"Q1"},
+                                    ["paper.token"] if expected else [])
 
     def test_transitive_cross_question_and_cycle_boundaries(self):
         cases = [
@@ -125,30 +118,26 @@ class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
         ]
         for label, fragments, questions, expected in cases:
             with self.subTest(case=label):
-                self.assert_equivalent(label, fragments, questions, expected)
+                self.assert_closure(label, fragments, questions, expected)
 
-    def test_historical_malformed_inputs_have_identical_errors_and_side_effects(self):
+    def test_helper_input_shapes_keep_their_existing_outcomes(self):
         cases = [
-            ("absent_fragments", None),
-            ("not_list", {"unexpected": "mapping"}),
-            ("non_mapping_items", ["not-a-dict", None, 3]),
-            ("duplicate_id_last_wins", [
-                fragment("paper.same", "Q1"),
-                fragment("paper.same", "Q2"),
-            ]),
-            ("noniterable_dependencies", [
-                fragment("paper.a", "Q1", 42),
-            ]),
-            ("dependency_object_string_cast", [
-                fragment("paper.a", "Q1", [{"suspicious": "dependency"}]),
-            ]),
-            ("missing_id", [
-                {"scope": "Q1", "depends_on": ["Q1"], "status": "current"},
-            ]),
+            ("absent_fragments", None, []),
+            ("not_list", {"unexpected": "mapping"}, []),
+            ("non_mapping_items", ["not-a-dict", None, 3], []),
+            ("duplicate_id_last_wins", [fragment("paper.same", "Q1"), fragment("paper.same", "Q2")], []),
+            ("dependency_object_string_cast", [fragment("paper.a", "Q1", [{"suspicious": "dependency"}])], ["paper.a"]),
+            ("missing_id", [{"scope": "Q1", "depends_on": ["Q1"], "status": "current"}], []),
         ]
-        for label, value in cases:
+        for label, value, expected in cases:
             with self.subTest(case=label):
-                self.assert_equivalent(label, value, {"Q1"})
+                self.assert_closure(label, value, {"Q1"}, expected)
+        fragments = [fragment("paper.a", "Q1", 42)]
+        failed = observation(TRANSITIONS.mark_paper_fragments_stale, fragments, {"Q1"})
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["error"][0], "TypeError")
+        self.assertEqual(failed["framework"]["paper_fragments"], fragments)
+        self.assertTrue(failed["unrelated_untouched"])
 
     def test_unaffected_fragment_status_and_metadata_are_preserved(self):
         fragments = [
@@ -156,18 +145,13 @@ class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
             fragment("paper.q2", "Q2", status="not_applicable"),
             fragment("paper.q3", "Q3", status="stale"),
         ]
-        for fn in (SYNC._mark_paper_fragments_stale,
-                   SEMANTIC._mark_paper_fragments_stale):
-            with self.subTest(writer=fn.__module__):
-                output = observation(fn, fragments, {"Q1"})
-                self.assertEqual(output["returned_ids"], ["paper.q1"])
-                self.assertEqual(
-                    [f["status"] for f in output["framework"]["paper_fragments"]],
-                    ["stale", "not_applicable", "stale"],
-                )
-                self.assertTrue(output["unrelated_untouched"])
+        output = observation(TRANSITIONS.mark_paper_fragments_stale, fragments, {"Q1"})
+        self.assertEqual(output["returned_ids"], ["paper.q1"])
+        self.assertEqual([f["status"] for f in output["framework"]["paper_fragments"]],
+                         ["stale", "not_applicable", "stale"])
+        self.assertTrue(output["unrelated_untouched"])
 
-    def test_seeded_graph_matrix_differential(self):
+    def test_seeded_graph_matrix_matches_independent_reachability(self):
         rng = random.Random(20261113)
         for trial in range(35):
             nodes = []
@@ -182,27 +166,43 @@ class G4CQuestionFragmentDifferentialTests(unittest.TestCase):
                     dependencies, rng.choice(["current", "stale", "not_applicable"]),
                 ))
             selected = {f"Q{rng.randrange(1, 5)}"}
-            self.assert_equivalent(f"graph_trial_{trial}", nodes, selected)
+            reached = {node["id"] for node in nodes if node["scope"] in selected or any(
+                re.split(r"[.:]", token, maxsplit=1)[0] in selected for token in node["depends_on"])}
+            adjacency = {node["id"]: {other["id"] for other in nodes if node["id"] in other["depends_on"]}
+                         for node in nodes}
+            queue = list(reached)
+            while queue:
+                unseen = adjacency[queue.pop()] - reached
+                reached.update(unseen)
+                queue.extend(unseen)
+            self.assert_closure(f"graph_trial_{trial}", nodes, selected, sorted(reached))
 
     def test_claim_closure_is_not_interchangeable_with_question_stale(self):
         fragments = [fragment("paper.a", "Q1", ["Q1.result", "paper.unknown"])]
-        self.assert_equivalent("legacy_question_semantics", fragments, {"Q1"}, ["paper.a"])
+        self.assert_closure("question_tokens", fragments, {"Q1"}, ["paper.a"])
         with self.assertRaisesRegex(ValueError, "unknown paper fragment"):
             TRANSITIONS.claim_fragment_stale_closure(fragments, {"X"})
 
-    def test_backend_migration_and_static_lint_entrypoints_remain_present(self):
-        # project_solver_backend imports SYNC._mark_paper_fragments_stale inside
-        # _retirement_candidate. Renaming/removing this callable breaks previews.
-        self.assertTrue(callable(SYNC._mark_paper_fragments_stale))
-        self.assertTrue(callable(SEMANTIC._mark_paper_fragments_stale))
-        self.assertIn(
-            "from sync_project import _mark_paper_fragments_stale",
-            inspect.getsource(BACKEND._retirement_candidate),
-        )
-        self.assert_equivalent(
-            "backend_compatibility_surface",
-            [fragment("paper.q1", "Q1")], {"Q1"}, ["paper.q1"],
-        )
+    def test_sync_semantic_and_backend_consumers_use_the_shared_entrypoint(self):
+        self.assertIs(SEMANTIC.STATE_TRANSITIONS, TRANSITIONS)
+        shared = TRANSITIONS.mark_paper_fragments_stale
+        for module in (SYNC, SEMANTIC):
+            consumer = module.STATE_TRANSITIONS.mark_paper_fragments_stale
+            self.assertEqual(Path(inspect.getsourcefile(consumer)).resolve(),
+                             Path(inspect.getsourcefile(shared)).resolve())
+            self.assertEqual(consumer.__code__.co_firstlineno, shared.__code__.co_firstlineno)
+            self.assertEqual(inspect.getsource(consumer), inspect.getsource(shared))
+            fragments = [fragment("paper.q1", "Q1"),
+                         fragment("paper.abstract", deps=["paper.q1"]),
+                         fragment("paper.q10", "Q10")]
+            self.assertEqual(observation(consumer, fragments, {"Q1"}),
+                             observation(shared, fragments, {"Q1"}))
+            self.assertFalse(hasattr(module, "_mark_paper_fragments_stale"))
+            self.assertIn("STATE_TRANSITIONS.mark_paper_fragments_stale(", inspect.getsource(module))
+        source = inspect.getsource(BACKEND._retirement_candidate)
+        self.assertIn("transitions.mark_paper_fragments_stale(", source)
+        self.assertNotIn("from sync_project import", source)
+        self.assert_closure("backend shared surface", [fragment("paper.q1", "Q1")], {"Q1"}, ["paper.q1"])
 
 
 if __name__ == "__main__":

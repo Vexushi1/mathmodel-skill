@@ -1,5 +1,5 @@
 ---
-governance_version: 1.1.0
+governance_version: 1.1.2
 applies_to_skill: ">=6.3.0,<13.0.0"
 status: active
 ---
@@ -102,7 +102,7 @@ status: active
 | 变更对象 | 必查关联 |
 |---|---|
 | Skill 版本 | `core/bootstrap.yaml`、`.codex-plugin/plugin.json`、`core/output_contract.yaml`、lint、Changelog、入口文档 |
-| 路由 | `core/workflow_router.yaml`、`scripts/resolve_runtime.py`、`core/module_manifest.yaml`、现行兼容入口 `scripts/resolve_workflow.py` 及路由测试 |
+| 路由 | `core/workflow_router.yaml`、`scripts/resolve_runtime.py`、`scripts/workflow_plan.py`、`core/module_manifest.yaml` 及路由测试 |
 | 题型分类 | `core/task_taxonomy.yaml`、`packs/task/classifier.md`、状态 Schema、解析器、测试 |
 | 产物或目录 | `core/output_contract.yaml`、Manifest、状态 Schema、同步器、模板、检查器、测试 |
 | 工作簿 | `core/workbook_schema.yaml`、`result_io.py`、产物检查器及 Python、MATLAB 对工作簿的交接测试 |
@@ -118,7 +118,7 @@ status: active
 
 ## 8. 生成文件与远端刷新
 
-[生成器](scripts/generate_indexes.py) 定义受管产物，包括索引、MANIFEST、阶段阅读指南、全读分卷和案例索引。[刷新工作流](.github/workflows/refresh-generated.yml) 负责收集与提交。退役或增加产物时，同批核对生成器输出、工作流收集范围与 CI 的生成物检查。现行 V622 兼容索引在实际退役前照常生成。
+[生成器](scripts/generate_indexes.py) 定义受管产物，包括索引、MANIFEST、阶段阅读指南、全读分卷和案例索引。[刷新工作流](.github/workflows/refresh-generated.yml) 负责收集与提交。退役或增加产物时，同批核对生成器输出、工作流收集范围与 CI 的生成物检查。
 
 维护者提交源文件。工作流在受支持的开发或集成分支上重建产物，有差异才追加提交。在 `main` 上只运行 `--check`。检查生成差异和远端最终 head，按第 9 节验收。合入集成分支后，等该分支的刷新完成，再取得远端最新提交。有无生成差异均以实际 SHA 为准。
 

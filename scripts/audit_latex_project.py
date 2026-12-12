@@ -15,9 +15,9 @@ from audit_paper_prose import (
     CUMCM_TEMPLATE_MANIFEST, Finding, audit_bibliography,
     audit_framework_consistency, audit_text, overall_status,
 )
-from claim_consumption import formal_figure_gate, formal_text_gate
 from claim_tex import _active_command, _mask_nonprose
-from latex_delivery import formal_assembly_issues, sha256_file, source_bundle_snapshot
+from latex_delivery import formal_assembly_issues, require_paper_write, sha256_file, source_bundle_snapshot
+from project_transaction import ProjectTransactionError
 
 INCLUDE_RE = re.compile(r"\\(?:input|include)\s*\{([^{}]+)\}")
 FORBIDDEN_CHILD_RE = re.compile(r"\\documentclass|\\begin\s*\{document\}|\\end\s*\{document\}")
@@ -29,40 +29,10 @@ DEEP_FORMAL_HEADING_RE = re.compile(
 
 
 def _claim_gate(main_file: Path) -> tuple[str, dict]:
-    project = _project_root_for_main(main_file)
-    state_path = project / "state/project_state.yaml"
-    try:
-        state = yaml.safe_load(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
-        framework = state.get("paper_framework") if isinstance(state, dict) else None
-        policy = framework.get("claim_consumption_policy") if isinstance(framework, dict) else None
-    except (OSError, UnicodeError, yaml.YAMLError):
-        policy = None  # The live gate reports the malformed State as a failure.
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, dict) else None)
-    if pair == ("1.5.0", "enforce_selected_paper_claim_chain"):
-        from claim_consumption import formal_paper_gate
+    from claim_consumption import formal_paper_gate
 
-        gate = formal_paper_gate(project)
-        paper_source = policy.get("paper_source")
-        entrypoint = (paper_source.get("entrypoint")
-                      if isinstance(paper_source, dict) else None)
-        carrier_format = (paper_source.get("format")
-                          if isinstance(paper_source, dict) else None)
-        selected = (project / str(entrypoint)).resolve() if entrypoint else None
-        if carrier_format != "latex" or selected != main_file.resolve():
-            gate = dict(gate)
-            gate["status"] = "failed"
-            gate["issues"] = list(gate.get("issues", [])) + [
-                "LaTeX审计入口必须等于1.5.0 paper_source选择的LaTeX入口"
-            ]
-        return "figure", gate
-    figure_mode = isinstance(policy, dict) and (
-        policy.get("protocol_version") in {"1.3.0", "1.4.0"}
-        or policy.get("mode") == "enforce_latex_text_and_figure_chain"
-    )
-    if figure_mode:
-        return "figure", formal_figure_gate(project, tex_main=main_file)
-    return "text", formal_text_gate(project, tex_main=main_file)
+    project = _project_root_for_main(main_file)
+    return "figure", formal_paper_gate(project, paper_format="latex", tex_main=main_file)
 
 
 def _project_root_for_main(main_file: Path) -> Path:
@@ -76,7 +46,7 @@ def _project_root_for_main(main_file: Path) -> Path:
 
 
 def _claim_gate_findings(kind: str, gate: dict) -> list[Finding]:
-    if gate['status'] != 'failed':
+    if gate['status'] == 'passed':
         return []
     details = '; '.join(gate['issues'][:8]) or f'B2 formal {kind} gate failed'
     return [Finding('blocking', f'b2_claim_{kind}_gate_failed', details)]
@@ -491,6 +461,8 @@ def write_audit_report(
     mode: str = "formal",
 ) -> dict[str, object]:
     """Persist an audit attestation, including a failed report for invalid source graphs."""
+    destination = report_path if report_path is not None else main_file.parent / "latex_audit_report.yaml"
+    require_paper_write(main_file, template_smoke=mode == "template_smoke", report_path=destination)
     main_file = main_file.resolve()
     project = main_file.parent.resolve()
     findings = [item for item in findings if mode == "formal" or item.code != "latex_formal_assembly_incomplete"]
@@ -500,12 +472,13 @@ def write_audit_report(
                             for issue in formal_assembly_issues(main_file))
         except ValueError as exc:
             findings.append(Finding("blocking", "latex_formal_assembly_incomplete", str(exc)))
-    claim_kind, claim_gate = _claim_gate(main_file) if mode == "formal" else ("text", None)
+    claim_kind, claim_gate = _claim_gate(main_file) if mode == "formal" else ("figure", None)
     if claim_gate is not None and not any(item.code == f'b2_claim_{claim_kind}_gate_failed' for item in findings):
         findings.extend(_claim_gate_findings(claim_kind, claim_gate))
     snapshot_error: str | None = None
     try:
-        options = _figure_snapshot_options(_project_root_for_main(main_file), claim_gate) if claim_kind == "figure" else {}
+        options = (_figure_snapshot_options(_project_root_for_main(main_file), claim_gate)
+                   if claim_gate is not None else {})
         snapshot = source_bundle_snapshot(main_file, bib_path=bib_path, **options)
     except Exception as exc:  # noqa: BLE001 - persistence must survive malformed source graphs
         snapshot_error = str(exc)
@@ -522,7 +495,7 @@ def write_audit_report(
         or snapshot_error is not None
     )
     report = {
-        "audit_schema_version": "2.0.0" if claim_kind == "figure" else "1.0.0",
+        "audit_schema_version": "2.0.0",
         "status": "failed" if rejected else "passed",
         "highest_severity": highest_severity,
         "mode": mode,
@@ -532,15 +505,15 @@ def write_audit_report(
         "framework": str(framework_path) if framework_path is not None else None,
         "framework_sha256": framework_hash,
         **({f'claim_{claim_kind}_gate': {key: claim_gate[key] for key in
-                                ('status', 'policy_protocol_version', 'mode', 'carrier_format',
+                                ('status', 'policy_protocol_version', 'carrier_format',
                                  'human_semantic_coverage', 'observed_sources', 'issues',
                                  'figure_image_paths', 'figure_graphic_bindings')
                                 if key in claim_gate}}
-           if claim_gate is not None and claim_gate['status'] != 'not_applicable' else {}),
+           if claim_gate is not None else {}),
         "findings": [asdict(item) for item in findings],
         "audited_at": datetime.now(timezone.utc).isoformat(),
     }
-    destination = (report_path or project / "latex_audit_report.yaml").resolve()
+    destination = destination.resolve()
     destination.write_text(yaml.safe_dump(report, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return report
 
@@ -559,6 +532,12 @@ def main() -> int:
     parser.add_argument("--strict", action="store_true", help="Return exit code 1 for blocking or review_required findings")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
+
+    if args.report is not None or args.write_report:
+        try:
+            require_paper_write(args.tex, template_smoke=args.mode == "template_smoke", report_path=args.report)
+        except ProjectTransactionError as exc:
+            raise SystemExit(str(exc)) from exc
 
     if not args.tex.is_file():
         raise SystemExit(f"LaTeX main file not found: {args.tex}")

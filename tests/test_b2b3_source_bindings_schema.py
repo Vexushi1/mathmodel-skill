@@ -32,17 +32,13 @@ class FigureSourceBindingsSchemaTests(unittest.TestCase):
             "$ref": "#/$defs/claim_consumption_policy", "$defs": schema["$defs"],
         })
 
-    def test_opt_in_typed_rows_keep_older_figures_and_policy_pairs_valid(self):
-        self.assertEqual(self.schema["version"], "8.16.0")
+    def test_current_typed_rows_require_sources_on_each_declared_figure(self):
+        self.assertEqual(self.schema["version"], "9.0.0")
         base = with_sources()["claim_consumption_policy"]
-        for version, mode in (("1.0.0", "observe"), ("1.1.0", "propagate"),
-                              ("1.2.0", "enforce_latex_text")):
-            with self.subTest(version=version):
-                policy = {**base, "protocol_version": version, "mode": mode}
-                self.assertTrue(self.validator.is_valid(policy))
-                old = deepcopy(policy)
-                old["figure_bindings"][0].pop("source_bindings")
-                self.assertTrue(self.validator.is_valid(old))
+        self.assertTrue(self.validator.is_valid(base))
+        missing = deepcopy(base)
+        missing["figure_bindings"][0].pop("source_bindings")
+        self.assertFalse(self.validator.is_valid(missing))
         self.assertEqual(state_validator._validate_claim_consumption_policy(with_sources()), [])
         self.assertEqual(state_validator._validate_claim_consumption_policy(framework()), [])
 
@@ -111,7 +107,8 @@ class FigureSourceBindingsSchemaTests(unittest.TestCase):
         self.assertTrue(any("question conflicts" in issue for issue in
                             state_validator._validate_claim_consumption_policy(state)))
         project = yaml.safe_load((ROOT / "state/project_state.example.yaml").read_text(encoding="utf-8"))
-        project["paper_framework"].update(with_sources())
+        paper = with_sources()
+        project["paper_framework"].update(paper)
         self.assertEqual(state_validator.validate_state_payload(project, project_root=ROOT), [])
 
 

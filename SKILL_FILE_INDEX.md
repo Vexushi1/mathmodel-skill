@@ -1,9 +1,8 @@
 # HSK Active Skill File Index
 
-当前 Skill 版本：11.6.4
+当前 Skill 版本：12.0.0
 
-本索引按用途分区。测试与仓库维护单列；正式规范按 `core/rule_corpus_sources.yaml` 的全文／选段登记读取。
-兼容文档中的正式规范在条目旁标明。历史归档见 `legacy/README.md`；MANIFEST 覆盖由 `iter_files()` 独立决定。
+正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。
 
 ## Active Runtime & Reference
 
@@ -50,6 +49,7 @@
 - `core/claim_evidence_contract.yaml`
 - `core/code_quality_contract.yaml`
 - `core/compile_profiles.yaml`
+- `core/full_reading/README.md`
 - `core/full_reading/manifest.json`
 - `core/full_reading/volumes/001.md`
 - `core/full_reading/volumes/002.md`
@@ -58,109 +58,6 @@
 - `core/full_reading/volumes/005.md`
 - `core/full_reading/volumes/006.md`
 - `core/full_reading/volumes/007.md`
-- `core/full_reading/volumes/008.md`
-- `core/full_reading/volumes/009.md`
-- `core/full_reading/volumes/010.md`
-- `core/full_reading/volumes/011.md`
-- `core/full_reading/volumes/012.md`
-- `core/full_reading/volumes/013.md`
-- `core/full_reading/volumes/014.md`
-- `core/full_reading/volumes/015.md`
-- `core/full_reading/volumes/016.md`
-- `core/full_reading/volumes/017.md`
-- `core/full_reading/volumes/018.md`
-- `core/full_reading/volumes/019.md`
-- `core/full_reading/volumes/020.md`
-- `core/full_reading/volumes/021.md`
-- `core/full_reading/volumes/022.md`
-- `core/full_reading/volumes/023.md`
-- `core/full_reading/volumes/024.md`
-- `core/full_reading/volumes/025.md`
-- `core/full_reading/volumes/026.md`
-- `core/full_reading/volumes/027.md`
-- `core/full_reading/volumes/028.md`
-- `core/full_reading/volumes/029.md`
-- `core/full_reading/volumes/030.md`
-- `core/full_reading/volumes/031.md`
-- `core/full_reading/volumes/032.md`
-- `core/full_reading/volumes/033.md`
-- `core/full_reading/volumes/034.md`
-- `core/full_reading/volumes/035.md`
-- `core/full_reading/volumes/036.md`
-- `core/full_reading/volumes/037.md`
-- `core/full_reading/volumes/038.md`
-- `core/full_reading/volumes/039.md`
-- `core/full_reading/volumes/040.md`
-- `core/full_reading/volumes/041.md`
-- `core/full_reading/volumes/042.md`
-- `core/full_reading/volumes/043.md`
-- `core/full_reading/volumes/044.md`
-- `core/full_reading/volumes/045.md`
-- `core/full_reading/volumes/046.md`
-- `core/full_reading/volumes/047.md`
-- `core/full_reading/volumes/048.md`
-- `core/full_reading/volumes/049.md`
-- `core/full_reading/volumes/050.md`
-- `core/full_reading/volumes/051.md`
-- `core/full_reading/volumes/052.md`
-- `core/full_reading/volumes/053.md`
-- `core/full_reading/volumes/054.md`
-- `core/full_reading/volumes/055.md`
-- `core/full_reading/volumes/056.md`
-- `core/full_reading/volumes/057.md`
-- `core/full_reading/volumes/058.md`
-- `core/full_reading/volumes/059.md`
-- `core/full_reading/volumes/060.md`
-- `core/full_reading/volumes/061.md`
-- `core/full_reading/volumes/062.md`
-- `core/full_reading/volumes/063.md`
-- `core/full_reading/volumes/064.md`
-- `core/full_reading/volumes/065.md`
-- `core/full_reading/volumes/066.md`
-- `core/full_reading/volumes/067.md`
-- `core/full_reading/volumes/068.md`
-- `core/full_reading/volumes/069.md`
-- `core/full_reading/volumes/070.md`
-- `core/full_reading/volumes/071.md`
-- `core/full_reading/volumes/072.md`
-- `core/full_reading/volumes/073.md`
-- `core/full_reading/volumes/074.md`
-- `core/full_reading/volumes/075.md`
-- `core/full_reading/volumes/076.md`
-- `core/full_reading/volumes/077.md`
-- `core/full_reading/volumes/078.md`
-- `core/full_reading/volumes/079.md`
-- `core/full_reading/volumes/080.md`
-- `core/full_reading/volumes/081.md`
-- `core/full_reading/volumes/082.md`
-- `core/full_reading/volumes/083.md`
-- `core/full_reading/volumes/084.md`
-- `core/full_reading/volumes/085.md`
-- `core/full_reading/volumes/086.md`
-- `core/full_reading/volumes/087.md`
-- `core/full_reading/volumes/088.md`
-- `core/full_reading/volumes/089.md`
-- `core/full_reading/volumes/090.md`
-- `core/full_reading/volumes/091.md`
-- `core/full_reading/volumes/092.md`
-- `core/full_reading/volumes/093.md`
-- `core/full_reading/volumes/094.md`
-- `core/full_reading/volumes/095.md`
-- `core/full_reading/volumes/096.md`
-- `core/full_reading/volumes/097.md`
-- `core/full_reading/volumes/098.md`
-- `core/full_reading/volumes/099.md`
-- `core/full_reading/volumes/100.md`
-- `core/full_reading/volumes/101.md`
-- `core/full_reading/volumes/102.md`
-- `core/full_reading/volumes/103.md`
-- `core/full_reading/volumes/104.md`
-- `core/full_reading/volumes/105.md`
-- `core/full_reading/volumes/106.md`
-- `core/full_reading/volumes/107.md`
-- `core/full_reading/volumes/108.md`
-- `core/full_reading/volumes/109.md`
-- `core/full_reading/volumes/110.md`
 - `core/global_preprocessing_contract.yaml`
 - `core/hsk_core_policy.md`
 - `core/literature_research_contract.yaml`
@@ -283,6 +180,7 @@
 - `scripts/measure_infrastructure.py`
 - `scripts/measure_writing_validation.py`
 - `scripts/model_code_conformance.py`
+- `scripts/paper_policy.py`
 - `scripts/plot_backend.py`
 - `scripts/prepare_cumcm_class.py`
 - `scripts/primary_quality_binding.py`
@@ -297,7 +195,6 @@
 - `scripts/reading_plan.py`
 - `scripts/render_paper.py`
 - `scripts/resolve_runtime.py`
-- `scripts/resolve_workflow.py`
 - `scripts/review_receipt_consumption.py`
 - `scripts/review_receipts.py`
 - `scripts/rule_corpus.py`
@@ -321,27 +218,35 @@
 - `scripts/validate_submission_package.py`
 - `scripts/validate_template_manifest.py`
 - `scripts/validate_user_execution.py`
+- `scripts/workflow_plan.py`
 - `skills/mathmodel-skill/SKILL.md`
 - `state/project_state.example.yaml`
+- `templates/code/current/README.md`
+- `templates/code/current/analysis_comparison.py`
+- `templates/code/current/analysis_comparison_example.m`
+- `templates/code/current/hsk_stage_run.m`
+- `templates/code/current/preprocessing.py`
+- `templates/code/current/q1_analysis.m`
+- `templates/code/current/q1_analysis.py`
+- `templates/code/current/q1_solver.m`
+- `templates/code/current/q1_solver.py`
+- `templates/code/current/stage_run.py`
 - `templates/code/hsk_pipeline/README.md`
 - `templates/code/hsk_pipeline/__init__.py`
 - `templates/code/hsk_pipeline/main_pipeline.py`
 - `templates/code/hsk_pipeline/result_io.py`
+- `templates/code/hsk_pipeline/role_inputs.py`
 - `templates/code/hsk_pipeline/workbook_validation.py`
 - `templates/code/matlab/README.md`
-- `templates/code/matlab/analysis_comparison_example.m`
 - `templates/code/matlab/hsk_comparison_fit.m`
-- `templates/code/matlab/q1_analysis.m`
-- `templates/code/matlab/q1_solver.m`
+- `templates/code/matlab/hsk_read_roles.m`
 - `templates/code/requirements.txt`
 - `templates/code/starter/README.md`
-- `templates/code/starter/analysis_comparison.py`
 - `templates/code/starter/classification.py`
 - `templates/code/starter/comparison_numerics.py`
 - `templates/code/starter/evaluation.py`
 - `templates/code/starter/optimization.py`
 - `templates/code/starter/prediction.py`
-- `templates/code/starter/q1_analysis.py`
 - `templates/code/starter/simulation.py`
 - `templates/figure/chart_selection.md`
 - `templates/figure/figure_enhancement_patterns.md`
@@ -350,10 +255,8 @@
 - `templates/figure/mechanism_contract.md`
 - `templates/figure/mechanism_drawio_patterns.md`
 - `templates/figure/mechanism_drawio_spec.yaml`
-- `templates/figure/mechanism_placeholder.md`
 - `templates/figure/mechanism_practical_check.md`
 - `templates/figure/mechanism_qa.md`
-- `templates/figure/per_question_mechanism_plan.md`
 - `templates/figure/result_figure_contract.md`
 - `templates/figure/result_figure_qa.md`
 - `templates/latex/cumcm/cumcmthesis/cumcmthesis.cls`
@@ -410,6 +313,13 @@
 
 - `.github/maintenance/context-and-regression-cleanup-plan.md`
 - `.github/maintenance/core-skill-dedup-plan.md`
+- `.github/maintenance/v12-batch-a-baseline.md`
+- `.github/maintenance/v12-batch-c-reading.md`
+- `.github/maintenance/v12-batch-d1h-evidence.md`
+- `.github/maintenance/v12-batch-d2-retirement.md`
+- `.github/maintenance/v12-batch-e-release.md`
+- `.github/maintenance/v12_reading_baseline.py`
+- `.github/maintenance/v12_release_rehearsal.py`
 - `.github/pull_request_template.md`
 - `.github/workflows/ci.yml`
 - `.github/workflows/optimization-baseline.yml`
@@ -420,10 +330,16 @@
 - `tests/claim_evidence_smoke.py`
 - `tests/claim_fixture.py`
 - `tests/conformance_a2_smoke.py`
+- `tests/current_package_fixture.py`
+- `tests/current_paper_fixture.py`
+- `tests/current_producer_fixture.py`
 - `tests/current_reading_behavior.py`
+- `tests/current_receipt_fixture.py`
+- `tests/current_receipt_smoke.py`
 - `tests/drawio_case.py`
 - `tests/fixtures/claim_evidence/a2_baseline_provenance.json`
 - `tests/fixtures/claim_evidence/a2_baseline_synthetic.zip`
+- `tests/fixtures/current_control_stage.py`
 - `tests/fixtures/defensive_writing_expression_cases.yaml`
 - `tests/fixtures/model_construction_solution_cases.yaml`
 - `tests/fixtures/module06_v10210_source.md`
@@ -437,7 +353,8 @@
 - `tests/fixtures/r2_answer_delivery/submission_template.json`
 - `tests/fixtures/skill_optimization_cases.yaml`
 - `tests/fixtures/solver_backends/input.json`
-- `tests/fixtures/solver_backends/python_auxiliary.py`
+- `tests/fixtures/solver_backends/project_context_cases.json`
+- `tests/fixtures/solver_backends/python_preprocessing.py`
 - `tests/fixtures/solver_backends/python_primary.py`
 - `tests/fixtures/stage_reading_session/模型论文框架.md`
 - `tests/fixtures/v10270_action_oracle.yaml`
@@ -468,6 +385,8 @@
 - `tests/plot_render_smoke.py`
 - `tests/plot_v11_baseline_smoke.py`
 - `tests/presentation_reading_observation.py`
+- `tests/production_latex_fixture.py`
+- `tests/reading_numeric_fixture.py`
 - `tests/reading_plan_cases.py`
 - `tests/reading_plan_observer.py`
 - `tests/reading_presentation_cases.py`
@@ -512,6 +431,7 @@
 - `tests/test_b2c_runtime_integration.py`
 - `tests/test_b2c_total_acceptance.py`
 - `tests/test_c2_submission_gate_integration.py`
+- `tests/test_candidate_workbook_transaction.py`
 - `tests/test_case_memory.py`
 - `tests/test_case_memory_generated.py`
 - `tests/test_case_memory_retrieval.py`
@@ -538,7 +458,14 @@
 - `tests/test_contract_closure.py`
 - `tests/test_copied_support_source_closure.py`
 - `tests/test_cumcm_2026_compliance.py`
+- `tests/test_current_candidate_cli.py`
+- `tests/test_current_candidate_rejection.py`
+- `tests/test_current_paper_evidence.py`
+- `tests/test_current_producers.py`
+- `tests/test_current_project_writes.py`
 - `tests/test_current_reading_behavior.py`
+- `tests/test_current_receipt.py`
+- `tests/test_current_role_package.py`
 - `tests/test_current_skill_health.py`
 - `tests/test_e1_cross_module_acceptance.py`
 - `tests/test_e1_resource_measurement.py`
@@ -606,9 +533,11 @@
 - `tests/test_repository_hygiene.py`
 - `tests/test_result_io.py`
 - `tests/test_result_state_semantics.py`
+- `tests/test_retired_artifact_write_boundary.py`
 - `tests/test_review_receipt_consumption.py`
 - `tests/test_review_receipt_schema.py`
 - `tests/test_review_receipts.py`
+- `tests/test_role_inputs.py`
 - `tests/test_router_contract.py`
 - `tests/test_rule_corpus.py`
 - `tests/test_runtime_consistency_repairs.py`
@@ -654,6 +583,7 @@
 - `tests/test_v10_recovery_read_boundaries.py`
 - `tests/test_v10_retired_artifact_isolation.py`
 - `tests/test_v11_baseline_packets.py`
+- `tests/test_v11_business_baseline.py`
 - `tests/test_v11_figure_routing.py`
 - `tests/test_v11_project_migration.py`
 - `tests/test_v631_contract_closure.py`
@@ -746,6 +676,7 @@
 - `tests/test_v931_task_pack_budget_closure.py`
 - `tests/test_v931_writing_readability_w4_acceptance.py`
 - `tests/test_w3_proposition_body_limit.py`
+- `tests/test_workbook_schema_projection.py`
 - `tests/v10270_action_observation.py`
 - `tests/v10270_runtime_measurement.py`
 - `tests/v11_business_baseline.py`
@@ -779,9 +710,10 @@
 - `docs/phase_i_v9_applicability_renewal.md`
 - `docs/phase_i_v9_release_carrier_transition.md`
 - `docs/phase_i_v9_release_closure.md`
-- `docs/semantic_state_runtime_refactor_plan.md`（正式读取：选段）
+- `docs/semantic_state_runtime_refactor_plan.md`
 - `docs/v11_0_0_migration.md`
-- `docs/v8_writing_migration.md`（正式读取：全文）
+- `docs/v12_0_0_migration.md`
+- `docs/v8_writing_migration.md`
 - `docs/v970_solver_backends_migration.md`
 
 ## Historical Maintenance Provenance

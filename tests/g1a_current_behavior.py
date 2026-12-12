@@ -13,8 +13,33 @@ import yaml
 
 REFERENCE = "514acfda7edd1b1f27ee749406a4b0d3fd418446"
 STATE_SCHEMA = "core/project_state.schema.yaml"
+RUNTIME_ASSURANCE = "core/runtime_assurance_contract.yaml"
+LEGACY_PLANNER = "scripts/resolve_workflow.py"
+CURRENT_PLANNER = "scripts/workflow_plan.py"
+RUNTIME_TRANSITION = ("2.5.0", "3.0.0")
 GROUPS = ("read_now", "conditional")
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+RETIRED_STAGE_OUTPUT_PATHS = (
+    ("python_scripts", "primary"),
+    ("python_scripts", "result_analysis"),
+    ("matlab_script",),
+    ("base_default_files",),
+    ("analysis_required_additional_files",),
+    ("two_python_stage_policy", "primary"),
+    ("two_python_stage_policy", "result_analysis"),
+    ("two_python_stage_policy", "not_required"),
+    ("two_python_stage_policy", "no_backwrite"),
+    ("two_python_stage_policy", "raw_shared_data_read"),
+    ("legacy_compatibility", "result_directory"),
+    ("legacy_compatibility", "single_evolving_python"),
+    ("legacy_compatibility", "sensitivity_robustness_filename"),
+    ("legacy_compatibility", "v7_13_primary_without_verification_id"),
+    ("legacy_compatibility", "mode"),
+)
+RETIRED_FIGURE_TERMINAL_ROLES = {
+    "preprocessing_matlab_script": "preprocessing_plot_script",
+    "matlab_scripts": "figure_scripts",
+}
 
 
 def sha256(raw):
@@ -32,6 +57,7 @@ class VerifiedCheckout:
 
         if git("rev-parse", "HEAD").decode().strip() != commit:
             raise ValueError("authority checkout differs from measured commit")
+        self.commit = commit
         self.blobs = {}
         for item in git("ls-tree", "-rz", commit).decode("utf-8").split("\0"):
             if item:
@@ -40,8 +66,9 @@ class VerifiedCheckout:
                 if mode in {"100644", "100755"} and kind == "blob":
                     self.blobs[path] = oid
         self.observed = {}
-        contract = yaml.load(self.source("core/runtime_assurance_contract.yaml"), Loader=LOADER)
+        contract = yaml.load(self.source(RUNTIME_ASSURANCE), Loader=LOADER)
         self.authorities = contract["authority_fingerprint"]["ordered_sources"]
+        self.runtime_version = contract.get("version")
         self.skill_version = yaml.load(self.source("core/bootstrap.yaml"), Loader=LOADER)["skill_version"]
 
     def source(self, path):
@@ -75,10 +102,72 @@ class VerifiedCheckout:
         return paths
 
 
+def planner_authority_paths(before, after, reference, candidate):
+    """Replace one verified planner path without changing its ordered position."""
+    if before != reference.authorities or after != candidate.authorities:
+        raise ValueError("authority paths differ from their verified Git contracts")
+    versions = (reference.runtime_version, candidate.runtime_version)
+    if versions[0] != versions[1] and versions != RUNTIME_TRANSITION:
+        raise ValueError("planner authority migration has an unregistered runtime version")
+    if (candidate.runtime_version == RUNTIME_TRANSITION[1]
+            and (CURRENT_PLANNER not in candidate.blobs or LEGACY_PLANNER in candidate.blobs)):
+        raise ValueError("current planner Git tree must contain workflow_plan.py and omit resolve_workflow.py")
+    if before == after:
+        if versions[0] != versions[1]:
+            raise ValueError("planner authority version change requires the registered path replacement")
+        if candidate.runtime_version == RUNTIME_TRANSITION[1] and LEGACY_PLANNER in after:
+            raise ValueError("current authority fingerprint retains the retired planner")
+        return list(before)
+    expected = [CURRENT_PLANNER if path == LEGACY_PLANNER else path for path in before]
+    if (versions != RUNTIME_TRANSITION
+            or before.count(LEGACY_PLANNER) != 1 or CURRENT_PLANNER in before
+            or after.count(CURRENT_PLANNER) != 1 or LEGACY_PLANNER in after
+            or after != expected):
+        raise ValueError("planner authority migration changes version, membership or order")
+    return expected
+
+
 def yaml_identity(raw):
     # The YAML node tree retains scalar tags, duplicate keys, mapping order and block
     # scalar values. In particular, a '#' inside a literal scalar belongs to its value.
     tree = yaml.compose(raw, Loader=LOADER)
+    return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
+
+
+def current_figure_terminal_outputs(roles):
+    """Replace two retired stateless role values without changing list structure."""
+    if not isinstance(roles, list):
+        return roles
+    return [RETIRED_FIGURE_TERMINAL_ROLES.get(role, role) if isinstance(role, str) else role
+            for role in roles]
+
+
+def current_stage_output_identity(row, raw):
+    """Remove registered retired leaves; retain every undeclared child and current field."""
+    read_coverage(row, raw)
+    lines = raw.splitlines(keepends=True)
+    selected = b"".join(line for start, end in row["ranges"] for line in lines[start - 1:end])
+    tree = yaml.compose(selected, Loader=LOADER)
+
+    def child(node, name):
+        if not isinstance(node, yaml.MappingNode):
+            raise ValueError("stage output projection requires a mapping")
+        matches = [value for key, value in node.value if key.value == name]
+        if len(matches) != 1:
+            raise ValueError(f"stage output projection requires one {name}")
+        return matches[0]
+
+    per_question = child(tree, "per_question")
+    for path in RETIRED_STAGE_OUTPUT_PATHS:
+        parent = per_question
+        for name in path[:-1]:
+            parent = child(parent, name)
+        child(parent, path[-1])
+        parent.value = [(key, value) for key, value in parent.value if key.value != path[-1]]
+    for name in ("python_scripts", "two_python_stage_policy", "legacy_compatibility"):
+        node = child(per_question, name)
+        if not node.value:
+            per_question.value = [(key, value) for key, value in per_question.value if key.value != name]
     return sha256(yaml.serialize(tree, canonical=True).encode("utf-8"))
 
 
@@ -211,6 +300,31 @@ def state_schema_equivalent(reference_raw: bytes, candidate_raw: bytes) -> bool:
         return False
 
 
+def section_index_ranges(raw, path):
+    """Get the full introduction and the real H2–H6 heading lines from committed Markdown."""
+    titles = []
+    fence = None
+    for line_no, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+        match = re.match(r"^(`{3,}|~{3,})(.*)$", line.strip())
+        if match:
+            token, tail = match.groups()
+            if fence is None:
+                fence = token
+            elif token.startswith(fence) and not tail.strip():
+                fence = None
+        elif fence is None and re.match(r"^#{2,6}\s+\S", line):
+            titles.append(line_no)
+    if not titles:
+        raise ValueError(f"no section index headings: {path}")
+    ranges = [[1, titles[0]]]
+    for line_no in titles[1:]:
+        if line_no == ranges[-1][1] + 1:
+            ranges[-1][1] = line_no
+        else:
+            ranges.append([line_no, line_no])
+    return ranges
+
+
 def read_coverage(row, raw):
     """Describe the declared slice using the actual lines of this commit."""
     lines = raw.splitlines(keepends=True)
@@ -225,6 +339,15 @@ def read_coverage(row, raw):
         last = pair[1]
     if not selected:
         raise ValueError(f"empty reading range: {row['path']}")
+    if "section_index" in row["selectors"]:
+        if (set(row["selectors"]) != {"section_index"} or row["selectors"]["section_index"] is not True
+                or row.get("origin") != "skill" or not row["path"].endswith(".md")
+                or not isinstance(row.get("when"), str) or not row["when"].strip()
+                or row["resolution"] != "exact"):
+            raise ValueError(f"invalid conditional section index: {row['path']}")
+        if ranges != section_index_ranges(raw, row["path"]):
+            raise ValueError(f"incomplete or expanded section index: {row['path']}")
+        return sha256(b"".join(lines[number] for number in selected))
     selected_set = set(selected)
     selectors = row["selectors"].get("yaml_paths", [])
     if row["resolution"] == "exact" and selectors:
@@ -267,6 +390,8 @@ def current_case(case, checkout, coverage_cache):
         if len(hashes) != len(rows):
             raise ValueError(f"reading source identity count differs: {case['id']} {group}")
         for row, observed in zip(rows, hashes):
+            if group != "conditional" and "section_index" in row["selectors"]:
+                raise ValueError(f"section index must be conditional: {row['path']}")
             if row["origin"] != "skill":
                 raise ValueError(f"unexpected project read in stateless G1A case: {row['path']}")
             raw = checkout.source(row["path"])

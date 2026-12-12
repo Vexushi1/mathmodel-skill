@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Project-wide Figure rendering backend selection and script resolution.
-
-Read-only, language-neutral adapter: never performs drawing or creates approvals.
-Legacy MATLAB project identity remains current and writable.
-"""
+"""Explicit project-wide Figure backend selection and script resolution."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -12,25 +8,58 @@ from pathlib import Path
 import re
 from typing import Any
 
+import safe_yaml
+
 
 BACKENDS = {"python", "matlab"}
-
-
-def project_figure_roles(roles, output_contract, backend, preprocessing_decision):
-    """Project exact artifact roles using the sole Output Authority mapping."""
-    policy = output_contract["project_sync"]["plotting_backend_contract"]
-    aliases = (dict(zip(policy["legacy_stage_names"], policy["python_stage_names"]))
-               if backend == "python" else {})
-    conditional = set(policy.get("project_level_only_outputs", []))
-    return list(dict.fromkeys(
-        aliases.get(role, role) for role in roles
-        if preprocessing_decision not in {"not_needed", "question_local"}
-        or role not in conditional
-    ))
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class PlotBackendError(ValueError):
     """Project-wide plotting backend declarations are invalid or ambiguous."""
+
+
+def project_figure_roles(roles, output_contract, backend, preprocessing_decision):
+    """Resolve planned Figure roles through the selected project backend."""
+    try:
+        policy = output_contract["project_sync"]["plotting_backend_contract"]
+        stage_roles = policy["stage_roles"]
+    except (KeyError, TypeError) as exc:
+        raise PlotBackendError("Output Authority must define current Figure stage_roles") from exc
+    if not isinstance(stage_roles, Mapping) or set(stage_roles) != {"figure_scripts", "preprocessing_plot_script"}:
+        raise PlotBackendError("Figure stage_roles must define question and preprocessing scripts")
+    for role, choices in stage_roles.items():
+        if (not isinstance(choices, Mapping) or set(choices) != BACKENDS
+                or any(not isinstance(value, str) or not value for value in choices.values())):
+            raise PlotBackendError(f"Figure stage_roles.{role} must map Python and MATLAB roles")
+    if backend is not None and backend not in BACKENDS:
+        raise PlotBackendError("Figure backend must be python or matlab")
+    conditional = set(policy.get("project_level_only_outputs", []))
+    for role in tuple(conditional):
+        conditional.update(stage_roles.get(role, {}).values())
+    scripts = set(stage_roles) | {value for choices in stage_roles.values() for value in choices.values()}
+    return list(dict.fromkeys(
+        stage_roles[role][backend] if role in stage_roles else role for role in roles
+        if (backend is not None or role not in scripts)
+        and (preprocessing_decision not in {"not_needed", "question_local"}
+             or role not in conditional)
+    ))
+
+
+def selected_plot_filename(output_contract: Mapping[str, Any], backend: str, *,
+                           preprocessing: bool = False) -> str:
+    """Read the current selected filename without a language default."""
+    section = "global_preprocessing" if preprocessing else "per_question"
+    try:
+        names = output_contract[section]["plot_scripts"]
+    except (KeyError, TypeError) as exc:
+        raise PlotBackendError(f"Output Authority must define {section}.plot_scripts") from exc
+    if (not isinstance(names, Mapping) or set(names) != BACKENDS
+            or any(not isinstance(value, str) or not value for value in names.values())):
+        raise PlotBackendError(f"{section}.plot_scripts must map Python and MATLAB filenames")
+    if backend not in BACKENDS:
+        raise PlotBackendError("Choose the project plotting backend before resolving a filename")
+    return names[backend]
 
 
 @dataclass(frozen=True)
@@ -42,50 +71,58 @@ class FigureScriptRef:
     origin: str
 
 
+def _question_plot_backends(key: str, entry: Mapping[str, Any], issues: list[str]) -> set[str]:
+    declared: set[str] = set()
+    for field, backend, suffix in (("plot_script", "python", ".py"),
+                                   ("matlab_script", "matlab", ".m")):
+        if field in entry:
+            declared.add(backend)
+            path = entry[field]
+            if not isinstance(path, str) or not path.endswith(suffix):
+                issues.append(f"{key}: {field} must be a {backend} file")
+        for name in ("artifact_hashes", "validated_artifact_hashes"):
+            hashes = entry.get(name)
+            if isinstance(hashes, Mapping) and field in hashes:
+                declared.add(backend)
+    if len(declared) > 1:
+        issues.append(f"{key}: ambiguous dual current Figure identities")
+    return declared
+
+
 def inspect_plotting(state: Mapping[str, Any]) -> dict[str, Any]:
-    """Report selected, historical_matlab, unselected or conflict without writing."""
+    """Report selected, unselected or conflict without changing State."""
     setting = state.get("plotting")
     selected: str | None = None
     issues: list[str] = []
-    if setting is not None:
+    if "plotting" in state:
         if not isinstance(setting, Mapping):
             issues.append("plotting must be a mapping")
         else:
             selected = setting.get("backend")
             if not isinstance(selected, str) or selected not in BACKENDS:
                 issues.append("plotting.backend must be python or matlab")
+                selected = None
             reason = setting.get("selection_reason")
             if not isinstance(reason, str) or not reason.strip():
                 issues.append("plotting.selection_reason must be nonempty")
-    questions = state.get("subproblems") or {}
+    questions = state.get("subproblems", {})
     if not isinstance(questions, Mapping):
         issues.append("subproblems must be a mapping")
         questions = {}
-    has_python = has_matlab = False
+    declared: set[str] = set()
     for key, entry in questions.items():
         if not isinstance(entry, Mapping):
             issues.append(f"{key}: invalid question entry")
             continue
-        py, ml = entry.get("plot_script"), entry.get("matlab_script")
-        has_python |= bool(py)
-        has_matlab |= bool(ml)
-        if py and (not isinstance(py, str) or not py.endswith(".py")):
-            issues.append(f"{key}: plot_script must be a Python file")
-        if ml and (not isinstance(ml, str) or not ml.endswith(".m")):
-            issues.append(f"{key}: matlab_script must be a MATLAB file")
-        if py and ml:
-            issues.append(f"{key}: ambiguous dual current Figure scripts")
-    if selected == "python" and has_matlab or selected == "matlab" and has_python:
-        issues.append("current Figure script conflicts with project backend")
-    if selected is None and has_python:
-        issues.append("Python plotting script requires explicit project selection")
+        declared.update(_question_plot_backends(key, entry, issues))
+    if selected in BACKENDS and declared - {selected}:
+        issues.append("current Figure script/hash conflicts with project backend")
+    if selected is None and declared:
+        issues.append("Figure script/hash requires explicit project plotting selection")
     if issues:
         kind = "conflict"
     elif selected in BACKENDS:
         kind = "selected"
-    elif has_matlab:
-        kind = "historical_matlab"
-        selected = "matlab"
     else:
         kind = "unselected"
     return {"kind": kind, "backend": selected if isinstance(selected, str) and selected in BACKENDS else None,
@@ -105,21 +142,20 @@ def resolve_question_script(root: str | Path, state: Mapping[str, Any],
         raise PlotBackendError("; ".join(report["issues"]))
     if not re.fullmatch(r"Q[1-9][0-9]*", question) or number < 1:
         raise PlotBackendError(f"Invalid question {question!r}")
-    backend = report["backend"] or "matlab"
+    if report["kind"] != "selected":
+        raise PlotBackendError("Choose the project plotting backend before resolving a Figure script")
+    backend = report["backend"]
     field = "plot_script" if backend == "python" else "matlab_script"
-    extension = ".py" if backend == "python" else ".m"
-    relative = f"{chinese_name}求解/q{number}_plot{extension}"
+    contract = safe_yaml.safe_load((ROOT / "core/output_contract.yaml").read_bytes())
+    filename = selected_plot_filename(contract, backend)
+    try:
+        directory = contract["per_question"]["question_directory"]
+        tokens = {"中文序号": chinese_name.removeprefix("问题"), "阿拉伯序号": number}
+        relative = directory.format(**tokens) + filename.format(**tokens)
+    except (KeyError, AttributeError, ValueError) as exc:
+        raise PlotBackendError("Output Authority must define the current question Figure path") from exc
     entry = (state.get("subproblems") or {}).get(question) or {}
     declared = entry.get(field)
-    # Historical v6.x Figure scripts lived beside accepted result workbooks.
-    # Keep only that real MATLAB source observable; current and explicitly
-    # registered paths remain authoritative, and Python never uses this fallback.
-    if backend == "matlab" and report["kind"] in {"historical_matlab", "unselected"}:
-        legacy = f"结果数据表/{chinese_name}/q{number}_plot.m"
-        if ((not declared or declared == legacy)
-                and not (Path(root) / f"{chinese_name}求解").is_dir()
-                and (Path(root) / legacy).is_file()):
-            relative = legacy
     if declared and declared != relative:
         raise PlotBackendError(f"{question}: expected {field}={relative!r}, got {declared!r}")
     project_root = Path(root).resolve()
@@ -128,7 +164,7 @@ def resolve_question_script(root: str | Path, state: Mapping[str, Any],
         raise PlotBackendError(f"{question}: path escapes project root")
     return FigureScriptRef(
         backend=backend, relative=relative, path=path, hash_field=field,
-        origin=report["kind"] if report["kind"] != "unselected" else "legacy_observation",
+        origin=report["kind"],
     )
 
 
@@ -137,8 +173,7 @@ def select_project_plot_backend(project_root: str | Path, *,
                                 expected_generation: int) -> dict[str, Any]:
     """Commit a first project plotting choice through the existing CAS transaction.
 
-    A previously selected or historical active MATLAB project cannot be
-    silently converted. The request never changes the numerical solver backend.
+    The request preserves the selected numerical solver backend.
     """
     from copy import deepcopy
     import project_transaction as transaction
@@ -161,11 +196,6 @@ def select_project_plot_backend(project_root: str | Path, *,
     report = inspect_plotting(state)
     if report["issues"]:
         raise PlotBackendError("; ".join(report["issues"]))
-    if report["kind"] == "historical_matlab":
-        if backend != "matlab":
-            raise PlotBackendError("Historical MATLAB Figure identity requires explicit migration")
-        snapshot.assert_current()
-        return {"status": "unchanged", "backend": "matlab", "state_generation": generation}
     if report["kind"] == "selected":
         old = state["plotting"]
         if old["backend"] != backend or old["selection_reason"].strip() != reason.strip():
@@ -297,7 +327,7 @@ def preview_project_plot_backend_migration(project_root: str | Path, *,
             "current_hash_field": ref.hash_field,
         })
         entry = state["subproblems"][question]
-        for field in ("solution_workbook", "result_analysis_workbook", "robustness_workbook"):
+        for field in ("solution_workbook", "result_analysis_workbook"):
             if entry.get(field):
                 numerical_workbooks.append(entry[field])
 

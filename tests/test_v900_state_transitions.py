@@ -40,7 +40,6 @@ def entry(*, depends_on=None) -> dict:
         "analysis_execution_status": "accepted",
         "result_quality_status": "passed",
         "result_analysis_status": "passed",
-        "validation_status": "passed",
         "result_summary_status": "current",
         "artifacts_stale": False,
         "stale_layers": [],
@@ -73,26 +72,32 @@ class CodeDeliveryTransitionContractTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            script = root / "问题一求解.py"
+            script = root / "问题一求解/问题一求解.py"
+            script.parent.mkdir()
             script.write_text("print('placeholder')\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "缺少项目状态"):
+            before = {path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            with self.assertRaisesRegex(CODE_DELIVERY.PROJECT_TX.ProjectFormatError, "缺少当前项目 State"):
                 CODE_DELIVERY.update_state(
                     root,
                     {"stage": "primary", "problem": "问题一"},
                     script,
                 )
             self.assertFalse((root / "state/project_state.yaml").exists())
+            self.assertEqual(before, {path.relative_to(root).as_posix(): path.read_bytes()
+                                      for path in root.rglob("*") if path.is_file()})
 
 
 class StateTransitionAuthorityTests(unittest.TestCase):
     def test_contract_owns_phase_d_rules(self):
-        self.assertEqual(CONTRACT["version"], "1.7.0")
+        self.assertEqual(CONTRACT["version"], "2.0.0")
         self.assertIn("semantic_identity_changed", CONTRACT["transition_events"])
         self.assertEqual(
             set(CONTRACT["dependency_rules"]),
-            {"model", "result", "parameter", "data", "legacy_untyped"},
+            {"model", "result", "parameter", "data"},
         )
-        self.assertEqual(CONTRACT["compatibility"]["legacy_string_dependency_policy"], "conservative_full_invalidation")
+        self.assertNotIn("compatibility", CONTRACT)
+        self.assertIn("question_dependencies", CONTRACT["state_shape"])
 
     def test_engine_has_no_project_file_io(self):
         text = (ROOT / "scripts/state_transitions.py").read_text(encoding="utf-8")
@@ -196,20 +201,37 @@ class TypedPropagationTests(unittest.TestCase):
         self.assertEqual(report["affected_questions"], ["Q1"])
         self.assertFalse(state["subproblems"]["Q2"]["artifacts_stale"])
 
-    def test_legacy_untyped_dependency_is_conservatively_invalidated(self):
-        state = state_with_dependency(None)
-        report = TRANSITIONS.apply_transition(
-            state,
-            event="analysis_code_changed",
-            source_question="Q1",
-            contract=CONTRACT,
-        )
-        self.assertEqual(report["affected_questions"], ["Q1", "Q2"])
-        q2 = state["subproblems"]["Q2"]
-        self.assertEqual(q2["model_challenge_status"], "stale")
-        self.assertEqual(q2["human_model_approval_status"], "stale")
-        self.assertIn("primary_code", q2["stale_layers"])
-        self.assertNotIn("model", q2["stale_layers"])
+    def test_whole_raw_dependency_graph_is_validated_before_local_mutation(self):
+        for declarations in (None, 7, "Q1", ["Q1"], [None],
+                             [{"question": "Q1"}], [{"question": "Q1", "kind": "legacy_untyped"}],
+                             [{"question": "Q1", "kind": "other"}],
+                             [{"question": "Q0", "kind": "model"}],
+                             [{"question": "Q1", "kind": "model", "note": None}],
+                             [{"question": "Q1", "kind": "model", "extra": 1}]):
+            with self.subTest(declarations=declarations):
+                state = state_with_dependency("result")
+                state["subproblems"]["Q2"]["depends_on"] = declarations
+                before = deepcopy(state)
+                with self.assertRaises(TRANSITIONS.DependencyShapeError) as caught:
+                    TRANSITIONS.apply_transition(state, event="analysis_code_changed",
+                                                 source_question="Q1", contract=CONTRACT)
+                self.assertTrue(caught.exception.field.startswith("subproblems.Q2.depends_on"))
+                self.assertEqual(state, before)
+        for graph in (None, [], {"Q1": None}, {"Q0": entry()}):
+            with self.subTest(graph=graph):
+                state = {"subproblems": graph}
+                before = deepcopy(state)
+                with self.assertRaises(TRANSITIONS.DependencyShapeError):
+                    TRANSITIONS.apply_transition(state, event="analysis_code_changed",
+                                                 source_question="Q1", contract=CONTRACT)
+                self.assertEqual(state, before)
+
+    def test_typed_edges_retain_declared_kind_without_upstream_qualification(self):
+        for kind in ("data", "parameter", "model", "result"):
+            edges = TRANSITIONS.dependency_edges({"Q2": {"depends_on": [{"question": "Q99", "kind": kind}]}})
+            self.assertEqual(edges, [{"source": "Q99", "target": "Q2", "kind": kind,
+                                      "declared_kind": kind, "legacy": False}])
+        self.assertEqual(TRANSITIONS.dependency_edges({"Q1": {}}), [])
 
 
 class DeterminismTests(unittest.TestCase):
@@ -291,15 +313,13 @@ class StructuredRejectionReturnTests(unittest.TestCase):
         self.assertNotIn("proposition_refs", state["subproblems"]["Q2"])
         self.assertEqual(report["project_updates"]["current_phase"], "solve_validate")
 
-    def test_legacy_dependency_conservatively_wins_with_model_design(self):
+    def test_untyped_dependency_cannot_partially_rewind_project_phase(self):
         state = rejection_state(None)
-        TRANSITIONS.apply_transition(
-            state, event="core_answer_rejected", source_question="Q1", contract=CONTRACT,
-        )
-        self.assertEqual(state["project"]["current_phase"], "model_design")
-        self.assertEqual(state["next_gate"]["module"], "model_design")
-        self.assertIn("renewed semantic closure", state["next_gate"]["condition"])
-        self.assertEqual(state["subproblems"]["Q2"]["status"], "audited")
+        before = deepcopy(state)
+        for event in ("core_answer_rejected", "model_validity_rejected"):
+            with self.subTest(event=event), self.assertRaisesRegex(ValueError, r"Q2\.depends_on"):
+                TRANSITIONS.apply_transition(state, event=event, source_question="Q1", contract=CONTRACT)
+            self.assertEqual(state, before)
 
     def test_core_answer_does_not_invalidate_model_only_dependency(self):
         state = rejection_state("model")

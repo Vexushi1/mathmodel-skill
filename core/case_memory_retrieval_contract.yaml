@@ -2,7 +2,6 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://example.local/hsk/case-memory/retrieval-contract.yaml
 title: D2 bounded offline synthetic case retrieval
 version: 1.0.0
-introduced_in_skill_version: 10.17.0
 x-retrieval:
   protocol_version: 1.0.0
   taxonomy: core/task_taxonomy.yaml

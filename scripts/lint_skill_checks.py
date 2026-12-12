@@ -39,7 +39,7 @@ REQUIRED = [
     "templates/figure/mechanism_drawio_spec.yaml", "templates/figure/mechanism_drawio_patterns.md",
     "templates/matlab/data_process.m", "templates/latex/cumcm/hsk/hsk_main.tex",
     "scripts/instantiate_latex_project.py", "templates/writing/caption_explanation.md",
-    "scripts/resolve_runtime.py", "scripts/runtime_assurance.py", "scripts/resolve_workflow.py", "scripts/project_solver_backend.py", "scripts/validate_semantic_governance.py", "scripts/validate_model_approval.py", "scripts/sync_project.py",
+    "scripts/resolve_runtime.py", "scripts/runtime_assurance.py", "scripts/workflow_plan.py", "scripts/project_solver_backend.py", "scripts/validate_semantic_governance.py", "scripts/validate_model_approval.py", "scripts/sync_project.py",
     "scripts/validate_code_delivery.py", "scripts/validate_user_execution.py", "scripts/validate_numerical_evidence.py", "scripts/audit_latex_project.py",
     "scripts/audit_paper_prose.py", "scripts/audit_v8_writing_surface.py", "scripts/validate_template_manifest.py", "scripts/latex_delivery.py",
     "scripts/generate_mechanism_drawio.py", "scripts/validate_drawio_figure.py",
@@ -50,12 +50,6 @@ REQUIRED = [
 ]
 ACTIVE_DIRS = ["core", "modules", "packs", "templates", "scripts", "config", "knowledge", "state", "assets", "agents", "skills", ".codex-plugin", ".github"]
 TEXT_SUFFIXES = {".md", ".yaml", ".yml", ".json", ".py", ".m", ".tex", ".bib"}
-COMPATIBILITY_POINTERS = {
-    "PROJECT_INSTRUCTIONS_HSK_V622.md": "PROJECT_INSTRUCTIONS.md",
-    "HSK_RUNTIME_ROUTER_V622.md": "RUNTIME_ROUTER.md",
-    "HSK_SKILL_FILE_INDEX_V622.md": "SKILL_FILE_INDEX.md",
-    "HSK_TEMPLATE_INDEX_V622.md": "TEMPLATE_INDEX.md",
-}
 REPO_PATH_PREFIXES = ("core/", "modules/", "packs/", "templates/", "scripts/", "config/", "knowledge/", "state/", "assets/", "agents/", "skills/", ".github/", ".codex-plugin/")
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 VERSION_DOCS = ["SKILL.md", "README.md", "CHANGELOG.md", "core/hsk_core_policy.md"]
@@ -137,31 +131,6 @@ def check_required(errors: list[str]) -> None:
             errors.append(f"missing required: {relative}")
 
 
-def check_compatibility_pointers(errors: list[str]) -> None:
-    bootstrap = load_structured(ROOT / "core/bootstrap.yaml") or {}
-    if bootstrap.get("compatibility", {}).get("legacy_document_pointers_supported") is not True:
-        errors.append("bootstrap must explicitly declare legacy document-pointer compatibility")
-    for legacy, active in COMPATIBILITY_POINTERS.items():
-        legacy_path = ROOT / legacy
-        active_path = ROOT / active
-        if not active_path.is_file():
-            errors.append(f"compatibility pointer target missing: {legacy} -> {active}")
-            continue
-        if not legacy_path.is_file():
-            errors.append(f"compatibility pointer missing: {legacy}")
-            continue
-        text = read_text(legacy_path)
-        if "Compatibility Pointer" not in text or active not in text:
-            errors.append(f"invalid compatibility pointer: {legacy} -> {active}")
-    active_index = read_text(ROOT / "SKILL_FILE_INDEX.md") if (ROOT / "SKILL_FILE_INDEX.md").is_file() else ""
-    manifest = read_text(ROOT / "MANIFEST.sha256") if (ROOT / "MANIFEST.sha256").is_file() else ""
-    for legacy in COMPATIBILITY_POINTERS:
-        if f"`{legacy}`" in active_index:
-            errors.append(f"compatibility pointer leaked into active index: {legacy}")
-        if any(line.endswith(f"  {legacy}") for line in manifest.splitlines()):
-            errors.append(f"compatibility pointer leaked into active manifest: {legacy}")
-
-
 def _check_repo_reference(errors: list[str], value: object, origin: str, *, base: Path | None = None) -> None:
     if not isinstance(value, str):
         return
@@ -219,20 +188,11 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
     blocks: dict[str, str | None] = {}
     startup = bootstrap.get("startup_contract", {}) or {}
     runtime_resolver = str(startup.get("resolver", "")).strip()
-    entrypoints = bootstrap.get("entrypoints", {}) or {}
-    legacy_command = str(entrypoints.get("resolve_legacy", "")).strip()
-    legacy_parts = legacy_command.split()
-    legacy_resolver = legacy_parts[1] if len(legacy_parts) >= 2 else ""
     if not runtime_resolver:
         errors.append("bootstrap startup_contract.resolver is required")
     required_tokens = (
         "core/bootstrap.yaml#startup_contract", "core/workflow_router.yaml", "core/hsk_core_policy.md",
-        runtime_resolver, "core/writing_reasoning_contract.yaml", "core/numerical_verification_contract.yaml",
-        "模型论文框架.md", "legacy/",
-    )
-    forbidden_tokens = (
-        "HSK_RUNTIME_ROUTER_V622.md", "HSK_SKILL_FILE_INDEX_V622.md",
-        "HSK_TEMPLATE_INDEX_V622.md", "PROJECT_INSTRUCTIONS_HSK_V622.md",
+        runtime_resolver, "PROJECT_INSTRUCTIONS.md#web-app-start", "模型论文框架.md", "pre_delivery_gates",
     )
     for origin, text_value in texts.items():
         version = frontmatter_version(text_value, origin)
@@ -245,11 +205,6 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         for token in required_tokens:
             if token not in block:
                 errors.append(f"skill entrypoint authority token missing: {origin} -> {token}")
-        for token in forbidden_tokens:
-            if token in block:
-                errors.append(f"skill entrypoint must not depend on compatibility pointer: {origin} -> {token}")
-        if legacy_resolver and legacy_resolver not in text_value:
-            errors.append(f"skill entrypoint legacy resolver pointer missing: {origin} -> {legacy_resolver}")
 
     root_block = blocks.get("SKILL.md")
     packaged_block = blocks.get("skills/mathmodel-skill/SKILL.md")
@@ -265,21 +220,17 @@ def check_skill_entrypoint_parity(errors: list[str]) -> None:
         errors.append("plugin skill discovery path must remain ./skills/")
 
     profiles = startup.get("profiles") or {}
-    activation = startup.get("activation") or {}
-    events = startup.get("candidate_events") or {}
-    if not isinstance(profiles, dict) or not isinstance(activation, dict) or not isinstance(events, dict):
-        errors.append("bootstrap startup profiles, activation and candidate_events must be mappings")
+    events = startup.get("events")
+    if not isinstance(profiles, dict) or not isinstance(events, dict) or not events:
+        errors.append("bootstrap startup profiles and events must be mappings")
         return
-    default_profile = activation.get("default_profile")
-    if not isinstance(default_profile, str) or default_profile not in profiles:
-        errors.append("bootstrap default startup profile must resolve in the same contract")
-    if not events or any(not isinstance(name, str) or name not in profiles for name in events.values()):
-        errors.append("bootstrap candidate startup event must resolve to a declared profile")
+    if any(not isinstance(name, str) or name not in profiles for name in events.values()):
+        errors.append("bootstrap startup event must resolve to a declared profile")
 
     web_entry = read_text(ROOT / "PROJECT_INSTRUCTIONS.md")
-    selector = activation.get("candidate_selector")
-    if not isinstance(selector, str) or not selector.strip() or selector not in web_entry:
-        errors.append("web/App instructions must reference the bootstrap candidate selector")
+    index = startup.get("volume_index")
+    if not isinstance(index, str) or not index or index not in web_entry:
+        errors.append("web/App instructions must reference the formal volume index")
     if "PROJECT_INSTRUCTIONS.md#web-app-start" not in MARKDOWN_LINK_RE.findall(read_text(ROOT / "README.md")):
         errors.append("README must link directly to PROJECT_INSTRUCTIONS.md#web-app-start")
 
@@ -298,14 +249,16 @@ def check_repository_references(errors: list[str]) -> None:
 
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     _check_repo_reference(errors, router.get("bootstrap"), "router.bootstrap")
+    global_policy = (bootstrap.get("authoritative_sources") or {}).get("global_policy")
+    default_policy = (bootstrap.get("startup_contract") or {}).get("default_policy_source")
+    if not global_policy or default_policy != global_policy or router.get("default_load") != [global_policy]:
+        errors.append("bootstrap and router must load the same registered global policy")
     for index, value in enumerate(router.get("default_load", [])):
         _check_repo_reference(errors, value, f"router.default_load[{index}]")
     for route_name, route in (router.get("routing") or {}).items():
         for field in ("load", "then"):
             for index, value in enumerate(route.get(field, [])):
                 _check_repo_reference(errors, value, f"router.{route_name}.{field}[{index}]")
-        conditional = route.get("conditional_stage") or {}
-        _check_repo_reference(errors, conditional.get("module"), f"router.{route_name}.conditional_stage.module")
     for segment_name, segment in (router.get("runtime_segments") or {}).items():
         for field in ("required_load", "final_load"):
             for index, value in enumerate(segment.get(field, [])):
@@ -313,7 +266,6 @@ def check_repository_references(errors: list[str]) -> None:
 
     manifest = load_structured(ROOT / "core/module_manifest.yaml") or {}
     _check_repo_reference(errors, manifest.get("routing_authority"), "manifest.routing_authority")
-    _check_repo_reference(errors, (manifest.get("workflow_profile_compatibility") or {}).get("authority"), "manifest.workflow_profile_compatibility.authority")
     for key, value in (manifest.get("contracts") or {}).items():
         _check_repo_reference(errors, value, f"manifest.contracts.{key}")
     for name, spec in (manifest.get("modules") or {}).items():
@@ -363,7 +315,7 @@ def check_repository_references(errors: list[str]) -> None:
 
 
 def check_resolver_smoke(errors: list[str]) -> None:
-    resolver = load_module("lint_resolver_smoke", ROOT / "scripts/resolve_workflow.py")
+    resolver = load_module("lint_planner_smoke", ROOT / "scripts/workflow_plan.py")
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     manifest = load_structured(ROOT / "core/module_manifest.yaml") or {}
     available = set(manifest.get("external_artifacts", [])) | set(manifest.get("artifact_catalog", {}))
@@ -383,7 +335,7 @@ def check_resolver_smoke(errors: list[str]) -> None:
     for route_name in (router.get("routing") or {}):
         decision = "project_level" if route_name == "data_preprocessing" else "not_needed"
         try:
-            plan = resolver.resolve_workflow(
+            plan = resolver.build_plan(
                 route_name,
                 objective="optimization",
                 structures=["stochastic"],
@@ -398,7 +350,7 @@ def check_resolver_smoke(errors: list[str]) -> None:
     competitions = load_structured(ROOT / "config/competition_profiles.yaml") or {}
     for name in (competitions.get("profiles") or {}):
         try:
-            plan = resolver.resolve_workflow(
+            plan = resolver.build_plan(
                 "model_selection",
                 objective="optimization",
                 competition=name,
@@ -438,11 +390,11 @@ def check_versions(errors: list[str]) -> None:
     if f"version: {PACKAGE_VERSION}" not in packaged:
         errors.append("packaged skill version mismatch")
     workbook = load_structured(ROOT / "core/workbook_schema.yaml") or {}
-    if workbook.get("schema_version") != "2.4.0":
-        errors.append("workbook schema version must be 2.4.0")
+    if workbook.get("schema_version") != "3.0.0":
+        errors.append("workbook schema version must be 3.0.0")
     compatibility = str(workbook.get("skill_compatibility", ""))
-    if compatibility != ">=6.3.2,<12.0.0":
-        errors.append("workbook schema compatibility must cover 6.3.2 through v11")
+    if compatibility != ">=12.0.0,<13.0.0":
+        errors.append("workbook schema compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_governance_metadata(errors: list[str], text: str, skill_version: str) -> None:
@@ -499,24 +451,22 @@ def check_bootstrap_and_governance(errors: list[str]) -> None:
             errors.append(f"repository maintenance mismatch: {key}")
     governance = read_text(ROOT / "SKILL_CHANGE_GOVERNANCE.md")
     check_governance_metadata(errors, governance, str(data.get("skill_version", "")))
-    for relative, lower in (
-        ("core/global_preprocessing_contract.yaml", "7.4.2"),
-        ("core/code_quality_contract.yaml", "7.4.2"),
-        ("core/numerical_verification_contract.yaml", "7.14.0"),
+    for relative in (
+        "core/global_preprocessing_contract.yaml",
+        "core/code_quality_contract.yaml",
+        "core/numerical_verification_contract.yaml",
     ):
         contract = load_structured(ROOT / relative) or {}
         if "skill_version" in contract:
             errors.append(f"subordinate contract must not declare current-release skill_version: {relative}")
-        if not contract.get("introduced_in_skill_version"):
-            errors.append(f"subordinate contract introduction version missing: {relative}")
         compatibility = str(contract.get("skill_compatibility", ""))
-        if compatibility != f">={lower},<12.0.0":
-            errors.append(f"subordinate contract compatibility must retain its lower bound and cover v11: {relative}")
+        if compatibility != ">=12.0.0,<13.0.0":
+            errors.append(f"subordinate contract compatibility must be >=12.0.0,<13.0.0: {relative}")
     execution = load_structured(ROOT / "core/user_execution_contract.yaml") or {}
-    if execution.get("version") != "3.3.0" or execution.get("introduced_in_skill_version") != "10.0.0":
-        errors.append("A2 execution contract must declare its independent 3.3.0 version")
-    if str(execution.get("skill_compatibility")) != ">=10.0.0,<12.0.0":
-        errors.append("user execution compatibility must retain its v10 lower bound and cover v11")
+    if execution.get("version") != "4.0.0":
+        errors.append("A2 execution contract must declare its independent 4.0.0 version")
+    if str(execution.get("skill_compatibility")) != ">=12.0.0,<13.0.0":
+        errors.append("user execution compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_taxonomy(errors: list[str]) -> None:
@@ -530,14 +480,23 @@ def check_taxonomy(errors: list[str]) -> None:
     if data.get("classification_contract", {}).get("authoritative_locations", {}).get("capabilities") != "subproblem.capabilities":
         errors.append("taxonomy must declare top-level capabilities as authoritative")
     compatibility = str(data.get("skill_compatibility", ""))
-    if compatibility != ">=6.3.1,<12.0.0":
-        errors.append("task taxonomy compatibility must retain its lower bound and cover v11")
+    if compatibility != ">=12.0.0,<13.0.0":
+        errors.append("task taxonomy compatibility must be >=12.0.0,<13.0.0")
 
 
 def check_router(errors: list[str]) -> None:
     router = load_structured(ROOT / "core/workflow_router.yaml") or {}
     routes = router.get("routing", {})
     execution = router.get("execution_contract", {})
+    planner = load_module("lint_route_gates", ROOT / "scripts/workflow_plan.py")
+
+    def effective_gates(name: str) -> list[str]:
+        try:
+            return planner.route_pre_delivery_gates(routes.get(name, {}), router)
+        except ValueError as exc:
+            errors.append(f"router gates invalid for {name}: {exc}")
+            return []
+
     order = execution.get("workflow_order", [])
     for name in ("data_preprocessing", "solve_validate", "result_analysis", "figure_evidence"):
         if name not in order:
@@ -549,6 +508,8 @@ def check_router(errors: list[str]) -> None:
         errors.append("data_preprocessing must be declared conditional")
     if execution.get("formal_delivery_gates") != ["semantic_governance", "project_sync"]:
         errors.append("formal delivery must declare semantic_governance then project_sync")
+    if execution.get("code_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+        errors.append("code delivery must declare semantic governance, model approval and code delivery in order")
     if execution.get("task_code_execution_allowed") is not False:
         errors.append("router must forbid assistant task-code execution")
     segments = router.get("runtime_segments", {}) or {}
@@ -577,15 +538,14 @@ def check_router(errors: list[str]) -> None:
     loaded = list(full.get("load", [])) + list(full.get("then", []))
     if full.get("pause_for_user_execution") is not True:
         errors.append("full_workflow must pause at the user execution gate")
-    if full.get("delivery_scope") != "code" or full.get("pre_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+    if full.get("delivery_scope") != "code" or effective_gates("full_workflow") != ["semantic_governance", "model_approval", "code_delivery"]:
         errors.append("full_workflow initial segment must use semantic and code-delivery gates")
     if "modules/03_solve_validate.md" not in loaded:
         errors.append("full_workflow initial segment must load primary solve code generation")
     if "modules/03_data_preprocessing.md" in loaded:
         errors.append("full_workflow must not unconditionally load project-level preprocessing")
-    conditional = full.get("conditional_stage", {})
-    if conditional.get("when") != "preprocessing_decision == project_level":
-        errors.append("full_workflow must condition preprocessing on project_level decision")
+    if (segments.get("preprocessing") or {}).get("preprocessing_decision") != "project_level":
+        errors.append("preprocessing segment must declare the project_level decision")
     if any(item in loaded for item in ("modules/03_result_analysis.md", "modules/04_figure_evidence.md", "modules/05_writing/latex.md")):
         errors.append("full_workflow must not cross a user execution gate in its initial segment")
     if "modules/05_writing/docx.md" in loaded:
@@ -595,7 +555,7 @@ def check_router(errors: list[str]) -> None:
         errors.append("result_analysis route must load the dedicated module")
     if "result_analysis_code" not in analysis_route.get("terminal_outputs", []):
         errors.append("result_analysis route must deliver independent result_analysis_code")
-    if analysis_route.get("pre_delivery_gates") != ["semantic_governance", "model_approval", "code_delivery"]:
+    if effective_gates("result_analysis") != ["semantic_governance", "model_approval", "code_delivery"]:
         errors.append("result_analysis must pass semantic governance before code delivery")
     returned = routes.get("returned_workbook_validation", {})
     if returned.get("pre_delivery_gates") != ["semantic_governance", "user_execution_receipt"]:
@@ -604,11 +564,12 @@ def check_router(errors: list[str]) -> None:
     if "modules/03_result_analysis.md" not in validation_route.get("load", []):
         errors.append("validation route must use result-analysis module")
     algorithm_route = routes.get("algorithm_presentation", {})
+    algorithm_keywords = algorithm_route.get("infer_keywords", algorithm_route.get("triggers", []))
     if "packs/artifact/algorithm_flow.md" not in algorithm_route.get("load", []):
         errors.append("algorithm_presentation route must load the dedicated algorithm-flow pack")
-    if "算法" in algorithm_route.get("infer_keywords", []):
+    if "算法" in algorithm_keywords:
         errors.append("algorithm_presentation inference must use precise paper-algorithm triggers, not plain 算法")
-    if not {"算法流程", "伪代码", "论文算法"}.issubset(set(algorithm_route.get("infer_keywords", []))):
+    if not {"算法流程", "伪代码", "论文算法"}.issubset(set(algorithm_keywords)):
         errors.append("algorithm_presentation route lacks precise pseudocode/algorithm-flow triggers")
     for route_name in ("full_workflow", "docx", "latex", "review", "full_submission"):
         if "packs/artifact/algorithm_flow.md" not in (routes.get(route_name, {}) or {}).get("load", []):
@@ -619,7 +580,7 @@ def check_router(errors: list[str]) -> None:
     explicit_docx = routes.get("docx", {})
     if explicit_docx.get("delivery_scope") != "docx" or "modules/05_writing/docx.md" not in explicit_docx.get("load", []):
         errors.append("explicit DOCX route must remain available")
-    resolver = read_text(ROOT / "scripts/resolve_workflow.py")
+    resolver = read_text(ROOT / "scripts/workflow_plan.py")
     for token in ("pre_delivery_gates", "available_after_modules", "available_after_plan", "gate_plan", "runtime_segment", "route_boundary_roles", "apply_preprocessing_boundary", "preprocessing_decision"):
         if token not in resolver:
             errors.append(f"resolver lacks declarative gate-closure token: {token}")
@@ -656,9 +617,10 @@ def check_manifest(errors: list[str]) -> None:
     rank = {name: index for index, name in enumerate(order)}
     if "workflow_order" in manifest or "workflow_profiles" in manifest:
         errors.append("manifest must not duplicate router workflow order/profile semantics")
-    compat = manifest.get("workflow_profile_compatibility", {}) or {}
-    if compat.get("authority") != "core/workflow_router.yaml" or compat.get("runtime_consumed") is not False:
-        errors.append("manifest workflow-profile compatibility must be a non-runtime router alias view")
+    if manifest.get("routing_authority") != "core/workflow_router.yaml":
+        errors.append("manifest must reference the current routing authority")
+    if "workflow_profile_compatibility" in manifest:
+        errors.append("manifest must not retain retired workflow-profile aliases")
     producers: dict[str, list[str]] = {}
     for name, spec in modules.items():
         path = spec.get("path")
@@ -723,6 +685,70 @@ def check_manifest(errors: list[str]) -> None:
         errors.append("user-execution receipt must declare numerical-verification recheck delegation")
 
 
+def current_output_layout_errors(output: Mapping[str, object]) -> list[str]:
+    """Check current solver, Figure and conditional workbook roles."""
+    errors: list[str] = []
+    per_question = output.get("per_question") or {}
+    solver_scripts = per_question.get("solver_scripts") or {}
+    plot_scripts = per_question.get("plot_scripts") or {}
+    expected_solver_scripts = {
+        "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+        "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+    }
+    if solver_scripts != expected_solver_scripts:
+        errors.append("current solver_scripts must declare the Python and MATLAB primary/analysis filenames")
+    if plot_scripts != {"python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m"}:
+        errors.append("current plot_scripts must declare the Python and MATLAB question Figure filenames")
+    solution = (per_question.get("mandatory_workbooks") or {}).get("solution")
+    analysis = (per_question.get("conditional_workbooks") or {}).get("result_analysis") or {}
+    if analysis.get("when") != "result_analysis_status == passed":
+        errors.append("analysis workbook must remain conditional on passed result analysis")
+    if isinstance(solver_scripts, Mapping) and isinstance(plot_scripts, Mapping):
+        for solver, stages in solver_scripts.items():
+            if not isinstance(stages, Mapping):
+                continue
+            for plotting, filename in plot_scripts.items():
+                names = [stages.get("primary"), solution, stages.get("result_analysis"), analysis.get("path"), filename]
+                if (any(not isinstance(name, str) or not name for name in names)
+                        or len(set(names)) != len(names)):
+                    errors.append(f"{solver}/{plotting} numerical and Figure roles must use distinct filenames")
+    stage_policy = per_question.get("stage_policy") or {}
+    if set(stage_policy) != {"primary", "result_analysis", "not_required", "no_backwrite", "raw_shared_data_read"}:
+        errors.append("stage_policy must retain primary, conditional analysis and data-source rules")
+    retired = {"python_scripts", "matlab_script", "base_default_files", "analysis_required_additional_files",
+               "two_python_stage_policy", "legacy_compatibility", "single_python_update_policy"}
+    if retired.intersection(per_question):
+        errors.append("per-question output must use current solver, Figure and stage authorities")
+
+    preprocessing = output.get("global_preprocessing") or {}
+    if preprocessing.get("plot_scripts") != {"python": "data_process.py", "matlab": "data_process.m"}:
+        errors.append("global_preprocessing.plot_scripts must declare both selected Figure filenames")
+    if {"matlab_script", "python_plot_script", "exact_default_files"}.intersection(preprocessing):
+        errors.append("global preprocessing must use selected plot_scripts without a fixed backend file list")
+    if {"python_scripts", "matlab_scripts", "preprocessing_matlab_script"}.intersection(output.get("filenames") or {}):
+        errors.append("filename guidance must delegate to current solver and Figure mappings")
+
+    sync = output.get("project_sync") or {}
+    plotting = sync.get("plotting_backend_contract") or {}
+    if plotting.get("stage_roles") != {
+        "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+        "preprocessing_plot_script": {"python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script"},
+    }:
+        errors.append("Figure stage_roles must map neutral roles to both current backends")
+    if plotting.get("project_level_only_outputs") != ["preprocessing_plot_script", "preprocessing_figures"]:
+        errors.append("preprocessing Figure outputs must remain conditional on project_level")
+    if {"legacy_stage_names", "python_stage_names"}.intersection(plotting):
+        errors.append("Figure roles must use stage_roles without legacy backend projections")
+    figures = (sync.get("stage_requirements") or {}).get("figures") or []
+    if "figure_scripts" not in figures or {"plot_scripts", "matlab_scripts"}.intersection(figures):
+        errors.append("Figure stage requirements must resolve scripts through the selected backend")
+    conditional = (sync.get("conditional_stage_requirements") or {}).get("preprocessing_decision_project_level") or {}
+    for scope in ("figures", "docx", "latex", "submission"):
+        if conditional.get(scope) != ["preprocessing_workbook", "preprocessing_plot_script"]:
+            errors.append(f"{scope} must resolve the conditional preprocessing Figure role")
+    return errors
+
+
 def check_contracts(errors: list[str]) -> None:
     output = load_structured(ROOT / "core/output_contract.yaml") or {}
     quality = load_structured(ROOT / "core/code_quality_contract.yaml") or {}
@@ -759,13 +785,22 @@ def check_contracts(errors: list[str]) -> None:
     if "不得编造数学证明" not in str(paper.get("formal_proof_boundary", "")):
         errors.append("preprocessing paper evidence must reject fabricated formal proofs")
     figure_contract = preprocessing.get("preprocessing_figure_contract") or {}
-    if figure_contract.get("project_level_script") != "数据预处理/data_process.m":
-        errors.append("project-level preprocessing MATLAB script must be 数据预处理/data_process.m")
+    if figure_contract.get("plot_scripts_authority") != "core/output_contract.yaml#global_preprocessing.plot_scripts":
+        errors.append("preprocessing Figure scripts must delegate to Output Authority")
+    if {"project_level_script", "project_level_python_plot_script"}.intersection(figure_contract):
+        errors.append("preprocessing Figure contract must not duplicate backend filenames")
     if figure_contract.get("export_stem") != "data_process":
         errors.append("preprocessing figure export stem must be data_process")
-    pre_files = ((preprocessing.get("project_directory") or {}).get("exact_default_files") or [])
-    if pre_files != ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"]:
-        errors.append("project-level preprocessing directory must be the exact three-file data_process layout")
+    directory = preprocessing.get("project_directory") or {}
+    if directory.get("selected_files_authority") != "core/output_contract.yaml#global_preprocessing":
+        errors.append("preprocessing directory must delegate selected files to Output Authority")
+    if "exact_default_files" in directory:
+        errors.append("preprocessing directory must not restore a fixed backend file list")
+    downstream = preprocessing.get("downstream_contract") or {}
+    if (downstream.get("plot_scripts") != "core/output_contract.yaml#per_question.plot_scripts"
+            or downstream.get("preprocessing_plot_scripts") != "core/output_contract.yaml#global_preprocessing.plot_scripts"
+            or "matlab_scripts" in downstream):
+        errors.append("downstream Figure paths must delegate to current Output Authority mappings")
     pre_sheets = set(((preprocessing.get("workbook") or {}).get("common_required_sheets") or {}))
     if not {"预处理方法证据", "处理前后对比", "绘图数据索引"}.issubset(pre_sheets):
         errors.append("preprocessing workbook lacks paper/figure evidence sheets")
@@ -846,7 +881,9 @@ def check_contracts(errors: list[str]) -> None:
         "citation_evidence_contract": "core/writing_reasoning_contract.yaml#citation_evidence",
         "proposition_governance": "core/writing_reasoning_contract.yaml#proposition_governance",
         "algorithm_presentation_contract": "core/writing_reasoning_contract.yaml#algorithm_presentation",
-        "core_model_summary_policy": "adaptive_required_inline_not_applicable",
+        "core_model_summary_contract": "core/writing_reasoning_contract.yaml#adaptive_core_model_summary",
+        "core_model_summary_rendering_authority": "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering",
+        "per_question_writing_preflight_contract": "core/writing_runtime_contract.yaml#per_question_writing_capability_preflight",
         "prose_audit_script": "scripts/audit_paper_prose.py",
     }
     for key, expected in expected_pointers.items():
@@ -895,61 +932,28 @@ def check_contracts(errors: list[str]) -> None:
         errors.append("result-analysis paper evidence must expose support/modify/reject")
     if result_policy.get("result_analysis_disposition_authority") != "core/writing_reasoning_contract.yaml#analysis_evidence_disposition":
         errors.append("result-analysis dispositions must delegate to writing-reasoning authority")
-    per_question = output.get("per_question", {}) or {}
-    solver_scripts = per_question.get("solver_scripts") or {}
-    expected_solver_scripts = {
-        "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
-        "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
-    }
-    python_scripts = solver_scripts.get("python") or {}
-    base_expected = [
-        python_scripts.get("primary"),
-        (per_question.get("mandatory_workbooks") or {}).get("solution"),
-        per_question.get("matlab_script"),
-    ]
-    analysis_expected = [
-        python_scripts.get("result_analysis"),
-        ((per_question.get("conditional_workbooks") or {}).get("result_analysis") or {}).get("path"),
-    ]
-    if solver_scripts != expected_solver_scripts:
-        errors.append("current solver_scripts must declare the exact Python and MATLAB primary/analysis mappings")
-    if per_question.get("python_scripts") != python_scripts:
-        errors.append("legacy Python filename projection must agree with solver_scripts.python")
-    if per_question.get("two_python_stage_policy") != per_question.get("stage_policy"):
-        errors.append("legacy two_python_stage_policy projection must agree with stage_policy")
-    base_files = per_question.get("base_default_files") or []
-    analysis_files = per_question.get("analysis_required_additional_files") or []
-    if base_files != base_expected:
-        errors.append("legacy Python base layout projection must match the primary/workbook/plot set")
-    if analysis_files != analysis_expected:
-        errors.append("legacy Python result-analysis projection must match the 03B code/workbook pair")
-    if set(base_files) & set(analysis_files) or len(set(base_files + analysis_files)) != 5:
-        errors.append("legacy Python per-question layout projection must remain disjoint three-plus-two")
-    if "single_python_update_policy" in per_question:
-        errors.append("output contract must not restore single-script overwrite policy")
+    errors.extend(current_output_layout_errors(output))
     delivery = user_execution.get("code_delivery") or {}
     if delivery.get("stage_scripts_authority") != "core/output_contract.yaml#per_question.solver_scripts":
         errors.append("current stage scripts must delegate to the two-language solver_scripts authority")
-    stages = delivery.get("stage_scripts") or {}
-    expected_stage_scripts = {
-        "primary": "问题X求解/问题X求解.py",
-        "analysis": "问题X求解/问题X结果深化分析.py",
-    }
-    if stages != expected_stage_scripts:
-        errors.append("legacy Python stage_scripts projection must preserve its historical primary/analysis filenames")
-    if delivery.get("preprocessing_script") != "数据预处理/数据预处理.py":
-        errors.append("user execution contract must expose conditional preprocessing_script separately")
+    if (delivery.get("preprocessing_authority") != "core/output_contract.yaml#global_preprocessing"
+            or delivery.get("preprocessing_plot_scripts_authority") != "core/output_contract.yaml#global_preprocessing.plot_scripts"):
+        errors.append("user execution preprocessing paths must delegate to Output Authority")
+    if {"stage_scripts", "preprocessing_script", "preprocessing_matlab_script_after_workbook_acceptance"}.intersection(delivery):
+        errors.append("user execution must not duplicate backend filename projections")
+    filename_authorities = user_execution.get("filenames") or {}
+    if (filename_authorities.get("global_preprocessing_authority") != "core/output_contract.yaml#global_preprocessing"
+            or filename_authorities.get("per_question_authority") != "core/output_contract.yaml#per_question"):
+        errors.append("user execution filenames must delegate to current Output Authority layouts")
     if delivery.get("semantic_governance_required") is not True:
         errors.append("user execution code delivery must require semantic governance")
-    if delivery.get("primary_quality_protocol_version") != "1.0.0":
-        errors.append("v7.14 primary code delivery must bind primary_quality_protocol_version=1.0.0")
-    if "已交付主求解代码" not in str(delivery.get("primary_quality_protocol_binding", "")):
-        errors.append("v7.14 receipt protocol must bind to the actually delivered primary code")
+    if (delivery.get("run_receipt_protocol") or {}).get("supported_versions") != ["2.0.0"]:
+        errors.append("numerical delivery requires the current receipt format")
     forbidden = set(delivery.get("standalone_files_forbidden_by_default") or [])
     if "问题X结果深化分析.py" in forbidden:
         errors.append("analysis script must not be forbidden")
     acceptance_rules = "\n".join((user_execution.get("returned_workbook") or {}).get("acceptance_rules", []))
-    for token in ("实际路径", "标准文件名", "problem_name", "stage", "不得通过省略"):
+    for token in ("实际路径", "标准文件名", "problem_name", "stage", "current_receipt"):
         if token not in acceptance_rules:
             errors.append(f"returned-workbook contract lacks identity/protocol binding token: {token}")
     sync = output.get("project_sync", {})
@@ -981,7 +985,7 @@ def check_contracts(errors: list[str]) -> None:
     if set(sync.get("artifact_hash_layers", [])) != expected_layers:
         errors.append("project_sync artifact hash layers are incomplete")
     sync_text = read_text(ROOT / "scripts/sync_project.py")
-    for token in ("stage_requirements(", "contract_preflight_issues", "_code_hash_mismatches", "analysis_code_sha256", "result_analysis_code", "active_data_hash", "preprocessing_decision", "_mark_paper_fragments_stale"):
+    for token in ("stage_requirements(", "contract_preflight_issues", "_code_hash_mismatches", "analysis_code_sha256", "result_analysis_code", "active_data_hash", "preprocessing_decision", "mark_paper_fragments_stale"):
         if token not in sync_text:
             errors.append(f"sync_project lacks conditional/two-stage/paper-fragment gate token: {token}")
     workbook = load_structured(ROOT / "core/workbook_schema.yaml") or {}
@@ -1004,8 +1008,8 @@ def check_contracts(errors: list[str]) -> None:
     if "主结果质量门" not in workbook.get("solution_workbook", {}).get("common_required_sheets", {}):
         errors.append("solution workbook must persist the quality gate")
     quality_spec = workbook.get("solution_workbook", {}).get("common_required_sheets", {}).get("主结果质量门", {}) or {}
-    if not {"Verification ID", "判定关系", "证据工作表", "阈值来源"}.issubset(set(quality_spec.get("optional_columns", []))):
-        errors.append("v7.14 quality gate schema must expose additive strict trace fields")
+    if not {"Verification ID", "判定关系", "证据工作表", "阈值来源"}.issubset(set(quality_spec.get("required_columns", []))):
+        errors.append("primary quality gate schema must require the current trace fields")
     analysis = workbook.get("result_analysis_workbook", {})
     if not {"分析设计", "结论稳定性汇总"}.issubset(analysis.get("common_required_sheets", {})):
         errors.append("result-analysis workbook lacks required plan/report sheets")
@@ -1016,30 +1020,21 @@ def check_contracts(errors: list[str]) -> None:
 def check_project_state_and_framework(errors: list[str]) -> None:
     schema = load_structured(ROOT / "core/project_state.schema.yaml")
     Draft202012Validator.check_schema(schema)
-    if schema.get("version") != "8.16.0":
-        errors.append("v10.18 analysis comparisons require independent schema 8.16.0")
+    if schema.get("version") != "9.0.0":
+        errors.append("current project fields require State schema 9.0.0")
     policy = schema.get("$defs", {}).get("claim_consumption_policy", {})
-    if policy.get("oneOf", [])[:3] != [
-            {"properties": {"protocol_version": {"const": "1.0.0"}, "mode": {"const": "observe"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-            {"properties": {"protocol_version": {"const": "1.1.0"}, "mode": {"const": "propagate"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-            {"properties": {"protocol_version": {"const": "1.2.0"}, "mode": {"const": "enforce_latex_text"},
-                            "figure_bindings": {"items": {"required": ["latex_label"]}}}},
-    ]:
-        errors.append("formal Figure policy must preserve the exact 1.0/1.1/1.2 predecessor pairs")
-    if policy.get("oneOf", [])[-1:] != [{
-        "required": ["paper_source", "figure_bindings"],
-        "properties": {
-            "protocol_version": {"const": "1.5.0"},
-            "mode": {"const": "enforce_selected_paper_claim_chain"},
-            "figure_bindings": {
-                "minItems": 1,
-                "items": {"required": ["carrier_locator", "source_bindings"]},
-            },
-        },
-    }]:
-        errors.append("selected-paper policy must preserve the exact 1.5.0 opt-in shape")
+    policy_fields = policy.get("properties", {})
+    if policy_fields.get("protocol_version") != {"const": "2.0.0"}:
+        errors.append("paper policy must use current record format 2.0.0")
+    if "mode" in policy_fields or "oneOf" in policy or policy.get("additionalProperties") is not False:
+        errors.append("paper policy must reject legacy modes and version dispatch")
+    if not {"protocol_version", "paper_source", "required_consumptions"}.issubset(policy.get("required", [])):
+        errors.append("current paper policy must select one manuscript and its claim obligations")
+    figure_binding = policy_fields.get("figure_bindings", {}).get("items", {})
+    if not {"carrier_locator", "source_bindings"}.issubset(figure_binding.get("required", [])):
+        errors.append("current result Figure bindings require carrier and workbook sources")
+    if "latex_label" in figure_binding.get("properties", {}):
+        errors.append("result Figure identity must use carrier_locator")
     execution_fields = (schema.get("properties", {}).get("execution", {}).get("properties") or {})
     stage_fields = (schema.get("$defs", {}).get("solver_stage_execution", {}).get("properties") or {})
     if not {"solver_backend", "solver_backend_selection_reason"}.issubset(execution_fields):
@@ -1054,12 +1049,13 @@ def check_project_state_and_framework(errors: list[str]) -> None:
         errors.append("project state example must enable semantic governance v1.0.0")
     subproblem = schema["properties"]["subproblems"]["additionalProperties"]
     required = set(subproblem.get("required", []))
-    if not {"capabilities", "result_quality_status", "result_analysis_status"}.issubset(required):
-        errors.append("project state must require split quality/analysis statuses")
+    if not {"classification", "capabilities", "result_quality_status", "result_analysis_status"}.issubset(required):
+        errors.append("project state must require current classification and split quality/analysis statuses")
     fields = subproblem.get("properties", {})
     semantic_fields = {
         "depends_on", "problem_contract_status", "semantic_closure_status", "complexity_sanity_status",
-        "semantic_revision", "semantic_change_categories", "semantic_hash", "validated_semantic_hash",
+        "semantic_revision", "semantic_change_categories", "semantic_identity_schema_version",
+        "semantic_identity_hash", "validated_semantic_identity_hash", "semantic_text_hash",
     }
     if semantic_fields - set(fields):
         errors.append(f"project state lacks semantic fields: {sorted(semantic_fields - set(fields))}")
@@ -1086,8 +1082,12 @@ def check_project_state_and_framework(errors: list[str]) -> None:
     framework_props = schema["properties"]["paper_framework"]["properties"]
     if framework_props["propositions"].get("maxItems") != 4:
         errors.append("project state proposition entries must respect the body limit")
-    if "proposition_budget_status" not in framework_props:
-        errors.append("project state must preserve legacy budget status for read compatibility")
+    if {"proposition_limit", "proposition_budget_status", "proposition_budget_reason"} & framework_props.keys():
+        errors.append("project state must use the current proposition body limit")
+    if framework_props.get("version") != {"const": "v0.8-project-memory"}:
+        errors.append("project state must declare the current framework version")
+    if {"problem_types", "semantic_hash", "validated_semantic_hash", "approved_semantic_hash", "validation_status"} & fields.keys():
+        errors.append("project state must not expose retired question fields")
     for field in ("terminology_registry", "numeric_profile", "title_claims", "paper_fragments"):
         if field not in framework_props:
             errors.append(f"project state must expose optional v0.8 paper-framework field: {field}")
@@ -1111,7 +1111,7 @@ def check_project_state_and_framework(errors: list[str]) -> None:
     if framework_validator.validate_framework_text(compact, mode="compact"):
         errors.append("minimal compact framework must pass")
     if framework_validator.validate_framework_text(full_text, mode="full"):
-        errors.append("minimal legacy-compatible full framework must pass")
+        errors.append("minimal versionless full prose must pass without State")
 
 
 def check_competition_writing_runtime(errors: list[str]) -> None:
@@ -1143,7 +1143,7 @@ def check_competition_writing_runtime(errors: list[str]) -> None:
 
 def check_templates(errors: list[str]) -> None:
     pipeline = read_text(ROOT / "templates/code/hsk_pipeline/main_pipeline.py")
-    for token in ("def run_primary_pipeline(", "def run_result_analysis_pipeline(", "assert_primary_quality", "主结果质量门", "分析设计", "结论稳定性汇总"):
+    for token in ("def run_primary_pipeline(", "run.write(", "主结果质量门"):
         if token not in pipeline:
             errors.append(f"main pipeline lacks token: {token}")
     reader = read_text(ROOT / "templates/matlab/hsk_read_result_workbooks.m")
@@ -1155,26 +1155,28 @@ def check_templates(errors: list[str]) -> None:
         if token not in plot:
             errors.append(f"q1_plot.m lacks required token: {token}")
     semantic = read_text(ROOT / "scripts/validate_semantic_governance.py")
-    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "depends_on", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "_mark_paper_fragments_stale"):
+    for token in ("problem_contract_status", "semantic_closure_status", "complexity_sanity_status", "semantic_revision", "dependency_edges", "STATE_TRANSITIONS", "STATE_TRANSITION_CONTRACT", "mark_paper_fragments_stale"):
         if token not in semantic:
             errors.append(f"semantic governance validator lacks token: {token}")
     transition_engine = read_text(ROOT / "scripts/state_transitions.py")
-    for token in ("apply_transition", "apply_local_event", "dependency_cycles", "LEGACY_DEPENDENCY_KIND"):
+    for token in ("apply_transition", "apply_local_event", "dependency_cycles", "dependency_edges", "mark_paper_fragments_stale"):
         if token not in transition_engine:
             errors.append(f"state transition engine lacks token: {token}")
     transition_contract = load_structured(ROOT / "core/state_transition_contract.yaml") or {}
     if transition_contract.get("status") != "active":
         errors.append("state transition contract must be active")
     dependency_rules = transition_contract.get("dependency_rules", {}) or {}
-    for kind in ("data", "parameter", "model", "result", "legacy_untyped"):
+    for kind in ("data", "parameter", "model", "result"):
         if kind not in dependency_rules:
             errors.append(f"state transition contract lacks dependency rule: {kind}")
+    if "legacy_untyped" in dependency_rules:
+        errors.append("state transition contract still accepts untyped dependencies")
     validator = read_text(ROOT / "scripts/validate_code_delivery.py")
-    for token in ("QUALITY_CONTRACT", "code_quality_findings", "nonblank_lines", "forbidden_import_roots", "stage_code", "result_analysis_code", "unchanged_accepted", "preprocessing", "数据预处理.py", "primary_quality_protocol_version"):
+    for token in ("QUALITY_CONTRACT", "code_quality_findings", "nonblank_lines", "forbidden_import_roots", "stage_code", "result_analysis_code", "unchanged_accepted", "preprocessing", "数据预处理.py", "current_format_issues"):
         if token not in validator:
             errors.append(f"code delivery validator lacks quality/conditional-stage token: {token}")
     receipt = read_text(ROOT / "scripts/validate_user_execution.py")
-    for token in ("workbook_identity", "工作簿文件名对应", "problem_name与工作簿目录/文件名不一致", "预处理质量门", "project_level", "validate_primary_numerical_evidence", "delivered_primary_protocol"):
+    for token in ("workbook_identity", "工作簿文件名对应", "problem_name与工作簿目录/文件名不一致", "预处理质量门", "project_level", "validate_primary_numerical_evidence", "delivered_stage_config"):
         if token not in receipt:
             errors.append(f"returned-workbook validator lacks conditional identity/numerical-binding token: {token}")
     numerical_validator = read_text(ROOT / "scripts/validate_numerical_evidence.py")
@@ -1186,30 +1188,33 @@ def check_templates(errors: list[str]) -> None:
     preprocessing = read_text(ROOT / "modules/03_data_preprocessing.md")
     solve = read_text(ROOT / "modules/03_solve_validate.md")
     analysis = read_text(ROOT / "modules/03_result_analysis.md")
-    for token in ("Problem Contract", "禁止假设", "data", "parameter", "model", "result"):
+    for token in ("`problem_contract`", "`problem_contract_status=frozen`", "禁止假设",
+                  "`data`", "`parameter`", "`model`", "`result`"):
         if token not in audit:
             errors.append(f"problem audit lacks semantic freeze token: {token}")
-    for token in ("题面—数学—代码—输出语义闭环", "复杂度合理性复审", "semantic_revision", "review_required", "preprocessing_decision", "Citation Evidence", "Algorithm Trace", "Primary Quality Specification"):
+    for token in ("Qn-REQ-xx", "返回值", "工作簿位置", "论文交付位置", "复核模型复杂度",
+                  "semantic_revision", "review_required", "preprocessing_decision", "Citation Evidence",
+                  "Algorithm Trace", "core/numerical_verification_contract.yaml"):
         if token not in design:
-            errors.append(f"model design lacks semantic/writing/numerical governance token: {token}")
-    if "3--5 个关键假设" in design or "3—5 个关键假设" in design:
+            errors.append(f"model design lacks a required decision or handoff: {token}")
+    if re.search(r"3\s*(?:--|[-–—至到])\s*5\s*个关键假设", design):
         errors.append("model design must not restore a fixed assumption quota")
-    for token in ("按必要性而非数量保留", "共享假设", "局部假设"):
+    for token in ("实质改变模型的假设", "共享假设", "局部假设"):
         if token not in design:
-            errors.append(f"model design lacks scoped assumption token: {token}")
-    for token in ("not_needed", "question_local", "project_level", "共享", "五问", "预测填补"):
+            errors.append(f"model design lacks scoped assumption guidance: {token}")
+    for token in ("not_needed", "question_local", "project_level", "core/global_preprocessing_contract.yaml", "数据预处理结果.xlsx", "covered_raw_sources"):
         if token not in preprocessing:
             errors.append(f"preprocessing module lacks generic decision/necessity token: {token}")
     for authority in ("core/model_approval_contract.yaml#human_approval", "core/user_execution_contract.yaml#result_handoff"):
         if authority not in solve:
             errors.append(f"solve module must consume its workflow authority: {authority}")
-    if "冻结所选主求解入口" not in solve or "独立深化入口" not in analysis:
-        errors.append("solve/result-analysis modules must enforce frozen primary and separate analysis script")
-    if "不得把参数敏感性" not in solve or "不得被主求解质量门提前吸收" not in analysis:
-        errors.append("v7.14 must preserve the primary-quality/result-analysis boundary")
-    for token in ("support", "modify", "reject", "target claim"):
+    for authority in ("core/numerical_verification_contract.yaml", "modules/03_result_analysis.md"):
+        if authority not in solve:
+            errors.append(f"primary solve lacks its quality or analysis handoff: {authority}")
+    for token in ("core/user_execution_contract.yaml#result_handoff", "result_analysis_plan",
+                  "问题X结果深化分析.xlsx", "support", "modify", "reject"):
         if token not in analysis:
-            errors.append(f"result-analysis module lacks evidence-disposition token: {token}")
+            errors.append(f"result analysis lacks a required input, output or disposition: {token}")
     framework = read_text(ROOT / "templates/model/model_paper_framework.md")
     for token in (
         "题意口径（Problem Contract）", "核心公式 Trace", "Algorithm Trace", "Citation Evidence", "Terminology Registry",
@@ -1250,46 +1255,29 @@ def check_templates(errors: list[str]) -> None:
             or "prompt_or_verified_official_precision" not in ordinary.get("exceptions", [])
             or "high_precision_default" in numeric_style):
         errors.append("numeric style must default paper displays to two decimals unless prompt/verified official precision overrides")
-    if (reasoning.get("model_evaluation") or {}).get("authority") != "modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录":
-        errors.append("model evaluation must delegate to Paper Writing Protocol")
-
-    writing_protocol = read_text(ROOT / "modules/05_writing/paper_writing_protocol.md")
     latex_adapter = read_text(ROOT / "modules/05_writing/latex.md")
     cleanup = read_text(ROOT / "modules/05_writing/ai_cleanup.md")
     proposition_pack = read_text(ROOT / "packs/artifact/proposition_proof.md")
     algorithm_pack = read_text(ROOT / "packs/artifact/algorithm_flow.md")
-    review_module = review_source_text()
-    review_pack = read_text(ROOT / "packs/artifact/review.md")
     full_submission = read_text(ROOT / "packs/artifact/full_submission.md")
     caption_contract = read_text(ROOT / "templates/writing/caption_explanation.md")
     cumcm = read_text(ROOT / "templates/latex/cumcm/hsk/hsk_main.tex")
     prose_audit = read_text(ROOT / "scripts/audit_paper_prose.py")
-    for token in ("MODEL → SOLVE → RESULT → VALIDATE", "Source → Derivation → Destination", "not_needed / stepwise / pseudocode", "Result → Validation Bridge", "页数只作为覆盖度诊断"):
-        if token not in writing_protocol:
-            errors.append(f"paper writing protocol lacks current governance token: {token}")
-    for token in ("LaTeX Adapter", "template_manifest.yaml", "paper_writing_protocol.md", "目标函数不得为了大括号整齐而塞进约束系统", "audit_latex_project.py"):
+    for token in ("LaTeX Adapter", "template_manifest.yaml", "paper_writing_protocol.md", "目标函数单列，约束按需要合并", "audit_latex_project.py"):
         if token not in latex_adapter:
             errors.append(f"LaTeX adapter lacks current rendering token: {token}")
-    for token in ("not_needed", "stepwise", "pseudocode", "控制流伪代码版", "分阶段数学步骤版", "不把求解源码改写成缩进版论文", "公式回答“关系为何成立以及去哪里”", "算法 Trace 回答“这些关系以什么顺序、状态和判定被计算”"):
+    for token in ("not_needed", "stepwise", "pseudocode", "按真实实现排列判定、更新与返回", "每一步写明输入、数学操作和新对象", "工作簿位置"):
         if token not in algorithm_pack:
             errors.append(f"algorithm-flow pack lacks adaptive presentation token: {token}")
-    for text_name, text in (("review module", review_module), ("review pack", review_pack)):
-        for token in ("Algorithm Trace", "stepwise", "pseudocode"):
-            if token not in text:
-                errors.append(f"{text_name} lacks v7.8.1 Algorithm Trace review token: {token}")
     if (("全文正文正式命题最多 4 个" not in full_submission)
             or ("无超额豁免" not in full_submission)
             or ("P5+ 稳定 ID" not in full_submission)
             or ("核心证明仍须完整可恢复" not in full_submission)):
         errors.append("final submission must enforce the W3 body proposition cap and preserve core proofs")
-    for token in ("Integrity / Hard boundary", "Evidence closure", "Style & Necessity", "Optional machine diagnostics", "Skill 负责原则，脚本负责穷举"):
-        if token not in cleanup:
-            errors.append(f"AI cleanup lacks v7.7 layered-governance token: {token}")
-    # v10.26.2: preserve text-only permissions, not obsolete mathematical decisions.
     for token in (
-        "普通自然语言润色消费者", "本阶段数学与事实只读", "公式与中文推导",
-        "不舍入、不重写、不改变显示格式", "只报告给上游",
-        "标题与章节层级保持原状", "LaTeX 源码有真实文字变更时",
+        "本阶段数学与事实只读", "公式与中文推导",
+        "不舍入、不重写、不改变显示格式", "交还原阶段",
+        "章标题、小节名称及层级", "LaTeX 源码有真实文字变更时",
     ):
         if token not in cleanup:
             errors.append(f"AI cleanup prose-only invariant missing: {token}")
@@ -1302,7 +1290,7 @@ def check_templates(errors: list[str]) -> None:
     ):
         if token in cleanup:
             errors.append(f"AI cleanup retains unauthorized mathematical/structural edit: {token}")
-    if "分段优先，分点按需" not in proposition_pack:
+    if "证明以自然段连接定义、推理与公式" not in proposition_pack:
         errors.append("proposition pack must be paragraph-first and number steps only when needed")
     if "显式编号引用" not in caption_contract:
         errors.append("caption contract must require explicit numbered body references")
@@ -1323,16 +1311,6 @@ def check_templates(errors: list[str]) -> None:
         text = read_text(ROOT / relative)
         if "└─ 图表/" in text or "输出完整版代码、运行配置和说明" in text:
             errors.append(f"active entry still contains obsolete output wording: {relative}")
-        if "core/output_contract.yaml#per_question.solver_scripts" not in text:
-            errors.append(f"active entry lacks current two-language numerical stage mapping authority: {relative}")
-        if "semantic" not in text.lower() and "语义" not in text:
-            errors.append(f"active entry lacks semantic governance summary: {relative}")
-        if "preprocessing_decision" not in text:
-            errors.append(f"active entry lacks conditional preprocessing summary: {relative}")
-        if "Algorithm Trace" not in text:
-            errors.append(f"active entry lacks v7.8 Algorithm Trace summary: {relative}")
-        if "core/numerical_verification_contract.yaml" not in text:
-            errors.append(f"active entry lacks v7.14 primary numerical-verification authority pointer: {relative}")
     removed_checker = "hsk_check_" + "artifact.py"
     lint_path = ROOT / "scripts/lint_skill.py"
     for path in active_files():
@@ -1361,28 +1339,12 @@ def check_final_review_compliance(errors: list[str]) -> None:
     template = load_structured(template_path) or {}
     scorer = read_text(ROOT / "scripts/score_submission.py")
 
-    for token in (
-        "Final Submission Compliance & Evidence Sweep",
-        "verification_status=verified",
-        "unverified / expired",
-        "verified_official_rule_violation",
-        "machine / manual / hybrid",
-        "不进入 Project State",
-        "不得自动加入 official package",
-    ):
-        if token not in module:
-            errors.append(f"review authority lacks v8.2 final-review token: {token}")
-    for family in families:
-        if family not in module:
-            errors.append(f"review authority lacks final-review family: {family}")
-    for token in (
-        "modules/06_review/final_delivery.md#九final-submission-compliance--evidence-sweep",
-        "templates/review/final_review_matrix.yaml",
-        "不按 finding 数量自动扣分",
-        "不自动进入 official package",
-    ):
-        if token not in pack:
-            errors.append(f"review pack lacks v8.2 adapter token: {token}")
+    review_template_path = "templates/review/final_review_matrix.yaml"
+    for owner, source in (("review guide", module), ("review pack", pack)):
+        if review_template_path not in source:
+            errors.append(f"{owner} must point reviewers to the current final review matrix")
+    if "modules/06_review/final_delivery.md#记录覆盖与交付结论" not in pack:
+        errors.append("review pack must point to the final delivery decision")
 
     if str(template.get("review_schema_version")) != "1.0.0":
         errors.append("final review matrix must use review_schema_version 1.0.0")
@@ -1438,29 +1400,16 @@ def check_editable_mechanism_diagrams(errors: list[str]) -> None:
     generator = read_text(ROOT / "scripts/generate_mechanism_drawio.py")
     validator = read_text(ROOT / "scripts/validate_drawio_figure.py")
 
-    for token in (
-        "Mechanism Diagram Backend Selection Gate",
-        "structure_checked",
-        "approved_for_paper",
-        "不判断箭头方向是否符合真实机制",
-        "纯视觉/交付修改",
-        "Spec 只是渲染输入，不是模型或数值事实源",
-    ):
+    for token in ("## 绘制机理和推导图", "已批准", "精确", "可编辑源", "人工看过的最新预览"):
         if token not in module:
-            errors.append(f"figure authority lacks v8.3 mechanism token: {token}")
-    for token in (
-        "modules/04_figure_evidence.md",
-        "templates/figure/mechanism_drawio_spec.yaml",
-        "templates/figure/mechanism_drawio_patterns.md",
-        "没有查看最新渲染预览",
-    ):
-        if token not in pack:
-            errors.append(f"figure pack lacks v8.3 adapter token: {token}")
-    if not all(token in patterns for token in (
-        "modules/04_figure_evidence.md",
-        "完整前言与 A 类原文",
-    )):
-        errors.append("mechanism patterns must delegate decisions to Module 04")
+            errors.append(f"figure authority lacks mechanism-review guidance: {token}")
+    for path in ("modules/04_figure_evidence.md#绘制机理和推导图",
+                 "templates/figure/mechanism_drawio_spec.yaml",
+                 "templates/figure/mechanism_drawio_patterns.md"):
+        if path not in pack:
+            errors.append(f"figure pack lacks mechanism reference: {path}")
+    if "modules/04_figure_evidence.md#绘制机理和推导图" not in patterns:
+        errors.append("mechanism patterns must refer to the current design and backend guidance")
 
     if str(spec.get("spec_version")) != "1.0.0" or spec.get("backend") != "drawio":
         errors.append("mechanism draw.io template must use v1 drawio spec")
@@ -1495,8 +1444,12 @@ def check_editable_mechanism_diagrams(errors: list[str]) -> None:
 
     output = load_structured(ROOT / "core/output_contract.yaml") or {}
     mechanism = output.get("mechanism_drawio_contract") or {}
-    if mechanism.get("authority") != "modules/04_figure_evidence.md#Mechanism-Diagram-Backend-Selection-Gate":
+    if mechanism.get("authority") != "modules/04_figure_evidence.md#绘制机理和推导图":
         errors.append("output contract must delegate mechanism decisions to Module 04")
+    expected_order = ["spec_draft", "drawio_generated", "structure_checked", "preview_rendered",
+                      "visual_reviewed", "approved_for_paper"]
+    if mechanism.get("approval_sequence") != expected_order:
+        errors.append("mechanism approval must follow structure validation, preview and visual review")
     if mechanism.get("preview_required_for_approved_figures") is not True:
         errors.append("output contract must require preview before figure approval")
     if mechanism.get("per_question_five_file_layout_unchanged") is not False:
@@ -1563,7 +1516,7 @@ def main() -> int:
     args = parser.parse_args()
     errors: list[str] = []
     checks = (
-        check_required, check_compatibility_pointers, check_skill_entrypoint_parity, check_root_release_note_hygiene, check_versions, check_bootstrap_and_governance,
+        check_required, check_skill_entrypoint_parity, check_root_release_note_hygiene, check_versions, check_bootstrap_and_governance,
         check_taxonomy, check_repository_references, check_router, check_manifest, check_resolver_smoke,
         check_contracts, check_project_state_and_framework, check_competition_writing_runtime, check_templates, check_final_review_compliance, check_editable_mechanism_diagrams, check_syntax,
     )

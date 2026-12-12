@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
+import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -98,25 +102,72 @@ class PlotRenderingSmoke(unittest.TestCase):
 
     def test_result_figure_reads_real_headers_and_preserves_nan(self):
         plot = module("q1_plot")
+        plot.FONT_FAMILY = cjk_family()
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "问题一求解结果.xlsx"
             self._book(path, ["时刻", "误差率", "备注"], [
-                [0, 1.2, "a"], [1, None, "b"], [2, 2.8, "c"],
+                [0, 1.2, "a"], [1, None, "b"], [2, 2.8, "c"], [3, 3.1, "d"],
             ])
+            workbook_sha = hashlib.sha256(path.read_bytes()).hexdigest()
             x, y = plot.read_xy(path, "逐时结果", "时刻", "误差率",
                                 allow_y_missing=True)
-            self.assertEqual(x.tolist(), [0, 1, 2])
+            self.assertEqual(x.tolist(), [0, 1, 2, 3])
             self.assertTrue(np.isnan(y[1]))
             fig = plot.make_figure(x, y, color=(.2, .4, .6),
-                                   x_label="Time / s", y_label="Error / %",
-                                   series_label="Error", connect=True)
-            self.assertEqual(fig.axes[0].get_title(), "")
-            self.assertEqual(fig.axes[0].lines[0].get_ydata()[0], 1.2)
-            output = Path(tmp) / "q1_evidence.png"
+                                   x_label="时刻 / s", y_label="误差率 / %",
+                                   series_label="误差率", connect=True)
+            ax = fig.axes[0]
+            line = ax.lines[0]
+            self.assertEqual(ax.get_title(), "")
+            self.assertEqual(line.get_ydata()[0], 1.2)
+            self.assertEqual(line.get_linestyle(), "-")
+            self.assertTrue(np.isfinite(line.get_ydata()[2:]).all())
+            limits = (ax.get_xlim(), ax.get_ylim())
+            before = Path(tmp) / "q1_line_before.png"
+            after = Path(tmp) / "q1_line_after.png"
             with warnings.catch_warnings():
                 warnings.filterwarnings("error", message=r"Glyph \d+ .*missing from .*font")
-                fig.savefig(output)
-            self.assertGreater(float(mpl_image.imread(output)[..., :3].std()), .01)
+                fig.savefig(before)
+                line.set_label("逐时误差率")
+                ax.get_legend().get_texts()[0].set_text("逐时误差率")
+                fig.savefig(after)
+            for output in (before, after):
+                self.assertGreater(float(mpl_image.imread(output)[..., :3].std()), .01)
+                keep_ci_sample(output)
+            np.testing.assert_array_equal(line.get_xdata(), x)
+            np.testing.assert_array_equal(line.get_ydata(), y)
+            self.assertEqual((ax.get_xlim(), ax.get_ylim()), limits)
+            self.assertEqual(line.get_color(), (.2, .4, .6))
+            self.assertEqual(line.get_linestyle(), "-")
+            self.assertEqual(ax.get_xlabel(), "时刻 / s")
+            self.assertEqual(ax.get_ylabel(), "误差率 / %")
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), workbook_sha)
+            self.assertNotEqual(before.read_bytes(), after.read_bytes())
+            metadata = {
+                "fixture_kind": "synthetic_rendering_fixture", "change": "legend_text_only",
+                "source_sha": os.environ.get("HSK_SOURCE_SHA"),
+                "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                "event_sha": os.environ.get("GITHUB_SHA"), "run_id": os.environ.get("GITHUB_RUN_ID"),
+                "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+                "job": os.environ.get("GITHUB_JOB"),
+                "source_test": "PlotRenderingSmoke.test_result_figure_reads_real_headers_and_preserves_nan",
+                "python": sys.version, "matplotlib": matplotlib.__version__,
+                "source_kind": "solution", "workbook": path.name, "workbook_sha256": workbook_sha,
+                "sheet": "逐时结果", "headers": ["时刻", "误差率"],
+                "worksheet_data_rows": [2, 5], "axis_limits": limits,
+                "x": x.tolist(), "y": [None if np.isnan(value) else float(value) for value in y],
+                "x_label": ax.get_xlabel(), "y_label": ax.get_ylabel(), "font_family": plot.FONT_FAMILY,
+                "color": list(line.get_color()), "connect": True, "missing_y": "gap",
+                "legend_before": "误差率", "legend_after": "逐时误差率",
+                "paper_reference_validation": "not_exercised_by_rendering_fixture",
+                "files": {file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+                          for file in (before, after, TEMPLATES / "q1_plot.py", Path(__file__))},
+            }
+            record = Path(tmp) / "q1_line_evidence.json"
+            record.write_text(json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                              encoding="utf-8")
+            for output in (path, record, TEMPLATES / "q1_plot.py", Path(__file__)):
+                keep_ci_sample(output)
             plt.close(fig)
 
     def test_exported_svg_contains_each_chinese_label_glyph(self):
@@ -142,7 +193,7 @@ class PlotRenderingSmoke(unittest.TestCase):
                     rows = [[0, 2, 1], [1, 4, 3]]
                     plot.BEFORE_HEADER, plot.AFTER_HEADER = headers[1:]
                     plot.Y_LABEL = "温度变化 / K"
-                    plot.BEFORE_LABEL, plot.AFTER_LABEL = "处理前能耗", "处理后能耗"
+                    plot.BEFORE_LABEL, plot.AFTER_LABEL = "处理前温度变化", "处理后温度变化"
                     plot.SERIES_COLORS = ((.2, .4, .6), (.7, .3, .1))
                     labels = [plot.X_LABEL, plot.Y_LABEL, plot.BEFORE_LABEL, plot.AFTER_LABEL]
                 self._book(directory / workbook, headers, rows)

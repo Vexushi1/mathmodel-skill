@@ -58,25 +58,26 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertNotIn("不得另建结果深化分析 Python 脚本", text)
         self.assertNotIn("覆盖更新同一个 `问题X求解.py`", text)
 
-    def test_output_contract_keeps_conditional_three_five_default_files(self) -> None:
+    def test_output_contract_keeps_selected_backend_and_conditional_analysis(self) -> None:
         contract = yaml.safe_load(read("core/output_contract.yaml"))
         per_question = contract["per_question"]
         self.assertEqual(
-            per_question["base_default_files"],
-            [
-                "问题{中文序号}求解.py",
-                "问题{中文序号}求解结果.xlsx",
-                "q{阿拉伯序号}_plot.m",
-            ],
+            per_question["solver_scripts"],
+            {
+                "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+                "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+            },
         )
         self.assertEqual(
-            per_question["analysis_required_additional_files"],
-            [
-                "问题{中文序号}结果深化分析.py",
-                "问题{中文序号}结果深化分析.xlsx",
-            ],
+            per_question["conditional_workbooks"]["result_analysis"],
+            {"path": "问题{中文序号}结果深化分析.xlsx", "when": "result_analysis_status == passed"},
         )
-        self.assertEqual(len(set(per_question["base_default_files"] + per_question["analysis_required_additional_files"])), 5)
+        self.assertEqual(per_question["plot_scripts"], {
+            "python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m",
+        })
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, per_question)
         self.assertTrue(per_question["no_auxiliary_files_by_default"])
         self.assertNotIn("single_python_update_policy", per_question)
         self.assertEqual(
@@ -94,8 +95,8 @@ class RepositoryHygieneTests(unittest.TestCase):
         base = read("scripts/lint_skill_checks.py")
         adapter = read("scripts/lint_skill.py")
         for token in (
-            "base_default_files",
-            "analysis_required_additional_files",
+            "solver_scripts",
+            "stage_policy",
             "results base scope must not unconditionally require result-analysis code",
             "results scope must retain auditable result-analysis gate/report state",
             "formal delivery must accept only passed or reasoned not_required result-analysis status",
@@ -117,41 +118,45 @@ class RepositoryHygieneTests(unittest.TestCase):
         review = read("packs/artifact/review.md")
         submission = read("packs/artifact/full_submission.md")
 
-        self.assertIn("conditional per-question layout contract", review)
-        self.assertIn("基础三文件", review)
         self.assertIn("core/output_contract.yaml#per_question", review)
-        self.assertIn("仅 Analysis Necessity Gate=`required` 时追加同后端独立 03B 代码与实际分析工作簿", review)
-        self.assertIn("Gate=`not_required`", review)
-        self.assertIn("不构成 layout finding", review)
-        self.assertNotIn("新项目每问数值目录必须符合当前五文件合同", review)
-        self.assertNotIn("四文件合同", review)
+        self.assertIn("同一数值后端的独立代码、实际工作簿", review)
+        self.assertIn("无需深化时核对所记理由", review)
 
-        self.assertIn("current conditional layout", submission)
-        self.assertIn("基础三文件始终收集", submission)
-        self.assertIn("Gate=`required` 时再收集实际存在且 current 的 03B 两文件", submission)
-        self.assertIn("Gate=`not_required` 且理由非空", submission)
-        self.assertIn("不得为了凑固定结构伪造", submission)
-        self.assertIn("问题X结果深化分析.py", submission)
-        self.assertNotIn("不得创建独立结果深化脚本", submission)
-        self.assertIn("internal_metadata/", submission)
-        self.assertIn("不得把这些文件塞入 `问题X求解/`", submission)
-        self.assertNotIn("也不得破坏每问五文件合同", submission)
+        rows = [line for line in submission.splitlines() if line.startswith("|")]
+        primary = next(row for row in rows if row.startswith("| 每问基础 |"))
+        required = next(row for row in rows if "Gate=`required`" in row)
+        optional = next(row for row in rows if "Gate=`not_required`" in row)
+        base, figure_sources = primary.split("；", 1)
+        for token in ("问题X求解/", "主求解入口", "主工作簿", "依赖"):
+            self.assertIn(token, base)
+        numeric, mechanism = figure_sources.split("，", 1)
+        for token in ("正文采用数值图时", "项目绘图后端", "入口"):
+            self.assertIn(token, numeric)
+        for token in ("采用机理图时", "可编辑源"):
+            self.assertIn(token, mechanism)
+        for token in ("问题X结果深化分析.py", "qX_analysis.m", "问题X结果深化分析.xlsx", "当前状态"):
+            self.assertIn(token, required)
+        for token in ("理由非空", "收本问基础材料", "稳定性主张须有实际检验"):
+            self.assertIn(token, optional)
+        metadata = next(line for line in submission.splitlines() if "internal_metadata/" in line)
+        for filename in ("run_info.json", "result_manifest.yaml", "matlab_figure_handoff.json"):
+            self.assertIn(filename, metadata)
 
     def test_active_templates_use_conditional_two_stage_question_directory(self) -> None:
         policy = read("core/hsk_core_policy.md")
-        self.assertIn("具体目录、工作簿字段、每问文件集合", policy)
         self.assertIn("core/output_contract.yaml", policy)
-        self.assertIn("legacy/", policy)
+        self.assertIn("core/workbook_schema.yaml", policy)
+        outputs = yaml.safe_load(read("core/output_contract.yaml"))["per_question"]
+        self.assertEqual(outputs["question_directory"], "问题{中文序号}求解/")
+        self.assertIn("result_analysis", outputs["solver_scripts"]["matlab"])
 
         execution = yaml.safe_load(read("core/user_execution_contract.yaml"))
         delivery = execution["code_delivery"]
         self.assertEqual(
-            delivery["stage_scripts"],
-            {
-                "primary": "问题X求解/问题X求解.py",
-                "analysis": "问题X求解/问题X结果深化分析.py",
-            },
+            delivery["stage_scripts_authority"],
+            "core/output_contract.yaml#per_question.solver_scripts",
         )
+        self.assertNotIn("stage_scripts", delivery)
         self.assertEqual(
             delivery["stage_activation"]["analysis"],
             "accepted_primary_workbook and analysis_necessity_gate == required",
@@ -195,9 +200,16 @@ class RepositoryHygieneTests(unittest.TestCase):
             self.assertNotIn("写入同级 `图表/`", text, relative)
             self.assertNotIn("figure_evidence.yaml", text, relative)
         matlab = read("templates/matlab/README.md")
-        self.assertIn("不自动关闭、创建图表子目录或批量导出", matlab)
-        authority = read("modules/04_figure_evidence.md")
-        self.assertIn("不自动创建图表子目录或批量导出图片", authority)
+        self.assertIn("默认保留可见图窗", matlab)
+        self.assertIn("项目级 `figures/`", matlab)
+        for name in ("q1_plot.m", "data_process.m"):
+            source = read(f"templates/matlab/{name}")
+            code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("%"))
+            with self.subTest(template=name):
+                self.assertIn('figure("Visible", "on"', code)
+                self.assertNotRegex(code, r"(?im)^\s*(?:close|mkdir|saveas|savefig|exportgraphics|print)\b")
+        export = read("templates/figure/chart_selection.md").split("## 导出与裁切", 1)[1]
+        self.assertIn("需要正式文件时，在确认后按要求导出", export)
 
     def test_current_generation_templates_do_not_emit_legacy_workbook_name(self) -> None:
         active_templates = (

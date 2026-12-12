@@ -38,7 +38,10 @@ class TestV631ContractClosure(unittest.TestCase):
                 {"等级": ["Info"], "检查项": ["字段"], "信息": ["通过"], "处理方式": ["无"]}
             ),
             "主结果质量门": pd.DataFrame(
-                {"检查项": ["基础精度"], "是否通过": [True], "证据": ["达到门槛"]}
+                {"Verification ID": ["PQ-Q1-01"], "检查项": ["基础精度"],
+                 "是否通过": [0.1 <= 0.2], "证据": ["核心指标中的 MAE"],
+                 "判定关系": ["<="], "阈值或容差": [0.2], "实际值": [0.1],
+                 "证据工作表": ["核心指标"], "阈值来源": ["task_requirement"]}
             ),
         }
 
@@ -49,14 +52,16 @@ class TestV631ContractClosure(unittest.TestCase):
         self.assertTrue(self.framework.validate_framework_text(compact, mode="full"))
         self.assertEqual(self.framework.validate_framework_text(full, mode="full"), [])
 
-    def test_capability_alias_must_match_authoritative_top_level(self):
-        payload = copy.deepcopy(self.example)
-        top = payload["subproblems"]["Q1"]["capabilities"]
-        payload["subproblems"]["Q1"]["classification"]["capabilities"] = copy.deepcopy(top)
-        self.assertFalse(any("classification.capabilities" in issue for issue in self.state_validator.validate_state_payload(payload, project_root=ROOT)))
-        payload["subproblems"]["Q1"]["classification"]["capabilities"]["requires_leakage_check"] = True
-        issues = self.state_validator.validate_state_payload(payload, project_root=ROOT)
-        self.assertTrue(any("classification.capabilities" in issue for issue in issues), issues)
+    def test_nested_capability_field_is_retired_even_when_equal_or_empty(self):
+        top = self.example["subproblems"]["Q1"]["capabilities"]
+        for value in (top, {}, None):
+            with self.subTest(value=value):
+                payload = copy.deepcopy(self.example)
+                payload["subproblems"]["Q1"]["classification"]["capabilities"] = copy.deepcopy(value)
+                before = copy.deepcopy(payload)
+                issues = self.state_validator.validate_state_payload(payload, project_root=ROOT)
+                self.assertTrue(any("subproblems.Q1.classification.capabilities" in issue for issue in issues), issues)
+                self.assertEqual(payload, before)
 
     def test_objective_profile_drives_workbook_requirement(self):
         tables = self.base_solution_tables()

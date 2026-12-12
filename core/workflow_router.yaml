@@ -1,4 +1,4 @@
-version: 11.6.4
+version: 12.0.0
 bootstrap: core/bootstrap.yaml
 
 # default_load / load_policy 描述本次业务动作的路由资源。开场读取方式由
@@ -32,7 +32,7 @@ project_memory_contract:
       request_pattern: '(?:跨(?:聊天|会话)|新(?:聊天|会话)).{0,12}(?:接续|交接|恢复|继续)|(?:handoff|resume).{0,12}(?:another|new) (?:chat|session)'
     long_context_recovery:
       startup_events: [formal_context_lost]
-      request_pattern: '(?:上下文|对话记录).{0,10}(?:丢失|压缩|中断|恢复)|(?:恢复|重建).{0,8}(?:完整上下文|项目上下文)|context (?:loss|recovery)'
+      request_pattern: '(?:上下文|对话记录).{0,10}(?:丢失|压缩|中断|恢复)|(?:恢复|重建).{0,8}(?:完整上下文|项目上下文)|只剩(?:下)?(?:一份|一段)?摘要|(?:正式(?:任务|项目)|原任务).{0,12}范围(?:不清|不明)|context (?:loss|recovery)'
     full_paper_writing:
       intents: [latex, docx, full_workflow]
       request_pattern: '(?:撰写|写|起草|生成|完成|组装|编写).{0,12}(?:全文|全篇|整篇|整稿|完整(?:的)?(?:论文|文稿))|(?:全文|全篇|整篇|整稿|论文全稿).{0,8}(?:写作|撰写|起草|组装)|(?:write|draft|assemble).{0,12}(?:entire|whole|full|complete) (?:paper|manuscript)'
@@ -56,15 +56,14 @@ project_memory_contract:
 classification_contract:
   axes: [objective, structures, capabilities]
   capability_source: subproblem.capabilities
-  deprecated_capability_alias: classification.capabilities
   objective_required_for_modeling_routes: true
   structures_max_items: 3
-  legacy_task_labels_supported: true
   task_pack_budget: 4
 
 execution_contract:
   workflow_order: [problem_audit, model_design, data_preprocessing, solve_validate, result_analysis, figure_evidence, writing_latex, ai_cleanup, latex_compile_quality, review_delivery, writing_docx]
   conditional_modules: [data_preprocessing, result_analysis]
+  code_delivery_gates: [semantic_governance, model_approval, code_delivery]
   formal_delivery_gates: [semantic_governance, project_sync]
   task_code_execution_allowed: false
   rules:
@@ -99,6 +98,7 @@ runtime_segments:
 
   preprocessing:
     role: preprocessing
+    preprocessing_decision: project_level
     canonical_route: data_preprocessing
     stage_module: data_preprocessing
     stop_before_module: solve_validate
@@ -135,8 +135,7 @@ runtime_segments:
     pre_delivery_gates: [semantic_governance, project_sync, submission_package_validation]
     formal_delivery: true
 
-# Only disambiguate the paper carriers; other scores and legacy multi-intent
-# inference stay unchanged. Explicit API/CLI intents remain authoritative.
+# Disambiguate paper carriers while preserving explicit runtime intents.
 review_action_policy:
   review_words: [终审, 审稿, 审阅, 审查, 论文检查, 论文评分, 代码评分, 评分报告]
   edit_words: [修改, 改写, 重写, 修订, 修复, 更正, 润色, 生成, 编译, 调整, 创建, 新增, 删除, 补充, 同步]
@@ -155,7 +154,6 @@ paper_carrier_disambiguation:
 routing:
   literature_evidence_audit:
     triggers: [文献研究证据核验, 学术文献方法卡校验]
-    infer_keywords: [文献研究证据核验, 学术文献方法卡校验]
     load: [core/literature_research_contract.yaml, packs/artifact/literature_research.md, scripts/literature_evidence.py]
     terminal_outputs: [literature_evidence_validation_report]
     pre_delivery_gates: []
@@ -163,7 +161,6 @@ routing:
 
   case_memory_retrieve:
     triggers: [案例记忆检索, 结构案例检索, 参考历史建模模式]
-    infer_keywords: [案例记忆检索, 结构案例检索, 参考历史建模模式]
     load: [packs/artifact/case_memory_retrieval.md, core/case_memory_retrieval_contract.yaml]
     terminal_outputs: [case_memory_retrieval_report]
     pre_delivery_gates: []
@@ -171,7 +168,6 @@ routing:
 
   claim_consumption_audit:
     triggers: [论文主张消费核验, 摘要正文数值一致性核验]
-    infer_keywords: [论文主张消费核验, 摘要正文数值一致性核验]
     load: [core/claim_consumption_contract.yaml, core/claim_evidence_contract.yaml, core/project_state.schema.yaml, core/writing_reasoning_contract.yaml, scripts/claim_consumption.py, scripts/claim_tex.py, scripts/claim_docx.py]
     terminal_outputs: [claim_consumption_report]
     pre_delivery_gates: [claim_consumption]
@@ -179,7 +175,6 @@ routing:
 
   claim_evidence_audit:
     triggers: [主张证据核验, 声明数值核验]
-    infer_keywords: [主张证据核验, 声明数值核验]
     load: [core/claim_evidence_contract.yaml, core/project_state.schema.yaml, scripts/claim_evidence.py]
     terminal_outputs: [claim_evidence_report]
     pre_delivery_gates: [claim_evidence]
@@ -187,7 +182,6 @@ routing:
 
   conformance_audit:
     triggers: [模型代码一致性核验, 实现闭环核验]
-    infer_keywords: [模型代码一致性核验, 实现闭环核验]
     load: [core/model_code_conformance_contract.yaml, core/project_state.schema.yaml, templates/model/formula_code_closure.md, scripts/model_code_conformance.py]
     terminal_outputs: [conformance_report]
     pre_delivery_gates: [model_code_conformance]
@@ -231,7 +225,6 @@ routing:
 
   algorithm_presentation:
     triggers: [算法流程, 伪代码, 论文算法, 算法步骤, "Algorithm 1", 求解流程表]
-    infer_keywords: [算法流程, 伪代码, 论文算法, 算法步骤, "Algorithm 1", 求解流程表]
     load: [core/writing_reasoning_contract.yaml, modules/02_model_design.md, modules/05_writing/latex.md, packs/artifact/algorithm_flow.md, templates/model/model_paper_framework.md]
     terminal_outputs: [formula_closure, semantic_closure, formula_reasoning_chain, model_paper_framework]
     formal_delivery: true
@@ -240,12 +233,10 @@ routing:
   data_preprocessing:
     boundary_roles: [model_approval, preprocessing]
     triggers: [数据预处理, 数据清洗, 统一预处理, 数据总表, 统一数据表, 预处理结果]
-    infer_keywords: [数据预处理, 数据清洗, 统一预处理, 数据总表, 统一数据表, 预处理结果]
     load: [core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_data_preprocessing.md, packs/artifact/code.md]
     requires_preprocessing_decision: true
     allowed_when: project_level_or_explicit_user_request_for_unified_workbook
     terminal_outputs: [preprocessing_code, preprocessing_workbook, preprocessing_quality_report, awaiting_user_preprocessing, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -253,18 +244,11 @@ routing:
   full_solution:
     boundary_roles: [model_approval, preprocessing, primary_execution]
     triggers: [完整求解, 全部计算, 求出各问, 完成求解]
-    infer_keywords: [完整求解, 全部计算, 求出各问, 完成求解]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, core/writing_reasoning_contract.yaml, modules/01_problem_audit.md, packs/task/classifier.md]
     then: [modules/02_model_design.md, modules/03_solve_validate.md, packs/artifact/code.md]
     load_classified_task_packs: true
     load_competition_pack: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, proposition_plan, model_paper_framework]
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -272,19 +256,12 @@ routing:
   full_workflow:
     boundary_roles: [model_approval, preprocessing, primary_execution, full_workflow_resume]
     triggers: [全流程, 完整论文, 全套成果, 完整交付]
-    infer_keywords: [全流程, 完整论文, 全套成果, 完整交付]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, core/writing_reasoning_contract.yaml, modules/01_problem_audit.md, packs/task/classifier.md, packs/artifact/algorithm_flow.md]
     then: [modules/02_model_design.md, modules/03_solve_validate.md, packs/artifact/code.md]
     load_classified_task_packs: true
     load_competition_pack: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
     writing_execution_sequence: core/writing_runtime_contract.yaml#template_first_progressive_authoring
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -299,7 +276,6 @@ routing:
   model_selection:
     boundary_roles: [model_approval]
     triggers: [模型比较, 建模路线, 变量, 假设, 公式, 目标函数, 约束]
-    infer_keywords: [模型比较, 建模路线, 变量, 假设, 公式, 目标函数, 约束]
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/writing_reasoning_contract.yaml, core/literature_research_contract.yaml, packs/artifact/literature_research.md, modules/02_model_design.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [route_comparison, selected_models, locked_model_spec, preprocessing_decision, formula_closure, semantic_closure, formula_reasoning_chain, complexity_sanity_check, validation_plan, proposition_plan, model_paper_framework]
@@ -323,12 +299,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/model_approval_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_solve_validate.md, packs/artifact/code.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [preprocessing_decision, primary_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
-    conditional_stage:
-      when: preprocessing_decision == project_level
-      insert_before: modules/03_solve_validate.md
-      module: modules/03_data_preprocessing.md
-      pause_state: awaiting_user_preprocessing
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -340,7 +310,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_result_analysis.md, packs/artifact/code.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [result_analysis_plan, result_analysis_code, full_run_config, execution_instructions, code_delivery_report, awaiting_user_execution, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -360,7 +329,6 @@ routing:
     load: [core/task_taxonomy.yaml, core/global_preprocessing_contract.yaml, core/user_execution_contract.yaml, core/code_quality_contract.yaml, modules/03_result_analysis.md, packs/task/classifier.md]
     load_classified_task_packs: true
     terminal_outputs: [result_analysis_code, full_run_config, execution_instructions, awaiting_user_execution, model_paper_framework]
-    pre_delivery_gates: [semantic_governance, model_approval, code_delivery]
     formal_delivery: false
     delivery_scope: code
     pause_for_user_execution: true
@@ -369,11 +337,7 @@ routing:
     triggers: [图表, 可视化, 机理图, 推导图, Nature, SCI, MATLAB图标题, 数据预处理图, 处理前后对比图, 局部放大, 分面图, 联合诊断图]
     infer_keywords: [Python绘图, Python 绘图, MATLAB绘图, MATLAB 绘图, SCI图, Nature风格绘图, 结果图, 敏感性图, 鲁棒性图, 机理图, 机制图, 推导图, 可视化, 图表, 机理草图, mechanism diagram, mechanism sketch, 误差图, 误差分布图, 残差图, data_process, 预处理图, 局部放大, inset, small multiples, 分面图, 联合诊断]
     load: [modules/04_figure_evidence.md, packs/artifact/figure.md, templates/figure/chart_selection.md, templates/figure/figure_enhancement_patterns.md]
-    terminal_outputs: [preprocessing_matlab_script, preprocessing_figures, matlab_scripts, figure_contracts, approved_figures, model_paper_framework]  # MATLAB historical projection
-    project_plotting_outputs:
-      python: [preprocessing_python_plot_script, preprocessing_figures, plot_scripts, figure_contracts, approved_figures, model_paper_framework]
-      matlab: [preprocessing_matlab_script, preprocessing_figures, matlab_scripts, figure_contracts, approved_figures, model_paper_framework]
-      condition: preprocessing_python_plot_script_is_project_level_only
+    terminal_outputs: [preprocessing_plot_script, preprocessing_figures, figure_scripts, figure_contracts, approved_figures, model_paper_framework]
     formal_delivery: true
     delivery_scope: figures
 
@@ -387,7 +351,6 @@ routing:
 
   docx:
     triggers: [DOCX, Word]
-    infer_keywords: [DOCX, Word]
     load: [core/writing_reasoning_contract.yaml, modules/05_writing/paper_writing_protocol.md, modules/05_writing/latex.md, modules/05_writing/docx.md, packs/artifact/docx.md, packs/artifact/algorithm_flow.md]
     terminal_outputs: [docx_draft, latex_migration_notes]
     formal_delivery: true
@@ -406,7 +369,6 @@ routing:
 
   full_submission:
     triggers: [复现包, 提交压缩包, 提交包]
-    infer_keywords: [复现包, 提交压缩包, 提交包]
     load: [core/writing_reasoning_contract.yaml, modules/05_writing/latex.md, modules/06_review_delivery.md, packs/artifact/full_submission.md, packs/artifact/algorithm_flow.md]
     load_competition_pack: true
     terminal_outputs: [validated_submission_package]
@@ -421,7 +383,7 @@ routing:
     load_competition_pack: true
     terminal_outputs: [review_report]
 
-# P2 is a content-reading projection only. Legacy route selection/load_order is unchanged.
+# P2 projects content reading; route selection and load_order remain authoritative.
 # Identify the physical outputs before deciding their separately applicable Figure evidence.
 figure_delivery_policy:
   mechanism_figure: '(?:机理|机制|推导|约束关系|临界状态)(?:示意|草|结构|示意草)?图|几何示意图|(?:draw\.io|drawio)(?:机理)?图|mechanism (?:diagram|sketch)'
@@ -477,6 +439,8 @@ reading_policy:
     condition: current_project_selection_missing_historical_or_conflicted
     boundary: navigation_only; inspect_is_read_only; select_and_migrate_require_their_own_explicit_project_decision
   scope_signals:
+    question_writing_only: '(?:请)?(?:按(?:照)?(?:国赛|CUMCM)?(?:LaTeX)?模板)?(?:撰写|起草|编写|写作|写){question}(?:的)?(?:(?:正文|章节|模型建立|模型构建|模型|算法|求解|结果|分析|验证|检验)(?:[、与和及或，,])?)*[。.!！]?'
+    primary_code_only: '(?:请|帮我|请帮我)?(?:按(?:已批准|获批)(?:的)?模型)?(?:交付|编写|生成|给出|提供|输出|写出|写)?(?:为)?(?:{question}(?:的)?)?(?:用|使用)?(?:Python)?(?:编写|生成)?(?:主求解|主计算)(?:代码|脚本|程序|入口)[。.!！]?'
     result_only: '(仅|只)(同步|更新|登记)(已验收|当前|本问)?结果摘要'
     style_only: '(仅|只)(修改|改|调整).{0,18}(配色|颜色|线宽|字体|字号|图例|间距)'
     new_figure: '(?:新增|补充|添加|新建|设计|再画|再绘制)(?:一张|一幅|一个|两张|两幅|几张|一组)?(?:新|新的)?(?:结果|分析|诊断|比较|敏感性|稳健性)?(?:图|图表|图形)'
@@ -491,6 +455,51 @@ reading_policy:
     - {path: core/hsk_core_policy.md}
     - {path: core/workflow_router.yaml, yaml_paths: [reading_policy.boundaries]}
   profiles:
+    ordinary_question_writing:
+      needs_current_project: true
+      required_verified_artifacts: [locked_model_spec, validated_results]
+      read_now:
+        - path: core/writing_runtime_contract.yaml
+          yaml_paths: [principles, required_runtime_inputs, carrier_conditional_inputs, current_question_evidence_bundle, template_first_progressive_authoring.hard_rules, semantic_capabilities.load_full_reasoning_authority_when_any, full_authority_fallback]
+    approved_python_primary:
+      needs_current_project: true
+      required_verified_artifacts: [locked_model_spec]
+      read_now:
+        - {path: modules/03_solve_validate.md}
+        - {path: packs/artifact/code.md}
+        - {path: core/model_approval_contract.yaml, yaml_paths: [human_approval.explicit_only, human_approval.prerequisite, human_approval.binding, human_approval.resume_rule, human_approval.machine_binding_rule, lock_semantics, stale_policy]}
+        - {path: core/global_preprocessing_contract.yaml, yaml_paths: [source_policy, downstream_contract.solve_scripts, downstream_contract.source_selection, downstream_contract.rules]}
+        - path: core/user_execution_contract.yaml
+          yaml_paths:
+            - default_mode
+            - assistant_policy
+            - full_fidelity_flags
+            - result_handoff
+            - code_bundle
+            - current_receipt
+            - code_delivery.input_roles
+            - code_delivery.stage_activation.primary
+            - code_delivery.runtime_metadata
+            - code_delivery.canonical_config_name
+            - code_delivery.standalone_files_forbidden_by_default
+            - code_delivery.canonical_required_config_fields
+            - code_delivery.policy_inherited_config_fields
+            - code_delivery.backend_config
+            - code_delivery.run_receipt_protocol
+            - code_delivery.approved_primary_quality
+            - code_delivery.execution_scale
+            - code_delivery.no_placeholder_markers
+            - three_stage_policy.primary
+            - three_stage_policy.isolation
+            - returned_workbook.required_items
+            - returned_workbook.versioned_receipt
+        - {path: core/code_quality_contract.yaml}
+        - {path: core/numerical_verification_contract.yaml}
+        - path: core/workbook_schema.yaml
+          yaml_paths: [global_rules, capability_contract.required_sheets, solution_workbook.filename, solution_workbook.role, solution_workbook.common_required_sheets, solution_workbook.common_recommended_sheets]
+          question_profiles: {objective: solution_workbook.objective_profiles, structures: solution_workbook.structure_profiles}
+        - {path: core/output_contract.yaml, yaml_paths: [per_question.solver_scripts, per_question.mandatory_workbooks, per_question.stage_policy, per_question.auxiliary_source_contract]}
+        - {path: templates/code/starter/README.md}
     case_memory_retrieve:
       read_now:
         - {path: packs/artifact/case_memory_retrieval.md}
@@ -501,7 +510,7 @@ reading_policy:
       needs_current_project: true
       read_now:
         - path: modules/02_model_design.md
-          headings: ['## 8. 模型语义修订、审批失效与跨问传播', '## 10. `模型论文框架.md`']
+          headings: ['## 把模型和结果写入框架', '## 修订模型并更新依赖']
         - path: core/writing_reasoning_contract.yaml
           yaml_paths: [schema_version, role, scope, rule_governance, analysis_evidence_disposition, paper_fragment_stale_governance, numeric_style_contract]
     review:
@@ -512,37 +521,24 @@ reading_policy:
         - {path: core/workbook_schema.yaml}
         - path: modules/05_writing/paper_writing_protocol.md
           headings:
-            - '## 2. 模板与写作职责'
-            - '## 3. 每问的四个功能槽'
-            - '## 4. Local Narrative Chain'
-            - '## 5. Paragraph Handoff Test'
-            - '## 6. 前置章节内容'
-            - '## 7. 模型建立'
-            - '## 8. 模型求解'
-            - '## 9. 求解结果、数值与术语'
-            - '## 10. 结果与验证的分层'
-            - '## 11. Result → Validation Bridge'
-            - '## 12. 跨问递进'
-            - '## 13. 图结果叙事'
-            - '## 14. 摘要'
-            - '## 15. 模型评价、逐问结论与附录'
-            - '## 16. 引用与正文语言'
-        - path: modules/04_figure_evidence.md
-          headings:
-            - '## C 类：各问结果图合同'
-            - '## Figure Evidence 层级'
-            - '## Figure Portfolio Scientific Quality Gate'
-            - '## Missing Scientific Evidence Check'
-            - '## Publication Rendering Grammar：成熟论文图实现层'
-            - '## 图题、配色与风格'
-            - '## 入文闭环'
+            - '## 按当前模板安排章节'
+            - '### 连接段落与各问'
+            - '## 写好前置章节'
+            - '## 解释模型如何建立'
+            - '## 说明算法和求解前提'
+            - '## 给出结果并检验结论'
+            - '## 让图表参与论证'
+            - '## 撰写固定格式摘要'
+            - '## 完成评价与结论并整理附录'
+            - '## 统一术语并规范引用和行文'
+        - {path: modules/04_figure_evidence.md, headings: ['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']}
         - {path: config/competition_profiles.yaml}
         - {path: packs/artifact/review.md}
         - {path: templates/review/final_review_matrix.yaml}
         - {path: packs/artifact/algorithm_flow.md}
       conditional:
         - path: modules/05_writing/paper_writing_protocol.md
-          headings: ['## 5A. Cross-File Chapter Handoff']
+          headings: ['### 核对装配后的章节交接']
           when: current_shared_modular_latex_review
         - path: templates/latex/cumcm/hsk/template_manifest.yaml
           yaml_paths: [paper_skeleton]
@@ -551,14 +547,14 @@ reading_policy:
           yaml_paths: [per_question_writing_capability_preflight]
           when: current_shared_progressive_writing_review
         - path: modules/05_latex_compile_quality.md
-          headings: ['## 终稿检查']
+          headings: ['## 查看当前 PDF 的每一页']
           when: final_latex_pdf_review
         - {path: core/compile_profiles.yaml, when: final_latex_pdf_review}
         - path: modules/05_writing/latex.md
           headings: ['## 5. 图、表、命题和算法环境']
           when: algorithm_presentation_review_in_scope
         - path: modules/04_figure_evidence.md
-          headings: ['## A 类：机理与推导图']
+          headings: ['## 绘制机理和推导图']
           when: mechanism_review_in_scope
         - {path: templates/figure/mechanism_qa.md, when: mechanism_review_in_scope}
     figure_style:
@@ -566,26 +562,27 @@ reading_policy:
       needs_current_project: true
       needs_approved_figure_binding: true
       read_now:
-        - path: modules/04_figure_evidence.md
-          headings: ['## 正确顺序', '### 视觉修改与语义修改分流', '## C 类：各问结果图合同', '## Publication Rendering Grammar：成熟论文图实现层', '## 实表读取规则', '## 图题、配色与风格', '## 入文闭环']
-        - {path: templates/figure/result_figure_qa.md}
+        - {path: modules/04_figure_evidence.md, headings: ['## 查看当前成图并处理修改']}
+        - {path: templates/figure/result_figure_qa.md, headings: ['## 检查布局和外观']}
       conditional:
-        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}
+        - {path: templates/figure/chart_selection.md, section_index: true, when: candidate_visual_structure_is_being_selected}
+        - {path: templates/matlab/README.md, section_index: true, when: matlab_plot_api_in_scope}
+        - {path: templates/plot/python/README.md, section_index: true, when: python_plot_api_in_scope}
     figure_design:
       read_now:
-        - path: modules/04_figure_evidence.md
-          headings: ['## 正确顺序', '## C 类：各问结果图合同', '## Figure Evidence 层级', '## Scientific Figure Synthesis Gate：从证据结构设计 Figure', '## Basic-form Challenge：检查当前表达是否遗漏必要证据', '## Composite Encoding Preference：按真实信息增益选择互补编码', '## Scientific Rendering Profiles：选定视觉结构后的专属科研表达', '## Figure Layout Gate：单图 / 1×2 / 2×2 动态判断', '## Figure Enhancement Gate：焦点—上下文信息增强', '## Publication Rendering Grammar：成熟论文图实现层', '## 视觉注意力预算', '## 实表读取规则', '## 图题、配色与风格', '## Figure Portfolio Scientific Quality Gate', '## Missing Scientific Evidence Check', '## 分析图准入', '## 入文闭环']
+        - {path: modules/04_figure_evidence.md, headings: ['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 用工作簿生成数值图', '## 选择图型和版式', '## 查看当前成图并处理修改', '## 将批准图片写入论文']}
+        - {path: templates/figure/chart_selection.md, headings: ['## 按证据选图']}
         - {path: templates/figure/result_figure_contract.md}
         - {path: templates/figure/result_figure_qa.md}
       conditional:
-        - {path: templates/figure/chart_selection.md, when: candidate_visual_structure_is_being_selected}
-        - {path: templates/figure/figure_enhancement_patterns.md, when: selected_enhancement_requires_an_implementation_pattern}
-        - {path: modules/04_figure_evidence.md, headings: ['## B 类：项目级预处理证据图'], when: project_level_preprocessing_figure_is_in_scope}
-        - {path: templates/matlab/README.md, when: matlab_plot_api_in_scope}
+        - {path: templates/figure/chart_selection.md, section_index: true, when: candidate_visual_structure_is_being_selected}
+        - {path: templates/figure/figure_enhancement_patterns.md, section_index: true, when: selected_enhancement_requires_an_implementation_pattern}
+        - {path: modules/04_figure_evidence.md, headings: ['## 绘制项目级预处理图'], when: project_level_preprocessing_figure_is_in_scope}
+        - {path: templates/matlab/README.md, section_index: true, when: matlab_plot_api_in_scope}
+        - {path: templates/plot/python/README.md, section_index: true, when: python_plot_api_in_scope}
     mechanism:
       read_now:
-        - path: modules/04_figure_evidence.md
-          headings: ['## 正确顺序', '## A 类：机理与推导图', '## 入文闭环']
+        - {path: modules/04_figure_evidence.md, headings: ['## 确定每张图要说明什么', '## 按图中实际用量查来源', '## 绘制机理和推导图', '## 查看当前成图并处理修改', '## 将批准图片写入论文']}
         - {path: templates/figure/mechanism_contract.md}
         - {path: templates/figure/mechanism_qa.md}
       conditional:

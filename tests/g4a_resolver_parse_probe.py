@@ -21,7 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import resolve_runtime as ASSURED
-import resolve_workflow as LEGACY
+import workflow_plan as PLANNER
 import safe_yaml
 
 CONTRACTS = (
@@ -58,7 +58,7 @@ def count_contract_reads(loads: list[tuple[str, str]]) -> dict[str, Any]:
     counts = Counter(path for _, path in loads)
     per_role = {role: {path: sum(1 for r, p in loads if r == role and p == path)
                        for path in CONTRACTS}
-                for role in ("assured", "legacy")}
+                for role in ("assured", "planner")}
     return {
         "per_role": per_role,
         "per_contract": {path: counts[path] for path in CONTRACTS},
@@ -100,8 +100,8 @@ def capture(intent: str, request: str, mode: str) -> tuple[dict[str, Any], dict[
     }):
         with mock.patch.object(ASSURED, "load_yaml",
                                side_effect=tracked_load("assured", ASSURED.load_yaml)), \
-             mock.patch.object(LEGACY, "load_yaml",
-                               side_effect=tracked_load("legacy", LEGACY.load_yaml)), \
+             mock.patch.object(PLANNER, "load_yaml",
+                               side_effect=tracked_load("planner", PLANNER.load_yaml)), \
              mock.patch.object(yaml, "load", side_effect=tracked_parse), \
              mock.patch.object(safe_yaml, "deepcopy", side_effect=tracked_copy):
             started = perf_counter()

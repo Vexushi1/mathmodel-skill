@@ -12,7 +12,7 @@ class TestP6aFigureReferenceProfile(unittest.TestCase):
         data = yaml.safe_load((ROOT / "assets/figure_assets.yaml").read_text(encoding="utf-8"))
         self.assertEqual(data["schema_version"], "1.1.0")
         self.assertFalse(data["default_load"])
-        self.assertEqual(data["skill_compatibility"], ">=7.4.2,<12.0.0")
+        self.assertEqual(data["skill_compatibility"], ">=12.0.0,<13.0.0")
 
         assets = data["assets"]
         index = data["reference_index"]
@@ -44,7 +44,16 @@ class TestP6aFigureReferenceProfile(unittest.TestCase):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         self.assertIn("不拥有 Figure 决策权", asset_text)
         self.assertIn("assets/figure_assets.yaml", chart_index)
-        self.assertIn("单一通用 Authority", module)
+        guide = (ROOT / "assets/nature_figure/README.md").read_text(encoding="utf-8")
+        for resource in ("../figure_assets.yaml", "reference_index", "qX_plot.py", "qX_plot.m",
+                         "../../modules/04_figure_evidence.md"):
+            self.assertIn(resource, guide)
+        self.assertIn("需要外部版式参考时", chart_index)
+        self.assertIn("modules/04_figure_evidence.md", chart_index)
+        self.assertIn("templates/figure/chart_selection.md", module)
+        selection = module.split("## 选择图型和版式", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("可核对的区间、配对、阈值或分组依据", selection)
+        self.assertNotIn("assets/figure_assets.yaml", selection)
 
     def test_profile_registry_is_pure_configuration(self):
         profile = (ROOT / "templates/matlab/hsk_publication_profile.m").read_text(encoding="utf-8")
@@ -192,12 +201,13 @@ class TestP6aFigureReferenceProfile(unittest.TestCase):
             self.assertNotIn('case "competition_high_contrast"', source)
             self.assertNotIn('profile (1,1) string = "competition_high_contrast"', source)
 
-    def test_formal_project_interface_stays_five_file_and_standalone(self):
+    def test_conditional_project_layout_supports_a_standalone_plot_entry(self):
         readme = (ROOT / "templates/matlab/README.md").read_text(encoding="utf-8")
-        self.assertIn("每问五文件", readme)
-        self.assertIn("hsk_publication_profile.m", readme)
-        self.assertIn("共享 style helper/profile helper 仍不是必须复制到每问目录的额外产物", readme)
-        self.assertIn("不新增第六个必交文件", readme)
+        section = readme.split("### 独立运行与共享样式", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("脚本内的排版函数即可运行", section)
+        self.assertIn("hsk_publication_profile.m", section)
+        self.assertIn("基础三文件", section)
+        self.assertIn("只有 `required` 时追加深化代码和工作簿", section)
         for relative in ("templates/matlab/q1_plot.m", "templates/matlab/data_process.m"):
             text = (ROOT / relative).read_text(encoding="utf-8")
             self.assertIn("function apply_publication_style(fig, style)", text)

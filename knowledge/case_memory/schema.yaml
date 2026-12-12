@@ -2,7 +2,6 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://example.local/hsk/case-memory/schema.yaml
 title: D1 synthetic Case Memory corpus
 version: 1.0.0
-introduced_in_skill_version: 10.16.0
 x-admission:
   protocol_version: 1.0.0
   source_kinds: [synthetic]

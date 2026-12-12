@@ -27,14 +27,14 @@ class TestSchemas(unittest.TestCase):
         subproblems = schema["properties"]["subproblems"]
         sub_required = set(subproblems["additionalProperties"]["required"])
         self.assertEqual(subproblems["minProperties"], 1)
-        for name in ("capabilities", "result_quality_status", "result_analysis_status"):
+        for name in ("classification", "capabilities", "result_quality_status", "result_analysis_status"):
             self.assertIn(name, sub_required)
         fields = subproblems["additionalProperties"]["properties"]
         for name in (
             "code", "result_analysis_code", "primary_code_sha256", "analysis_code_sha256",
             "depends_on", "problem_contract_status", "semantic_closure_status",
             "complexity_sanity_status", "semantic_revision", "semantic_change_categories",
-            "semantic_hash", "validated_semantic_hash", "result_analysis_requirement_reason",
+            "semantic_identity_hash", "validated_semantic_identity_hash", "result_analysis_requirement_reason",
         ):
             self.assertIn(name, fields)
         self.assertIn("not_required", fields["result_analysis_status"]["enum"])
@@ -51,6 +51,8 @@ class TestSchemas(unittest.TestCase):
         self.assertNotIn("model", artifact_hash_properties)
         self.assertNotIn("model_hash", fields)
         self.assertNotIn("validated_model_hash", fields)
+        for retired in ("problem_types", "semantic_hash", "validated_semantic_hash", "approved_semantic_hash", "validation_status"):
+            self.assertNotIn(retired, fields)
         self.assertNotIn("model", defs["artifact_layer"]["enum"])
         self.assertIn("preprocessing", schema["properties"])
 
@@ -81,9 +83,9 @@ class TestSchemas(unittest.TestCase):
 
     def test_workbook_schema_has_quality_gate_and_adaptive_analysis(self):
         schema = yaml.safe_load((ROOT / "core/workbook_schema.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(schema["schema_version"], "2.4.0")
-        self.assertIn(">=6.3.2", schema["skill_compatibility"])
-        self.assertIn("<12.0.0", schema["skill_compatibility"])
+        self.assertEqual(schema["schema_version"], "3.0.0")
+        self.assertIn(">=12.0.0", schema["skill_compatibility"])
+        self.assertIn("<13.0.0", schema["skill_compatibility"])
         self.assertEqual(schema["classification_contract"]["capabilities_source"], "subproblem.capabilities")
         runtime = schema["runtime_enforcement"]
         self.assertNotIn("artifact_checker", runtime)
@@ -96,8 +98,8 @@ class TestSchemas(unittest.TestCase):
         self.assertIn("主结果质量门", schema["solution_workbook"]["common_required_sheets"])
         self.assertIn("运行配置", schema["solution_workbook"]["common_required_sheets"])
         quality = schema["solution_workbook"]["common_required_sheets"]["主结果质量门"]
-        self.assertIn("Verification ID", quality["optional_columns"])
-        self.assertIn("阈值来源", quality["optional_columns"])
+        self.assertIn("Verification ID", quality["required_columns"])
+        self.assertIn("阈值来源", quality["required_columns"])
         rules = "\n".join(runtime["rules"])
         self.assertIn("质量门允许记录未通过项", rules)
         self.assertIn("适用的主数值证据复核通过", rules)
@@ -169,16 +171,29 @@ class TestSchemas(unittest.TestCase):
         conditional = contract["project_sync"]["conditional_stage_requirements"]
         self.assertEqual(conditional["preprocessing_decision_project_level"]["condition"], "preprocessing_decision == project_level")
         self.assertIn("preprocessing_workbook", conditional["preprocessing_decision_project_level"]["results"])
-        self.assertIn("preprocessing_matlab_script", conditional["preprocessing_decision_project_level"]["figures"])
-        self.assertIn("preprocessing_matlab_script", conditional["preprocessing_decision_project_level"]["latex"])
+        self.assertIn("preprocessing_plot_script", conditional["preprocessing_decision_project_level"]["figures"])
+        self.assertIn("preprocessing_plot_script", conditional["preprocessing_decision_project_level"]["latex"])
+        self.assertEqual(contract["project_sync"]["plotting_backend_contract"]["stage_roles"], {
+            "figure_scripts": {"python": "plot_scripts", "matlab": "matlab_scripts"},
+            "preprocessing_plot_script": {
+                "python": "preprocessing_python_plot_script", "matlab": "preprocessing_matlab_script",
+            },
+        })
         per_question = contract["per_question"]
         self.assertEqual(set(per_question["mandatory_workbooks"]), {"solution"})
         self.assertEqual(per_question["question_directory"], "问题{中文序号}求解/")
-        self.assertEqual(len(per_question["base_default_files"]), 3)
-        self.assertEqual(len(per_question["analysis_required_additional_files"]), 2)
-        self.assertEqual(set(per_question["python_scripts"]), {"primary", "result_analysis"})
+        self.assertEqual(set(per_question["solver_scripts"]), {"python", "matlab"})
+        for backend in ("python", "matlab"):
+            self.assertEqual(set(per_question["solver_scripts"][backend]), {"primary", "result_analysis"})
+        self.assertEqual(set(per_question["plot_scripts"]), {"python", "matlab"})
+        for retired in ("python_scripts", "matlab_script", "base_default_files",
+                        "analysis_required_additional_files", "two_python_stage_policy", "legacy_compatibility"):
+            self.assertNotIn(retired, per_question)
         self.assertTrue(per_question["no_auxiliary_files_by_default"])
-        self.assertEqual(contract["global_preprocessing"]["exact_default_files"], ["数据预处理.py", "数据预处理结果.xlsx", "data_process.m"])
+        self.assertEqual(contract["global_preprocessing"]["plot_scripts"], {
+            "python": "data_process.py", "matlab": "data_process.m",
+        })
+        self.assertNotIn("exact_default_files", contract["global_preprocessing"])
         writing = contract["writing_policy"]
         self.assertEqual(writing["default_mode"], "latex_first")
         self.assertEqual(writing["docx_mode"], "explicit_only_independent")
@@ -191,7 +206,10 @@ class TestSchemas(unittest.TestCase):
         self.assertEqual(writing["rule_governance"], "core/writing_reasoning_contract.yaml#rule_governance")
         self.assertEqual(writing["citation_evidence_contract"], "core/writing_reasoning_contract.yaml#citation_evidence")
         self.assertEqual(writing["proposition_governance"], "core/writing_reasoning_contract.yaml#proposition_governance")
-        self.assertEqual(writing["core_model_summary_policy"], "adaptive_required_inline_not_applicable")
+        self.assertEqual(writing["core_model_summary_contract"],
+                         "core/writing_reasoning_contract.yaml#adaptive_core_model_summary")
+        self.assertEqual(writing["core_model_summary_rendering_authority"],
+                         "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering")
         self.assertEqual(writing["prose_audit_script"], "scripts/audit_paper_prose.py")
         self.assertEqual(writing["prose_audit_default_mode"], "report_only")
         self.assertEqual(writing["prose_audit_strict_blocks_on"], ["blocking", "review_required"])

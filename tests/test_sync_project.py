@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import sys
 import tempfile
 import unittest
@@ -12,15 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import artifact_fingerprint
 import stage_code
+from tests.current_receipt_fixture import (
+    deliver_stage, file_hash, instantiate_stage, load_state,
+    promote_stage, run_python_stage, save_state,
+)
 
 
 def load_syncer():
-    spec = importlib.util.spec_from_file_location("sync_project", ROOT / "scripts/sync_project.py")
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    import sync_project
+
+    return sync_project
 
 
 def append_sheet(book: Workbook, title: str, headers, row):
@@ -80,7 +80,8 @@ def framework_text() -> str:
     return (
         "# 模型论文框架\n\n> 本文件只保留当前有效版本。\n\n"
         "- 最近同步：`design`\n- 最近同步时间：`x`\n- 当前状态：`current`\n\n"
-        "## 当前有效口径\n\n## 各问模型与结果\n\n### Q1\n\n## 图表证据链\n\n## 待办与缺口\n"
+        "## 当前有效口径\n\n### Terminology Registry\n\n### Numeric Profile\n\n"
+        "## 各问模型与结果\n\n### Q1\n\n## 图表证据链\n\n## 待办与缺口\n"
     )
 
 
@@ -90,9 +91,10 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
     solved = status in {"solved", "analyzed", "validated", "written", "completed"}
     analyzed = status in {"analyzed", "validated", "written", "completed"}
     payload = {
-        "project": {"competition": "测试", "problem": "A", "current_phase": phase},
+        "project": {"competition": "测试", "problem": "A", "current_phase": phase, "evidence_format": "2.0.0"},
         "requirements": {"total": 0, "completed": [], "pending": []},
         "decisions": {},
+        "plotting": {"backend": "matlab", "selection_reason": "全题数值图采用 MATLAB"},
         "subproblems": {
             "Q1": {
                 "status": status,
@@ -101,7 +103,6 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
                 "capabilities": caps or capabilities(),
                 "result_quality_status": "passed" if solved else "pending",
                 "result_analysis_status": "passed" if analyzed else "pending",
-                "validation_status": "passed" if status in {"validated", "written", "completed"} else "pending",
                 "result_summary_status": "current" if solved else "pending",
                 "result_summary_anchor": "### Q1" if solved else "",
                 "framework_section": "### Q1",
@@ -117,9 +118,11 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
         "variables": {"locked": [], "source": {}},
         "artifacts": {"code": [], "results": [], "figures": [], "papers": []},
         "paper_framework": {
-            "path": "模型论文框架.md", "version": "1", "mode": "compact", "sync_status": "current",
-            "last_sync_scope": "design", "proposition_limit": 4, "proposition_count": 0,
+            "path": "模型论文框架.md", "version": "v0.8-project-memory", "mode": "compact", "sync_status": "current",
+            "last_sync_scope": "design", "proposition_count": 0,
             "proposition_status": "not_assessed", "propositions": [],
+            "paper_fragments": [{"id": "paper.result.q1", "kind": "question_result_text", "scope": "Q1",
+                                 "depends_on": ["Q1.solution_workbook"], "anchor": "### Q1", "status": "current"}],
         },
         "risks": [],
         "next_gate": {"module": "solve_validate", "condition": "test"},
@@ -128,7 +131,11 @@ def write_state(root: Path, status="designed", caps=None, phase="model_design", 
 
 
 def write_code(path: Path, marker=0):
-    path.write_text(f"def main():\n    return {marker}\n\nif __name__ == '__main__':\n    main()\n", encoding="utf-8")
+    source = path.read_text(encoding="utf-8") if path.exists() else ""
+    if "RUN_CONFIG" in source:
+        path.write_text(source + f"\nSOURCE_MARKER = {marker}\n", encoding="utf-8", newline="\n")
+    else:
+        path.write_text(f"def main():\n    return {marker}\n\nif __name__ == '__main__':\n    main()\n", encoding="utf-8")
 
 
 def setup_project(
@@ -141,77 +148,124 @@ def setup_project(
     include_analysis=True,
     include_analysis_code=True,
 ):
+    root = root.resolve()
     result = root / "问题一求解"
     result.mkdir(parents=True)
     (root / "input.json").write_text("{}", encoding="utf-8")
-    data_hash = artifact_fingerprint.combined_hash([root / "input.json"], root)
-    primary = result / "问题一求解.py"
-    primary_config = {
-        "stage": "primary", "problem_name": "问题一", "solver_backend": "python",
-        "run_receipt_protocol_version": "1.1.0", "data_paths": ["input.json"],
-        "data_sha256": data_hash, "data_identity_mode": "combined", "solver": "fixture",
-        "random_seed": 0, "tolerance": 1e-8, "iteration_or_time_limit": 1,
-        "expected_workbook": "问题一求解/问题一求解结果.xlsx", "code_dependencies": [],
-    }
-    primary.write_text("RUN_CONFIG = " + repr(primary_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-    analysis_code = result / "问题一结果深化分析.py"
-    if include_analysis_code:
-        analysis_config = {**primary_config, "stage": "analysis",
-                           "expected_workbook": "问题一求解/问题一结果深化分析.xlsx"}
-        analysis_code.write_text("RUN_CONFIG = " + repr(analysis_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-    if include_solution:
-        write_solution(result / "问题一求解结果.xlsx", constraint=bool((caps or {}).get("has_explicit_constraints")), out_of_sample=bool((caps or {}).get("requires_out_of_sample_validation")))
-    if include_analysis:
-        write_analysis(result / "问题一结果深化分析.xlsx")
     (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
-    write_state(root, status=status, caps=caps, phase=phase)
-    state_path = root / "state/project_state.yaml"
-    state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
-    entry = state["subproblems"]["Q1"]
+    write_state(root, status="designed", caps=caps, phase="solve_validate")
+    state = load_state(root)
     state["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "Whole-problem fixture"}
-    state["preprocessing"] = {"decision": "not_needed"}
-    state["data"] = {"sources": [{"name": "input", "path": "input.json", "role": "raw"}]}
-    entry["data_hash"] = data_hash
-    entry["validated_data_hash"] = data_hash
-    entry["code"] = "问题一求解/问题一求解.py"
-    primary_fingerprint = stage_code.stage_code_fingerprint(root, primary)
-    entry["primary_code_sha256"] = primary_fingerprint["entry_sha256"]
-    entry["solver_execution"] = {"primary": {"bundle_sha256": primary_fingerprint["bundle_sha256"]}}
-    if status in {"solved", "analyzed", "validated", "written", "completed"}:
-        entry["solver_execution"]["primary"]["validated_bundle_sha256"] = primary_fingerprint["bundle_sha256"]
-        entry["primary_execution_status"] = "accepted"
-        if include_solution:
-            entry["solution_workbook"] = "问题一求解/问题一求解结果.xlsx"
-    else:
-        entry["primary_execution_status"] = "awaiting_user_execution"
-    if include_analysis_code and status in {"analyzed", "validated", "written", "completed"}:
-        analysis_config["primary_workbook_sha256"] = hashlib.sha256(
-            (result / "问题一求解结果.xlsx").read_bytes(),
-        ).hexdigest() if include_solution else "0" * 64
-        analysis_code.write_text("RUN_CONFIG = " + repr(analysis_config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-        analysis_fingerprint = stage_code.stage_code_fingerprint(root, analysis_code)
-        entry["result_analysis_code"] = "问题一求解/问题一结果深化分析.py"
-        entry["analysis_code_sha256"] = analysis_fingerprint["entry_sha256"]
-        entry["solver_execution"]["analysis"] = {
-            "bundle_sha256": analysis_fingerprint["bundle_sha256"],
-            "validated_bundle_sha256": analysis_fingerprint["bundle_sha256"],
-        }
-        entry["analysis_execution_status"] = "accepted"
-        entry["result_analysis_requirement_reason"] = "Synthetic algorithm consistency review"
-        if include_analysis:
-            entry["result_analysis_workbook"] = "问题一求解/问题一结果深化分析.xlsx"
-    state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    state["preprocessing"] = {"decision": "not_needed", "status": "not_applicable", "quality_status": "not_applicable"}
+    state["data"] = {"active_source_mode": "raw", "sources": [{"name": "samples", "path": "input.json", "role": "raw"}]}
+    save_state(root, state)
+    template = ROOT / "tests/fixtures/current_control_stage.py"
+    primary, config, _ = instantiate_stage(root, template, "问题一求解/问题一求解.py", updates={
+        "input_roles": [{"role": "samples", "kind": "raw", "format": "bytes"}],
+    })
+    primary.write_text(primary.read_text(encoding="utf-8").replace(
+        "CONTROL_CAPABILITIES = {}", "CONTROL_CAPABILITIES = " + repr(caps or {})),
+        encoding="utf-8", newline="\n")
+    deliver_stage(root, primary)
+    solved = status in {"solved", "analyzed", "validated", "written", "completed"}
+    analyzed = status in {"analyzed", "validated", "written", "completed"}
+    if solved:
+        candidate = run_python_stage(root, primary, {"samples": "input.json"})
+        issues, _, state = promote_stage(root, candidate)
+        if issues:
+            raise ValueError(issues)
+    elif include_solution:
+        write_solution(result / "问题一求解结果.xlsx", constraint=bool((caps or {}).get("has_explicit_constraints")),
+                       out_of_sample=bool((caps or {}).get("requires_out_of_sample_validation")))
+
+    analysis_code = result / "问题一结果深化分析.py"
+    if include_analysis_code or analyzed:
+        primary_path = result / "问题一求解结果.xlsx"
+        updates = {**config, "stage": "analysis", "expected_workbook": "问题一求解/问题一结果深化分析.xlsx",
+                   "primary_workbook": "问题一求解/问题一求解结果.xlsx",
+                   "primary_workbook_sha256": file_hash(primary_path) if primary_path.is_file() else "0" * 64,
+                   "ordinary_experiments": [{"id": "algorithm-a", "method": "算法一致性",
+                                             "target": "算法是否一致", "claim": "方案A"}]}
+        analysis_code, _, _ = instantiate_stage(root, template, "问题一求解/问题一结果深化分析.py", updates=updates)
+    if analyzed:
+        state = load_state(root)
+        state["subproblems"]["Q1"].update(
+            analysis_methods=["算法一致性"], result_analysis_requirement_reason="Synthetic algorithm consistency review")
+        save_state(root, state)
+        deliver_stage(root, analysis_code)
+        candidate = run_python_stage(root, analysis_code, {"samples": "input.json"})
+        issues, _, state = promote_stage(root, candidate)
+        if issues:
+            raise ValueError(issues)
+    elif include_analysis:
+        write_analysis(result / "问题一结果深化分析.xlsx")
+
+    state = load_state(root)
+    entry = state["subproblems"]["Q1"]
+    state["project"]["current_phase"] = phase
+    if entry.get("artifacts_stale"):
+        for fragment in state["paper_framework"]["paper_fragments"]:
+            fragment["status"] = "stale"
+    entry["status"] = status
+    if solved:
+        entry.update(result_summary_status="current", result_summary_anchor="### Q1")
+    if status in {"validated", "written", "completed"}:
+        entry.update(evidence=["evidence"])
+    save_state(root, state)
+    for enabled, path in ((include_solution, result / "问题一求解结果.xlsx"),
+                          (include_analysis, result / "问题一结果深化分析.xlsx"),
+                          (include_analysis_code, analysis_code)):
+        if not enabled:
+            path.unlink(missing_ok=True)
     return result
 
 
 class TestSyncProject(unittest.TestCase):
+    def test_table_only_sync_keeps_plotting_unselected_and_script_hashes_absent(self):
+        syncer = load_syncer()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            setup_project(root, status="designed", phase="solve_validate", include_solution=False,
+                          include_analysis=False, include_analysis_code=False)
+            state = load_state(root)
+            state.pop("plotting")
+            save_state(root, state)
+            report = syncer.synchronize(root, write=True, delivery_scope="code")
+            self.assertEqual(report["issues"], [])
+            updated = load_state(root)
+            self.assertNotIn("plotting", updated)
+            entry = updated["subproblems"]["Q1"]
+            for field in ("matlab_script", "plot_script"):
+                self.assertNotIn(field, entry)
+                self.assertNotIn(field, entry["artifact_hashes"])
+                self.assertNotIn(field, entry["validated_artifact_hashes"])
+
+    def test_direct_preflight_rejects_raw_duplicate_state_before_scoping(self):
+        syncer = load_syncer()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            write_state(root)
+            framework = root / "模型论文框架.md"
+            framework.write_text(framework_text(), encoding="utf-8")
+            path = root / "state/project_state.yaml"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "subproblems:\n", "subproblems: {}\nsubproblems:\n", 1), encoding="utf-8")
+            before = path.read_bytes()
+            output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
+            for scope in (None, ["Q1"]):
+                with self.subTest(question_scope=scope):
+                    with self.assertRaisesRegex(ValueError, "subproblems"):
+                        syncer.contract_preflight_issues(root, "design", path, framework, output,
+                                                         question_scope=scope)
+            self.assertEqual(path.read_bytes(), before)
+
     def test_candidate_snapshot_uses_source_ids_after_all_rows_for_one_experiment_are_removed(self):
         from openpyxl import load_workbook
         from tests import test_user_execution_contract as execution
 
         fixture = execution.UserExecutionContractTests()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture.accept_primary(root, fixture.make_project(root))
             fixture.activate_analysis(root)
             experiments = [{"id": key, "method": "参数敏感性", "target": f"测试 {key}", "claim": f"{key} 稳定"}
@@ -236,7 +290,7 @@ class TestSyncProject(unittest.TestCase):
     def test_discovers_artifacts_writes_report_and_final_framework_hash(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root)
             (result / "q1_plot.m").write_text('readcell("问题一求解结果.xlsx");', encoding="utf-8")
             report = syncer.synchronize(root, write=True, delivery_scope="design")
@@ -250,7 +304,7 @@ class TestSyncProject(unittest.TestCase):
     def test_designed_project_does_not_require_workbooks(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             (root / "模型论文框架.md").write_text(framework_text(), encoding="utf-8")
             write_state(root, status="designed", phase="model_design")
             report = syncer.synchronize(root, write=False)
@@ -259,7 +313,7 @@ class TestSyncProject(unittest.TestCase):
     def test_formal_code_scope_passes_with_primary_code_only(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="designed", phase="solve_validate", include_solution=False, include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False, delivery_scope="code")
             self.assertEqual(report["delivery_scope"], "code")
@@ -268,7 +322,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solve_phase_defaults_to_code_scope(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="designed", phase="solve_validate", include_solution=False, include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False)
             self.assertEqual(report["delivery_scope"], "code")
@@ -276,7 +330,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solved_project_does_not_require_analysis_before_formal_results_delivery(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="solved", phase="solve_validate", include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False)
             self.assertFalse(any("结果深化分析" in issue for issue in report["issues"]))
@@ -284,7 +338,7 @@ class TestSyncProject(unittest.TestCase):
     def test_analyzed_project_requires_result_analysis_workbook(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="analyzed", phase="result_analysis", include_analysis=False)
             report = syncer.synchronize(root, write=False)
             self.assertTrue(any("缺少标准结果深化分析工作簿" in issue for issue in report["issues"]))
@@ -292,7 +346,7 @@ class TestSyncProject(unittest.TestCase):
     def test_formal_results_scope_requires_analysis_code_and_workbook(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             setup_project(root, status="solved", phase="solve_validate", include_analysis=False, include_analysis_code=False)
             report = syncer.synchronize(root, write=False, delivery_scope="results")
             self.assertTrue(any("结果深化分析" in issue for issue in report["issues"]))
@@ -301,7 +355,7 @@ class TestSyncProject(unittest.TestCase):
     def test_capability_required_sheet_is_enforced(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             caps = capabilities(requires_out_of_sample_validation=True)
             result = setup_project(root, status="solved", caps=caps, phase="solve_validate", include_analysis=False, include_analysis_code=False)
             write_solution(result / "问题一求解结果.xlsx", out_of_sample=False)
@@ -311,7 +365,7 @@ class TestSyncProject(unittest.TestCase):
     def test_solution_hash_change_invalidates_quality_and_analysis(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="result_analysis")
             initial = syncer.synchronize(root, write=False)
             current = initial["questions"]["Q1"]["artifact_hashes"]
@@ -338,7 +392,7 @@ class TestSyncProject(unittest.TestCase):
     def test_analysis_code_change_only_invalidates_analysis_chain(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="result_analysis")
             initial = syncer.synchronize(root, write=False)
             snapshot = initial["questions"]["Q1"]
@@ -364,7 +418,7 @@ class TestSyncProject(unittest.TestCase):
     def test_figure_scope_accepts_caption_owned_title_policy(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text('readcell("问题一求解结果.xlsx");', encoding="utf-8")
             report = syncer.synchronize(root, write=False, delivery_scope="figures")
@@ -375,7 +429,7 @@ class TestSyncProject(unittest.TestCase):
         syncer = load_syncer()
         for call in ('title(gca, "结果")', 'sgtitle("结果")'):
             with self.subTest(call=call), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 result = setup_project(root, status="analyzed", phase="figure_evidence")
                 (result / "q1_plot.m").write_text(
                     f'readcell("问题一求解结果.xlsx"); {call};',
@@ -388,7 +442,7 @@ class TestSyncProject(unittest.TestCase):
     def test_matlab_title_in_comment_is_not_executable_title(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text(
                 '% title(gca, "仅注释示例");\nreadcell("问题一求解结果.xlsx");',
@@ -401,7 +455,7 @@ class TestSyncProject(unittest.TestCase):
     def test_figure_scope_checks_declared_export(self):
         syncer = load_syncer()
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             result = setup_project(root, status="analyzed", phase="figure_evidence")
             (result / "q1_plot.m").write_text(
                 'readcell("问题一求解结果.xlsx"); exportgraphics(gca, "图表/missing.png");',

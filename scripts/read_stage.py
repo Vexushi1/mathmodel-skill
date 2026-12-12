@@ -19,7 +19,7 @@ from typing import Any
 import yaml
 
 from reading_plan import (
-    SourceReader, canonical_rolepaths, describe_resources,
+    SourceReader, canonical_rolepaths, describe_resources, reading_profile,
     validate_chunk_coverage, validate_review_rows,
 )
 from runtime_assurance import ProjectStateSnapshot, authority_fingerprint
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STAGE_SOURCE_DIRS = ("core/", "modules/", "templates/", "packs/", "config/")
 
 
-def verify_plan_context(root: Path, plan: dict[str, Any], selected_commit: str) -> None:
+def verify_plan_context(root: Path, plan: dict[str, Any], selected_commit: str) -> dict[str, Any] | None:
     """Validate existing plan bindings; never silently re-route an obsolete plan.
 
     Tiny isolated legacy roots without the registered runtime keep the raw
@@ -64,18 +64,24 @@ def verify_plan_context(root: Path, plan: dict[str, Any], selected_commit: str) 
         canonical = yaml.safe_load((root / "core/writing_runtime_contract.yaml").read_bytes())
         if writing.get("authoring_sequence") != canonical["template_first_progressive_authoring"]["stages"]:
             raise ValueError("writing stage selection changed; rerun resolve_runtime")
+    return router["reading_policy"].get("profiles", {})
+
+
+def checkout_commit(root: Path) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=False,
+    )
+    current = result.stdout.strip()
+    if result.returncode or not re.fullmatch(r"[0-9a-fA-F]{40}", current):
+        raise ValueError("source checkout identity could not be verified")
+    return current
 
 
 def verify_checkout(root: Path, selected_commit: str) -> str:
     if not re.fullmatch(r"[0-9a-fA-F]{40}", selected_commit):
         raise ValueError("a full 40-character selected source commit is required")
-    result = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "HEAD"],
-        capture_output=True, text=True, check=False,
-    )
-    if result.returncode != 0:
-        raise ValueError("source checkout identity could not be verified")
-    current = result.stdout.strip()
+    current = checkout_commit(root)
     if current.lower() != selected_commit.lower():
         raise ValueError(f"source checkout changed: selected {selected_commit}, current {current}")
     return current
@@ -169,7 +175,9 @@ def select_sources(
     stage = _stage(plan, stage_id)
     entries = list(stage.get("read_now", []))
     if stage_id == "question_model_solution_result_validation":
-        entries = list((stage.get("before_write_preflight") or {}).get("read_now", [])) + entries
+        preflight = stage.get("before_write_preflight") or {}
+        contract = [preflight["contract"]] if preflight.get("contract") else []
+        entries = contract + list(preflight.get("read_now", [])) + entries
     branches = stage.get("conditional_reads_before_relevant_passage") or {}
     if condition:
         if condition not in branches:
@@ -278,10 +286,10 @@ def extract(
     plan: dict[str, Any], root: Path, selected_commit: str, surface: str, path: str,
     *, stage_id: str | None = None, condition: str | None = None,
     chunk_lines: int = 120, chunk_index: int = 0,
-    project_root: Path | None = None, origin: str | None = None,
+    project_root: Path | None = None, origin: str | None = None, heading: str | None = None,
 ) -> dict[str, Any]:
     verify_checkout(root, selected_commit)
-    verify_plan_context(root, plan, selected_commit)
+    profiles = verify_plan_context(root, plan, selected_commit)
     rows, symbolic = select_sources(
         plan, root, surface, stage_id=stage_id, condition=condition
     )
@@ -291,6 +299,17 @@ def extract(
     if len(candidates) != 1:
         raise ValueError(f"required source was not uniquely selected: {path}")
     row = candidates[0]
+    if heading is not None and not (
+        surface == "conditional" and row.get("origin") == "skill"
+        and row.get("selectors") == {"section_index": True}
+        and re.fullmatch(r"#{2,6} [^\r\n]+", heading)
+    ):
+        raise ValueError("--heading requires one exact section from a selected conditional handbook")
+    if heading is not None:
+        declaration = reading_profile(profiles or {}, plan["reading_plan"].get("profile", ""))
+        if not any(spec.get("section_index") is True and spec["path"] == requested_path
+                   and spec.get("when") == condition for spec in declaration.get("conditional", [])):
+            raise ValueError("handbook path and condition are not registered in the selected profile")
     snapshot = None
     source_root = root
     source_commit = selected_commit
@@ -307,6 +326,12 @@ def extract(
         source_root, source_commit = snapshot.root, None
     else:
         expected_source = verify_writing_source_commit(root, row, selected_commit)
+        if heading is not None:
+            source = SourceReader(root)
+            source.seed(row["path"], expected_source)
+            row = source.describe({"path": row["path"], "headings": [heading], "when": condition})
+            if row["resolution"] != "exact":
+                raise ValueError(f"handbook section could not be selected: {row['fallback_reason']}")
     review_binding = validate_review_rows(root, rows)
     if review_binding is not None:
         # Legacy-plan rows cannot invent leaf hashes at extraction time. New
@@ -345,6 +370,7 @@ def extract(
         "resolution": row.get("resolution"),
         "fallback_reason": row.get("fallback_reason"),
         "required_ranges": row["ranges"],
+        **({"selected_heading": heading, "planned_bytes": row["planned_bytes"]} if heading else {}),
         "chunk_index": chunk_index,
         "chunk_count": len(chunks),
         "returned_chunk": emitted,
@@ -371,6 +397,7 @@ def main() -> int:
     parser.add_argument("--stage-id")
     parser.add_argument("--condition", help="explicitly adjudicated conditional trigger")
     parser.add_argument("--path", required=True, help="one selected source per tool call")
+    parser.add_argument("--heading", help="exact Markdown heading from a selected conditional handbook")
     parser.add_argument("--project-root", type=Path, help="separate root for a planned project source")
     parser.add_argument("--origin", choices=["skill", "project"], help="disambiguate a source path")
     parser.add_argument("--chunk-lines", type=int, default=120)
@@ -382,7 +409,7 @@ def main() -> int:
             raise ValueError("a complete resolver reading_plan is required")
         result = extract(
             plan, args.root.resolve(), args.source_commit, args.surface, args.path,
-            stage_id=args.stage_id, condition=args.condition,
+            stage_id=args.stage_id, condition=args.condition, heading=args.heading,
             chunk_lines=args.chunk_lines, chunk_index=args.chunk_index,
             project_root=args.project_root, origin=args.origin,
         )

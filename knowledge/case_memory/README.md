@@ -1,4 +1,4 @@
-# D1 案例库
+# 合成案例库
 
 维护案例前，读取 [schema.yaml](schema.yaml) 全文（含 `x-admission`），按其中的状态、证据、授权、发布筛查、分组和资源上限处理。实际实现见 [scripts/case_memory.py](../../scripts/case_memory.py)。真实项目资料保留在原项目，仓库收录独立编写的合成案例。
 
@@ -28,8 +28,6 @@ python scripts/case_memory.py check-index
 
 ## 按需检索与引用
 
-需要比较既有模式时，读取 [检索 Pack](../../packs/artifact/case_memory_retrieval.md) 与 [D2 检索合同](../../core/case_memory_retrieval_contract.yaml)，用 `scripts/case_memory_retrieve.py query` 检索。普通建模按原路线推进，案例库按需读取。
+需要比较既有模式时，读取 [检索 Pack](../../packs/artifact/case_memory_retrieval.md) 与 [检索合同](../../core/case_memory_retrieval_contract.yaml)，用 `scripts/case_memory_retrieve.py query` 检索。普通建模按原路线推进，案例库按需读取。
 
 记录本题采用或拒绝决策时，读取检索 Pack 及其指定的 Project State 引用定义，再用 `scripts/case_references.py` 执行 `preview / record / inspect`。授权写入沿用项目事务，只更新本问引用与 state generation；来源或项目变化后重新核对。
-
-实现与验收记录见 [D2 计划](../../docs/modeling_intelligence_d2_execution_plan.md) 和 [E2 交接](../../docs/modeling_intelligence_e2_release_review_handoff.md)。

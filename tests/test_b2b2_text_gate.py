@@ -1,9 +1,10 @@
-"""B2b2 opt-in text gate against a synthetic live A2/B1 accepted chain."""
+"""Current paper text gate against a synthetic live A2/B1 accepted chain."""
 from __future__ import annotations
 
 from copy import deepcopy
 import hashlib
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -23,6 +24,7 @@ import sync_project as synchronizer
 import validate_submission_package as package_validator
 from tests import conformance_a2_smoke as smoke
 from tests.claim_fixture import install_record
+from tests.current_paper_fixture import add_sync_metadata
 from tests.test_model_code_conformance import bytes_in, save
 from validate_model_paper_framework import sha256_text
 
@@ -50,6 +52,10 @@ class B2b2TextGateTests(unittest.TestCase):
         self.root = (Path(self.tmp.name) / 'project').resolve()
         shutil.copytree(self.seed, self.root)
         self.state = deepcopy(self.base_state)
+        # These synthetic inputs may be included in the reproducibility fixture.
+        for holder in (self.state['preprocessing'], *self.state['subproblems']['Q1']['solver_execution'].values()):
+            for member in holder['input_members']:
+                member['distributable'] = True
         install_record(self.state)
         framework = self.state['paper_framework']
         claim = framework['claim_evidence']['claims'][0]
@@ -57,7 +63,9 @@ class B2b2TextGateTests(unittest.TestCase):
         claim['assertion'].update(value='100.0', display_location='abstract')
         framework['numeric_profile'][0].update(abstract_decimals=1, body_decimals=2)
         framework['claim_consumption_policy'] = {
-            'protocol_version': '1.2.0', 'mode': 'enforce_latex_text',
+            'protocol_version': '2.0.0',
+            'paper_source': {'format': 'latex', 'entrypoint': 'final_latex/main.tex'},
+            'figure_bindings': [],
             'required_consumptions': [{'claim_id': 'answer_claim',
                                        'fragment_kinds': ['abstract_claim', 'question_result_text']}],
         }
@@ -77,6 +85,7 @@ class B2b2TextGateTests(unittest.TestCase):
             '\\input{abstract}\n\\input{result}\n\\end{document}\n', encoding='utf-8')
         (self.latex / 'abstract.tex').write_text('Answer: 100.0.\n', encoding='utf-8')
         (self.latex / 'result.tex').write_text('Result: 100.00.\n', encoding='utf-8')
+        add_sync_metadata(self.root, self.state)
         self.save_projection()
 
     def tearDown(self):
@@ -85,6 +94,7 @@ class B2b2TextGateTests(unittest.TestCase):
     def save_projection(self):
         path = self.root / '模型论文框架.md'
         text = path.read_text(encoding='utf-8').split('### Paper Fragment Dependency Map', 1)[0]
+        text = re.sub(r'\n## 图表证据链\n.*?(?=\n## |\Z)', '\n', text, flags=re.DOTALL)
         lines = ['### Paper Fragment Dependency Map', '',
                  '| Fragment ID | 类型 | 范围 | 依赖对象 | 正文/摘要锚点 | LaTeX 源码文件（可选） | 状态 |',
                  '|---|---|---|---|---|---|---|']
@@ -93,7 +103,9 @@ class B2b2TextGateTests(unittest.TestCase):
             values += [', '.join(row['depends_on']), row['anchor'],
                        f"`{row['source_file']}`", row['status']]
             lines.append('| ' + ' | '.join(values) + ' |')
-        text += '\n'.join(lines) + '\n'
+        text += '\n'.join(lines) + ('\n\n## 图表证据链\n\n'
+                 '| 图号 | DOCX/LaTeX 图注 | 图型/作用 | 源工作簿 | 工作表/精确唯一表头 | 绘图程序 | 导出文件 | 正文支撑判断 | 正文引用位置 |\n'
+                 '|---|---|---|---|---|---|---|---|---|\n')
         path.write_text(text, encoding='utf-8')
         self.state['paper_framework']['sha256'] = sha256_text(text)
         save(self.root, self.state)
@@ -128,12 +140,12 @@ class B2b2TextGateTests(unittest.TestCase):
 
     def test_live_matched_text_passes_without_authorizing_semantics_or_writing(self):
         before = bytes_in(self.root)
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
         self.assertEqual(gate['human_semantic_coverage'], 'not_assessed')
         self.assertIn('state/project_state.yaml', gate['observed_sources']['project'])
         self.assertIn('final_latex/result.tex', gate['observed_sources']['project'])
-        self.assertNotIn('scripts/claim_figure.py', gate['observed_sources']['skill'])
+        self.assertIn('scripts/claim_figure.py', gate['observed_sources']['skill'])
         self.assertEqual(bytes_in(self.root), before)
 
     def test_b09_b10_b16_unregistered_strong_wording_fails_with_source_location(self):
@@ -158,7 +170,7 @@ class B2b2TextGateTests(unittest.TestCase):
             self.assertEqual(row['byte_offset'],
                              len(extra[:extra.index(literal)].encode('utf-8')))
             self.assertEqual(row['status'], 'candidate_needs_review')
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('unregistered strong wording' in issue for issue in gate['issues']), gate)
         self.assertEqual(bytes_in(self.root), before)
@@ -174,49 +186,54 @@ class B2b2TextGateTests(unittest.TestCase):
         self.assertEqual(audit['status'], 'observed', audit)
         self.assertEqual(audit['unregistered_wording_candidates'], [])
         self.assertFalse(audit['unregistered_wording_overflow'])
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
 
-    def test_b16_unbound_figure_caption_keeps_formal_text_gate_scope(self):
+    def test_b16_unbound_figure_caption_has_no_wording_exemption(self):
         self.include_extra('\\begin{figure}\n'
                            '\\caption{Globally optimal and robust across all cases.}\n'
                            '\\end{figure}\n')
         audit = claims.inspect_project(self.root)
-        self.assertEqual(audit['status'], 'observed', audit)
-        self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'passed')
+        self.assertEqual(audit['status'], 'needs_review', audit)
+        self.assertEqual({row['code'] for row in audit['unregistered_wording_candidates']},
+                         {'unregistered_global_optimality', 'unregistered_broad_robustness'})
+        self.assertEqual({row['source_file'] for row in audit['unregistered_wording_candidates']},
+                         {'final_latex/extra.tex'})
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
-    def test_b16_unbound_center_inside_figure_keeps_text_gate_scope(self):
+    def test_b16_unbound_center_inside_figure_needs_source_binding(self):
         self.include_extra('\\begin{figure}\\begin{center}'
                            'Ordinary diagram.\\end{center}\\end{figure}\n')
         audit = claims.inspect_project(self.root)
-        self.assertEqual(audit['status'], 'observed', audit)
+        self.assertEqual(audit['status'], 'needs_review', audit)
         self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'passed')
+        self.assertTrue(any('缺少来源绑定' in issue for issue in audit['issues']), audit)
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
-    def test_b16_modular_figure_without_strong_wording_keeps_text_gate_scope(self):
+    def test_b16_modular_figure_needs_binding_and_preserves_wording_location(self):
         self.include_extra('\\begin{figure}\\input{figbody}\\end{figure}\n')
         body = self.latex / 'figbody.tex'
         body.write_text('Ordinary diagram.\n', encoding='utf-8')
         audit = claims.inspect_project(self.root)
-        self.assertEqual(audit['status'], 'observed', audit)
+        self.assertEqual(audit['status'], 'needs_review', audit)
         self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'passed')
+        self.assertTrue(any('缺少来源绑定' in issue for issue in audit['issues']), audit)
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         body.write_text('Globally optimal diagram.\n', encoding='utf-8')
         audit = claims.inspect_project(self.root)
         self.assertEqual(audit['status'], 'needs_review', audit)
-        self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertTrue(any('Figure environment inventory incomplete' in issue
-                            for issue in audit['issues']), audit)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(len(audit['unregistered_wording_candidates']), 1)
+        self.assertEqual(audit['unregistered_wording_candidates'][0]['source_file'], 'final_latex/figbody.tex')
+        self.assertEqual(audit['unregistered_wording_candidates'][0]['code'], 'unregistered_global_optimality')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
-    def test_b16_incomplete_figure_inventory_fails_without_caption_candidates(self):
+    def test_b16_incomplete_figure_inventory_keeps_bounded_caption_candidates(self):
         self.include_extra('\\begin{figure}\\caption{Globally optimal.}\\end{figure}\n' * 513)
         audit = claims.inspect_project(self.root)
         self.assertEqual(audit['status'], 'needs_review', audit)
-        self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertTrue(any('Figure environment inventory incomplete' in issue
-                            for issue in audit['issues']), audit)
-        gate = claims.formal_text_gate(self.root)
+        self.assertEqual(len(audit['unregistered_wording_candidates']), 100)
+        self.assertTrue(audit['unregistered_wording_overflow'])
+        self.assertTrue(audit['paper_figures']['issues'], audit)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
 
     def test_b16_unregistered_wording_crlf_bom_uses_physical_byte_location(self):
@@ -232,7 +249,7 @@ class B2b2TextGateTests(unittest.TestCase):
             self.assertEqual(row['line'], 2)
             self.assertEqual(row['byte_offset'],
                              3 + len(extra[:extra.index(literal)].encode('utf-8')))
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_b09_b10_registered_wording_is_not_duplicated_as_candidate(self):
         self.state['subproblems']['Q1'].update(optimality_claim='heuristic',
@@ -248,7 +265,7 @@ class B2b2TextGateTests(unittest.TestCase):
                          {'global_optimality_exceeds_registered_status',
                           'broad_robustness_without_required_analysis'})
         self.assertEqual(audit['unregistered_wording_candidates'], [])
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_b09_b10_undocumented_wording_in_located_numeric_span_fails(self):
         result = 'Result: 100.00. Globally optimal and robust across all cases.\n'
@@ -261,7 +278,7 @@ class B2b2TextGateTests(unittest.TestCase):
                          {'unregistered_global_optimality', 'unregistered_broad_robustness'})
         self.assertEqual({row['source_file'] for row in candidates}, {'final_latex/result.tex'})
         self.assertEqual({row['line'] for row in candidates}, {1})
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_b09_b10_negated_claim_text_does_not_exempt_affirmative_prose(self):
         self.state['subproblems']['Q1'].update(optimality_claim='global',
@@ -288,7 +305,7 @@ class B2b2TextGateTests(unittest.TestCase):
                 self.assertEqual(audit['wording_findings'], [])
                 self.assertEqual({row['code'] for row in audit['unregistered_wording_candidates']},
                                  expected)
-                self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+                self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_b16_unregistered_wording_overflow_fails_closed(self):
         self.include_extra('globally optimal\n' * 101)
@@ -296,29 +313,30 @@ class B2b2TextGateTests(unittest.TestCase):
         self.assertEqual(audit['status'], 'needs_review', audit)
         self.assertEqual(len(audit['unregistered_wording_candidates']), 100)
         self.assertTrue(audit['unregistered_wording_overflow'])
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('overflow' in issue for issue in gate['issues']), gate)
 
-    def test_legacy_policies_keep_formal_gate_unselected_but_unknown_pair_fails(self):
+    def test_retired_and_unknown_policies_fail_current_formal_gate(self):
         for pair in [('1.0.0', 'observe'), ('1.1.0', 'propagate')]:
             with self.subTest(pair=pair):
                 self.state['paper_framework']['claim_consumption_policy'].update(
                     protocol_version=pair[0], mode=pair[1])
                 save(self.root, self.state)
-                self.assertEqual(claims.formal_text_gate(self.root)['status'], 'not_applicable')
+                self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.state['paper_framework']['claim_consumption_policy'].pop('required_consumptions')
         save(self.root, self.state)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.state['paper_framework']['claim_consumption_policy'].update(
             protocol_version='1.9.0', mode='enforce_latex_text')
         save(self.root, self.state)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
-    def test_missing_state_is_legacy_but_creation_during_gate_fails(self):
+    def test_missing_state_fails_and_creation_during_gate_preserves_read_set_conflict(self):
         (self.root / 'state/project_state.yaml').unlink()
-        gate = claims.formal_text_gate(self.root)
-        self.assertEqual(gate['status'], 'not_applicable', gate)
+        gate = claims.formal_paper_gate(self.root)
+        self.assertEqual(gate['status'], 'failed', gate)
+        self.assertTrue(gate['issues'], gate)
         self.assertIsNone(gate['observed_sources']['project']['state/project_state.yaml'])
         recheck = claims.bounded._recheck
 
@@ -328,44 +346,84 @@ class B2b2TextGateTests(unittest.TestCase):
             return recheck(root, observed)
 
         with patch.object(claims.bounded, '_recheck', side_effect=inject_state):
-            gate = claims.formal_text_gate(self.root)
+            gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('read-set conflict' in issue for issue in gate['issues']), gate)
+
+    def test_formal_gate_rejects_retired_unknown_missing_and_mode_records_without_fallback(self):
+        original = deepcopy(self.state['paper_framework']['claim_consumption_policy'])
+        retired = [
+            ('1.0.0', 'observe'), ('1.1.0', 'propagate'), ('1.2.0', 'enforce_latex_text'),
+            ('1.3.0', 'enforce_latex_text_and_figure_chain'),
+            ('1.4.0', 'enforce_latex_text_and_figure_chain'),
+            ('1.5.0', 'enforce_selected_paper_claim_chain'),
+        ]
+        cases = [{**original, 'protocol_version': version, 'mode': mode}
+                 for version, mode in retired]
+        cases += [{**original, 'protocol_version': '9.0.0'},
+                  {key: value for key, value in original.items() if key != 'protocol_version'},
+                  {**original, 'mode': None}, {**original, 'mode': 'observe'}, None, {}]
+        for policy in cases:
+            with self.subTest(policy=policy):
+                self.state['paper_framework']['claim_consumption_policy'] = policy
+                save(self.root, self.state)
+                before = bytes_in(self.root)
+                gate = claims.formal_paper_gate(self.root)
+                self.assertEqual(gate['status'], 'failed', gate)
+                self.assertTrue(gate['issues'], gate)
+                self.assertNotIn('mode', gate)
+                self.assertEqual(gate['figure_image_paths'], [])
+                self.assertEqual(gate['figure_graphic_bindings'], [])
+                self.assertEqual(bytes_in(self.root), before)
+
+    def test_explicit_carrier_and_entrypoint_must_match_selected_paper(self):
+        gate = claims.formal_paper_gate(
+            self.root, paper_format='latex', tex_main=self.latex / 'main.tex')
+        self.assertEqual(gate['status'], 'passed', gate)
+        for options in ({'paper_format': 'docx'},
+                        {'paper_format': 'latex', 'tex_main': 'final_latex/other.tex'}):
+            with self.subTest(options=options):
+                before = bytes_in(self.root)
+                gate = claims.formal_paper_gate(self.root, **options)
+                self.assertEqual(gate['status'], 'failed', gate)
+                self.assertTrue(gate['issues'], gate)
+                self.assertEqual(bytes_in(self.root), before)
 
     def test_real_numeric_conflict_wording_and_unregistered_candidate_fail(self):
         result = self.latex / 'result.tex'
         result.write_text('Result: 110.00.\n', encoding='utf-8')
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.state['subproblems']['Q1'].update(optimality_claim='heuristic',
                                                 result_analysis_status='not_required')
         result.write_text('Result: 100.00; globally optimal and robust across all cases.\n', encoding='utf-8')
         save(self.root, self.state)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.state['subproblems']['Q1'].pop('optimality_claim', None)
         self.state['subproblems']['Q1'].pop('result_analysis_status', None)
         result.write_text('Result: 100.00.\nOther unregistered value: 17.\n', encoding='utf-8')
         save(self.root, self.state)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
     def test_stale_active_fragment_and_missing_required_kind_fail(self):
         self.fragments[1]['status'] = 'stale'
         self.save_projection()
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('not current' in item for item in gate['issues']), gate)
         self.fragments[1]['status'] = 'current'
         self.fragments.pop()
         self.save_projection()
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
-        self.assertTrue(any('required text consumption' in item for item in gate['issues']), gate)
+        self.assertIn('required consumption is not current and located: answer_claim/question_result_text',
+                      gate['issues'])
 
-    def test_single_file_tex_is_outside_enforced_scope(self):
+    def test_single_file_tex_omitting_registered_body_fails(self):
         (self.latex / 'main.tex').write_text(
             '\\documentclass{article}\\begin{document}Answer: 100.0.\\end{document}', encoding='utf-8')
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
 
-    def test_non_text_claim_linked_kinds_fail_even_without_numeric_assertion(self):
+    def test_unbound_table_claim_and_unsupported_kind_fail_without_numeric_assertion(self):
         claim = self.state['paper_framework']['claim_evidence']['claims'][0]
         claim.pop('assertion', None)
         claim.pop('numeric_profile_id', None)
@@ -378,22 +436,27 @@ class B2b2TextGateTests(unittest.TestCase):
         })
         (self.latex / 'result.tex').write_text('Result: 100.00.\nCaption: diagram.\n', encoding='utf-8')
         self.save_projection()
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
-        self.assertTrue(any('outside the formal text gate' in issue for issue in gate['issues']), gate)
+        self.assertIn('claim-linked fragment is not current and located: paper.caption.q1', gate['issues'])
+        self.assertIn('required consumption is not current and located: answer_claim/figure_or_table_claim',
+                      gate['issues'])
         self.state['paper_framework']['claim_consumption_policy']['required_consumptions'][0][
             'fragment_kinds'][-1] = 'paper_section'
         self.fragments[-1]['kind'] = 'paper_section'
         self.save_projection()
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
-        self.assertTrue(any('outside the formal text gate' in issue for issue in gate['issues']), gate)
+        self.assertIn('claim-linked fragment kind is outside the formal paper gate: paper.caption.q1',
+                      gate['issues'])
+        self.assertIn('required fragment kind is outside the formal paper gate: answer_claim/paper_section',
+                      gate['issues'])
 
     def test_formal_audit_binds_b2_read_set_and_rejects_changed_state(self):
         main = self.latex / 'main.tex'
         framework = self.root / '模型论文框架.md'
         report = latex_audit.write_audit_report(main_file=main, findings=[], framework_path=framework)
-        self.assertEqual(report['claim_text_gate']['status'], 'passed', report)
+        self.assertEqual(report['claim_figure_gate']['status'], 'passed', report)
         self.assertFalse(delivery.verify_audit_report(
             project=self.latex, main=main, report=report), report)
         self.state['project']['state_generation'] = self.state['project'].get('state_generation', 0) + 1
@@ -414,7 +477,7 @@ class B2b2TextGateTests(unittest.TestCase):
         for entry in self.state['subproblems'].values():
             entry['artifacts_stale'] = False
         self.save_projection()
-        gate = claims.formal_text_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate['issues'])
         framework = self.root / '模型论文框架.md'
         audit, compile_report = self.synthetic_compile_proof()
@@ -440,12 +503,13 @@ class B2b2TextGateTests(unittest.TestCase):
         pdf.write_bytes(b'%PDF-synthetic-only')
         digest = hashlib.sha256(pdf.read_bytes()).hexdigest()
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': package_validator.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf', 'sha256': digest}]}
         package = self.root / 'submission.zip'
         with zipfile.ZipFile(package, 'w') as archive:
             archive.writestr('submission_manifest.yaml', yaml.safe_dump(manifest))
             archive.write(pdf, 'final_latex/main.pdf')
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])):
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])):
             report = package_validator.validate_package(self.root, package)
         self.assertEqual(report['status'], 'failed', report)
         self.assertTrue(any('compile_report.yaml' in issue for issue in report['issues']), report)
@@ -455,12 +519,13 @@ class B2b2TextGateTests(unittest.TestCase):
         pdf = self.latex / 'main.pdf'
         digest = hashlib.sha256(pdf.read_bytes()).hexdigest()
         manifest = {'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                    'input_roles': package_validator.package_role_inputs(self.root, self.state)[0],
                     'files': [{'path': 'final_latex/main.pdf', 'sha256': digest}]}
         package = self.root / 'submission.zip'
         with zipfile.ZipFile(package, 'w') as archive:
             archive.writestr('submission_manifest.yaml', yaml.safe_dump(manifest))
             archive.write(pdf, 'final_latex/main.pdf')
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])):
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])):
             baseline = package_validator.validate_package(self.root, package)
         self.assertEqual(baseline['status'], 'passed', baseline)
         workbook = self.root / self.state['subproblems']['Q1']['solution_workbook']
@@ -475,7 +540,7 @@ class B2b2TextGateTests(unittest.TestCase):
                     workbook.write_bytes(workbook.read_bytes() + b'drift')
             return original_hash(path)
 
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])), \
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])), \
                 patch.object(package_validator, '_sha256_stream', side_effect=drift_after_zip_checks):
             report = package_validator.validate_package(self.root, package)
         self.assertEqual(report['status'], 'failed', report)
@@ -489,18 +554,19 @@ class B2b2TextGateTests(unittest.TestCase):
         with zipfile.ZipFile(package, 'w') as archive:
             archive.writestr('submission_manifest.yaml', yaml.safe_dump({
                 'package_schema_version': '1.0.0', 'kind': 'reproducibility',
+                'input_roles': package_validator.package_role_inputs(self.root, self.state)[0],
                 'files': [{'path': 'final_latex/main.pdf', 'sha256': digest}],
             }))
             archive.write(pdf, 'final_latex/main.pdf')
-        real_gate = claims.formal_text_gate
+        real_gate = claims.formal_paper_gate
 
         def drift_state(root, **kwargs):
             self.state['project']['state_generation'] = self.state['project'].get('state_generation', 0) + 1
             save(self.root, self.state)
             return real_gate(root, **kwargs)
 
-        with patch.object(package_validator, 'reproducibility_requirements', return_value=(set(), [])), \
-                patch.object(claims, 'formal_text_gate', side_effect=drift_state):
+        with patch.object(package_validator, 'reproducibility_requirements', return_value=({'final_latex/main.pdf'}, [])), \
+                patch.object(claims, 'formal_paper_gate', side_effect=drift_state):
             report = package_validator.validate_package(self.root, package)
         self.assertEqual(report['status'], 'failed', report)
         self.assertTrue(any('State首读与B2门读集不一致' in issue for issue in report['issues']), report)
@@ -508,7 +574,7 @@ class B2b2TextGateTests(unittest.TestCase):
     def test_formal_sync_cannot_accept_tex_change_after_compile_proof_check(self):
         self.synthetic_compile_proof()
         result_tex = self.latex / 'result.tex'
-        real_gate = claims.formal_text_gate
+        real_gate = claims.formal_paper_gate
         visits = 0
 
         def drift_before_gate(root, **kwargs):
@@ -518,7 +584,7 @@ class B2b2TextGateTests(unittest.TestCase):
                 result_tex.write_text('Result: 100.00. \n', encoding='utf-8')
             return real_gate(root, **kwargs)
 
-        with patch.object(claims, 'formal_text_gate', side_effect=drift_before_gate):
+        with patch.object(claims, 'formal_paper_gate', side_effect=drift_before_gate):
             try:
                 report = synchronizer.synchronize(self.root, write=True, delivery_scope='latex')
             except transaction.ReadSetConflictError:

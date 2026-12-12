@@ -26,9 +26,6 @@ class B2b3FigureAuditTests(unittest.TestCase):
         b2_fixture.B2b2TextGateTests.save_projection(self)
         path = self.root / '模型论文框架.md'
         text = path.read_text(encoding='utf-8')
-        text += ('\n## 图表证据链\n\n'
-                 '| 图号 | DOCX/LaTeX 图注 | 图型/作用 | 源工作簿 | 工作表/精确唯一表头 | 绘图程序 | 导出文件 | 正文支撑判断 | 正文引用位置 |\n'
-                 '|---|---|---|---|---|---|---|---|---|\n')
         if getattr(self, 'registry_row', None):
             text += self.registry_row + '\n'
         path.write_text(text, encoding='utf-8')
@@ -38,20 +35,23 @@ class B2b3FigureAuditTests(unittest.TestCase):
     def setUp(self):
         b2_fixture.B2b2TextGateTests.setUp(self)
         policy = self.state['paper_framework']['claim_consumption_policy']
-        policy.update(protocol_version='1.0.0', mode='observe',
+        policy.update(protocol_version='2.0.0',
                       required_consumptions=[{'claim_id': 'answer_claim',
                                               'fragment_kinds': ['figure_or_table_claim']}],
                       figure_bindings=[{'figure_id': 'Q1_F01',
                                         'fragment_id': 'paper.figure.q1',
-                                        'latex_label': 'fig:q1-f01',
-                                        'image_path': 'figures/q1_f01.png'}])
+                                        'carrier_locator': {'kind': 'latex_label', 'value': 'fig:q1-f01'},
+                                        'image_path': 'figures/q1_f01.png',
+                                        'source_bindings': [{'source_id': 'answer', 'sheet': '核心指标',
+                                                             'required_headers': ['数值']}]}])
         self.fragments[:] = [{'id': 'paper.figure.q1', 'kind': 'figure_or_table_claim',
                              'scope': 'Q1', 'depends_on': ['claim:answer_claim'],
                              'anchor': 'Result evidence', 'source_file': 'final_latex/result.tex',
                              'status': 'current'}]
+        workbook = self.state['subproblems']['Q1']['solution_workbook']
         self.registry_row = ('| Q1_F01 | Result evidence 100. | result figure | '
-                             '问题1求解/问题1求解结果.xlsx | 核心指标/数值 | '
-                             '问题1求解/q1_plot.m | figures/q1_f01.png | '
+                             f'{workbook} | 核心指标/数值 | '
+                             '问题一求解/q1_plot.m | figures/q1_f01.png | '
                              'Q1 result | final_latex/result.tex:7 |')
         self.latex.joinpath('result.tex').write_text(
             '\\begin{figure}\n\\centering\n'
@@ -72,6 +72,8 @@ class B2b3FigureAuditTests(unittest.TestCase):
     def test_declared_result_figure_identity_is_located_but_not_semantically_approved(self):
         report = claims.inspect_project(self.root)
         self.assertEqual(report['b1_status'], 'evidence_checked', report)
+        self.assertTrue(report['figure_identity_checks'], {
+            key: report.get(key) for key in ('status', 'issues', 'errors', 'tex_scan', 'paper_scan')})
         check = report['figure_identity_checks'][0]
         self.assertEqual(check['identity_status'], 'matched', check)
         self.assertEqual(check['approval_freshness'], 'not_assessed')
@@ -145,10 +147,14 @@ class B2b3FigureAuditTests(unittest.TestCase):
         self.assertEqual(check['identity_status'], 'needs_review', check)
         self.assertTrue(any('image does not resolve' in item for item in check['issues']), check)
 
-    def test_old_observe_without_bindings_does_not_scan_or_read_images(self):
-        self.state['paper_framework']['claim_consumption_policy'].pop('figure_bindings')
+    def test_retired_observe_without_bindings_is_rejected_before_image_read(self):
+        policy = self.state['paper_framework']['claim_consumption_policy']
+        policy.pop('figure_bindings')
+        policy.update(protocol_version='1.0.0', mode='observe')
         self.save_projection()
         report = claims.inspect_project(self.root)
+        self.assertEqual(report['status'], 'blocked', report)
+        self.assertEqual(report['b1_status'], 'not_assessed', report)
         self.assertEqual(report['figure_identity_checks'], [])
         self.assertNotIn('figures/q1_f01.png', report['observed_sources']['project'])
         self.assertNotIn('scripts/claim_figure.py', report['observed_sources']['skill'])

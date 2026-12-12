@@ -60,28 +60,16 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         cls.project_state = read("core/project_state.schema.yaml")
 
     def test_protocol_is_the_only_cross_file_prose_authority(self):
-        self.assertIn("Cross-File Chapter Handoff", self.protocol)
-        for token in (
-            "narrative",
-            "registry_or_definition",
-            "frontmatter_consistency",
-            "structural_terminal",
-            "cross_question_increment",
-            "object_continuity",
-            "symbol_term_continuity",
-            "dependency_continuity",
-            "claim_continuity",
-            "duplication_control",
-            "transition_necessity",
-        ):
-            self.assertIn(token, self.protocol)
+        section = self.protocol.split("### 核对装配后的章节交接\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("按最终实际装配顺序", section)
+        self.assertIn("符号单位、真实依赖、结论强度", section)
+        self.assertIn("所有启用文件的相邻边界", section)
 
         handoff = self.runtime["template_first_progressive_authoring"]["cross_file_chapter_handoff"]
         self.assertEqual(
             handoff["authority"],
-            "modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff",
+            "modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接",
         )
-        self.assertIn("只消费", self.review)
         self.assertNotIn("cross_file_chapter_handoff", self.reasoning)
         self.assertNotIn("cross_file_handoff_contract", read("SKILL_FILE_INDEX.md"))
 
@@ -242,8 +230,8 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
 
     def test_framework_map_is_optional_writing_memory_outside_semantic_hash(self):
         self.assertIn("### Chapter Handoff Map", self.framework)
-        self.assertIn("writing-only", self.framework)
-        self.assertIn("不属于模型语义哈希区", self.framework)
+        self.assertLess(self.framework.index("### Chapter Handoff Map"),
+                        self.framework.index("## 各问模型与结果"))
         for field in (
             "Seam ID",
             "Profile",
@@ -295,10 +283,8 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         self.assertNotIn("required_handoff_record_exists_or_seam_is_not_applicable", handoff["timing"]["stage_gate"])
         self.assertIn("tracked_dependency_or_unresolved_conflict_has_current_record_when_needed",
                       handoff["timing"]["stage_gate"])
-        self.assertIn("普通叙事", self.protocol)
-        self.assertIn("没有需要追踪的 seam 时允许空表", self.framework)
-        self.assertIn("全部 actual active seam 仍在 draft/final review", self.protocol)
-        self.assertIn("普通边界可无 map 记录", self.review)
+        self.assertIn("无需追踪时留空", self.framework)
+        self.assertIn("独立小问可从自身任务起笔", self.review)
         self.assertNotIn("seam.abstract_problem_statement |", self.framework)
 
     def test_no_forced_transition_or_connector_frequency_gate(self):
@@ -310,9 +296,7 @@ class TestV810CrossFileChapterHandoff(unittest.TestCase):
         machine = self.runtime["machine_boundary"]
         self.assertNotIn("connector_frequency", machine["may_check"])
         self.assertIn("semantic_continuity_from_transition_words", machine["must_not_claim"])
-        self.assertIn("不建立连接词词库", self.protocol)
-        self.assertIn("不要求每个 physical-file seam 都出现正文过渡句", self.protocol)
-        self.assertIn("assembled seam sweep", self.review)
+        self.assertIn("paper_writing_protocol.md#核对装配后的章节交接", self.review)
 
 
 if __name__ == "__main__":

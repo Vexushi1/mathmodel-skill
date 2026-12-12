@@ -32,6 +32,7 @@ _CRITICAL_POINTER_REGISTRIES = (
     ROOT / "core/output_contract.yaml",
     ROOT / "core/global_preprocessing_contract.yaml",
     ROOT / "core/writing_runtime_contract.yaml",
+    ROOT / "core/writing_reasoning_contract.yaml",
     ROOT / "templates/latex/cumcm/hsk/template_manifest.yaml",
     ROOT / "templates/review/final_review_matrix.yaml",
 )
@@ -303,37 +304,8 @@ _original_check_contracts = checks.check_contracts
 
 
 def _p7_conditional_analysis_contract_errors(output: Mapping[str, object]) -> list[str]:
-    """Validate the approved P7 conditional three/five-file lifecycle directly."""
+    """Validate the conditional analysis lifecycle and mechanism scope."""
     current: list[str] = []
-    per_question = output.get("per_question", {}) or {}
-    solver_scripts = per_question.get("solver_scripts") or {}
-    python_scripts = solver_scripts.get("python") or {}
-    solution = (per_question.get("mandatory_workbooks") or {}).get("solution")
-    analysis_workbook = ((per_question.get("conditional_workbooks") or {}).get("result_analysis") or {}).get("path")
-    base_expected = [python_scripts.get("primary"), solution, per_question.get("matlab_script")]
-    analysis_expected = [python_scripts.get("result_analysis"), analysis_workbook]
-    if set(solver_scripts) != {"python", "matlab"}:
-        current.append("per-question solver mapping must cover Python and MATLAB")
-    for backend, stages in solver_scripts.items():
-        if not isinstance(stages, Mapping) or set(stages) != {"primary", "result_analysis"}:
-            current.append(f"{backend} solver mapping must define primary and result_analysis")
-            continue
-        names = [stages["primary"], solution, per_question.get("matlab_script"), stages["result_analysis"], analysis_workbook]
-        if any(not isinstance(name, str) or not name for name in names) or len(set(names)) != 5:
-            current.append(f"{backend} conditional layout must have disjoint primary/analysis/figure roles")
-    if per_question.get("python_scripts") != python_scripts:
-        current.append("legacy python_scripts projection must match the Python backend mapping")
-    if per_question.get("two_python_stage_policy") != per_question.get("stage_policy"):
-        current.append("legacy two_python_stage_policy projection must match stage_policy")
-    base = per_question.get("base_default_files") or []
-    analysis = per_question.get("analysis_required_additional_files") or []
-    if base != base_expected:
-        current.append("P7 per-question base layout must be the exact three-file primary/plot set")
-    if analysis != analysis_expected:
-        current.append("P7 required-analysis extension must be the exact independent 03B code/workbook pair")
-    if set(base) & set(analysis) or len(set(base + analysis)) != 5:
-        current.append("P7 conditional layout must remain disjoint three-plus-two and total five when analysis is required")
-
     sync = output.get("project_sync", {}) or {}
     requirements = sync.get("stage_requirements", {}) or {}
     results = requirements.get("results", []) or []
@@ -421,8 +393,8 @@ def _check_templates(errors: list[str]) -> None:
         errors.append("q1_plot.m formal template must not contain executable overall title/sgtitle")
     for token in (
         "LaTeX/DOCX caption",
-        "Scientific Figure Synthesis Gate",
-        "Publication Rendering Grammar",
+        "templates/figure/chart_selection.md",
+        "templates/figure/figure_enhancement_patterns.md",
         'seriesColors = zeros(0, 3)',
         'apply_publication_style(fig, style)',
         'grid(ax, gridMode)',
@@ -436,8 +408,8 @@ def _check_templates(errors: list[str]) -> None:
         errors.append("data_process.m formal template must not contain executable overall title/sgtitle")
     for token in (
         "LaTeX/DOCX caption",
-        "Scientific Figure Synthesis Gate",
-        "Publication Rendering Grammar",
+        "templates/figure/chart_selection.md",
+        "templates/figure/figure_enhancement_patterns.md",
         'seriesColors = zeros(0, 3)',
         'apply_publication_style(fig, style)',
         'grid(ax, gridMode)',

@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only, explicitly scoped C2 consumption of current C1 review receipts.
-
-A passed result means only that the declared receipt scope is eligible for an
-existing gate to consume. It cannot approve a model, reproduce a computation,
-accept a workbook, or authorize final delivery.
-"""
+"""Check current review receipts against their declared gate and evidence scope."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import json
@@ -105,22 +101,7 @@ def _policy_issues(
     return issues
 
 
-def _selected_paper_source(state: Mapping[str, Any]) -> tuple[str, str] | None:
-    framework = state.get("paper_framework")
-    policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    if not isinstance(policy, Mapping) or (
-        policy.get("protocol_version"), policy.get("mode")
-    ) != ("1.5.0", "enforce_selected_paper_claim_chain"):
-        return None
-    source = policy.get("paper_source")
-    if not isinstance(source, Mapping):
-        return None
-    fmt, entrypoint = source.get("format"), source.get("entrypoint")
-    if fmt == "latex" and isinstance(entrypoint, str) and re.fullmatch(r"final_latex/[^/]+\.tex", entrypoint):
-        return fmt, entrypoint
-    if fmt == "docx" and isinstance(entrypoint, str) and re.fullmatch(r"draft_docx/[^/]+\.docx", entrypoint):
-        return fmt, entrypoint
-    return None
+_selected_paper_source = PAPER.selected_paper_source
 
 
 def _active_paper_objects(
@@ -141,6 +122,8 @@ def _active_paper_objects(
             digest = item.get("sha256") if isinstance(item, Mapping) else None
             if not isinstance(digest, str):
                 raise ValueError(f"active LaTeX source has no observed hash: {path}")
+            if path in project_read_set and project_read_set[path] != digest:
+                raise PROJECT_TX.ReadSetConflictError(f"C2 observed different project input: {path}")
             project_read_set[path] = digest
             objects.add(f"source:{path}")
         figures = REVIEW.claim_figure.inspect_static_figures(scan)
@@ -300,7 +283,7 @@ def evaluate_gate(
         contract = _observe_skill(CONTRACT, observed["skill"])
         model = _observe_skill(MODEL_CONTRACT, observed["skill"])
         final_matrix = _observe_skill(FINAL_MATRIX, observed["skill"])
-        if schema.get("version") not in {"8.14.0", "8.15.0", "8.16.0"} or contract.get("version") != POLICY_VERSION:
+        if schema.get("version") != "9.0.0" or contract.get("version") != POLICY_VERSION:
             raise ValueError("unsupported C2 Schema or Authority version")
         policy_shape = (schema.get("$defs") or {}).get("review_receipt_policy")
         if not isinstance(policy_shape, Mapping):
@@ -343,10 +326,19 @@ def evaluate_gate(
             raise ValueError("C2 policy is active but review receipts are absent")
         paper_source = None
         active_paper_objects: set[str] = set()
+        figure_paths = []
         if gate != "model_challenge":
+            from claim_consumption import formal_paper_gate
+            from conformance_gate import merge_read_sets
+            current = formal_paper_gate(root)
+            merge_read_sets(observed, current["observed_sources"])
+            figure_paths = current["figure_image_paths"]
+            if current["status"] != "passed":
+                raise ValueError("选定论文主张核验失败: " + "; ".join(current["issues"][:8]))
             paper_source, active_paper_objects = _active_paper_objects(
                 root, payload, gate, observed["project"],
             )
+            active_paper_objects.update("figure:" + path for path in figure_paths)
         inspection = REVIEW.inspect_project(root, host_evidence=host_evidence)
         for domain in ("project", "skill"):
             for path, digest in inspection["observed_sources"][domain].items():

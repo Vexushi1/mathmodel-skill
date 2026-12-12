@@ -65,7 +65,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.files[].filename' > "$paths"
           fi
           required=false
-          if grep -Eq '^(templates/code/matlab/.*\.m|tests/matlab/run_solver_backend_smoke\.m|tests/test_solver_backend_end_to_end\.py)$' "$paths"; then
+          if grep -Eq '^(templates/code/(matlab|current)/.*\.m|tests/current_receipt_smoke\.py|tests/matlab/run_solver_backend_smoke\.m|tests/test_solver_backend_end_to_end\.py)$' "$paths"; then
             required=true
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
@@ -99,9 +99,11 @@ jobs:
           name: static-lint-diagnostics
           path: static-lint.log
       - name: Resolve representative assured workflow
-        run: python scripts/resolve_runtime.py full_solution --primary mechanism --secondary optimization --competition CUMCM
-      - name: Legacy resolver compatibility smoke
-        run: python scripts/resolve_workflow.py problem_analysis --primary mechanism --competition CUMCM
+        run: python scripts/resolve_runtime.py full_solution --objective optimization --structures physical_mechanism --competition CUMCM
+      - name: Resolve explicit problem audit
+        run: python scripts/resolve_runtime.py problem_analysis --objective explanation --structures physical_mechanism --competition CUMCM
+      - name: Verify public volumes and same-task reading budgets
+        run: python .github/maintenance/v12_reading_baseline.py . --candidate-commit "$HSK_SOURCE_SHA"
 
   python-targeted:
     name: Windows Python targeted checks
@@ -123,7 +125,7 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-dev.txt
       - name: Run affected development tests
         run: |
-          python scripts/ci_unittest.py run --modules test_v11_baseline_packets,test_v11_figure_routing,test_v11_project_migration,test_v10280_source_span_migration,test_v10270_runtime_measurement,test_framework_project_memory_contract,test_rule_corpus,test_formal_reading,test_runtime_consistency_repairs,test_analysis_comparison,test_analysis_comparison_review,test_analysis_comparison_integration,test_analysis_comparison_smoke,test_claim_values,test_literature_evidence,test_literature_snapshot,test_literature_search,test_v745_prose_audit,test_cumcm_2026_compliance,test_result_io,test_split_pipeline_runtime,test_p4_compact_framework,test_user_execution_contract,test_audit_runtime_qualification,test_schemas,test_v900_semantic_identity,test_v900_semantic_governance,test_v900_semantic_identity_binding,test_v900_state_transitions,test_v711_model_approval_gate,test_safe_yaml,test_ci_unittest,test_actions_runtime_modernization,test_ci_platform_policy,test_generated_workflow_hardening,test_p6b_matlab_preview_contract,test_review_receipts,test_review_receipt_consumption,test_project_solver_backend_select,test_project_backend_migrate,test_project_plot_backend,test_model_code_conformance,test_claim_workbook,test_claim_evidence,test_claim_consumption,test_current_reading_behavior,test_reading_plan,test_read_stage,test_stage_reading_lifecycle,test_stage_reading_guide_lifecycle,test_reading_module06,test_module06_preservation,test_content_packs,test_v10262_ai_cleanup_prose_only,test_v716_paper_writing_spec,test_v718_model_solution_writing_style,test_v750_writing_reasoning_architecture,test_v760_writing_governance,test_v770_paper_semantic_governance,test_v781_algorithm_closure,test_v810_cross_file_chapter_handoff,test_v831_author_reasoning_voice,test_v850_author_reasoning_speech_acts,test_v860_model_construction_solution_rationale,test_v1000_release_version_matrix,test_v861_active_consistency_semantic_drift,test_case_memory,test_case_memory_generated,test_template_index_exclusions,test_p9_release_closeout,test_v900_phase_i_migration_matrix,test_v900_phase_i_release_closure,test_v900_phase_i_v9_applicability,test_v900_phase_i_writer_retirement_readiness,test_v910_publication_rendering,test_v751_architecture_slimming,test_case_memory_retrieval,test_case_references,test_case_memory_routing,test_b2b4_formal_figure_gate,test_b2b6_rejection_return,test_b2b3b_figure_source,test_sync_project,test_project_initialization,test_question_scheduler,test_question_scoped_semantic_governance,test_question_dependency_gate,test_v900_phase_h_sync_split,test_solver_backend_source_closure,test_python_execution_reference_closure,test_question_scoped_sync,test_question_runtime_integration,test_b2b3_source_bindings_schema,test_claim_consumption_contract,test_b2b3_figure_bindings_schema,test_b2b3_caption_schema,test_review_receipt_schema,test_v830_editable_mechanism_diagram,test_conformance_execution,test_conformance_integration,test_conformance_upstream_read_set,test_project_transaction_read_set,test_project_state_read_snapshot,test_e1_cross_module_acceptance,test_e1_resource_measurement,test_v10182_paper_routing,test_v800_writing_runtime,test_router_contract,test_v712_runtime_assurance,test_execution_provenance,test_latex_first_versionless_docs,test_audit_package_completeness,test_submission_current_artifacts,test_submission_package_read_set,test_c2_submission_gate_integration,test_p3b_writing_roles,test_b2b3_figure_parser,test_v10183_cumcm_writing_structure,test_v870_question_writing_capability_preflight,test_v900_phase_g_competition_runtime,test_matlab_code_checks,test_solver_backends,test_solver_backend_end_to_end,test_solver_backend_contract_alignment,test_solver_backend_preprocessing,test_solver_backend_runtime_resume,test_v714_numerical_verification,test_audit_blank_record_preservation,test_copied_support_source_closure,test_audit_analysis_boundaries,test_p5a_run_config,test_code_quality_contract,test_v661_code_quality_closure,test_receipt_context_boundaries,test_v840_author_reasoning_writing,test_v7100_final_closure,test_v820_final_review_compliance,test_v7100_latex_provenance,test_b2b4_latex_delivery_v5,test_v871_readpath_semantic_state_consistency,test_v931_writing_readability_w4_acceptance,test_v801_chapter_capability_preservation,test_auxiliary_input_protocol,test_v10_project_delivery_receipt,test_runtime_health_coherence --report timings.json > unittest.log 2>&1
+          python scripts/ci_unittest.py run --modules test_g4c_question_stale_differential,test_result_state_semantics,test_v931_task_pack_budget_closure,test_current_project_writes,test_current_producers,test_v900_artifact_identity,test_optimization_baseline,test_v11_baseline_packets,test_v11_figure_routing,test_v11_project_migration,test_v10280_source_span_migration,test_v10270_runtime_measurement,test_framework_project_memory_contract,test_rule_corpus,test_formal_reading,test_runtime_consistency_repairs,test_analysis_comparison,test_analysis_comparison_review,test_analysis_comparison_integration,test_analysis_comparison_smoke,test_claim_values,test_literature_evidence,test_literature_snapshot,test_literature_search,test_v745_prose_audit,test_cumcm_2026_compliance,test_result_io,test_workbook_schema_projection,test_audit_a7_entry_consistency,test_split_pipeline_runtime,test_p4_compact_framework,test_user_execution_contract,test_audit_runtime_qualification,test_schemas,test_v900_semantic_identity,test_v900_semantic_governance,test_v900_semantic_identity_binding,test_v900_state_transitions,test_v711_model_approval_gate,test_safe_yaml,test_ci_unittest,test_actions_runtime_modernization,test_ci_platform_policy,test_generated_workflow_hardening,test_p6b_matlab_preview_contract,test_review_receipts,test_review_receipt_consumption,test_project_solver_backend_select,test_project_backend_migrate,test_project_plot_backend,test_model_code_conformance,test_claim_workbook,test_claim_evidence,test_claim_consumption,test_current_reading_behavior,test_reading_plan,test_read_stage,test_stage_reading_lifecycle,test_stage_reading_guide_lifecycle,test_reading_module06,test_module06_preservation,test_content_packs,test_v10262_ai_cleanup_prose_only,test_v716_paper_writing_spec,test_v718_model_solution_writing_style,test_v750_writing_reasoning_architecture,test_v760_writing_governance,test_v770_paper_semantic_governance,test_v781_algorithm_closure,test_v810_cross_file_chapter_handoff,test_v831_author_reasoning_voice,test_v850_author_reasoning_speech_acts,test_v860_model_construction_solution_rationale,test_v1000_release_version_matrix,test_v861_active_consistency_semantic_drift,test_case_memory,test_case_memory_generated,test_template_index_exclusions,test_p9_release_closeout,test_v900_phase_i_migration_matrix,test_v900_phase_i_release_closure,test_v900_phase_i_v9_applicability,test_v900_phase_i_writer_retirement_readiness,test_v910_publication_rendering,test_v751_architecture_slimming,test_case_memory_retrieval,test_case_references,test_case_memory_routing,test_b2b4_formal_figure_gate,test_b2b6_rejection_return,test_b2b3b_figure_source,test_sync_project,test_project_initialization,test_question_scheduler,test_question_scoped_semantic_governance,test_question_dependency_gate,test_v900_phase_h_sync_split,test_solver_backend_source_closure,test_python_execution_reference_closure,test_question_scoped_sync,test_question_runtime_integration,test_b2b3_source_bindings_schema,test_claim_consumption_contract,test_b2b3_figure_bindings_schema,test_b2b3_caption_schema,test_review_receipt_schema,test_v830_editable_mechanism_diagram,test_conformance_execution,test_conformance_integration,test_conformance_upstream_read_set,test_project_transaction_read_set,test_project_state_read_snapshot,test_e1_cross_module_acceptance,test_e1_resource_measurement,test_v10182_paper_routing,test_v800_writing_runtime,test_router_contract,test_v712_runtime_assurance,test_execution_provenance,test_latex_first_versionless_docs,test_audit_package_completeness,test_submission_current_artifacts,test_submission_package_read_set,test_c2_submission_gate_integration,test_p3b_writing_roles,test_b2b3_figure_parser,test_v10183_cumcm_writing_structure,test_v870_question_writing_capability_preflight,test_v900_phase_g_competition_runtime,test_matlab_code_checks,test_solver_backends,test_solver_backend_end_to_end,test_solver_backend_contract_alignment,test_solver_backend_preprocessing,test_solver_backend_runtime_resume,test_v714_numerical_verification,test_audit_blank_record_preservation,test_copied_support_source_closure,test_audit_analysis_boundaries,test_p5a_run_config,test_code_quality_contract,test_v661_code_quality_closure,test_receipt_context_boundaries,test_v840_author_reasoning_writing,test_v7100_final_closure,test_v820_final_review_compliance,test_v7100_latex_provenance,test_b2b4_latex_delivery_v5,test_v871_readpath_semantic_state_consistency,test_v931_writing_readability_w4_acceptance,test_v801_chapter_capability_preservation,test_auxiliary_input_protocol,test_v10_project_delivery_receipt,test_runtime_health_coherence,test_shared_latex_template,test_v730_writing_expression_protocol,test_v800_template_authority,test_v803_core_model_summary_vocabulary,test_v871_writing_reasoning_schema_policy --report timings.json > unittest.log 2>&1
           $testExit = $LASTEXITCODE
           Get-Content unittest.log -Tail 35
           exit $testExit
@@ -168,7 +170,7 @@ jobs:
     needs: [test-plan, generated-files]
     if: needs.test-plan.outputs.full == 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       PYTHONUTF8: "1"
     strategy:
@@ -467,7 +469,7 @@ jobs:
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'same-backend'
           python tests/solver_backend_mixed_smoke.py verify --project $project
-      - name: Prepare accepted preprocessing 1.0 fixture and deliver MATLAB 1.1 primary
+      - name: Prepare accepted preprocessing and deliver native primary code
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'preprocessed'
           python tests/test_solver_backend_end_to_end.py prepare-preprocessed --project $project
@@ -497,7 +499,7 @@ jobs:
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'hash-casing'
           python tests/solver_backend_hash_smoke.py --project $project --matlab-command $env:HSK_MATLAB_CI_COMMAND
-      - name: Verify native auxiliary-input receipt 1.2 without changing preprocessing identity
+      - name: Verify native auxiliary input without changing preprocessing identity
         run: |
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'auxiliary-inputs'
           python tests/audit_auxiliary_smoke.py --project $project --backend matlab --matlab-command $env:HSK_MATLAB_CI_COMMAND
@@ -514,6 +516,39 @@ jobs:
           $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'analysis-comparisons'
           python tests/analysis_comparison_smoke.py --project $project --backend matlab --matlab-command $env:HSK_MATLAB_CI_COMMAND
           exit $LASTEXITCODE
+      - name: Deliver current role-bound MATLAB solver
+        run: |
+          $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'current-receipt'
+          python tests/current_receipt_smoke.py prepare $project
+      - name: Run the current MATLAB producer against the declared input
+        uses: matlab-actions/run-command@v3
+        with:
+          command: project=fullfile(string(getenv("HSK_MATLAB_SOLVER_OUTPUT")),"current-receipt"); addpath(fullfile(project,"问题一求解")); q1_solver(struct("model",fullfile(project,"model.json")));
+      - name: Verify and promote the native workbook
+        run: |
+          $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'current-receipt'
+          python tests/current_receipt_smoke.py verify $project
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/current_receipt_smoke.py prepare-analysis $project
+      - name: Run current MATLAB sensitivity analysis and typed table reader
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            project = fullfile(string(getenv("HSK_MATLAB_SOLVER_OUTPUT")), "current-receipt");
+            addpath(fullfile(project, "问题一求解"));
+            q1_analysis(struct("model", fullfile(project, "model.json")));
+            roles = jsondecode(fileread(fullfile(project, "table-role.json")));
+            observations = struct();
+            for name = ["base", "restyled", "changed"]
+                [~, identity, guard] = hsk_read_roles(roles, struct("samples", fullfile(project, name + ".xlsx")));
+                guard();
+                observations.(name) = identity;
+            end
+            writelines(string(jsonencode(observations)), fullfile(project, "native-table-reads.json"), Encoding="UTF-8");
+      - name: Verify current MATLAB analysis and cross-check table values
+        run: |
+          $project = Join-Path $env:HSK_MATLAB_SOLVER_OUTPUT 'current-receipt'
+          python tests/current_receipt_smoke.py verify-analysis $project
       - name: Assert nonempty Windows MATLAB evidence
         run: |
           $root = $env:HSK_MATLAB_SOLVER_OUTPUT
@@ -536,7 +571,10 @@ jobs:
             'conformance-a2/b1_smoke_report.json',
             'analysis-comparisons/comparison_smoke_report.json',
             'analysis-comparisons/问题一求解/问题一求解结果.xlsx',
-            'analysis-comparisons/问题一求解/问题一结果深化分析.xlsx'
+            'analysis-comparisons/问题一求解/问题一结果深化分析.xlsx',
+            'current-receipt/问题一求解/问题一求解结果.xlsx',
+            'current-receipt/问题一求解/问题一结果深化分析.xlsx',
+            'current-receipt/native-table-reads.json'
           )
           foreach ($relative in $required) {
             $path = Join-Path $root $relative
@@ -596,7 +634,7 @@ jobs:
       - name: Assemble the CUMCM starter
         run: |
           python -m pip install -r requirements-dev.txt
-          python scripts/instantiate_latex_project.py .latex-smoke/shared --competition CUMCM --edition 2026
+          python scripts/instantiate_latex_project.py .latex-smoke/shared --template-smoke --competition CUMCM --edition 2026
           test -s .latex-smoke/shared/cumcmthesis.cls
       - name: Compile template
         uses: xu-cheng/latex-action@v4
@@ -840,35 +878,12 @@ jobs:
       - name: Verify continuous B12 repair and fresh Figure package proof
         run: python -m unittest tests.test_b2b5_continuous_acceptance.B2b5ContinuousAcceptanceTests.test_real_xelatex_b12_repair_regenerates_current_figure_and_package_proof
       - name: Verify B2c selected LaTeX carrier and package proof
-        run: python -m unittest tests.test_b2c_runtime_integration.SelectedPolicyStructuredSyncTests.test_real_xelatex_1_5_selected_carrier_proof_and_package
+        run: python -m unittest tests.test_b2c_runtime_integration.SelectedPolicyStructuredSyncTests.test_real_xelatex_current_selected_carrier_proof_and_package
       - name: Build minimal formal project fixture
         shell: bash
         run: |
           project="$RUNNER_TEMP/hsk-formal-project"
-          mkdir -p "$project/final_latex"
-          cat > "$project/模型论文框架.md" <<'EOF'
-          # 模型论文框架
-
-          当前文件仅用于 CI 验证正式 LaTeX 审计、编译与哈希证明链。
-          EOF
-          cat > "$project/final_latex/main.tex" <<'EOF'
-          \documentclass[withoutpreface]{cumcmthesis}
-          \let\supercite\relax
-          \usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
-          \addbibresource{references.bib}
-          \begin{document}
-          \section{CI Attestation}
-          This synthetic CUMCM paper validates the formal HSK LaTeX delivery path. Its only citation uses the current bibliography interface~\cite{ci}, and the generated PDF is bound to the audited source and compile profile.
-          \printbibliography
-          \end{document}
-          EOF
-          cat > "$project/final_latex/references.bib" <<'EOF'
-          @book{ci,
-            author = {HSK CI},
-            title = {Formal Delivery Attestation Fixture},
-            year = {2026}
-          }
-          EOF
+          python -m tests.production_latex_fixture "$project"
           echo "HSK_FORMAL_PROJECT=$project" >> "$GITHUB_ENV"
       - name: Run formal audit and profile-bound compilation
         run: python scripts/render_paper.py "$HSK_FORMAL_PROJECT/final_latex" --profile cumcm --main main.tex
@@ -889,9 +904,12 @@ jobs:
           report = yaml.safe_load((project / "compile_report.yaml").read_text(encoding="utf-8"))
           main_text = (project / "main.tex").read_text(encoding="utf-8")
           assert "\\documentclass[withoutpreface]{cumcmthesis}" in main_text, main_text
+          assert audit["audit_schema_version"] == "2.0.0", audit
           assert audit["status"] == "passed", audit
           assert audit["mode"] == "formal", audit
-          assert report["report_schema_version"] == "4.0.0", report
+          assert audit["claim_figure_gate"]["status"] == "passed", audit
+          assert audit["claim_figure_gate"]["policy_protocol_version"] == "2.0.0", audit
+          assert report["report_schema_version"] == "5.0.0", report
           assert report["status"] == "passed", report
           assert report["attestation_mode"] == "formal", report
           assert report["profile"] == "cumcm", report
@@ -911,70 +929,35 @@ jobs:
         run: |
           set -euo pipefail
           long_project="$RUNNER_TEMP/hsk-long-core-proof"
-          mkdir -p "$long_project/final_latex/config"
-          cp templates/latex/cumcm/hsk/config/preamble.tex "$long_project/final_latex/config/preamble.tex"
-          cat > "$long_project/模型论文框架.md" <<'EOF'
-          # 模型论文框架
-
-          该文件仅用于 CI 验证长核心证明仍留在正文、可正常跨页，并保持命题/公式引用编号可解析。
-          EOF
-          cat > "$long_project/final_latex/references.bib" <<'EOF'
-          @book{proofci,
-            author = {HSK CI},
-            title = {Long Core Proof Rendering Fixture},
-            year = {2026}
-          }
-          EOF
-          cat > "$long_project/final_latex/main.tex" <<'EOF'
-          \documentclass[withoutpreface]{cumcmthesis}
-          \input{config/preamble}
-          \begin{document}
-          \section{长核心证明渲染验证}
-
-          \begin{hskproposition}{长核心证明的正文可分页性}
-          \label{prop:long-core-proof}
-          若每一步推理都保持当前定义域与可行性条件，则完整核心证明应保留在正文，并允许跨页连续展开。
-          \end{hskproposition}
-
-          \begin{hskproof}
-          下面保留一组连续的必要推理单元，用于验证较长核心证明不依赖命题框整体同页，也不会因为篇幅而迁移到附录。
-
-          \newcount\proofstep
-          \proofstep=1
-          \loop
-          第 \the\proofstep 步保留一个独立的必要推理单元：由前一步关系和当前定义域条件，可知对应中间量仍满足可行性要求，因此下一步变换仍具有合法输入。该段只用于形成足够长的正文证明，以真实验证普通正文流中的分页能力。
-          \par\medskip
-          \advance\proofstep by1
-          \ifnum\proofstep<55
-          \repeat
-
-          最后一项关系写为
-          \begin{equation}
-              z=x+1.
-              \label{eq:long-proof-final}
-          \end{equation}
-          因而完整证明在保留全部必要推理后得到最终关系，命题得证。
-          \end{hskproof}
-
-          命题~\ref{prop:long-core-proof} 的完整证明已经在正文跨页展开，最终关系见式~\eqref{eq:long-proof-final}。
-          该维护夹具的参考文献接口见文献~\cite{proofci}。
-          \printbibliography
-          \end{document}
-          EOF
+          python -m tests.production_latex_fixture "$long_project" --long-proof
           echo "HSK_LONG_PROOF_PROJECT=$long_project" >> "$GITHUB_ENV"
           python scripts/render_paper.py "$long_project/final_latex" --profile cumcm --main main.tex
           LONG_PROJECT="$long_project" python - <<'PY'
           import os
           import re
+          import sys
           from pathlib import Path
 
           import yaml
 
+          sys.path.insert(0, str(Path.cwd() / "scripts"))
+          import latex_delivery
+
           project = Path(os.environ["LONG_PROJECT"]) / "final_latex"
           audit = yaml.safe_load((project / "latex_audit_report.yaml").read_text(encoding="utf-8"))
           report = yaml.safe_load((project / "compile_report.yaml").read_text(encoding="utf-8"))
+          assert audit["audit_schema_version"] == "2.0.0", audit
           assert audit["status"] == "passed", audit
+          assert audit["mode"] == "formal", audit
+          assert audit["claim_figure_gate"]["status"] == "passed", audit
+          assert audit["claim_figure_gate"]["policy_protocol_version"] == "2.0.0", audit
+          assert report["report_schema_version"] == "5.0.0", report
           assert report["status"] == "passed", report
+          assert report["attestation_mode"] == "formal", report
+          issues = latex_delivery.verify_compile_report(
+              project=project, main=project / "main.tex", pdf=project / "main.pdf", report=report,
+          )
+          assert issues == [], issues
 
           aux = (project / "main.aux").read_text(encoding="utf-8", errors="ignore")
           log = (project / "main.log").read_text(encoding="utf-8", errors="ignore")
@@ -995,6 +978,59 @@ jobs:
           assert "citation `proofci' undefined" not in lowered, log[-3000:]
           PY
 
+      - name: Record identities of verified production projects
+        if: success()
+        shell: bash
+        run: |
+          "$HSK_PRODUCTION_PYTHON" - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          source = os.environ["HSK_SOURCE_SHA"]
+          checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert checkout == source, (source, checkout)
+          required = (
+              "main.pdf", "main.tex", "config/preamble.tex", "references.bib",
+              "current_evidence.tex", "cumcmthesis.cls", "main.log", "main.fls",
+              "main.aux", "latex_audit_report.yaml", "compile_report.yaml",
+          )
+          projects = {}
+          for key in ("HSK_FORMAL_PROJECT", "HSK_LONG_PROOF_PROJECT"):
+              project = Path(os.environ[key])
+              files = {}
+              for relative in required:
+                  path = project / "final_latex" / relative
+                  assert path.is_file() and path.stat().st_size, path
+                  payload = path.read_bytes()
+                  files["final_latex/" + relative] = {
+                      "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+                  }
+              projects[project.name] = {"original_root": str(project), "files": files}
+          assert len(projects) == 2, projects
+          identity = {
+              "source_sha": source, "checkout_sha": checkout,
+              "tree_sha": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "event_sha": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"], "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "tex_image": os.environ["HSK_TEX_IMAGE"], "projects": projects,
+          }
+          path = Path(os.environ["RUNNER_TEMP"]) / "production-latex-products.json"
+          path.write_text(json.dumps(identity, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Upload verified production projects
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-latex-attestation-products
+          path: |
+            ${{ runner.temp }}/hsk-formal-project
+            ${{ runner.temp }}/hsk-long-core-proof
+            ${{ runner.temp }}/production-latex-products.json
+          if-no-files-found: error
+          include-hidden-files: true
       - name: Collect production attestation diagnostics
         if: failure()
         shell: bash
@@ -1040,25 +1076,23 @@ jobs:
           path: |
             SKILL_FILE_INDEX.md
             TEMPLATE_INDEX.md
-            HSK_SKILL_FILE_INDEX_V622.md
-            HSK_TEMPLATE_INDEX_V622.md
             MANIFEST.sha256
             core/stage_reading_guide.md
             core/full_reading
             knowledge/case_memory/index.json
+            templates/code/hsk_pipeline/result_io.py
       - name: Reject stale generated files
         shell: bash
         run: |
           git diff --exit-code -- \
             SKILL_FILE_INDEX.md \
             TEMPLATE_INDEX.md \
-            HSK_SKILL_FILE_INDEX_V622.md \
-            HSK_TEMPLATE_INDEX_V622.md \
             MANIFEST.sha256 \
             core/stage_reading_guide.md \
             core/full_reading \
-            knowledge/case_memory/index.json
-          test -z "$(git ls-files --others --exclude-standard -- knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading)"
+            knowledge/case_memory/index.json \
+            templates/code/hsk_pipeline/result_io.py
+          test -z "$(git ls-files --others --exclude-standard -- knowledge/case_memory/index.json core/stage_reading_guide.md core/full_reading templates/code/hsk_pipeline/result_io.py)"
 
   python-figure-smoke:
     name: Python Figure rendering ${{ matrix.python-version }}

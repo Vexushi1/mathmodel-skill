@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import yaml
+from tests.current_package_fixture import complete_project
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/hsk_pack_submission.py"
@@ -34,7 +35,7 @@ class TestV7100DeliveryCompatibility(unittest.TestCase):
             workspace = Path(temp)
             project = workspace / "project"
             project.mkdir()
-            (project / "artifact.txt").write_text("current", encoding="utf-8")
+            complete_project(project, questions=1)
             previous = Path.cwd()
             os.chdir(workspace)
             try:
@@ -51,7 +52,7 @@ class TestV7100DeliveryCompatibility(unittest.TestCase):
     def test_explicit_reproducibility_mode_uses_new_project_local_default(self):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
-            (project / "artifact.txt").write_text("current", encoding="utf-8")
+            complete_project(project, questions=1)
             with patch.object(
                 sys,
                 "argv",

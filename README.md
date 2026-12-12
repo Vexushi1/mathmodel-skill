@@ -1,14 +1,10 @@
-# mathmodel-skill v11.6.4
+# mathmodel-skill v12.0.0
 
 网页或 App 可以从这里直接复制[数学建模项目指令](PROJECT_INSTRUCTIONS.md#web-app-start)。
 
-v11.6.4 汇总了 16 批精简。项目框架集中登记共享信息，国赛 LaTeX 写作按当前动作读取证明和算法规则。版本变化见 [Changelog](CHANGELOG.md#1164)。
+v12.0.0 按启动、阶段和专项组织规则，公共业务原文集中通读，机器合同随实际动作读取。当前入口、产物和项目格式统一使用现行协议。版本变化见 [Changelog](CHANGELOG.md#1200)，旧项目升级见 [v12 迁移说明](docs/v12_0_0_migration.md)。
 
-正式任务沿用固定来源、完整规范读取与阶段化执行：新赛题或正式单问通过 v11_full_read 取得当前版本全部生效规范原文；局部字段咨询、定型图的纯视觉修改和仓库维护仍按请求范围读取。跨会话正式恢复、只剩摘要或规则范围不明时重新取齐规范与当前项目框架；换阶段、换问、换章和新图时重取对应完整规则与项目证据。
-
-模型双审、用户明确批准、用户本地 full-fidelity 数值执行、工作簿复核与 LaTeX/PDF 终审继续按对应阶段完成。已有项目沿用固定版本；主动升级后从当前模型、批准和实际结果接续。
-
-HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构化简、最小充分的 `proposed_model_spec`、独立 Model Reviewer / Devil's Advocate、`awaiting_model_approval` 到用户明确批准后的 `locked_model_spec`，以及数值求解、证据绘图、论文和终稿交付。每问保留自己的数学模型、算法、源码与结果；数值求解语言与科研绘图语言分别在项目根统一选择；一个竞赛的所有结果图只使用一次选定的 Python 或 MATLAB 后端，保留原 Figure 设计 Authority 和历史 MATLAB 项目。后端选择、迁移和数值验收以各项目的实际记录为准。 赛事资料用于核对语言与提交要求。建模方案和框架草稿不触发仅适用于论文终稿或提交包的正式交付门禁。
+新项目按固定提交的启动合同工作。使用[公共分卷](core/full_reading/README.md)的版本，正式建模先读各卷，咨询和局部改图按需读取。工作顺序见[最短启动](#最短启动)。
 
 ## 文献研究：模型设计实际研究与显式只读核验
 
@@ -35,7 +31,7 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 ## 最短启动
 
 1. 网页、App 和插件共用启动合同。插件从 `SKILL.md` 或 `skills/mathmodel-skill/SKILL.md` 进入，两条路径均以同一固定提交的 `core/bootstrap.yaml` 和全局规则决定开场。
-2. 选用 v11_full_read 全文入口后，正式赛题先取齐规范原文。单独查询字段或修改定型图配色只处理当前请求。阶段间重取与恢复由同一启动合同和 `core/runtime_assurance_contract.yaml#reading_plan.consumer_protocol` 衔接。
+2. 正式建模按 [公共分卷目录](core/full_reading/README.md) 读齐各卷。字段咨询和局部改图只读所需条款。恢复正式项目时重读公共分卷和完整《模型论文框架.md》。
 3. 读齐 Skill 后直接审题。已有项目按 `core/model_approval_contract.yaml` 恢复批准，按 `core/user_execution_contract.yaml#result_handoff` 读取真实结果。需要机器诊断时使用 `scripts/resolve_runtime.py`。[助手工具与阶段导航](scripts/README.md#阶段正文读取)
 
 用户按 `full_fidelity` 运行实际 Python/MATLAB 数值入口并返回工作簿；绘图时运行脚本、查看图窗、调整并按需导出。交付检查、返回验收、同步、论文审计／编译和包验证由助手完成，分工统一见 [执行 Authority](core/user_execution_contract.yaml)。日常无需另装 Skill 校验环境或提交 checker 报告；求解入口出现缺包或路径错误时，再针对实际问题排查。
@@ -58,7 +54,7 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 `python scripts/model_code_conformance.py <项目根> --question Q1 --stage primary` 只读核对当前批准SIB、阶段源码bundle和`implementation_conformance`覆盖声明。`--inventory`只列当前可定位对象与源码锚点，不自动生成已验证映射。范围、状态与限制见`core/model_code_conformance_contract.yaml`；使用说明见`templates/model/formula_code_closure.md`。
 
-`structure_verified`只表示记录/身份/静态引用闭合，不证明约束实际启用、数学等价或数值正确。没有记录为`not_assessed`；未支持结构为`needs_review`；旧记录、冲突或残缺声明阻断本次结构核验。A1 独立入口仍只读；A2 仅对显式启用阶段在现有交付/回执链中消费该结果，未启用项目不增加强制门。B1提供独立只读主张证据核验；B2审计入口仍只读，显式失效与结构化否证回退仅由原项目同步器处理，不改变普通路由门禁。1.3.0/1.4.0 保留模块化 LaTeX Figure 机器门；显式 1.5.0 可选择静态单文件/模块化 LaTeX 或有界 DOCX OOXML，并核对同一 B1、片段、来源、当前批准图片及字面图注。机器通过后图注整体语义、视觉充分性和人工语义覆盖仍为 `not_assessed`。
+`structure_verified` 表示当前批准、源码和覆盖声明的静态对应，数值结果由实际工作簿验收。A2 在已选择的阶段消费结构检查。B1 核对已登记主张的来源；B2 按选定 LaTeX 或 DOCX 核对正文、表格、图注和当前批准图片，失效与退回由项目同步器处理。论文语义和实际成图由审查者复核。
 
 ## 唯一 Authority 导航
 
@@ -83,9 +79,9 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 ## 兼容与历史
 
-旧项目和旧命名仅按各 Authority 的只读兼容条款恢复；重新进入当前阶段时补齐该阶段门禁，不倒填历史批准或把仓库升级当成用户项目迁移。`legacy/` 不进入默认执行链。逐版本变更见 [CHANGELOG](CHANGELOG.md) 与 [Git 提交历史](https://github.com/Vexushi1/mathmodel-skill/commits/main/)；v9 逐问后端的原貌和修复记录见 [v9.7.0 迁移说明](docs/v970_solver_backends_migration.md)、[v9.7.1 审计](docs/v971_backend_contract_audit.md)。
+旧项目沿原固定提交和启动约定重放。明确升级后，在完整副本上迁移并重新验收当前产物；模型未变时沿用有效批准。退役入口、原提交获取方式及回滚步骤见 [v12 迁移说明](docs/v12_0_0_migration.md)。`legacy/` 不进入默认执行链。逐版本变更见 [CHANGELOG](CHANGELOG.md) 与 [Git 提交历史](https://github.com/Vexushi1/mathmodel-skill/commits/main/)；v9 逐问后端的原貌和修复记录见 [v9.7.0 迁移说明](docs/v970_solver_backends_migration.md)、[v9.7.1 审计](docs/v971_backend_contract_audit.md)。
 
-保留的专题资料入口：[绘图技巧与交接计划](docs/figure_technique_and_handoff_refactor_plan.md)、[仓库审计与交接计划](docs/repository_audit_and_handoff_refactor_plan.md)、[v8.4 写作评估](docs/v840_author_reasoning_evaluation.md)、[v8.6 模型叙事评估](docs/v860_model_construction_solution_rationale_evaluation.md)、[v8.7 逐问写作预检评估](docs/v870_question_writing_capability_preflight_evaluation.md)、[按数据结构选择的绘图技巧](templates/figure/figure_enhancement_patterns.md#12-按数据结构选择的绘图技巧)、[MATLAB 绘图说明](templates/matlab/README.md)。这些是历史或专项材料；当前执行仍以表中的 Authority 为准。
+保留的专题资料入口：[绘图技巧与交接计划](docs/figure_technique_and_handoff_refactor_plan.md)、[仓库审计与交接计划](docs/repository_audit_and_handoff_refactor_plan.md)、[v8.4 写作评估](docs/v840_author_reasoning_evaluation.md)、[v8.6 模型叙事评估](docs/v860_model_construction_solution_rationale_evaluation.md)、[v8.7 逐问写作预检评估](docs/v870_question_writing_capability_preflight_evaluation.md)、[按数据结构选择的绘图技巧](templates/figure/chart_selection.md#按证据选图)、[MATLAB 绘图说明](templates/matlab/README.md)。这些是历史或专项材料；当前执行仍以表中的 Authority 为准。
 
 许可证与第三方声明见 `LICENSE`、`THIRD_PARTY_NOTICES.md`。
 
@@ -102,11 +98,13 @@ HSK 数学建模工作流覆盖审题与 Problem Contract、条件驱动结构�
 
 新增Schema或检查依据会使旧A2绑定要求显式复验，B1仅输出原协调器的命令参数与必要人工判断，不自动续签或执行。详细步骤、旧版本合成证明与限制见 `docs/modeling_intelligence_b1_protocol_decisions.md` 和 `scripts/README.md`；B2正文消费与片段影响由独立只读入口处理。
 
-## B2：显式论文主张消费观察与有限文本门
+## B2：论文主张、图表与局部失效
 
-`python scripts/claim_consumption.py <项目根> --tex-main final_latex/main.tex` 始终只读，观察已登记主张、paper fragment 依赖与选定论文载体中的字面位置。`observe` 1.0.0 不新增 claim 驱动的写入；显式 `propagate` 1.1.0 根据当前 `modify/reject` 处置的精确 B1 claim ID 增加局部失效，State 与 Framework 表行同事务提交。显式 `enforce_latex_text` 1.2.0 继承该失效路径，并只为活动模块化 LaTeX 中已登记的摘要及各问结果文本启用有限机器门。显式 `enforce_latex_text_and_figure_chain` 1.3.0 在同一次只读审计重做 1.2.0 文本条件，并使用 v5 LaTeX/Figure 证明链。1.4.0 继承该证明链，并要求 current `modify/reject` 显式声明影响类别；核心答案和模型有效性否证分别由现有同步事务回退到 `solve_validate` 和 `model_design`，辅助措辞仍只局部失效。1.5.0 继承该回退语义，并要求 `paper_source` 显式选择 LaTeX 或 DOCX；动态包含、由自定义宏生成的相关正文/图注、DOCX 修订/字段/外链及不安全包结构一律保守阻断。旧策略及旧 v4/v5 证明路径的行为不变。
+`python scripts/claim_consumption.py <项目根>` 按 State 的 `paper_source` 读取选定论文，核对主张、片段、工作簿数值和图表来源。当前记录使用 `2.0.0`，由 `core/claim_consumption_contract.yaml` 定义。
 
-可选 `figure_bindings` 在只读审计中核对工作簿驱动结果图的 Figure ID、当前 Framework 登记、State 片段及实际/已批准图片路径。每个绑定可再声明 `source_bindings`，用当前 Figure 关联 claim 的 B1 来源闭包、工作表及精确表头观察来源；同时复核原有已验证脚本/图片 bundle 哈希，并要求本次 scoped Figure bundle 的全部发现路径属于原 `approved_figures`。1.3.0/1.4.0 使用活动模块化 LaTeX 的字面标签、长图注、图片与正文引用；1.5.0 的 `carrier_locator` 使用 LaTeX label 或包含一个内嵌图片和字面图注的 DOCX bookmark，DOCX 内嵌 media 必须与当前批准图片 SHA-256 一致。审计不重新批准图片，不执行绘图脚本，也不证明视觉充分性、整段图注语义或人工审阅通过；DOCX 机器门也不能冒充 PDF/提交证明。具体边界见 `core/claim_consumption_contract.yaml`。
+结果图逐一绑定正文位置、图片与工作簿来源；只有表格时核对实际表值、单位和精度。当前 `modify/reject` 沿主张和片段依赖更新失效状态，核心答案或模型被否定时回到相应阶段。State 与框架在同一项目事务中更新。
+
+正式 LaTeX 交付使用当前主张检查、v2 审计和 v5 编译证明；DOCX 提交需有受支持的渲染证明。旧项目继续使用原固定提交，迁移在副本中完成。
 
 ## C1：可选审查回执只读核验
 

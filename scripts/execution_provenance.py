@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import re
 import zipfile
 from pathlib import Path
 from typing import Any, Mapping
 
-from execution_protocol import PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION, is_source_receipt
+from execution_protocol import CURRENT_RECEIPT_VERSION, current_config, current_format_issues, current_project
 import artifact_identity as ARTIFACT_IDENTITY
 import artifact_fingerprint as ARTIFACT_FINGERPRINT
 
@@ -38,7 +37,7 @@ def is_cleanup_phase(phase: str | None) -> bool:
 
 
 def semantic_identity_is_current(entry: Mapping[str, Any]) -> bool:
-    """Reject known semantic drift; missing legacy comparison fields remain read-only compatible."""
+    """Compare the current, validated and approved semantic identities."""
     identity = entry.get("semantic_identity_hash")
     validated_identity = entry.get("validated_semantic_identity_hash")
     approved_identity = entry.get("approved_semantic_identity_hash")
@@ -65,7 +64,7 @@ def semantic_identity_is_current(entry: Mapping[str, Any]) -> bool:
 
 
 def semantic_identity_is_fully_verified(entry: Mapping[str, Any]) -> bool:
-    """Cleanup-only code delivery needs a complete validated semantic hash, not legacy absence."""
+    """Require a complete validated semantic hash for cleanup-only delivery."""
     identity = entry.get("semantic_identity_hash")
     validated_identity = entry.get("validated_semantic_identity_hash")
     if (
@@ -173,18 +172,33 @@ def _workbook_config(path: Path | bytes) -> tuple[dict[str, Any], list[str]]:
             if key in mapping:
                 issues.append(f"accepted workbook repeats run-configuration field: {key}")
             value = row[1] if len(row) > 1 else None
-            if key in {"data_paths", "auxiliary_data_paths", "code_dependencies"} and isinstance(value, str):
-                try:
-                    value = json.loads(value)
-                except json.JSONDecodeError:
-                    issues.append(f"accepted workbook has malformed JSON path list: {key}")
             mapping[key] = value
         version = mapping.get("run_receipt_version")
-        if version in (PQS_RECEIPT_VERSION, SCALE_RECEIPT_VERSION):
+        if version == CURRENT_RECEIPT_VERSION:
             mapping.setdefault("run_receipt_protocol_version", version)
         return mapping, issues
     finally:
         book.close()
+
+
+def current_workbook_receipt_issues(
+    root: Path, state: Mapping[str, Any], relative: Any, stage: str,
+) -> list[str]:
+    """Read the format and stage of the actual workbook before granting qualification."""
+    if not isinstance(relative, str) or not relative.strip():
+        return [f"{stage} accepted workbook path is missing"]
+    root = Path(root).resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        return ["accepted workbook path escapes project root"]
+    try:
+        receipt, issues = _workbook_config(path)
+        issues.extend(current_format_issues(receipt, state, receipt=True))
+        if receipt.get("stage") != stage:
+            issues.append(f"{stage} accepted workbook records a different execution stage")
+        return issues
+    except (OSError, ValueError, TypeError, KeyError, IndexError, zipfile.BadZipFile) as exc:
+        return [f"{stage} accepted workbook receipt cannot be read: {exc}"]
 
 
 def approved_primary_quality_issues(
@@ -229,6 +243,17 @@ def approved_primary_quality_issues(
         return [f"approved primary quality cannot be rechecked: {exc}"]
 
 
+def _accepted_role_identity(root, state, entry, stage):
+    from stage_inputs import reobserve_accepted_roles
+
+    selection = (entry.get("solver_execution") or {}).get(stage) or {}
+    members = selection.get("input_members")
+    if not members:
+        return None, [f"{stage} 缺少已验收的输入角色实读基准"], []
+    observation = reobserve_accepted_roles(root, members, state, stage=stage)
+    return observation.get("semantic_data_sha256"), observation["issues"], []
+
+
 def accepted_workbook_data_identity(
     root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], stage: str,
     workbook_path: Path | None = None,
@@ -246,24 +271,15 @@ def accepted_workbook_data_identity(
         config, config_issues = _workbook_config(path)
     except (OSError, ValueError, TypeError, KeyError, IndexError, zipfile.BadZipFile) as exc:
         return None, [f"accepted workbook receipt cannot be read: {exc}"], []
+    config_issues.extend(current_format_issues(config, state, receipt=True))
+    if not current_project(state):
+        config_issues.append("State.project.evidence_format must be 2.0.0")
+    if str(config.get("stage") or "") != stage:
+        config_issues.append(f"{stage} accepted receipt records a different stage")
     if config_issues:
-        if "no RUN_CONFIG/RUN_RECEIPT sheet" in "; ".join(config_issues):
-            return None, [], [f"{stage} legacy workbook has no machine-readable run configuration"]
         return None, config_issues, []
-    if not config:
-        return None, [], [f"{stage} legacy workbook has no machine-readable run configuration"]
-    if not is_source_receipt(config.get("run_receipt_protocol_version")):
-        return None, [], [f"{stage} legacy receipt cannot independently recheck declared inputs"]
     try:
-        from stage_inputs import observe_inputs
-        observation = observe_inputs(root, config, state)
-        issues = list(observation.get("issues", []))
-        digest = str(config.get("data_sha256") or "").lower()
-        if not SHA256_RE.fullmatch(digest):
-            issues.append(f"{stage} accepted receipt has no valid data_sha256")
-        if str(config.get("stage") or "") != stage:
-            issues.append(f"{stage} accepted receipt records a different stage")
-        return (digest if not issues else None), issues, []
+        return _accepted_role_identity(root, state, entry, stage)
     except (OSError, ValueError, TypeError, KeyError, SyntaxError) as exc:
         return None, [f"{stage} accepted receipt input identity cannot be rechecked: {exc}"], []
 
@@ -289,7 +305,7 @@ def accepted_result_issues(
     if not semantic_identity_is_current(entry):
         issues.append("current model semantic identity differs from its validated/approved identity")
     elif not semantic_identity_is_fully_verified(entry):
-        warnings.append("legacy accepted result has no complete validated semantic hash; no current-source equivalence is inferred")
+        issues.append("accepted result has no complete validated semantic hash")
     raw_path = entry.get(workbook_field)
     if not isinstance(raw_path, str) or not raw_path.strip():
         return [*issues, f"{stage} accepted workbook path is missing"], warnings
@@ -332,7 +348,7 @@ def accepted_result_issues(
     if data_hash and validated_data_hash and data_hash != validated_data_hash:
         issues.append("current data identity differs from the accepted result data identity")
     if not validated_data_hash:
-        warnings.append("accepted result has no separately stored validated_data_hash")
+        issues.append("accepted result has no validated data identity")
     expected_framework = validated.get("framework") if isinstance(validated, Mapping) else None
     framework_path = root / "模型论文框架.md"
     framework_anchor = str(entry.get("framework_section") or "")
@@ -356,54 +372,36 @@ def accepted_result_issues(
     except (OSError, ValueError, TypeError, zipfile.BadZipFile) as exc:
         issues.append(f"{stage} accepted workbook receipt cannot be read: {exc}")
         return list(dict.fromkeys(issues)), list(dict.fromkeys(warnings))
-    if config_issues:
-        if "no RUN_CONFIG/RUN_RECEIPT sheet" in "; ".join(config_issues):
-            warnings.append(f"{stage} legacy workbook has no machine-readable run configuration")
-        else:
-            issues.extend(config_issues)
-    if not config:
-        warnings.append(f"{stage} legacy workbook has no machine-readable run configuration")
+    issues.extend(current_format_issues(config, state, receipt=True))
+    issues.extend(config_issues)
+    if not current_project(state):
+        issues.append("State.project.evidence_format must be 2.0.0")
     if stage == "primary":
         issues.extend(approved_primary_quality_issues(root, state, entry, config, accepted_receipt=True))
-    if config:
-        declared_stage = str(config.get("stage") or "").strip()
-        if declared_stage and declared_stage != stage:
-            issues.append(f"{stage} accepted workbook records a different execution stage")
-        receipt_version = config.get("run_receipt_protocol_version")
-        if is_source_receipt(receipt_version):
-            if str(config.get("run_receipt_version") or "") != str(receipt_version):
-                issues.append(f"{stage} accepted workbook RUN_RECEIPT version does not match RUN_CONFIG")
-            if not SHA256_RE.fullmatch(accepted_bundle):
-                issues.append(f"{stage} modern accepted result has no validated source bundle identity")
-            elif str(config.get("code_bundle_sha256") or "").lower() != accepted_bundle:
-                issues.append(f"{stage} accepted workbook bundle differs from its validated execution bundle")
-            accepted_code_sha = str(
-                (validated.get(code_layer) if isinstance(validated, Mapping) else "") or ""
-            ).lower()
-            receipt_code_sha = str(config.get("code_sha256") or "").lower()
-            if accepted_code_sha and receipt_code_sha and accepted_code_sha != receipt_code_sha:
-                issues.append(f"{stage} accepted workbook entry SHA differs from validated source identity")
-            elif not accepted_code_sha:
-                warnings.append(f"{stage} accepted entry SHA is retained only through the bundle receipt")
-            receipt_data = str(config.get("data_sha256") or "").lower()
-            expected_data_identity = validated_data_hash or data_hash
-            if expected_data_identity and receipt_data != expected_data_identity:
-                issues.append(f"{stage} accepted workbook data hash differs from validated data identity")
-            try:
-                from stage_inputs import observe_inputs
-                observation = observe_inputs(root, config, state)
-                issues.extend(f"{stage} accepted receipt input: {item}" for item in observation.get("issues", []))
-            except (OSError, ValueError, TypeError, KeyError, SyntaxError) as exc:
-                issues.append(f"{stage} accepted receipt input identity cannot be rechecked: {exc}")
-        elif accepted_bundle:
-            warnings.append(f"{stage} legacy receipt cannot independently echo the accepted source bundle")
-        if stage == "analysis":
-            primary_validated = validated.get("solution_workbook") if isinstance(validated, Mapping) else None
-            upstream = str(config.get("primary_workbook_sha256") or "").lower()
-            if is_source_receipt(receipt_version) and not SHA256_RE.fullmatch(upstream):
-                issues.append("analysis accepted receipt lacks a valid primary_workbook_sha256")
-            elif upstream and primary_validated and upstream != str(primary_validated).lower():
-                issues.append("analysis receipt is bound to a different primary workbook")
+    if str(config.get("stage") or "").strip() != stage:
+        issues.append(f"{stage} accepted workbook records a different execution stage")
+    if not SHA256_RE.fullmatch(accepted_bundle):
+        issues.append(f"{stage} accepted result has no validated source bundle identity")
+    elif str(config.get("code_bundle_sha256") or "").lower() != accepted_bundle:
+        issues.append(f"{stage} accepted workbook bundle differs from its validated execution bundle")
+    accepted_code_sha = str((validated.get(code_layer) if isinstance(validated, Mapping) else "") or "").lower()
+    receipt_code_sha = str(config.get("code_sha256") or "").lower()
+    if not SHA256_RE.fullmatch(accepted_code_sha) or receipt_code_sha != accepted_code_sha:
+        issues.append(f"{stage} accepted workbook entry SHA differs from validated source identity")
+    try:
+        identity, member_issues, _ = _accepted_role_identity(root, state, entry, stage)
+        issues.extend(member_issues)
+        if identity != validated_data_hash:
+            issues.append(f"{stage} 当前输入与已验收语义摘要不一致")
+    except (OSError, ValueError, TypeError, KeyError, SyntaxError) as exc:
+        issues.append(f"{stage} accepted receipt input identity cannot be rechecked: {exc}")
+    if stage == "analysis":
+        primary_validated = validated.get("solution_workbook") if isinstance(validated, Mapping) else None
+        upstream = str(config.get("primary_workbook_sha256") or "").lower()
+        if not SHA256_RE.fullmatch(upstream):
+            issues.append("analysis accepted receipt lacks a valid primary_workbook_sha256")
+        elif not primary_validated or upstream != str(primary_validated).lower():
+            issues.append("analysis receipt is bound to a different primary workbook")
     if current_bundle and accepted_bundle and current_bundle != accepted_bundle:
         warnings.append(
             f"{stage} current source bundle differs from the accepted execution bundle; "

@@ -32,10 +32,12 @@ class CurrentSourceSpanTests(unittest.TestCase):
 
     def test_formal_corpus_returns_every_registered_whole_source_in_full(self):
         registry = yaml.safe_load((ROOT / REGISTRY_PATH).read_bytes())
-        required = {path for paths in registry["members"].values() for path in paths}
-        self.assertTrue({"templates/code/starter/README.md", "templates/code/matlab/README.md"} <= required)
+        required = {item for item in registry["public_reading"] if isinstance(item, str)}
+        starters = {"templates/code/starter/README.md", "templates/code/matlab/README.md"}
+        self.assertTrue(starters <= set(registry["sources"]["conditional"]))
         catalog, volumes = build_corpus(ROOT)
         sources = {row["path"]: row for row in catalog["sources"]}
+        self.assertTrue(starters.isdisjoint(sources))
         for path in sorted(required):
             with self.subTest(path=path):
                 parts = sources[path]["parts"]
@@ -82,15 +84,15 @@ class CurrentSourceSpanTests(unittest.TestCase):
         row = self.select(writing, path, "writing_stage", stage_id="problem_restatement")
         raw = (ROOT / path).read_bytes()
         first_section = raw.index(b"\n## ") + 1
-        parent = raw.index("\n## 6. 前置章节内容\n".encode()) + 1
-        sibling = raw.index("\n### 6.2 问题分析\n".encode(), parent) + 1
-        self.assertEqual(row["selectors"], {"headings": ["### 6.1 问题重述"]})
+        parent = raw.index("\n## 写好前置章节\n".encode()) + 1
+        sibling = raw.index("\n### 问题分析\n".encode(), parent) + 1
+        self.assertEqual(row["selectors"], {"headings": ["### 问题重述"]})
         self.assertEqual(self.returned_bytes(row), raw[:first_section] + raw[parent:sibling])
 
         # An explicitly supplied original verifies transport without consulting local Git history.
         chunks = source_chunks(ROOT, row, "test-source", chunk_lines=4)
         self.assertTrue(validate_chunk_coverage(row["ranges"], chunks, expected_source=raw)["complete"])
-        index = next(i for i, chunk in enumerate(chunks) if "### 6.1 问题重述" in chunk["text"])
+        index = next(i for i, chunk in enumerate(chunks) if "### 问题重述" in chunk["text"])
         target = chunks[index]
         truncated = dict(target, text=target["text"].replace("问题重述", "", 1))
         wrong = dict(target, text=target["text"].replace("问题重述", "问题分析", 1))

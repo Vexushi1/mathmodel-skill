@@ -1,11 +1,10 @@
-schema_version: 2.4.0
-skill_compatibility: '>=6.3.2,<12.0.0'
+schema_version: 3.0.0
+skill_compatibility: '>=12.0.0,<13.0.0'
 purpose: 约束主求解工作簿与按需结果深化分析工作簿的工作表、字段、三轴条件、非空规则和Python/MATLAB绘图交接。
 runtime_enforcement:
-  writer: templates/code/hsk_pipeline/result_io.py  # Legacy Python writer pointer.
   writers_by_backend:
-    python: templates/code/hsk_pipeline/result_io.py
-    matlab: [templates/code/matlab/q1_solver.m, templates/code/matlab/q1_analysis.m]
+    python: templates/code/current/stage_run.py
+    matlab: [templates/code/current/q1_solver.m, templates/code/current/q1_analysis.m]
   code_delivery_checker: scripts/validate_code_delivery.py
   returned_workbook_checker: scripts/validate_user_execution.py
   numerical_evidence_checker: scripts/validate_numerical_evidence.py
@@ -17,7 +16,7 @@ runtime_enforcement:
   - 主求解工作簿必须先通过结构Schema并持久化主结果质量报告；质量门允许记录未通过项。
   - 只有主结果质量门全部通过且适用的主数值证据复核通过，才允许进入结果深化分析或正式results交付。
   - 结果深化分析只在主工作簿accepted后执行；参数敏感性、压力场景、替代算法/结构、异质性等不得被主质量门提前吸收。
-  - 主结果质量报告必须写入求解工作簿的主结果质量门工作表；v7.14严格轨迹通过Verification ID、证据工作表、判定关系和阈值来源追到底层证据。
+  - 主结果质量报告必须写入求解工作簿的主结果质量门工作表；质量轨迹通过Verification ID、证据工作表、判定关系和阈值来源追到底层证据。
   - 结果分析计划与结论必须分别写入分析设计和结论稳定性汇总工作表。
   - 写入器、代码交付检查器、返回工作簿检查器和项目同步器复用同一事实源。
   - 当前选定Python/MATLAB绘图代码生成前必须读取实际工作簿并确认真实工作表与真实表头。
@@ -26,8 +25,7 @@ classification_contract:
   objective_source: subproblem.classification.objective
   structures_source: subproblem.classification.structures
   capabilities_source: subproblem.capabilities
-  legacy_task_profiles_status: deprecated_compatibility_only
-  resolution_order: [objective_profiles, structure_profiles, capability_contract, legacy_task_profiles]
+  resolution_order: [objective_profiles, structure_profiles, capability_contract]
 global_rules:
   worksheet_name_language: Chinese descriptive names
   worksheet_name_max_length: 31
@@ -63,10 +61,6 @@ capability_contract:
     requires_leakage_check: [泄漏检查]
     requires_calibration_check: [校准结果]
     requires_identifiability_check: [可识别性检查]
-  legacy_problem_type_fallback:
-    description: 仅兼容缺少三轴分类的旧项目
-    problem_types: [optimization, scheduling]
-    required_sheets: [约束违反检查]
 solution_workbook:
   filename: 问题{中文序号}求解结果.xlsx
   role: 保存主结果、当前locked model与声明数值方法下的内在正确性证据和主结果质量门；质量门失败时保留失败证据但不得进入下游，不承担结果深化分析
@@ -84,8 +78,8 @@ solution_workbook:
     数据审计:
       required_columns: [等级, 检查项, 信息, 处理方式]
     主结果质量门:
-      required_columns: [检查项, 是否通过, 证据]
-      optional_columns: [Verification ID, 判定关系, 阈值或容差, 实际值, 证据工作表, 阈值来源, 单位, 说明]
+      required_columns: [Verification ID, 检查项, 是否通过, 证据, 判定关系, 阈值或容差, 实际值, 证据工作表, 阈值来源]
+      optional_columns: [单位, 说明]
   common_recommended_sheets:
     推荐方案:
       required_columns: [方案]
@@ -209,13 +203,6 @@ solution_workbook:
     game: {recommended: [均衡残差]}
     stochastic: {recommended: [不确定性区间]}
     static_tabular: {recommended: [数据审计, 泄漏检查]}
-  task_profiles:
-    status: deprecated_compatibility_only
-    prediction: {required_any: [预测明细, 误差指标, 外样本验证]}
-    evaluation: {required_any: [综合评分, 排序结果]}
-    statistics_ml: {required_any: [模型指标, 预测或分类结果]}
-    spatial: {required_any: [空间诊断, 参数估计]}
-    graph_network: {required_any: [节点结果, 边结果, 路径或流结果]}
 result_analysis_workbook:
   filename: 问题{中文序号}结果深化分析.xlsx
   role: 在主工作簿accepted后，保存按真实主结果风险选择的参数敏感性、阈值/失效边界、压力场景、替代算法/结构、异质性、误差分解或外样本稳定性证据；不承担主计算基本数值有效性验收
@@ -252,7 +239,6 @@ result_analysis_workbook:
     design_binding: 分析设计以检验ID、方法及分析问题绑定预登记目标。
     observation_binding: 按方法对应工作表中的检验ID归集多行观测。只有标记completed且必需字段完整的观测可交付对应实验。
     claim_binding: 结论稳定性汇总以检验ID、分析方法、核心结论、证据工作表及主张处置绑定预登记主张。否定性结果和失败记录保留原义。
-    historical_binding: 未启用协议时，仅用已选择普通方法的显式设计ID核对观测。专用比较使用各自协议。
   # Each recognized ordinary method in the current plan requires its own substantive table.
   # Unregistered historical method labels retain their existing compatibility.
   ordinary_method_sheets:

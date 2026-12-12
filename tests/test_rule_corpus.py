@@ -24,6 +24,19 @@ class RegisteredCorpusTests(unittest.TestCase):
         cls.catalog, cls.volumes = corpus.build_corpus(ROOT)
         cls.sources = {source["path"]: source for source in cls.catalog["sources"]}
 
+    def test_public_startup_sources_fit_together_with_real_volume_headers(self):
+        names = ["SKILL.md", "core/bootstrap.yaml", "core/hsk_core_policy.md"]
+        self.assertEqual(list(self.sources)[:3], names)
+        first = next(iter(self.volumes))
+        for name in names:
+            self.assertEqual({part["volume"] for part in self.sources[name]["parts"]}, {first})
+            body = (ROOT / name).read_bytes()
+            if name == "core/bootstrap.yaml":
+                identity = body[:body.index(b"\nauthoritative_sources:") + 1]
+                contract = body[body.index(b"\nstartup_contract:") + 1:body.index(b"\nentrypoints:") + 1]
+                body = identity + contract
+            self.assertEqual(self._reconstruct(name), body)
+
     def test_canonical_sources_and_independent_byte_reassembly(self):
         for record in self.catalog["volumes"]:
             data = self.volumes[record["path"]]
@@ -51,33 +64,40 @@ class RegisteredCorpusTests(unittest.TestCase):
                     previous = end
                 for alias in row["aliases"]:
                     self.assertEqual((ROOT / alias).read_bytes(), original)
-        # Discover expected full-source families from the physical tree, not from the corpus.
-        required = set()
-        for directory, pattern in (("core", "*.yaml"), ("config", "*"),
-                                   ("packs", "**/*.md"), ("templates/review", "*")):
-            required.update(p.relative_to(ROOT).as_posix() for p in (ROOT / directory).glob(pattern) if p.is_file() and p.relative_to(ROOT).as_posix() != corpus.REGISTRY_PATH)
-        required.update(("assets/nature_figure/README.md", "assets/figure_assets.yaml",
-                         "knowledge/case_memory/schema.yaml", "knowledge/case_memory/README.md",
-                         "docs/v8_writing_migration.md", "templates/latex/cumcm/hsk/sections/10_ai_tool_statement.tex"))
-        for name in required:
-            self.assertEqual(self._reconstruct(name), (ROOT / name).read_bytes(), name)
+        expected = [
+            "SKILL.md", "core/bootstrap.yaml", "core/hsk_core_policy.md", "modules/01_problem_audit.md",
+            "modules/02_model_design.md", "modules/03_solve_validate.md", "modules/03_result_analysis.md",
+            "modules/04_figure_evidence.md", "modules/05_writing/paper_writing_protocol.md", "modules/06_review_delivery.md",
+        ]
+        self.assertEqual(list(self.sources), expected)
+        for name in expected:
+            if name not in {"core/bootstrap.yaml", "modules/03_result_analysis.md"}:
+                self.assertEqual(self._reconstruct(name), (ROOT / name).read_bytes(), name)
+        self.assertLessEqual(sum(len(self._reconstruct(name)) for name in expected), 120_000)
+        self.assertLessEqual(len(self.volumes), 10)
 
     def _reconstruct(self, name):
         return b"".join(self.volumes[p["volume"]][p["volume_start"]:p["volume_end"]]
                         for p in self.sources[name]["parts"])
 
     def test_delegated_ranges_preserve_parent_and_exclude_unrelated_actions(self):
-        name = "docs/semantic_state_runtime_refactor_plan.md"
-        text = self._reconstruct(name).decode()
-        original = (ROOT / name).read_text(encoding="utf-8")
-        self.assertTrue(text.startswith(original[:original.index("## 0. 修改简报")]))
-        self.assertIn(original[original.index("# 4. 分阶段实施与 PR 切分"):original.index("## Phase A —")], text)
-        self.assertIn(original[original.index("## Phase E —"):original.index("## Phase G —")], text)
-        self.assertNotIn("## Phase D —", text)
-        self.assertNotIn("## Phase G —", text)
-        example = self._reconstruct("modules/05_writing/references/model_solution_reasoning_examples.md").decode()
-        self.assertIn("不是当前项目的结果", example)
-        self.assertNotIn("## 1.", example)
+        name = "modules/03_result_analysis.md"
+        raw = (ROOT / name).read_bytes()
+        necessity = raw[:raw.index("## 设计并交付独立实验".encode())]
+        comparisons = raw[raw.index("## 比较模型或算法".encode()):raw.index("### 实施比较".encode())]
+        self.assertEqual(self._reconstruct(name), necessity + comparisons)
+        self.assertIn(b"not_required", necessity)
+        self.assertIn(b"model_comparison", comparisons)
+        self.assertIn(b"algorithm_comparison", comparisons)
+        registry = yaml.safe_load((ROOT / corpus.REGISTRY_PATH).read_bytes())
+        inventory = corpus.registered_sources(corpus._inventory(ROOT), registry)
+        for name in ["templates/code/starter/README.md", "templates/code/matlab/README.md",
+                     *(path.relative_to(ROOT).as_posix() for path in (ROOT / "packs").rglob("*.md"))]:
+            self.assertEqual(inventory[name], "conditional", name)
+        for name in ("core/project_state.schema.yaml", "core/workbook_schema.yaml"):
+            self.assertEqual(inventory[name], "machine")
+        for name in ("docs/semantic_state_runtime_refactor_plan.md", "docs/v8_writing_migration.md"):
+            self.assertEqual(inventory[name], "history")
         self.assertEqual(self.sources["SKILL.md"]["aliases"], ["skills/mathmodel-skill/SKILL.md"])
         self.assertFalse(any(name.startswith(("tests/", "legacy/", "core/full_reading/")) for name in self.sources))
         self.assertNotIn(corpus.REGISTRY_PATH, self.sources)
@@ -101,8 +121,8 @@ class CorpusBuilderTests(unittest.TestCase):
         (self.root / "core").mkdir()
         self.manifest = self.root / corpus.DECLARATION
         self.declaration = {
-            "schema_version": 1, "members": {"contract": ["source.md"]}, "aliases": {"mirror.md": "source.md"},
-            "excerpts": {}, "excluded": {"catalog": [corpus.DECLARATION, corpus.REGISTRY_PATH]}, "excluded_trees": {},
+            "schema_version": 2, "sources": {"business_core": ["source.md"]}, "aliases": {"mirror.md": "source.md"},
+            "public_reading": ["source.md"], "excluded": {"catalog": [corpus.DECLARATION, corpus.REGISTRY_PATH]}, "excluded_trees": {},
         }
         self._write_manifest()
         self._source("第一行\r\n" + "长字" * 7500 + "末行无换行。")
@@ -156,7 +176,7 @@ class CorpusBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must point to"):
             corpus.generated_payloads(self.root)
         self.declaration["excluded"]["catalog"].remove(corpus.REGISTRY_PATH)
-        self.declaration["members"]["contract"].append(corpus.REGISTRY_PATH)
+        self.declaration["sources"]["business_core"].append(corpus.REGISTRY_PATH)
         self._write_manifest()
         with self.assertRaisesRegex(ValueError, "selection metadata"):
             corpus.build_corpus(self.root)
@@ -165,13 +185,44 @@ class CorpusBuilderTests(unittest.TestCase):
             corpus.build_corpus(self.root)
 
     def test_missing_delegated_heading_and_ambiguous_anchors_fail(self):
-        self.declaration["members"] = {}
-        self.declaration["excerpts"] = {"source.md": {"role": "delegated", "ranges": [[None, "## Next"]]}}
+        self.declaration["public_reading"] = [{"path": "source.md", "ranges": [[None, "## Next"]]}]
         self._write_manifest()
         for text in ("# Start\n", "# Start\n## Next\n## Next\n"):
             with self.subTest(text=text):
                 self._source(text)
                 with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+                    corpus.build_corpus(self.root)
+
+    def test_inventory_and_public_selection_are_independent(self):
+        for role in ("conditional", "machine", "history"):
+            self.declaration["sources"][role] = [f"{role}.md"]
+            (self.root / f"{role}.md").write_text("正文", encoding="utf-8")
+        self._write_manifest()
+        catalog, _ = corpus.build_corpus(self.root)
+        self.assertEqual([row["path"] for row in catalog["sources"]], ["source.md"])
+        for selection in (["source.md", "source.md"], ["conditional.md"], ["source.md", "machine.md"],
+                          [{"path": "history.md", "ranges": [[None, None]]}],
+                          [{"path": "conditional.md", "ranges": [[None, "结束"]]}]):
+            with self.subTest(selection=selection):
+                self.declaration["public_reading"] = selection
+                self._write_manifest()
+                with self.assertRaises(ValueError):
+                    corpus.build_corpus(self.root)
+
+    def test_unselected_rule_still_requires_a_utf8_original(self):
+        self.declaration["sources"]["conditional"] = ["conditional.md"]
+        self._write_manifest()
+        with self.assertRaisesRegex(ValueError, "missing, duplicate"):
+            corpus.build_corpus(self.root)
+        (self.root / "conditional.md").write_bytes(b"\xff")
+        with self.assertRaises(UnicodeDecodeError):
+            corpus.build_corpus(self.root)
+
+    def test_public_source_byte_and_volume_limits(self):
+        for length, message in ((120_001, "source bytes"), (130_000, "10 volumes")):
+            with self.subTest(length=length):
+                self._source("x" * length)
+                with self.assertRaisesRegex(ValueError, message):
                     corpus.build_corpus(self.root)
 
     def test_absent_registration_distinguishes_old_root_from_broken_delivery(self):

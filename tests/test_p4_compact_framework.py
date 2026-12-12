@@ -34,6 +34,7 @@ class TestP4CompactFramework(unittest.TestCase):
         self.assertEqual(self.contract["default_mode"], "compact")
         compact = self.mod.instantiate()
         self.assertEqual(self.mod.infer_mode(compact), "compact")
+        self.assertLessEqual(len(compact.encode("utf-8")), 16_000)
         self.assertEqual(self.mod.validate_projection(compact, "compact"), [])
 
     def test_compact_contains_only_contract_common_top_level_sections(self):
@@ -57,6 +58,7 @@ class TestP4CompactFramework(unittest.TestCase):
         full = self.mod.instantiate("full")
         parts = self.mod.split_top_level(full)
         self.assertEqual(self.mod.infer_mode(full), "full")
+        self.assertLessEqual(len(full.encode("utf-8")), 24_000)
         self.assertIn("论文整体框架", parts.sections)
         self.assertIn("综合检验与跨问判断", parts.sections)
         self.assertIn("同步检查", parts.sections)
@@ -262,13 +264,13 @@ class TestP4CompactFramework(unittest.TestCase):
             compact = root / "framework.md"
             expanded = root / "full.md"
             create = subprocess.run(
-                [sys.executable, str(SCRIPT), "new", "--output", str(compact)],
+                [sys.executable, str(SCRIPT), "new", "--output", str(compact), "--template-smoke"],
                 cwd=ROOT, text=True, capture_output=True,
             )
             self.assertEqual(create.returncode, 0, create.stdout + create.stderr)
             self.assertEqual(self.mod.infer_mode(compact.read_text(encoding="utf-8")), "compact")
             transition = subprocess.run(
-                [sys.executable, str(SCRIPT), "expand", str(compact), "--output", str(expanded)],
+                [sys.executable, str(SCRIPT), "expand", str(compact), "--output", str(expanded), "--template-smoke"],
                 cwd=ROOT, text=True, capture_output=True,
             )
             self.assertEqual(transition.returncode, 0, transition.stdout + transition.stderr)

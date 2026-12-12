@@ -23,7 +23,7 @@ class RecoveryReadBoundaryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         (self.root / "state").mkdir()
-        self.state = {"project": {"state_generation": 0, "current_phase": "model_design"},
+        self.state = {"project": {"state_generation": 0, "current_phase": "model_design", "evidence_format": "2.0.0"},
                       "subproblems": {}}
         self.state_path = self.root / TX.STATE_RELATIVE_PATH
         self.state_path.write_text(yaml.safe_dump(self.state), encoding="utf-8")

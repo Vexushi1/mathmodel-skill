@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import audit_latex_project as project_audit
 import audit_paper_prose as prose
 import latex_delivery as delivery
+from tests.current_paper_fixture import attest_current_paper, prepare_current_paper
 
 
 def xml_recorder_snapshot(filename, *, output, absolute, main_name="main.tex"):
@@ -101,19 +102,32 @@ class TestA6LatexBoundaries(unittest.TestCase):
 
     def test_includeonly_formal_rejected_but_preview_and_comments_remain_legal(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            outer = Path(temp)
+            root = outer / "formal/final_latex"
+            root.mkdir(parents=True)
             main = root / "main.tex"
             (root / "q1.tex").write_text("one")
             (root / "q2.tex").write_text("two")
+            smoke = outer / "template/main.tex"
+            smoke.parent.mkdir()
+            (smoke.parent / "q1.tex").write_text("one")
+            (smoke.parent / "q2.tex").write_text("two")
             base = r"\documentclass{article}" + "\n{}\n" + r"\begin{document}\include{q1}\include{q2}\end{document}"
             for declaration in (r"\includeonly{q1}", r"\includeonly{}"):
                 main.write_text(base.replace("{}", declaration, 1))
+                prepare_current_paper(root.parent, main)
                 findings = project_audit.audit_project(main)
                 formal = project_audit.write_audit_report(main_file=main, findings=findings, mode="formal")
                 self.assertEqual(formal["status"], "failed")
-                preview = project_audit.write_audit_report(main_file=main, findings=findings, mode="template_smoke")
+                self.assertEqual(formal["claim_figure_gate"]["policy_protocol_version"], "2.0.0")
+                self.assertEqual(formal["claim_figure_gate"]["carrier_format"], "latex")
+                self.assertIn("latex_formal_assembly_incomplete", {item.code for item in findings})
+                smoke.write_text(base.replace("{}", declaration, 1))
+                preview = project_audit.write_audit_report(main_file=smoke,
+                    findings=project_audit.audit_project(smoke, formal=False), mode="template_smoke")
                 self.assertEqual(preview["status"], "passed")
             main.write_text(base.replace("{}", "% " + r"\includeonly{q1}", 1))
+            prepare_current_paper(root.parent, main)
             findings = project_audit.audit_project(main)
             self.assertEqual(project_audit.write_audit_report(main_file=main, findings=findings)["status"], "passed")
 
@@ -138,7 +152,7 @@ class TestA6LatexBoundaries(unittest.TestCase):
     def test_old_v3_report_cannot_claim_actual_input_evidence(self):
         issues = delivery.verify_compile_report(project=Path("."), main=Path("main.tex"),
                                                 pdf=Path("main.pdf"), report={"report_schema_version": "3.0.0"})
-        self.assertTrue(any("v4" in x and "重审" in x for x in issues), issues)
+        self.assertTrue(any("5.0.0" in x or "v5" in x for x in issues), issues)
 
     def test_current_job_run_xml_is_generated_only_when_recorded_as_output(self):
         for main_name in ("main.tex", "paper.tex"):
@@ -174,21 +188,25 @@ class TestA6LatexBoundaries(unittest.TestCase):
 
     def test_formal_assembly_failure_is_returned_as_an_issue(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            project = Path(temp)
+            root = project / "final_latex"
+            root.mkdir()
             main = root / "main.tex"
             main.write_text(r"\documentclass{article}\begin{document}x\end{document}")
-            report = {"audit_schema_version": "1.0.0", "status": "passed", "mode": "formal",
-                      "main": "main.tex",
-                      "source_bundle_sha256": delivery.source_bundle_snapshot(main)["source_bundle_sha256"]}
+            report = attest_current_paper(project, main)
+            self.assertEqual(report["audit_schema_version"], "2.0.0")
+            self.assertEqual(delivery.verify_audit_report(project=root, main=main, report=report), [])
             with patch.object(delivery, "formal_assembly_issues", side_effect=ValueError("changed input")):
                 issues = delivery.verify_audit_report(project=root, main=main, report=report)
             self.assertTrue(any("正式全量装配无法核对" in item for item in issues), issues)
 
     def test_bad_recorder_encoding_and_dynamic_source_produce_failed_reports(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp) / "final_latex"
+            root.mkdir()
             main = root / "main.tex"
             main.write_text(r"\documentclass{article}\begin{document}x\end{document}")
+            prepare_current_paper(root.parent, main)
             (root / "main.pdf").write_bytes(b"synthetic PDF unit fixture")
             (root / "main.log").write_text("synthetic successful log\n")
             recorder = main.with_suffix(".fls")
@@ -237,11 +255,9 @@ class TestA6LatexBoundaries(unittest.TestCase):
             (root / "main.pdf").write_bytes(b"synthetic PDF unit fixture")
             (root / "main.log").write_text("synthetic successful log\n")
             recorder = main.with_suffix(".fls")
-            recorder.write_text(f"PWD {root}\nINPUT main.tex\n")
-            framework = project / "模型论文框架.md"
-            framework.write_text("# framework", encoding="utf-8")
-            findings = project_audit.audit_project(main, framework_path=framework)
-            project_audit.write_audit_report(main_file=main, findings=findings, framework_path=framework)
+            attest_current_paper(project, main)
+            recorder.write_text(f"PWD {root}\n" + "".join(
+                f"INPUT {path.relative_to(root.resolve()).as_posix()}\n" for path in delivery.source_bundle_files(main)))
             report = delivery.write_compile_report(project=root, main=main, profile="cumcm",
                 engine="xelatex", bibliography="none", sequence=["xelatex"])
             def verify():

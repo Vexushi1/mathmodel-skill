@@ -26,7 +26,7 @@ class SharedLatexProjectTests(unittest.TestCase):
         ):
             with self.subTest(contest=contest, edition=edition), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve() / "draft"
-                report = instantiate(root, competition=contest, edition=edition)
+                report = instantiate(root, competition=contest, edition=edition, template_smoke=True)
                 self.assertEqual(report["competition"], contest)
                 self.assertEqual(report["language"], expected_language)
                 self.assertEqual(report["edition_rules_verified"], national)
@@ -55,11 +55,14 @@ class SharedLatexProjectTests(unittest.TestCase):
                     self.assertIn(r"\renewcommand{\figurename}{Figure}", assembled)
 
     def test_real_project_state_prevents_relabeling_and_preserves_existing_work(self):
+        from tests.test_current_project_writes import tree_bytes
+
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             (project / "state").mkdir()
             state = project / "state/project_state.yaml"
-            state.write_text(yaml.safe_dump({"project": {"competition": "MCM", "competition_edition": "2025"}}))
+            state.write_text(yaml.safe_dump({"project": {"competition": "MCM", "competition_edition": "2025",
+                                                        "evidence_format": "2.0.0"}}))
             original = state.read_bytes()
             draft = project / "final_latex"
             with self.assertRaisesRegex(ValueError, "competition differs"):
@@ -72,11 +75,57 @@ class SharedLatexProjectTests(unittest.TestCase):
             self.assertTrue(report["appendix_active"])
             self.assertIn("Appendix", (draft / "appendices/appendices.tex").read_text())
             main = Path(report["main"])
-            main.write_text("existing paper")
+            main.write_text("\\input{sections/06_question1}\n", encoding="utf-8")
+            (draft / "sections/06_question1.tex").write_text(
+                "\\section{Verified model}\\label{sec:model}\n"
+                "Existing result: $x=4$. See \\ref{fig:mechanism} and \\cite{source}.\n"
+                "\\includegraphics{figures/mechanism.svg}\\label{fig:mechanism}\n",
+                encoding="utf-8",
+            )
+            (draft / "figures").mkdir()
+            (draft / "figures/mechanism.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>\n',
+                encoding="utf-8",
+            )
+            (draft / "references.bib").write_text(
+                "@article{source, title={Existing source}, year={2025}}\n", encoding="utf-8",
+            )
+            before = tree_bytes(project)
             with self.assertRaisesRegex(ValueError, "already exists"):
                 instantiate(draft)
-            self.assertEqual(main.read_text(), "existing paper")
+            self.assertEqual(tree_bytes(project), before)
             self.assertEqual(state.read_bytes(), original)
+
+            partial = project / "partial_latex"
+            (partial / "sections").mkdir(parents=True)
+            (partial / "sections/question_one.tex").write_text(
+                "\\section{Existing chapter}The accepted value is $x=4$.\n", encoding="utf-8",
+            )
+            self.assertFalse((partial / main.name).exists())
+            before = tree_bytes(project)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                instantiate(partial)
+            self.assertEqual(tree_bytes(project), before)
+
+    def test_missing_or_old_project_cannot_create_a_formal_draft_or_use_smoke(self):
+        from project_transaction import ProjectFormatError
+        from tests.test_current_project_writes import tree_bytes
+
+        for source in (None, "project:\n  evidence_format: 1.0.0\n",
+                       "project:\n  evidence_format: 2.0.0\n  evidence_format: 1.0.0\n"):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                if source is not None:
+                    (root / "state").mkdir()
+                    (root / "state/project_state.yaml").write_text(source, encoding="utf-8")
+                before = tree_bytes(root)
+                with self.assertRaises(ProjectFormatError):
+                    instantiate(root / "final_latex", competition="CUMCM")
+                self.assertEqual(tree_bytes(root), before)
+                if source is not None:
+                    with self.assertRaises(ProjectFormatError):
+                        instantiate(root / "final_latex", competition="CUMCM", template_smoke=True)
+                    self.assertEqual(tree_bytes(root), before)
 
     def test_resolver_binds_year_to_the_actual_competition_in_project_state(self):
         from test_sync_project import write_state

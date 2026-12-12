@@ -1,8 +1,4 @@
-"""Existing coordinators inspect synthetic candidate bytes before numerical acceptance.
-
-These fixture literals test protocol integration; native numerical execution has its
-separate Python/MATLAB smoke and is never inferred from these synthetic receipts.
-"""
+"""Real quadratic/linear solves with candidate and comparison boundary faults."""
 from copy import deepcopy
 import hashlib
 import io
@@ -29,8 +25,34 @@ import sync_project as sync
 from tests import test_user_execution_contract as legacy
 from tests import analysis_comparison_smoke as smoke
 from tests import reading_plan_cases
+from tests.current_receipt_fixture import run_python_stage, promote_stage, load_state
 
 CONTRACT = yaml.safe_load((ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8"))
+
+ORDINARY_SOURCE = '''
+def analysis_tables(primary, config, payload):
+    tables = comparison_tables(primary, config, payload)
+    tables["结论稳定性汇总"][0].append("主张处置")
+    for row in tables["结论稳定性汇总"][1:]:
+        row.append("support" if row[3] else "reject")
+    for plan in config["ordinary_experiments"]:
+        method, identifier = plan["method"], plan["id"]
+        scales = [0.8, 1.2] if method == "参数敏感性" else [2.0]
+        outcomes = []
+        for scale in scales:
+            _, prediction, residual = fit_polynomial(payload["train_t"], [y * scale for y in payload["train_y"]], 2, "QR", payload["evaluation_t"])
+            outcomes.append((prediction[holdout_index(payload)], residual))
+        kept = all(residual <= config["tolerance"] for _, residual in outcomes)
+        tables["分析设计"].append(["训练尺度", plan["target"], method, "留出预测", "拟合残差不超容差", identifier])
+        tables["结论稳定性汇总"].append([plan["claim"], method, str(scales), kept, identifier, method, "support" if kept else "reject"])
+        if method == "参数敏感性":
+            tables[method] = [["参数", "基准值", "变化值", "结果指标", "检验ID", "观测状态"],
+                *[["训练y尺度", 1.0, scale, value, identifier, "completed"] for scale, (value, _) in zip(scales, outcomes)]]
+        else:
+            tables[method] = [["场景", "变化条件", "结果指标", "是否可行", "检验ID", "观测状态"],
+                *[["训练y翻倍", scale, value, residual <= config["tolerance"], identifier, "completed"] for scale, (value, residual) in zip(scales, outcomes)]]
+    return tables
+'''
 
 
 class ComparisonIntegrationTests(unittest.TestCase):
@@ -55,10 +77,6 @@ from runtime_assurance import hydrate_project_context
 plain = resolve_runtime('model_selection', objective='optimization', structures=[])
 assert plain['task_code_execution_allowed'] is False
 project = Path(sys.argv[2])
-current = resolve_runtime('framework_sync', project_root=project, question='Q1',
-                          request='仅同步已验收结果摘要，不修改模型。')
-assert current['reading_plan']['profile'] == 'framework_result_sync'
-assert 'validated_results' in hydrate_project_context(project, 'Q1')['verified_artifacts']
 assert 'claim_workbook' not in sys.modules
 assert 'openpyxl' not in sys.modules
 """
@@ -66,44 +84,65 @@ assert 'openpyxl' not in sys.modules
                                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
-    def project(self, root, *, ordinary_methods=()):
+    @staticmethod
+    def accept(root, workbook, state):
+        issues, _, persisted = promote_stage(root, workbook)
+        def reload_into(target, source):
+            for key in set(target) - set(source):
+                del target[key]
+            for key, value in source.items():
+                if isinstance(value, dict) and isinstance(target.get(key), dict):
+                    reload_into(target[key], value)
+                else:
+                    target[key] = value
+        reload_into(state, persisted)
+        return issues
+
+    def project(self, root, *, ordinary_methods=(), model_upstream=None):
         fixture = legacy.UserExecutionContractTests()
-        primary_code = fixture.make_project(root)
-        state = fixture.accept_primary(root, primary_code)
-        primary = root / state["subproblems"]["Q1"]["solution_workbook"]
-        book = openpyxl.load_workbook(primary)
-        detail = book.create_sheet("状态明细")
-        detail.append(["记录键", "实例或场景", "指标", "数值", "单位"])
-        detail.append(["prediction-4", "holdout", "prediction", 16.0, "dimensionless"])
-        book.save(primary)
-        self.assertEqual(legacy.RECEIPT.validate_one(root, primary, state, True), [])
-        fixture.primary_workbook_sha = hashlib.sha256(primary.read_bytes()).hexdigest()
-        identity = smoke.model_identity()
-        digest = smoke.semantic_identity.semantic_identity_hash(identity)
-        text = smoke.framework(identity)
-        entry = state["subproblems"]["Q1"]
-        entry.update(semantic_identity_schema_version="1.0.0", semantic_revision=1,
-                     validated_semantic_revision=1, approved_semantic_revision=1,
-                     semantic_identity_hash=digest, validated_semantic_identity_hash=digest,
-                     approved_semantic_identity_hash=digest, model_challenge_status="passed",
-                     human_model_approval_status="approved", problem_contract_status="frozen",
-                     semantic_closure_status="passed", complexity_sanity_status="passed",
-                     semantic_text_hash=smoke.semantic_identity.sha256_text(
-                         smoke.semantic_identity.semantic_scope(smoke.semantic_identity.question_sections(text)["Q1"])))
+        state = smoke.prepare_project(root, "python")
+
+        def bind_upstream():
+            if model_upstream is None:
+                return
+            from tests.test_v900_semantic_governance import framework
+
+            question = model_upstream["question"]
+            digest = smoke.semantic_identity.semantic_identity_hash(model_upstream)
+            state["subproblems"]["Q1"]["depends_on"] = deepcopy(smoke.model_identity()["dependencies"])
+            state["subproblems"][question] = {
+                "status": "designed", "classification": {"objective": "optimization", "structures": []},
+                "capabilities": {}, "depends_on": [],
+                "semantic_identity_schema_version": "1.0.0", "semantic_revision": 1,
+                "validated_semantic_revision": 1, "approved_semantic_revision": 1,
+                "semantic_identity_hash": digest, "validated_semantic_identity_hash": digest,
+                "approved_semantic_identity_hash": digest, "semantic_change_categories": ["objective"],
+                "model_challenge_status": "passed", "human_model_approval_status": "approved",
+            }
+            with (root / "模型论文框架.md").open("a", encoding="utf-8") as stream:
+                stream.write(framework(model_upstream, question=question))
+            fixture.write_state(root, state)
+
+        bind_upstream()
+        primary_code, config = smoke.instantiate(root, "python", "primary", state)
+        self.assertEqual(legacy.CODE.validate_script(root, primary_code, "primary")[0], [])
+        legacy.CODE.update_state(root, config, primary_code)
+        candidate = run_python_stage(root, primary_code, {"model": "input.json"})
+        issues, primary, state = promote_stage(root, candidate)
+        self.assertEqual(issues, [])
         plan_hash = smoke.activate_comparison(root, state, "python")
-        # This coordinator fixture selects only the holdout; the native smoke covers all points.
-        for check in entry["analysis_comparison"]["checks"]:
-            check["evidence_refs"] = [row for row in check["evidence_refs"] if row["id"].endswith("-4")]
+        bind_upstream()  # The comparison author rewrites Q1's complete framework section.
+        entry = state["subproblems"]["Q1"]
         plan_hash = gate.COMPARISON.plan_sha256(entry["analysis_comparison"])
         entry["analysis_methods"].extend(ordinary_methods)
         fixture.write_state(root, state)
-        config = fixture.config("analysis", "问题一结果深化分析.xlsx")
-        config.update(analysis_comparison_protocol_version="1.0.0", analysis_comparison_plan_sha256=plan_hash)
+        updates = ({"ordinary_experiments": fixture.ordinary_experiments(ordinary_methods)} if ordinary_methods else {})
+        code, config = smoke.instantiate(root, "python", "analysis", state, plan_hash, config_overrides=updates)
         if ordinary_methods:
-            config.update(ordinary_experiment_protocol_version="1.0.0",
-                          ordinary_experiments=fixture.ordinary_experiments(ordinary_methods))
-        code = root / "问题一求解/问题一结果深化分析.py"
-        fixture.write_code(code, config)
+            source = code.read_text(encoding="utf-8")
+            source = source.replace("def analysis_tables(", "def comparison_tables(", 1)
+            source = source.replace('if __name__ == "__main__":', ORDINARY_SOURCE + '\nif __name__ == "__main__":')
+            code.write_text(source, encoding="utf-8")
         issues, parsed = legacy.CODE.validate_script(root, code, "analysis")
         self.assertEqual(issues, [], issues)
         legacy.CODE.update_state(root, parsed, code)
@@ -114,32 +153,21 @@ assert 'openpyxl' not in sys.modules
         entry["analysis_evidence_dispositions"] = [
             {"id": f"E{index}", "status": "current", "target_claim": check["target_claim"],
              "disposition": "support", "method_or_source": check["kind"],
-             "key_finding": "Synthetic exact values meet the predeclared threshold",
-             "required_action": "Use only this fixture claim", "paper_or_figure_anchor": "fixture:only"}
+             "key_finding": "Actual declared QR/SVD predictions meet the predeclared threshold",
+             "required_action": "Use this fixture claim", "paper_or_figure_anchor": "fixture:only"}
             for index, check in enumerate(entry["analysis_comparison"]["checks"], 1)]
         fixture.write_state(root, state)
-        workbook = fixture.make_analysis_workbook(root, code)
-        book = openpyxl.load_workbook(workbook)
-        book["运行配置"].append(["analysis_comparison_protocol_version", "1.0.0"])
-        book["运行配置"].append(["analysis_comparison_plan_sha256", plan_hash])
-        model = book.create_sheet("多模型检验")
-        model.append(["检验ID", "记录键", "主模型ID", "对照模型ID", "评价协议ID", "实例或场景", "指标", "单位", "主模型数值", "对照模型数值", "差异类型", "差异", "判据ID", "判定"])
-        model.append(["CMP-Q1-01", "model-4", "MODEL-Q1-01", "MODEL-Q1-02", "EVAL-Q1-01", "holdout", "prediction", "dimensionless", 16.0, 11.0, "difference", -5.0, "CRIT-CMP-Q1-01", True])
-        algorithm = book.create_sheet("同模型多算法检验")
-        algorithm.append(["检验ID", "记录键", "模型ID", "基准算法ID", "对照算法ID", "评价协议ID", "实例或场景", "重复编号", "指标", "单位", "基准数值", "对照数值", "差异类型", "差异", "判据ID", "判定"])
-        algorithm.append(["CMP-Q1-02", "algorithm-4", "MODEL-Q1-01", "ALGO-Q1-01", "ALGO-Q1-02", "EVAL-Q1-02", "holdout", 1, "prediction", "dimensionless", 16.0, 16.0, "difference", 0.0, "CRIT-CMP-Q1-02", True])
-        book.save(workbook)
+        workbook = run_python_stage(root, code, {"model": "input.json"})
         return fixture, state, code, workbook, primary
 
     def test_overlay_requires_analysis_source_protocol_and_exact_echo(self):
-        good = {"stage": "analysis", "run_receipt_protocol_version": "1.1.0",
-                "analysis_comparison_protocol_version": "1.0.0", "analysis_comparison_plan_sha256": "a" * 64}
-        receipt = {**good, "run_receipt_version": "1.1.0"}
+        good = {"stage": "analysis", "run_receipt_protocol_version": "2.0.0", "analysis_comparison_plan_sha256": "a" * 64}
+        receipt = {**good, "run_receipt_version": "2.0.0"}
         self.assertEqual(protocol.comparison_receipt_issues(receipt, good), [])
-        for mutation in ({"stage": "primary"}, {"analysis_comparison_protocol_version": "2.0.0"},
+        for mutation in ({"stage": "primary"}, {"analysis_comparison_plan_sha256": "invalid"},
                          {"analysis_comparison_plan_sha256": "b" * 64}, {"run_receipt_version": "1.0.0"}):
             self.assertTrue(protocol.comparison_receipt_issues(receipt | mutation, good))
-        self.assertTrue(protocol.comparison_config_issues({"analysis_comparison_protocol_version": "1.0.0"}))
+        self.assertTrue(protocol.current_format_issues({"analysis_comparison_protocol_version": "1.0.0"}))
 
     def test_inactive_current_analysis_preserves_native_legacy_artifact_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -148,7 +176,7 @@ assert 'openpyxl' not in sys.modules
             state = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             entry = state["subproblems"]["Q1"]
             self.assertEqual(entry["result_analysis_workbook"],
-                             str(Path("问题一求解") / "问题一结果深化分析.xlsx"))
+                             "问题一求解/问题一结果深化分析.xlsx")
             report = gate.inspect_gate(root, state, "Q1", boundary="current")
             self.assertFalse(report["enabled"])
             self.assertEqual(report["issues"], [], report)
@@ -163,7 +191,7 @@ assert 'openpyxl' not in sys.modules
             self.assertNotEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
             # A forbidden candidate -> Sources.qualify -> accepted-analysis loop would call hydrate.
             with patch.object(runtime, "hydrate_project_context", side_effect=AssertionError("candidate acceptance loop")):
-                self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+                self.assertEqual(self.accept(root, workbook, state), [])
             self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
             self.assertEqual(primary.read_bytes(), baseline)
 
@@ -179,7 +207,7 @@ assert 'openpyxl' not in sys.modules
                 else:
                     del book["同模型多算法检验"]
                 book.save(workbook)
-                self.assertTrue(legacy.RECEIPT.validate_one(root, workbook, state, True))
+                self.assertTrue(self.accept(root, workbook, state))
                 self.assertNotEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
 
     def test_current_primary_tamper_during_evidence_check_is_rejected(self):
@@ -193,14 +221,15 @@ assert 'openpyxl' not in sys.modules
                 return report
             with patch.object(gate.COMPARISON, "inspect_evidence", side_effect=tamper):
                 with self.assertRaises((ValueError, RuntimeError)):
-                    legacy.RECEIPT.validate_one(root, workbook, state, True)
+                    self.accept(root, workbook, state)
             self.assertNotEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
 
     def test_current_analysis_replacement_after_artifact_hash_read_cannot_qualify(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             fixture, state, _, workbook, _ = self.project(root)
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(self.accept(root, workbook, state), [])
+            workbook = root / state["subproblems"]["Q1"]["result_analysis_workbook"]
             fixture.write_state(root, state)
             replacement = io.BytesIO()
             book = openpyxl.load_workbook(workbook)
@@ -252,7 +281,8 @@ assert 'openpyxl' not in sys.modules
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             fixture, state, _, workbook, _ = self.project(root)
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(self.accept(root, workbook, state), [])
+            workbook = root / state["subproblems"]["Q1"]["result_analysis_workbook"]
             fixture.write_state(root, state)
             captured = deepcopy(state)
             self.assertEqual(gate.inspect_gate(root, state, "Q1", boundary="current")["issues"], [])
@@ -291,7 +321,7 @@ assert 'openpyxl' not in sys.modules
             entry["analysis_methods"] = ["参数敏感性"]
             fixture.write_state(root, state)
             self.assertTrue(gate.workbook_present(workbook))
-            self.assertTrue(legacy.RECEIPT.validate_one(root, workbook, state, True))
+            self.assertTrue(self.accept(root, workbook, state))
             self.assertNotEqual(entry["analysis_execution_status"], "accepted")
 
     def test_decoded_receipt_markers_activate_without_new_tables_or_source_markers(self):
@@ -307,9 +337,10 @@ assert 'openpyxl' not in sys.modules
                 legacy.CODE.update_state(root, config, code)
                 state = fixture.read_state(root)
                 workbook = fixture.make_analysis_workbook(root, code)
-                self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+                self.assertEqual(self.accept(root, workbook, state), [])
+                workbook = root / state["subproblems"]["Q1"]["result_analysis_workbook"]
                 book = openpyxl.load_workbook(workbook)
-                for field, value in zip(protocol.COMPARISON_FIELDS, ("1.0.0", "a" * 64)):
+                for field, value in zip(protocol.COMPARISON_FIELDS, ("a" * 64,)):
                     book["运行配置"].append([field, value])
                 book.save(workbook)
                 book.close()
@@ -331,8 +362,7 @@ assert 'openpyxl' not in sys.modules
                 workbook.write_bytes(output.getvalue())
                 receipt, issues = legacy.RECEIPT.configuration_map(workbook)
                 self.assertEqual(issues, [])
-                self.assertEqual(receipt[protocol.COMPARISON_FIELDS[0]], "1.0.0")
-                self.assertEqual(receipt[protocol.COMPARISON_FIELDS[1]], "a" * 64)
+                self.assertEqual(receipt[protocol.COMPARISON_FIELDS[0]], "a" * 64)
                 digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
                 entry = state["subproblems"]["Q1"]
                 for registry in ("artifact_hashes", "validated_artifact_hashes"):
@@ -370,7 +400,7 @@ assert 'openpyxl' not in sys.modules
             before = deepcopy(state)
             self.assertTrue(gate.inspect_gate(root, state, "Q1", boundary="plan")["issues"])
             self.assertTrue(legacy.CODE.validate_script(root, code, "analysis")[0])
-            self.assertTrue(legacy.RECEIPT.validate_one(root, workbook, state, True))
+            self.assertTrue(self.accept(root, workbook, state))
             self.assertEqual(state, before)
 
     def test_read_set_exists_without_optional_a2_b2_or_c(self):
@@ -384,39 +414,71 @@ assert 'openpyxl' not in sys.modules
             report = gate.inspect_gate(root, state, "Q1", boundary="receipt", workbook=workbook)
             self.assertEqual(report["issues"], [], report)
             observed = report["observed_sources"]
-            for path in (code, workbook, primary, root / "data.csv", root / "模型论文框架.md", root / "state/project_state.yaml"):
-                self.assertEqual(observed["project"][path.relative_to(root).as_posix()], hashlib.sha256(path.read_bytes()).hexdigest())
+            for path in (code, workbook, primary, root / "input.json", root / "模型论文框架.md", root / "state/project_state.yaml"):
+                relative = path.resolve().relative_to(root.resolve()).as_posix()
+                self.assertEqual(observed["project"][relative], hashlib.sha256(path.read_bytes()).hexdigest())
             self.assertIn("scripts/analysis_comparison.py", observed["skill"])
             self.assertIn("templates/code/hsk_pipeline/workbook_validation.py", observed["skill"])
             delivery = gate.inspect_gate(root, state, "Q1", boundary="delivery", code_path=code)
             self.assertEqual(delivery["issues"], [], delivery)
-            self.assertEqual(delivery["observed_sources"]["project"][primary.relative_to(root).as_posix()],
+            self.assertEqual(delivery["observed_sources"]["project"][primary.resolve().relative_to(root.resolve()).as_posix()],
                              hashlib.sha256(primary.read_bytes()).hexdigest())
-            self.assertNotIn(workbook.relative_to(root).as_posix(), delivery["observed_sources"]["project"])
+            self.assertNotIn(workbook.resolve().relative_to(root.resolve()).as_posix(), delivery["observed_sources"]["project"])
 
     def test_comparison_uses_captured_upstream_revision_when_caller_supplies_old_state(self):
-        from tests.test_v900_semantic_governance import framework, identity_payload
+        from tests.test_v900_semantic_governance import identity_payload
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            fixture, state, _, _, _ = self.project(root)
-            state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
             upstream = dict(identity_payload(), question="Q2")
-            with (root / "模型论文框架.md").open("a", encoding="utf-8") as stream:
-                stream.write(framework(upstream, question="Q2"))
-            digest = smoke.semantic_identity.semantic_identity_hash(upstream)
-            state["subproblems"]["Q2"] = {
-                "semantic_identity_hash": digest, "validated_semantic_identity_hash": digest,
-                "semantic_revision": 1, "validated_semantic_revision": 1,
-                "semantic_change_categories": ["objective"],
-            }
-            fixture.write_state(root, state)
+            original_identity = smoke.model_identity
+
+            def dependent_identity(degree=2):
+                payload = original_identity(degree)
+                payload["dependencies"] = [{"question": "Q2", "kind": "model"}]
+                return payload
+
+            # Author both SIBs before the real primary/analysis fixture execution.
+            with patch.object(smoke, "model_identity", side_effect=dependent_identity):
+                fixture, state, _, _, _ = self.project(root, model_upstream=upstream)
             self.assertEqual(gate.inspect_gate(root, state, "Q1", boundary="plan")["issues"], [])
             caller = deepcopy(state)
             state["subproblems"]["Q2"]["semantic_revision"] = 2
             fixture.write_state(root, state)
             issues = gate.inspect_gate(root, caller, "Q1", boundary="plan")["issues"]
             self.assertTrue(any("Q2" in issue and "validated_semantic_revision" in issue for issue in issues), issues)
+
+    def test_authorization_context_rejects_retired_fields_instead_of_dropping_them(self):
+        from tests.test_v900_semantic_identity_binding import structured_question
+
+        state = {"subproblems": {"Q1": structured_question()}}
+        expected = deepcopy(state)
+        self.assertEqual(gate.authorization_context(state, "Q1")["question"]["semantic_identity_hash"],
+                         state["subproblems"]["Q1"]["semantic_identity_hash"])
+        for field in ("semantic_hash", "validated_semantic_hash", "approved_semantic_hash"):
+            for value in (None, "", state["subproblems"]["Q1"]["semantic_identity_hash"]):
+                with self.subTest(field=field, value=value):
+                    forged = deepcopy(state)
+                    forged["subproblems"]["Q1"][field] = value
+                    before = deepcopy(forged)
+                    with self.assertRaisesRegex(ValueError, field + ".*已退役"):
+                        gate.authorization_context(forged, "Q1")
+                    with self.assertRaises(ValueError):
+                        gate.assert_authorization_context(forged, forged, "Q1")
+                    self.assertEqual(forged, before)
+        self.assertEqual(state, expected)
+
+    def test_captured_state_duplicate_cannot_hide_retired_fields_at_comparison_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, state, _, _, _ = self.project(root)
+            path = root / "state/project_state.yaml"
+            original = path.read_text(encoding="utf-8")
+            path.write_text("subproblems: {Q1: {semantic_hash: old}}\n" + original, encoding="utf-8")
+            before = path.read_bytes()
+            report = gate.inspect_gate(root, state, "Q1", boundary="plan")
+            self.assertTrue(any("subproblems" in issue and "duplicate" in issue for issue in report["issues"]), report)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_caller_cannot_forge_captured_scope_approval_or_permissions(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -426,9 +488,11 @@ assert 'openpyxl' not in sys.modules
             captured["subproblems"]["Q1"]["human_model_approval_status"] = "awaiting_model_approval"
             fixture.write_state(root, captured)
             before = deepcopy(state)
-            issues = legacy.RECEIPT.validate_one(root, workbook, state, True)
+            issues = gate.inspect_gate(root, state, "Q1", boundary="receipt", workbook=workbook)["issues"]
             self.assertTrue(any("authorization context differs" in issue for issue in issues), issues)
             self.assertEqual(state, before)
+            self.assertTrue(legacy.RECEIPT.promote_candidate(root, workbook, write=True))
+            self.assertNotEqual(load_state(root)["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
             for field, value in (("analysis_methods", []), ("analysis_comparison", {}), ("analysis_evidence_dispositions", []),
                                  ("approved_semantic_revision", 2), ("approved_semantic_identity_hash", "b" * 64)):
                 forged = deepcopy(state)
@@ -446,13 +510,11 @@ assert 'openpyxl' not in sys.modules
             root = Path(temporary)
             fixture, state, _, workbook, primary = self.project(root)
             entry = state["subproblems"]["Q1"]
-            entry.update(primary_execution_status="awaiting_user_execution", result_quality_status="pending", status="designed")
-            entry["validated_artifact_hashes"].pop("solution_workbook", None)
-            fixture.write_state(root, state)
-            self.assertEqual(legacy.RECEIPT.validate_one(root, primary, state, True), [])
-            # The disk still has pending primary execution; only coordinator facts changed in memory.
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
-            self.assertEqual(entry["analysis_execution_status"], "accepted")
+            self.assertEqual(load_state(root)["subproblems"]["Q1"]["primary_execution_status"], "accepted")
+            self.assertEqual(self.accept(root, workbook, state), [])
+            persisted = load_state(root)["subproblems"]["Q1"]
+            self.assertEqual(persisted["analysis_execution_status"], "accepted")
+            self.assertEqual(persisted["validated_artifact_hashes"]["solution_workbook"], hashlib.sha256(primary.read_bytes()).hexdigest())
 
     def test_candidate_budget_rejects_before_openpyxl_or_acceptance(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -468,7 +530,7 @@ assert 'openpyxl' not in sys.modules
             workbook.write_bytes(output.getvalue())
             with patch.object(openpyxl, "load_workbook", side_effect=AssertionError("unbounded candidate parser")):
                 with self.assertRaisesRegex(ValueError, "cell/column budget"):
-                    legacy.RECEIPT.validate_one(root, workbook, state, True)
+                    self.accept(root, workbook, state)
             self.assertNotEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
 
     def test_core_rejection_returns_existing_lifecycle_without_b2_policy(self):
@@ -479,7 +541,7 @@ assert 'openpyxl' not in sys.modules
             row.update(disposition="reject", impact_scope="core_answer", return_stage="solve_validate")
             fixture.write_state(root, state)
             baseline = primary.read_bytes()
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertTrue(any("否决了核心答案" in issue for issue in self.accept(root, workbook, state)))
             entry = state["subproblems"]["Q1"]
             self.assertEqual(entry["analysis_execution_status"], "redo_required")
             self.assertIn("solution_workbook", entry["stale_layers"])
@@ -495,19 +557,19 @@ assert 'openpyxl' not in sys.modules
             entry = state["subproblems"]["Q1"]
             primary_bytes = primary.read_bytes()
 
+            complete = workbook.read_bytes()
+            book = openpyxl.load_workbook(workbook)
+            del book["场景压力测试"]
+            book.save(workbook)
+            book.close()
             incomplete = fixture.read_state(root)
-            issues = legacy.RECEIPT.validate_one(root, workbook, incomplete, True)
+            issues = self.accept(root, workbook, incomplete)
             self.assertTrue(any("场景压力测试" in issue for issue in issues), issues)
-            self.assertEqual(incomplete["subproblems"]["Q1"]["analysis_execution_status"], "rejected")
+            self.assertEqual(incomplete, state)
             self.assertEqual(incomplete["subproblems"]["Q1"]["primary_execution_status"], "accepted")
 
-            book = openpyxl.load_workbook(workbook)
-            try:
-                fixture.add_pressure_evidence(book)
-                book.save(workbook)
-            finally:
-                book.close()
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+            workbook.write_bytes(complete)
+            self.assertEqual(self.accept(root, workbook, state), [])
             self.assertEqual(entry["analysis_execution_status"], "accepted")
             self.assertEqual(entry["primary_execution_status"], "accepted")
             self.assertEqual(primary.read_bytes(), primary_bytes)
@@ -515,24 +577,29 @@ assert 'openpyxl' not in sys.modules
     def test_comparison_modify_does_not_suppress_noncomparison_instability(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            fixture, state, _, workbook, _ = self.project(root)
+            fixture, state, _, workbook, _ = self.project(root, ordinary_methods=["参数敏感性"])
             state["subproblems"]["Q1"]["analysis_evidence_dispositions"][0].update(
                 disposition="modify", impact_scope="auxiliary_wording")
             fixture.write_state(root, state)
             book = openpyxl.load_workbook(workbook)
             book["结论稳定性汇总"].append(["comparison scoped finding", "多模型检验", "fixture", False])
             book.save(workbook)
-            self.assertEqual(legacy.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(self.accept(root, workbook, state), [])
             self.assertEqual(state["subproblems"]["Q1"]["analysis_execution_status"], "accepted")
             self.assertTrue(gate.inspect_gate(root, state, "Q1", boundary="current")["issues"])
             state["subproblems"]["Q1"]["analysis_evidence_dispositions"][0]["status"] = "resolved"
             fixture.write_state(root, state)
             self.assertEqual(gate.inspect_gate(root, state, "Q1", boundary="current")["issues"], [])
+            official = root / state["subproblems"]["Q1"]["result_analysis_workbook"]
+            accepted_bytes = official.read_bytes()
             book = openpyxl.load_workbook(workbook)
-            book["结论稳定性汇总"]["D2"] = False
+            book["结论稳定性汇总"]["D4"] = False
+            book["结论稳定性汇总"]["G4"] = "reject"
             book.save(workbook)
-            self.assertTrue(legacy.RECEIPT.validate_one(root, workbook, state, True))
+            self.assertTrue(self.accept(root, workbook, state))
             self.assertEqual(state["subproblems"]["Q1"]["result_analysis_status"], "redo_required")
+            self.assertEqual(state["project"]["current_phase"], "solve_validate")
+            self.assertEqual(official.read_bytes(), accepted_bytes)
 
     def test_action_closure_only_stales_exact_fragments_and_dependents(self):
         state = {"paper_framework": {"sync_status": "current", "paper_fragments": [

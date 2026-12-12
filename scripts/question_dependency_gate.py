@@ -41,8 +41,12 @@ def _capture_path(root: Path, relative: str, observed: dict[str, str | None]) ->
         raise ValueError(f"invalid dependency source path {relative!r}: {exc}") from exc
 
 
+def _dependency_input_paths(root, config, state):
+    return STAGE_INPUTS.declared_role_paths(root, config, state)
+
+
 def _capture_stage_inputs(
-    root: Path, relative: str, observed: dict[str, str | None],
+    root: Path, relative: str, observed: dict[str, str | None], state: Mapping[str, Any] | None = None,
 ) -> None:
     """Bind declared helper and data files of an actually needed upstream result."""
     path = PROJECT_TX._guarded_path(root, relative)
@@ -51,12 +55,10 @@ def _capture_stage_inputs(
     try:
         _, config = STAGE_CODE.parse_stage_config(path)
     except (OSError, ValueError, SyntaxError, TypeError):
-        return  # A malformed legacy/current entry is adjudicated by Runtime Assurance.
+        return  # Runtime Assurance diagnoses a malformed entry.
     if not isinstance(config, Mapping):
         return
-    # code_dependencies use structured {path, sha256} entries, unlike
-    # data_paths and auxiliary_data_paths. Pin their original bytes before
-    # Runtime Assurance qualifies the source bundle; never hash them late.
+    # Pin helper bytes before Runtime Assurance qualifies the source bundle.
     helpers = config.get("code_dependencies") or []
     if not isinstance(helpers, list):
         raise ValueError("upstream code_dependencies must be a list of path/sha256 mappings")
@@ -64,12 +66,9 @@ def _capture_stage_inputs(
         if not isinstance(item, Mapping) or not isinstance(item.get("path"), str):
             raise ValueError("upstream code_dependencies item lacks a source path")
         _capture_path(root, item["path"], observed)
-    for field in ("data_paths", "auxiliary_data_paths"):
-        names = config.get(field)
-        if isinstance(names, list):
-            for name in names:
-                if isinstance(name, str) and name.strip():
-                    _capture_path(root, name, observed)
+    for name in _dependency_input_paths(root, config, state or {}):
+        _capture_path(root, name, observed)
+
 
 
 def _capture_edge_sources(
@@ -86,7 +85,7 @@ def _capture_edge_sources(
             code, workbook = entry.get(code_field), entry.get(workbook_field)
             if isinstance(code, str) and code.strip():
                 _capture_path(root, code, observed)
-                _capture_stage_inputs(root, code, observed)
+                _capture_stage_inputs(root, code, observed, state)
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
         prep = state.get("preprocessing") or {}
@@ -100,13 +99,32 @@ def _capture_edge_sources(
             workbook = prep.get("workbook")
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
-        elif isinstance(config, Mapping):
-            for field in ("data_paths", "auxiliary_data_paths"):
-                paths = config.get(field)
-                if isinstance(paths, list):
-                    for path in paths:
-                        if isinstance(path, str) and path.strip():
-                            _capture_path(root, path, observed)
+        if isinstance(config, Mapping):
+            for name in _dependency_input_paths(root, config, state or {}):
+                _capture_path(root, name, observed)
+
+
+def _role_data_edge(root, state, upstream, config, observed):
+    try:
+        downstream = STAGE_INPUTS.observe_role_inputs(root, config, state)
+        CONFORMANCE.merge_read_sets(observed, downstream["observed_sources"])
+        if downstream["issues"]:
+            return ", ".join(downstream["issues"])
+        if (state.get("preprocessing") or {}).get("decision") == "project_level":
+            return None  # observe_role_inputs bound the single accepted workbook's bytes.
+        entry = state["subproblems"][upstream]
+        primary = ((entry.get("solver_execution") or {}).get("primary") or {})
+        members = primary.get("input_members")
+        accepted = STAGE_INPUTS.reobserve_accepted_roles(root, members, state, stage="primary")
+        CONFORMANCE.merge_read_sets(observed, accepted["observed_sources"])
+        if accepted["issues"] or accepted["semantic_data_sha256"] != entry.get("data_hash"):
+            return "upstream accepted role inputs have changed"
+        if accepted["semantic_data_sha256"] != downstream["semantic_data_sha256"]:
+            return "downstream roles, read policies or content differ from the upstream data"
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return f"cannot verify role-based data dependency: {exc}"
+    return None
+
 
 
 def inspect(
@@ -121,12 +139,12 @@ def inspect(
     current = snapshot if snapshot is not None else ProjectStateSnapshot.capture(root)
     current.assert_current(root)
     state = current.payload()
-    entries = state.get("subproblems") or {}
-    if not isinstance(entries, Mapping) or question not in entries:
+    entries = state.get("subproblems", {})
+    edges = TRANSITIONS.dependency_edges(entries)
+    if question not in entries:
         return {"status": "failed", "question": question,
                 "issues": [f"{question}: missing registered question"],
                 "checked_edges": [], "observed_sources": {"project": {}}}
-    edges = TRANSITIONS.dependency_edges(entries)
     incoming: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for edge in edges:
         incoming[edge["target"]].append(edge)
@@ -168,11 +186,7 @@ def inspect(
                     continue
                 if row.get("artifact") == "locked_model_spec" and row.get("scope") == name:
                     original = identity().get(name) or {}
-                    mode = original.get("mode")
-                    original_semantics = original.get(
-                        "semantic_identity_hash" if mode == "semantic_identity_v1"
-                        else "semantic_text_hash"
-                    )
+                    original_semantics = original.get("semantic_identity_hash")
                     if row.get("status") == "verified" and original_semantics != row.get("actual_sha256"):
                         issues.append(f"{name}: 模型论文框架.md changed during qualification")
                 elif row.get("artifact") in {
@@ -201,17 +215,18 @@ def inspect(
         # assurance call. A model+result pair must not observe late result bytes.
         for edge in scoped_edges:
             if edge["source"] in entries and edge["kind"] in KINDS:
-                _capture_edge_sources(
-                    root, state, edge["source"], edge["kind"], config, observed["project"],
-                )
+                try:
+                    _capture_edge_sources(
+                        root, state, edge["source"], edge["kind"], config, observed["project"],
+                    )
+                except (OSError, ValueError, TypeError) as exc:
+                    issues.append(f"{target}: cannot bind {edge['source']} input sources: {exc}")
         for edge in scoped_edges:
             upstream = edge["source"]
             kind = edge["kind"]
             reason = None
             if upstream not in entries:
                 reason = "unregistered upstream question"
-            elif kind not in KINDS:
-                reason = "legacy or unknown dependency kind requires explicit reconciliation"
             elif kind == "model":
                 if "locked_model_spec" not in source(upstream)["verified_artifacts"]:
                     reason = "upstream current approved model is not file-backed verified"
@@ -259,39 +274,15 @@ def inspect(
                         )
             elif kind == "data":
                 preprocessing = state.get("preprocessing") or {}
-                if preprocessing.get("decision") == "project_level":
-                    current_preprocessing = source(upstream)["verified_artifacts"]
-                    if "preprocessing_workbook" not in current_preprocessing:
-                        reason = "shared project preprocessing workbook is not accepted/current"
-                    elif not isinstance(config, Mapping) or (
-                        config.get("data_identity_mode") != "preprocessing_workbook"
-                    ):
-                        reason = "downstream must bind accepted project-level preprocessing workbook"
-                    else:
-                        configured = config.get("data_paths")
-                        workbook = preprocessing.get("workbook") or "数据预处理/数据预处理结果.xlsx"
-                        if not isinstance(configured, list) or configured != [workbook]:
-                            reason = "downstream data_paths does not bind the accepted preprocessing workbook"
+                if not isinstance(config, Mapping):
+                    reason = "downstream input roles are missing"
                 else:
-                    entry = entries[upstream]
-                    declared = entry.get("data_hash") or entry.get("validated_data_hash")
-                    configured = (config or {}).get("data_paths")
-                    source_rows = (state.get("data") or {}).get("sources") or []
-                    if (not isinstance(configured, list) or not isinstance(declared, str)
-                            or declared.lower() != str((config or {}).get("data_sha256", "")).lower()):
-                        reason = "raw upstream data identity is not bound to downstream input"
-                    else:
-                        raw = {str(row.get("path")): row for row in source_rows
-                               if isinstance(row, Mapping) and row.get("sha256")}
-                        if not configured or any(path not in raw for path in configured):
-                            reason = "raw upstream data paths lack registered source provenance"
-                        else:
-                            for relative in configured:
-                                source_path = (root / relative).resolve()
-                                if (not source_path.is_relative_to(root) or not source_path.is_file()
-                                        or STAGE_INPUTS.sha256_file(source_path) != raw[relative]["sha256"]):
-                                    reason = "registered raw data source changed or is unavailable"
-                                    break
+                    from execution_protocol import current_format_issues
+                    format_issues = current_format_issues(config)
+                    reason = "; ".join(format_issues) if format_issues else _role_data_edge(root, state, upstream, config, observed)
+                    if (preprocessing.get("decision") == "project_level"
+                            and "preprocessing_workbook" not in source(upstream)["verified_artifacts"]):
+                        reason = "shared project preprocessing workbook is not accepted/current"
             checked.append({"question": target, "upstream": upstream, "kind": kind,
                             "status": "blocked" if reason else "verified",
                             **({"reason": reason} if reason else {})})

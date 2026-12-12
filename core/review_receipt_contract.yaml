@@ -1,6 +1,5 @@
 version: 1.0.0
 status: active_opt_in_read_only
-introduced_in_skill_version: 10.14.0
 purpose: 记录实际审查范围、执行方式、发现和输入快照；独立审查与交付资格按各自规则判断。
 authority:
   record_shape: core/project_state.schema.yaml#/$defs/review_receipts
@@ -14,33 +13,23 @@ gate_authorities:
     required_paths: [core/model_approval_contract.yaml]
     version_source: core/model_approval_contract.yaml
   draft_semantic_review:
-    required_paths:
-    - modules/06_review_delivery.md
-    - core/module_manifest.yaml
-    - modules/06_review/content_review.md
-    - modules/05_writing/paper_writing_protocol.md
-    - core/writing_reasoning_contract.yaml
-    - core/writing_runtime_contract.yaml
-    - core/claim_consumption_contract.yaml
-    - core/output_contract.yaml
-    - core/workbook_schema.yaml
-    - modules/04_figure_evidence.md
-    latex_required_paths: [templates/latex/cumcm/hsk/template_manifest.yaml]
+    paper: true
   final_review_and_delivery:
-    required_paths:
-    - modules/06_review_delivery.md
-    - core/module_manifest.yaml
-    - modules/06_review/content_review.md
-    - modules/06_review/final_delivery.md
-    - modules/05_writing/paper_writing_protocol.md
-    - core/writing_reasoning_contract.yaml
-    - core/writing_runtime_contract.yaml
-    - core/claim_consumption_contract.yaml
-    - core/output_contract.yaml
-    - core/workbook_schema.yaml
-    - modules/04_figure_evidence.md
-    - templates/review/final_review_matrix.yaml
-    latex_required_paths: [templates/latex/cumcm/hsk/template_manifest.yaml]
+    paper: true
+    required_paths: [modules/06_review/final_delivery.md, templates/review/final_review_matrix.yaml]
+paper_authorities:
+  required_paths:
+  - modules/06_review_delivery.md
+  - core/module_manifest.yaml
+  - modules/06_review/content_review.md
+  - modules/05_writing/paper_writing_protocol.md
+  - core/writing_reasoning_contract.yaml
+  - core/writing_runtime_contract.yaml
+  - core/claim_consumption_contract.yaml
+  - core/output_contract.yaml
+  - core/workbook_schema.yaml
+  - modules/04_figure_evidence.md
+  latex_required_paths: [templates/latex/cumcm/hsk/template_manifest.yaml]
 gate_inputs:
   model_challenge:
     required_state_pointers_per_question:

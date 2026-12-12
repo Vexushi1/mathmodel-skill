@@ -1,4 +1,4 @@
-"""B2 observe-only integration against a real, synthetic A2/B1 receipt chain."""
+"""Current paper consumption against a real, synthetic A2/B1 receipt chain."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -23,7 +23,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.seed_tmp = tempfile.TemporaryDirectory()
-        cls.seed = Path(cls.seed_tmp.name) / "seed"
+        cls.seed = (Path(cls.seed_tmp.name) / "seed").resolve()
         cls.seed.mkdir()
         state = smoke.prepare(cls.seed, "python", required=("primary", "analysis"))
         # Synthetic equation: (6 + 194) / 2 = 100. Both native stages and
@@ -39,7 +39,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name) / "project"
+        self.root = (Path(self.tmp.name) / "project").resolve()
         shutil.copytree(self.seed, self.root)
         self.state = deepcopy(self.base_state)
         install_record(self.state)
@@ -51,7 +51,9 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
             abstract_decimals=1, body_decimals=2,
         )
         self.state["paper_framework"]["claim_consumption_policy"] = {
-            "protocol_version": "1.0.0", "mode": "observe",
+            "protocol_version": "2.0.0",
+            "paper_source": {"format": "latex", "entrypoint": "final_latex/main.tex"},
+            "figure_bindings": [],
             "required_consumptions": [{"claim_id": "answer_claim",
                                        "fragment_kinds": ["abstract_claim", "question_result_text"]}],
         }
@@ -100,8 +102,8 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         before = bytes_in(self.root)
         report = audit.inspect_project(self.root)
         self.assertEqual(report["status"], "observed", report)
-        self.assertEqual((report["policy_protocol_version"], report["mode"]),
-                         ("1.0.0", "observe"))
+        self.assertEqual(report["policy_protocol_version"], "2.0.0")
+        self.assertNotIn("mode", report)
         self.assertEqual(report["b1_status"], "evidence_checked", report)
         self.assertEqual({item["status"] for item in report["numeric_checks"]}, {"matched"})
         self.assertEqual({item["expected_value"] for item in report["numeric_checks"]},
@@ -114,16 +116,16 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         self.assertEqual(report["formal_delivery_gate"], "not_run")
         self.assertEqual(bytes_in(self.root), before)
 
-    def test_propagate_policy_audit_reports_real_mode_without_writing(self):
+    def test_retired_propagate_policy_is_rejected_without_writing(self):
         self.state["paper_framework"]["claim_consumption_policy"].update(
             protocol_version="1.1.0", mode="propagate",
         )
         save(self.root, self.state)
         before = bytes_in(self.root)
         report = audit.inspect_project(self.root)
-        self.assertEqual(report["status"], "observed", report)
-        self.assertEqual((report["policy_protocol_version"], report["mode"]),
-                         ("1.1.0", "propagate"))
+        self.assertEqual(report["status"], "blocked", report)
+        self.assertEqual(report["b1_status"], "not_assessed", report)
+        self.assertTrue(any("2.0.0" in issue for issue in report["errors"]), report)
         self.assertFalse(report["execution_authorized"])
         self.assertEqual(report["formal_delivery_gate"], "not_run")
         self.assertEqual(bytes_in(self.root), before)
@@ -133,7 +135,8 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         for policy in (None, {}, {"mode": "observe"},
                        {**original, "mode": "propagate"},
                        {**original, "protocol_version": "1.1.0"},
-                       {**original, "mode": "future"}):
+                       {**original, "mode": "future"},
+                       {**original, "mode": None}):
             with self.subTest(policy=policy):
                 self.state["paper_framework"]["claim_consumption_policy"] = policy
                 save(self.root, self.state)
@@ -204,7 +207,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
             with patch.object(audit, "scan_static_latex", side_effect=AssertionError("TeX scanned")):
                 report = audit.inspect_project(self.root)
         self.assertEqual(report["status"], "not_assessed", report)
-        self.assertIsNone(report["mode"])
+        self.assertNotIn("mode", report)
         self.assertEqual(report["b1_status"], "not_assessed")
         self.assertEqual(bytes_in(self.root), before)
 
@@ -224,7 +227,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
                           "broad_robustness_without_required_analysis"})
         self.assertEqual(report["semantic_support"], "not_established")
 
-    def test_b09_b10_b16_unregistered_wording_observe_is_read_only(self):
+    def test_b09_b10_b16_unregistered_wording_audit_is_read_only(self):
         main = self.root / 'final_latex/main.tex'
         main.write_text(main.read_text(encoding='utf-8').replace(
             '\\end{document}', '\\input{extra}\n\\end{document}', 1), encoding='utf-8')
@@ -238,7 +241,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
                          {'unregistered_global_optimality',
                           'unregistered_broad_robustness'})
         self.assertFalse(report['unregistered_wording_overflow'])
-        self.assertEqual(audit.formal_text_gate(self.root)['status'], 'not_applicable')
+        self.assertEqual(audit.formal_paper_gate(self.root)['status'], 'failed')
         self.assertEqual(bytes_in(self.root), before)
 
     def test_global_abstract_inherits_linked_q1_wording_limits(self):
@@ -274,6 +277,7 @@ class ClaimConsumptionIntegrationTests(unittest.TestCase):
         self.state["subproblems"]["Q1"]["analysis_evidence_dispositions"] = [{
             "id": "E1", "method_or_source": "synthetic analysis", "target_claim": "answer_claim",
             "disposition": "modify", "key_finding": "synthetic correction",
+            "impact_scope": "auxiliary_wording",
             "required_action": "review both fragments", "status": "current",
         }]
         self._save_with_projection()

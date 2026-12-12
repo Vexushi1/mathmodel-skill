@@ -66,10 +66,7 @@ class TestV800WritingRuntime(unittest.TestCase):
         self.assertIn("templates/latex/cumcm/hsk/template_manifest.yaml", review["load_order"])
 
     def test_figure_handoff_is_dispatched_before_each_question_body(self):
-        handoff = (
-            "modules/05_writing/paper_writing_protocol.md"
-            "#13.0-CUMCM-图表的正文落点先论证职责后图型"
-        )
+        handoff = "modules/05_writing/paper_writing_protocol.md#让图表参与论证"
         expected_stage = next(
             stage
             for stage in self.contract["template_first_progressive_authoring"]["stages"]
@@ -92,10 +89,7 @@ class TestV800WritingRuntime(unittest.TestCase):
                 self.assertIn("current_question_evidence_bundle", before["read_now"])
                 self.assertIn(handoff, before["read_now"])
                 self.assertIn("current_question_section_file", stage["write_now"])
-                self.assertIn(
-                    "modules/05_writing/paper_writing_protocol.md#13-图结果叙事",
-                    stage["read_now"],
-                )
+                self.assertEqual((before["read_now"] + stage["read_now"]).count(handoff), 1)
                 if intent == "latex":
                     self.assertEqual(
                         plan["reading_plan"]["delegated_writing_sequence"], writing
@@ -112,26 +106,18 @@ class TestV800WritingRuntime(unittest.TestCase):
         from reading_plan import SourceReader
 
         path = "modules/05_writing/paper_writing_protocol.md"
-        heading = "### 13.0 CUMCM 图表的正文落点：先论证职责，后图型"
+        heading = "## 让图表参与论证"
         lines = self.protocol.splitlines(keepends=True)
-        begin = lines.index(heading + "\n") + 1
-        end = lines.index("## 14. 摘要\n")
-        reader = SourceReader(ROOT)
-        for selector in (heading, "## 13. 图结果叙事"):
-            with self.subTest(selector=selector):
-                row = reader.describe({"path": path, "headings": [selector]})
-                self.assertEqual(row["resolution"], "exact", row)
-                self.assertTrue(
-                    any(start <= begin and stop >= end for start, stop in row["ranges"]),
-                    row,
-                )
-                self.assertLess(row["planned_bytes"], row["source_bytes"])
-                selected = "".join(
-                    "".join(lines[start - 1:stop]) for start, stop in row["ranges"]
-                )
-                self.assertNotIn("## 14. 摘要", selected)
+        start = lines.index(heading + "\n")
+        end = lines.index("## 统一术语并规范引用和行文\n", start)
+        preamble = next(index for index, line in enumerate(lines) if line.startswith("## "))
+        row = SourceReader(ROOT).describe({"path": path, "headings": [heading]})
+        self.assertEqual(row["resolution"], "exact", row)
+        selected = "".join("".join(lines[a - 1:b]) for a, b in row["ranges"])
+        self.assertEqual(selected, "".join(lines[:preamble] + lines[start:end]))
+        self.assertLess(row["planned_bytes"], row["source_bytes"])
 
-    def test_candidate_opening_reuses_chapter_gates_and_reads_the_actual_handoff(self):
+    def test_formal_opening_reuses_chapter_gates_and_reads_the_actual_handoff(self):
         import read_stage
 
         commit = subprocess.check_output(
@@ -139,20 +125,17 @@ class TestV800WritingRuntime(unittest.TestCase):
         ).strip()
         default = self.runtime.resolve_runtime("latex", competition="CUMCM")
         default_semantics = default["writing_runtime"]["resource_order_semantics"]
-        candidate_semantics = self.contract["candidate_formal_reading"]["stage_reading"]
-        for event, expected in (("formal_single_question", candidate_semantics),
-                                ("cross_chat_formal_resume", candidate_semantics),
-                                ("field_explanation", default_semantics)):
+        self.assertEqual(default_semantics, self.contract["template_first_progressive_authoring"]["resource_order_semantics"])
+        for event in ("formal_single_question", "cross_chat_formal_resume", "field_explanation"):
             with self.subTest(event=event):
                 plan = self.runtime.resolve_runtime("latex", competition="CUMCM",
-                                                    candidate_startup_event=event, source_commit=commit)
+                                                    startup_event=event, source_commit=commit)
                 writing = plan["writing_runtime"]
-                self.assertEqual(writing["resource_order_semantics"], expected)
+                self.assertEqual(writing["resource_order_semantics"], default_semantics)
                 self.assertEqual(plan["reading_plan"]["delegated_writing_sequence"], writing)
                 self.assertEqual(writing["authoring_sequence"], default["writing_runtime"]["authoring_sequence"])
                 self.assertEqual(plan["pre_delivery_gates"], default["pre_delivery_gates"])
                 self.assertEqual(plan["startup_reading"]["status"], "selection_only")
-        self.assertNotEqual(default_semantics, candidate_semantics)
 
         # The same handoff must reach the chapter author on the active carrier, including
         # an explicit DOCX request and a contest using the shared template with full reasoning.
@@ -162,7 +145,7 @@ class TestV800WritingRuntime(unittest.TestCase):
                                                   ("docx", "certification cup", False)):
             with self.subTest(intent=intent, competition=competition):
                 plan = self.runtime.resolve_runtime(intent, competition=competition,
-                                                    candidate_startup_event="formal_single_question",
+                                                    startup_event="formal_single_question",
                                                     source_commit=commit)
                 surface = "writing_stage" if progressive else "read_now"
                 stage = "question_model_solution_result_validation" if progressive else None
@@ -184,42 +167,36 @@ class TestV800WritingRuntime(unittest.TestCase):
                     more = read_stage.extract(*args, stage_id=stage, chunk_lines=4096, chunk_index=index)
                     texts.append(more["returned_chunk"]["text"])
                 body = "".join(texts)
-                for phrase in ("全局证据链", "位置空缺或待定", "只能保留待办或舍弃",
-                               "真实章节／小节标题路径", "仅交付提纲", "实际锚点"):
-                    self.assertIn(phrase, body)
+                figure_heading = "## 让图表参与论证\n"
+                figure_section = self.protocol.split(figure_heading, 1)[1].split("\n## ", 1)[0]
+                self.assertIn(figure_heading + figure_section, body)
                 self.assertEqual(first["gate_status"], "not_executed_by_reader")
-
-    def test_protocol_implements_v720_narrative_requirements(self):
-        for token in (
-            "Local Narrative Chain",
-            "Paragraph Handoff Test",
-            "Result → Validation Bridge",
-            "MODEL → SOLVE → RESULT → VALIDATE",
-            "目标函数单独展示",
-            "内部工作流词汇防火墙",
-            "页数只作为覆盖度诊断",
-        ):
-            self.assertIn(token, self.protocol)
 
     def test_latex_is_adapter_not_structure_authority(self):
         self.assertIn("LaTeX Adapter", self.adapter)
-        self.assertIn("Template-First", self.adapter)
-        self.assertIn("本模块负责把已确定的论文内容放入当前 LaTeX 模板", self.adapter)
-        self.assertIn("modules/05_writing/paper_writing_protocol.md", self.adapter)
-        self.assertIn("一级骨架、二三级标题与正文组织由上述 Authority 确定", self.adapter)
-        self.assertIn("目标函数不得为了大括号整齐而塞进约束系统", self.adapter)
+        self.assertIn("先读 `template_manifest.yaml`、`hsk_main.tex` 和本轮活动子文件", self.adapter)
+        self.assertIn("环境或编译条款", self.adapter)
+        self.assertIn("paper_writing_protocol.md#按当前模板安排章节", self.adapter)
+        self.assertIn("正式章节按一级至三级", self.adapter)
+        self.assertIn("目标函数单列，约束按需要合并", self.adapter)
         self.assertIn("template_id / instruction_source / override_scope", self.adapter)
 
-    def test_v7_migration_is_manual_dry_run_and_never_overwrites_body(self):
+    def test_current_adapter_owns_migration_and_reuses_template_provenance(self):
         reasoning = yaml.safe_load(
             (ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8")
         )
-        migration = reasoning["v8_compatibility"]["project_migration"]
-        self.assertFalse(migration["automatic_rewrite"])
-        self.assertFalse(migration["overwrite_filled_body"])
-        guide = (ROOT / migration["guide"]).read_text(encoding="utf-8")
-        self.assertIn("默认 dry-run", guide)
-        self.assertIn("任何冲突均停止", guide)
+        self.assertNotIn("v8_compatibility", reasoning)
+        self.assertEqual(reasoning["authority_boundaries"]["latex_adapter"],
+                         self.contract["writing_module"]["latex_adapter"])
+        creation = self.adapter.split("\n## 2. 创建工程\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("scripts/instantiate_latex_project.py", creation)
+        self.assertIn("core/writing_runtime_contract.yaml#template_override_provenance", creation)
+        provenance = self.contract["template_override_provenance"]
+        self.assertEqual(provenance["status_values"], ["proposed", "approved", "rejected"])
+        self.assertEqual(provenance["required_fields"], [
+            "template_id", "instruction_source", "override_scope", "affected_files",
+            "reason", "official_compliance_impact", "status",
+        ])
 
 
 if __name__ == "__main__":

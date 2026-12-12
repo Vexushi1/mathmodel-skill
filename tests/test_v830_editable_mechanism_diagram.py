@@ -290,26 +290,32 @@ class DrawioValidatorTests(unittest.TestCase):
 
 
 class ContractAndDriftTests(unittest.TestCase):
-    def test_matlab_ownership_and_conditional_per_question_layout_are_explicit(self):
+    def test_figure_ownership_and_conditional_per_question_layout_are_explicit(self):
         output = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
         self.assertIn("draw.io", output["ownership"]["other_figure_tools"])
         per_question = output["per_question"]
-        base = per_question["base_default_files"]
-        analysis = per_question["analysis_required_additional_files"]
-        self.assertEqual(len(base), 3)
-        self.assertEqual(len(analysis), 2)
-        self.assertTrue(set(base).isdisjoint(analysis))
-        self.assertEqual(len(set(base + analysis)), 5)
-        self.assertIn("q{阿拉伯序号}_plot.m", base)
-        self.assertNotIn("问题{中文序号}结果深化分析.py", base)
-        self.assertIn("问题{中文序号}结果深化分析.py", analysis)
+        self.assertEqual(per_question["plot_scripts"], {
+            "python": "q{阿拉伯序号}_plot.py", "matlab": "q{阿拉伯序号}_plot.m",
+        })
+        for backend in ("python", "matlab"):
+            stages = per_question["solver_scripts"][backend]
+            self.assertNotEqual(stages["primary"], stages["result_analysis"])
+            self.assertNotIn(per_question["plot_scripts"][backend], stages.values())
+        self.assertEqual(set(per_question["mandatory_workbooks"]), {"solution"})
+        self.assertEqual(per_question["conditional_workbooks"]["result_analysis"]["when"],
+                         "result_analysis_status == passed")
+        self.assertNotIn("base_default_files", per_question)
+        self.assertNotIn("analysis_required_additional_files", per_question)
         self.assertNotIn("matplotlib", (ROOT / "templates/code").read_text(encoding="utf-8") if (ROOT / "templates/code").is_file() else "")
 
     def test_figure_authority_and_adapter_boundaries_are_explicit(self):
         module = (ROOT / "modules/04_figure_evidence.md").read_text(encoding="utf-8")
         pack = (ROOT / "packs/artifact/figure.md").read_text(encoding="utf-8")
-        for token in ("Mechanism Diagram Backend Selection Gate", "structure_checked", "approved_for_paper", "不判断箭头方向是否符合真实机制"):
-            self.assertIn(token, module)
+        section = module.split("## 绘制机理和推导图", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("模型获批后", "draw.io", "MATLAB、TikZ 或 GeoGebra", "可编辑源与真实预览",
+                            "核对端点、方向、判据", "结构检查通过可交付草稿", "人工看过的最新预览",
+                            "正式导出", "或已验证图包绑定"):
+            self.assertIn(requirement, section)
         self.assertIn("templates/figure/mechanism_drawio_spec.yaml", pack)
         self.assertIn("modules/04_figure_evidence.md", pack)
 
@@ -324,7 +330,7 @@ class ContractAndDriftTests(unittest.TestCase):
     def test_natural_language_routing_keeps_drawio_resources_conditional(self):
         def resolve(request: str) -> dict:
             result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts/resolve_workflow.py"), "--request", request],
+                [sys.executable, str(ROOT / "scripts/resolve_runtime.py"), "--request", request],
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
@@ -345,7 +351,10 @@ class ContractAndDriftTests(unittest.TestCase):
         packaged = (ROOT / "skills/mathmodel-skill/SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(str(plugin["version"]), str(bootstrap["skill_version"]))
         self.assertEqual(root_skill, packaged)
-        self.assertIn("Editable Mechanism Diagram", root_skill)
+        self.assertIn("draw.io", yaml.safe_load(root_skill.split("---", 2)[1])["metadata"]["triggers"])
+        self.assertIn("core/bootstrap.yaml", root_skill)
+        for name in ("generate_mechanism_drawio", "validate_drawio_figure"):
+            self.assertTrue((ROOT / bootstrap["entrypoints"][name].split()[1]).is_file())
 
 
 if __name__ == "__main__":

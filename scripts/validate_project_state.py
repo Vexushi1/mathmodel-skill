@@ -2,6 +2,7 @@
 """Validate split result-quality/result-analysis state and paper semantic freshness."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import safe_yaml
+import yaml
 from jsonschema import Draft202012Validator
 
 import artifact_identity as ARTIFACT_IDENTITY
@@ -23,7 +25,6 @@ import execution_provenance as EXECUTION_PROVENANCE
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "core/project_state.schema.yaml"
-TAXONOMY_PATH = ROOT / "core/task_taxonomy.yaml"
 SOLVED_STATUSES = {"solved", "analyzed", "validated", "written", "completed"}
 ANALYZED_STATUSES = {"analyzed", "validated", "written", "completed"}
 VALIDATED_STATUSES = {"validated", "written", "completed"}
@@ -40,8 +41,8 @@ CURRENT_PROPOSITION_REQUIRED_FIELDS = (
     "failure_boundary", "framework_anchor",
 )
 ARTIFACT_LAYERS = {
-    "data", "model", "primary_code", "analysis_code", "solution_workbook",
-    "result_analysis_workbook", "robustness_workbook", "matlab_script", "plot_script",
+    "data", "primary_code", "analysis_code", "solution_workbook",
+    "result_analysis_workbook", "matlab_script", "plot_script",
     "figure_bundle", "framework",
 }
 HIGH_PRECISION_BASES = {"prompt", "official", "reviewer", "project_high_precision"}
@@ -108,11 +109,6 @@ def _validate_backend_history(
     return issues
 
 
-def _uses_fragment_stale(framework: Mapping[str, Any]) -> bool:
-    version = str(framework.get("version", "")).strip()
-    return version.startswith("v0.8") or "paper_fragments" in framework
-
-
 def _validate_propositions(
     framework: Mapping[str, Any], *, framework_sync: Any,
 ) -> tuple[list[str], set[str], bool]:
@@ -131,9 +127,6 @@ def _validate_propositions(
             f"paper_framework has {count} propositions, exceeding the full-paper body limit "
             f"{PROPOSITION_DEFAULT_BUDGET}; old budget justification does not authorize an exception"
         )
-    elif framework.get("proposition_budget_status") == "justification_required":
-        issues.append("paper_framework.proposition_budget_status cannot remain justification_required within the body limit")
-
     ids: list[str] = []
     has_stale = status == "stale"
     for index, entry in enumerate(entries):
@@ -341,9 +334,7 @@ def _validate_figure_bindings(
                       for row in obligations if isinstance(row, Mapping)
                       and isinstance(row.get("claim_id"), str)
                       and isinstance(row.get("fragment_kinds"), list)}
-    cross_carrier = policy.get("protocol_version") == "1.5.0"
-    identity_keys = (("figure_id", "fragment_id", "image_path") if cross_carrier else
-                     ("figure_id", "fragment_id", "latex_label", "image_path"))
+    identity_keys = ("figure_id", "fragment_id", "image_path")
     seen: dict[str, set[str]] = {key: set() for key in identity_keys}
     seen_locator: set[tuple[str, str]] = set()
     for index, binding in enumerate(bindings):
@@ -359,22 +350,19 @@ def _validate_figure_bindings(
                 issues.append(f"{prefix}.{key} duplicates a Figure binding: {value}")
             else:
                 used.add(value)
-        if cross_carrier:
-            locator = binding.get("carrier_locator")
-            if not isinstance(locator, Mapping):
-                issues.append(f"{prefix}.carrier_locator must be a mapping")
-            else:
-                kind, value = locator.get("kind"), locator.get("value")
-                if not isinstance(kind, str) or not isinstance(value, str) or not value:
-                    issues.append(f"{prefix}.carrier_locator requires kind and nonempty value")
-                elif (kind, value) in seen_locator:
-                    issues.append(f"{prefix}.carrier_locator duplicates a Figure binding: {kind}/{value}")
-                else:
-                    seen_locator.add((kind, value))
+        locator = binding.get("carrier_locator")
+        if not isinstance(locator, Mapping):
+            issues.append(f"{prefix}.carrier_locator must be a mapping")
         else:
-            label = binding.get("latex_label")
-            if not isinstance(label, str) or not label:
-                issues.append(f"{prefix}.latex_label must be a nonempty string")
+            kind, value = locator.get("kind"), locator.get("value")
+            if not isinstance(kind, str) or not isinstance(value, str) or not value:
+                issues.append(f"{prefix}.carrier_locator requires kind and nonempty value")
+            elif (kind, value) in seen_locator:
+                issues.append(f"{prefix}.carrier_locator duplicates a Figure binding: {kind}/{value}")
+            else:
+                seen_locator.add((kind, value))
+        if "latex_label" in binding:
+            issues.append(f"{prefix}.latex_label is retired; use carrier_locator")
         image_path = binding.get("image_path")
         if isinstance(image_path, str):
             parts = image_path.split("/")
@@ -392,10 +380,8 @@ def _validate_figure_bindings(
             issues.append(f"{prefix}.fragment_id references unknown paper fragment: {fragment_id}")
         elif fragment.get("kind") != "figure_or_table_claim":
             issues.append(f"{prefix}.fragment_id requires a figure_or_table_claim fragment: {fragment_id}")
-        elif (fragment.get("status") != "current"
-              and not (policy.get("protocol_version") in {"1.4.0", "1.5.0"}
-                       and fragment.get("status") == "stale")):
-            issues.append(f"{prefix}.fragment_id requires a current fragment: {fragment_id}")
+        elif fragment.get("status") not in ("current", "stale"):
+            issues.append(f"{prefix}.fragment_id requires a current or stale fragment: {fragment_id}")
         else:
             refs = fragment.get("depends_on")
             linked = {ref[6:] for ref in refs if isinstance(ref, str) and ref.startswith("claim:")} \
@@ -404,9 +390,7 @@ def _validate_figure_bindings(
                         and "figure_or_table_claim" in required_kinds.get(claim_id, set())}
             if not eligible:
                 issues.append(f"{prefix}.fragment_id requires a declared current claim: Figure obligation edge")
-            if "source_bindings" not in binding:
-                continue
-            source_bindings = binding["source_bindings"]
+            source_bindings = binding.get("source_bindings")
             if not isinstance(source_bindings, list) or not 1 <= len(source_bindings) <= 8:
                 issues.append(f"{prefix}.source_bindings requires 1-8 rows")
                 continue
@@ -463,22 +447,13 @@ def _validate_figure_bindings(
 
 
 def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str]:
-    """Check opt-in B2 references without changing legacy fragment semantics."""
+    """Check current paper selection, claim references and source locations."""
     if "claim_consumption_policy" not in framework:
         return []
     policy = framework["claim_consumption_policy"]
-    if not isinstance(policy, Mapping):
-        return ["paper_framework.claim_consumption_policy must be a mapping"]
-    supported_policies = (("1.0.0", "observe"), ("1.1.0", "propagate"),
-                          ("1.2.0", "enforce_latex_text"),
-                          ("1.3.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.4.0", "enforce_latex_text_and_figure_chain"),
-                          ("1.5.0", "enforce_selected_paper_claim_chain"))
-    if (policy.get("protocol_version"), policy.get("mode")) not in supported_policies:
-        return ["paper_framework.claim_consumption_policy requires a supported protocol_version/mode pair"]
+    if not PAPER.current_policy(policy):
+        return ["paper_framework.claim_consumption_policy requires protocol_version=2.0.0 without mode"]
     issues: list[str] = []
-    if policy.get("protocol_version") != "1.5.0" and "paper_source" in policy:
-        issues.append("paper_source is only valid for B2 protocol 1.5.0")
     record = framework.get("claim_evidence")
     if not isinstance(record, Mapping):
         return ["paper_framework.claim_consumption_policy requires a B1 claim_evidence record"]
@@ -487,95 +462,63 @@ def _validate_claim_consumption_policy(framework: Mapping[str, Any]) -> list[str
     fragments = framework.get("paper_fragments")
     if not isinstance(claims, list) or not isinstance(obligations, list) or not isinstance(fragments, list):
         return ["paper_framework.claim_consumption_policy requires claim and paper fragment arrays"]
-    if (policy.get("protocol_version"), policy.get("mode")) in {
-        ("1.3.0", "enforce_latex_text_and_figure_chain"),
-        ("1.4.0", "enforce_latex_text_and_figure_chain"),
-        ("1.5.0", "enforce_selected_paper_claim_chain"),
-    }:
-        bindings = policy.get("figure_bindings")
-        if not isinstance(bindings, list) or not bindings:
-            issues.append("formal Figure policy requires nonempty figure_bindings")
-        elif any(not isinstance(binding, Mapping) or not binding.get("source_bindings")
-                 for binding in bindings):
-            issues.append("formal Figure policy requires source_bindings on every Figure binding")
-    if (policy.get("protocol_version"), policy.get("mode")) == (
-        "1.5.0", "enforce_selected_paper_claim_chain"
-    ):
-        paper_source = policy.get("paper_source")
-        if not isinstance(paper_source, Mapping):
-            issues.append("B2 1.5.0 requires paper_source")
-        else:
-            paper_format = paper_source.get("format")
-            entrypoint = paper_source.get("entrypoint")
-            expected_prefix, expected_suffix = (
-                ("final_latex/", ".tex") if paper_format == "latex"
-                else ("draft_docx/", ".docx") if paper_format == "docx"
-                else (None, None)
-            )
-            if expected_prefix is None or not isinstance(entrypoint, str) or not (
-                entrypoint.startswith(expected_prefix) and entrypoint.endswith(expected_suffix)
-            ):
-                issues.append("B2 1.5.0 paper_source format and entrypoint do not match")
-            for fragment in fragments:
-                if not isinstance(fragment, Mapping):
-                    continue
-                source_file = fragment.get("source_file")
-                if paper_format == "docx" and source_file != entrypoint:
-                    issues.append(
-                        f"{fragment.get('id', '<unknown>')}.source_file must equal the selected DOCX entrypoint"
-                    )
-                elif paper_format == "latex" and (
-                    not isinstance(source_file, str)
-                    or not source_file.startswith("final_latex/")
-                    or not source_file.endswith(".tex")
-                ):
-                    issues.append(
-                        f"{fragment.get('id', '<unknown>')}.source_file must name a final_latex TeX source"
-                    )
-            for index, binding in enumerate(policy.get("figure_bindings") or []):
-                if not isinstance(binding, Mapping):
-                    continue
-                locator = binding.get("carrier_locator")
-                kind = locator.get("kind") if isinstance(locator, Mapping) else None
-                expected_kind = "latex_label" if paper_format == "latex" else "docx_bookmark"
-                if kind != expected_kind:
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        f"must use {expected_kind} for {paper_format}"
-                    )
-                if (paper_format == "latex" and isinstance(locator, Mapping)
-                        and "body_reference" in locator):
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        "must not declare body_reference for latex"
-                    )
-                if paper_format == "docx" and (
-                    not isinstance(locator, Mapping)
-                    or not isinstance(locator.get("body_reference"), str)
-                    or not locator.get("body_reference", "").strip()
-                ):
-                    issues.append(
-                        f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                        "requires a DOCX body_reference"
-                    )
+    paper_source = policy.get("paper_source")
+    if not isinstance(paper_source, Mapping):
+        issues.append("current paper policy requires paper_source")
     else:
+        paper_format = paper_source.get("format")
+        entrypoint = paper_source.get("entrypoint")
+        expected_prefix, expected_suffix = (
+            ("final_latex/", ".tex") if paper_format == "latex"
+            else ("draft_docx/", ".docx") if paper_format == "docx"
+            else (None, None)
+        )
+        if expected_prefix is None or not isinstance(entrypoint, str) or not (
+            entrypoint.startswith(expected_prefix) and entrypoint.endswith(expected_suffix)
+        ):
+            issues.append("paper_source format and entrypoint do not match")
         for fragment in fragments:
             if not isinstance(fragment, Mapping):
                 continue
             source_file = fragment.get("source_file")
-            if source_file is not None and (
+            if paper_format == "docx" and source_file != entrypoint:
+                issues.append(
+                    f"{fragment.get('id', '<unknown>')}.source_file must equal the selected DOCX entrypoint"
+                )
+            elif paper_format == "latex" and (
                 not isinstance(source_file, str)
                 or not source_file.startswith("final_latex/")
                 or not source_file.endswith(".tex")
             ):
                 issues.append(
-                    f"{fragment.get('id', '<unknown>')}.source_file must keep the legacy final_latex TeX shape"
+                    f"{fragment.get('id', '<unknown>')}.source_file must name a final_latex TeX source"
                 )
-        for index, binding in enumerate(policy.get("figure_bindings") or []):
-            if isinstance(binding, Mapping) and "carrier_locator" in binding:
+        bindings = policy.get("figure_bindings", [])
+        for index, binding in enumerate(bindings if isinstance(bindings, list) else []):
+            if not isinstance(binding, Mapping):
+                continue
+            locator = binding.get("carrier_locator")
+            kind = locator.get("kind") if isinstance(locator, Mapping) else None
+            expected_kind = "latex_label" if paper_format == "latex" else "docx_bookmark"
+            if kind != expected_kind:
                 issues.append(
                     f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
-                    "is only valid for B2 protocol 1.5.0"
+                    f"must use {expected_kind} for {paper_format}"
+                )
+            if (paper_format == "latex" and isinstance(locator, Mapping)
+                    and "body_reference" in locator):
+                issues.append(
+                    f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
+                    "must not declare body_reference for latex"
+                )
+            if paper_format == "docx" and (
+                not isinstance(locator, Mapping)
+                or not isinstance(locator.get("body_reference"), str)
+                or not locator.get("body_reference", "").strip()
+            ):
+                issues.append(
+                    f"paper_framework.claim_consumption_policy.figure_bindings[{index}].carrier_locator "
+                    "requires a DOCX body_reference"
                 )
     if len(fragments) > 512:
         return ["paper_framework.claim_consumption_policy fragment budget exceeded (512)"]
@@ -780,40 +723,6 @@ def _validate_structured_rejection_profile(
     return issues
 
 
-def _derived_legacy_packs(classification: Mapping[str, Any], taxonomy: Mapping[str, Any]) -> list[str]:
-    packs: list[str] = []
-    objective = classification.get("objective")
-    if objective in taxonomy.get("objectives", {}):
-        packs.append(taxonomy["objectives"][objective].get("legacy_pack"))
-    for structure in classification.get("structures", []) or []:
-        if structure in taxonomy.get("structures", {}):
-            packs.append(taxonomy["structures"][structure].get("supplemental_pack"))
-    return list(dict.fromkeys(item for item in packs if item))
-
-
-def _validate_classification_aliases(
-    name: str, state: Mapping[str, Any], taxonomy: Mapping[str, Any],
-) -> list[str]:
-    issues: list[str] = []
-    classification = state.get("classification") or {}
-    capabilities = state.get("capabilities") or {}
-    deprecated_capabilities = classification.get("capabilities")
-    if deprecated_capabilities is not None and deprecated_capabilities != capabilities:
-        issues.append(f"{name}.classification.capabilities must equal top-level capabilities while deprecated alias exists")
-    if classification:
-        derived = _derived_legacy_packs(classification, taxonomy)
-        declared = classification.get("legacy_task_packs")
-        if declared is not None and list(declared) != derived:
-            issues.append(f"{name}.classification.legacy_task_packs must be derived as {derived}")
-        problem_types = state.get("problem_types")
-        if problem_types:
-            old = [problem_types.get("primary"), *(problem_types.get("secondary", []) or [])]
-            old = list(dict.fromkeys(item for item in old if item))
-            if old != derived[:3]:
-                issues.append(f"{name}.problem_types must match derived compatibility packs {derived[:3]}")
-    return issues
-
-
 def _framework_section_hash(path: Path, anchor: str) -> str | None:
     if not path.is_file() or not anchor.strip():
         return None
@@ -842,24 +751,11 @@ def _framework_section_hash(path: Path, anchor: str) -> str | None:
 
 
 def _normalized_hashes(state: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], list[str]]:
-    issues = ARTIFACT_IDENTITY.entry_alias_issues(state)
-    try:
-        current = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            state.get("artifact_hashes"), legacy_primary_fallback=state.get("model_hash")
-        )
-        validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            state.get("validated_artifact_hashes"),
-            legacy_primary_fallback=state.get("validated_model_hash"),
-        )
-    except ARTIFACT_IDENTITY.ArtifactIdentityError:
-        # The detailed issue is already recorded. Keep deterministic partial maps so the
-        # caller can report other state problems without silently selecting a winner.
-        current = {key: value for key, value in dict(state.get("artifact_hashes", {}) or {}).items() if key != "model"}
-        validated = {key: value for key, value in dict(state.get("validated_artifact_hashes", {}) or {}).items() if key != "model"}
-    if "result_analysis_workbook" not in current and "robustness_workbook" in current:
-        current["result_analysis_workbook"] = current["robustness_workbook"]
-    if "result_analysis_workbook" not in validated and "robustness_workbook" in validated:
-        validated["result_analysis_workbook"] = validated["robustness_workbook"]
+    issues = ARTIFACT_IDENTITY.entry_issues(state)
+    if issues:
+        return {}, {}, issues
+    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(state.get("artifact_hashes"))
+    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(state.get("validated_artifact_hashes"))
     if "data" not in current and state.get("data_hash"):
         current["data"] = state["data_hash"]
     if "data" not in validated and state.get("validated_data_hash"):
@@ -909,9 +805,13 @@ def _validate_hashes(
     name: str, state: Mapping[str, Any], status: str, *,
     allow_read_only_source_drift: bool = False,
 ) -> list[str]:
+    try:
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(state, scope=name)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues: list[str] = []
-    current, validated, alias_issues = _normalized_hashes(state)
-    issues.extend(f"{name}.{item}" for item in alias_issues)
+    current, validated, identity_issues = _normalized_hashes(state)
+    issues.extend(f"{name}.{item}" for item in identity_issues)
     stale_value = state.get("stale_layers", []) or []
     if isinstance(stale_value, list):
         invalid_items = [repr(item) for item in stale_value if not isinstance(item, str)]
@@ -978,7 +878,7 @@ def _validate_hashes(
 
 def validate_state_payload(
     payload: Mapping[str, Any], *, project_root: Path,
-    schema_path: Path = SCHEMA_PATH, taxonomy_path: Path = TAXONOMY_PATH,
+    schema_path: Path = SCHEMA_PATH,
     framework_path_override: Path | None = None,
     framework_text_override: str | None = None,
     report_path_overrides: Mapping[str, Path] | None = None,
@@ -987,6 +887,10 @@ def validate_state_payload(
 ) -> list[str]:
     if not isinstance(payload, Mapping):
         return ["schema <root>: project state must be a mapping"]
+    try:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(payload, project_root=project_root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues: list[str] = []
     scoped = set(question_scope) if question_scope is not None else None
     if scoped is not None:
@@ -994,7 +898,6 @@ def validate_state_payload(
         if not isinstance(registered, Mapping) or not scoped or not scoped.issubset(registered):
             return ["question-scoped State validation requires registered subproblem keys"]
     schema = load_yaml(schema_path)
-    taxonomy = load_yaml(taxonomy_path)
     transition_contract = load_yaml(ROOT / "core/state_transition_contract.yaml")
     validator = Draft202012Validator(schema)
     for error in sorted(validator.iter_errors(payload), key=lambda item: list(item.path)):
@@ -1002,7 +905,7 @@ def validate_state_payload(
         issues.append(f"schema {location}: {error.message}")
 
     try:
-        RUNTIME_ASSURANCE.validate_consumed_state_shapes(payload)
+        RUNTIME_ASSURANCE.validate_consumed_state_shapes(payload, project_root=project_root.resolve())
     except RUNTIME_ASSURANCE.ProjectStateShapeError as exc:
         return [*issues, str(exc)]
 
@@ -1015,8 +918,7 @@ def validate_state_payload(
     project_backend = (backend_report["selected_backend"]
                        if backend_report["kind"] == "canonical_declarations" and not backend_report["issues"] else None)
     if backend_report["kind"] == "unselected":
-        numerical_layers = {"primary_code", "analysis_code", "solution_workbook", "result_analysis_workbook",
-                            "robustness_workbook"}
+        numerical_layers = {"primary_code", "analysis_code", "solution_workbook", "result_analysis_workbook"}
         subproblems = payload.get("subproblems") or {}
         if isinstance(subproblems, Mapping):
             for name, entry in subproblems.items():
@@ -1031,8 +933,6 @@ def validate_state_payload(
 
     plot_report = PLOT_BACKEND.inspect_plotting(payload)
     issues.extend("project Figure backend: " + item for item in plot_report["issues"])
-    # Old MATLAB projects without plotting remain fully readable and writable.
-    # New Python Figure scripts require a single explicit project-wide selection.
     requirements = payload.get("requirements", {})
     completed = set(requirements.get("completed", []))
     pending = set(requirements.get("pending", []))
@@ -1043,7 +943,6 @@ def validate_state_payload(
 
     project = payload.get("project", {}) or {}
     framework = payload.get("paper_framework", {}) or {}
-    fragment_mode = _uses_fragment_stale(framework)
     phase = str(project.get("current_phase", ""))
     # A transaction validator must inspect the staged companion framework that
     # belongs to this candidate, not the previous live framework bytes.
@@ -1059,7 +958,7 @@ def validate_state_payload(
         if actual_framework_hash.lower() != str(expected_framework_hash).lower():
             issues.append("paper_framework.sha256 does not match the current framework file")
 
-    proposition_issues, proposition_ids, proposition_stale = _validate_propositions(
+    proposition_issues, proposition_ids, _ = _validate_propositions(
         framework, framework_sync=framework_sync
     )
     issues.extend(proposition_issues)
@@ -1068,16 +967,11 @@ def validate_state_payload(
     issues.extend(_validate_title_claims(framework))
     fragment_issues, has_stale_fragments = _validate_paper_fragments(framework)
     issues.extend(fragment_issues)
+    if current_issue := PAPER.current_issue(payload):
+        issues.append(current_issue)
     issues.extend(_validate_claim_consumption_policy(framework))
     policy = framework.get("claim_consumption_policy") or {}
-    structured_rejection = (
-        isinstance(policy, Mapping)
-        and (policy.get("protocol_version"), policy.get("mode"))
-        in {
-            ("1.4.0", "enforce_latex_text_and_figure_chain"),
-            ("1.5.0", "enforce_selected_paper_claim_chain"),
-        }
-    )
+    structured_rejection = PAPER.current_project(payload) or PAPER.current_policy(policy)
     structured_scopes: dict[str, set[str]] = {}
     structured_return_active = False
     comparison_questions = {
@@ -1135,7 +1029,6 @@ def validate_state_payload(
         framework_section = str(state.get("framework_section", "")).strip()
         quality_status = state.get("result_quality_status")
         analysis_status = state.get("result_analysis_status")
-        issues.extend(_validate_classification_aliases(name, state, taxonomy))
         issues.extend(_validate_hashes(
             name, state, status,
             allow_read_only_source_drift=allow_read_only_source_drift,
@@ -1205,9 +1098,10 @@ def validate_state_payload(
         if status in SOLVED_STATUSES:
             if quality_status != "passed":
                 issues.append(f"{name}.result_quality_status must be passed when status is {status}")
-            if summary_status != "current":
+            summary_pending = status in {"solved", "analyzed"} and state.get("artifacts_stale") is True and summary_status == "stale"
+            if not summary_pending and summary_status != "current":
                 issues.append(f"{name}.result_summary_status must be current when status is {status}")
-            if not str(state.get("result_summary_anchor", "")).strip():
+            if not summary_pending and not str(state.get("result_summary_anchor", "")).strip():
                 issues.append(f"{name}.result_summary_anchor is required when status is {status}")
             if not _artifact_exists(project_root, state.get("solution_workbook")):
                 issues.append(f"{name}.solution_workbook must exist when status is {status}")
@@ -1222,7 +1116,7 @@ def validate_state_payload(
         elif status in ANALYZED_STATUSES:
             if analysis_status != "passed":
                 issues.append(f"{name}.result_analysis_status must be passed when status is {status}")
-            analysis_path = state.get("result_analysis_workbook") or state.get("robustness_workbook")
+            analysis_path = state.get("result_analysis_workbook")
             if not _artifact_exists(project_root, analysis_path):
                 issues.append(f"{name}.result_analysis_workbook must exist when status is {status}")
             if not state.get("analysis_methods"):
@@ -1241,8 +1135,6 @@ def validate_state_payload(
         if status in VALIDATED_STATUSES:
             if not state.get("evidence"):
                 issues.append(f"{name}.evidence must be non-empty when status is {status}")
-            if state.get("validation_status") not in {None, "passed"}:
-                issues.append(f"{name}.validation_status must be passed when status is {status}")
             if state.get("artifacts_stale") is True:
                 issues.append(f"{name} cannot be {status} while artifacts_stale is true")
             if capabilities.get("has_explicit_constraints"):
@@ -1259,17 +1151,10 @@ def validate_state_payload(
             if paper and not _artifact_exists(project_root, paper):
                 issues.append(f"{name}.paper_source does not exist")
 
-    if fragment_mode:
-        if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current":
-            issues.append(f"paper_framework.sync_status must be current in phase {phase}; local stale belongs in paper_framework.paper_fragments")
-        if phase in {"review_delivery", "completed"} and has_stale_fragments:
-            issues.append(f"paper_framework.paper_fragments contains stale items in phase {phase}")
-    else:
-        legacy_any_stale = any_subproblem_stale or proposition_stale
-        if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current" and not legacy_any_stale:
-            issues.append(f"paper_framework.sync_status must be current in phase {phase}")
-        if legacy_any_stale and framework_sync == "current":
-            issues.append("paper_framework.sync_status cannot remain current while a legacy subproblem or proposition is stale")
+    if phase in FRAMEWORK_REQUIRED_PHASES and framework_sync != "current":
+        issues.append(f"paper_framework.sync_status must be current in phase {phase}; local stale belongs in paper_framework.paper_fragments")
+    if phase in {"review_delivery", "completed"} and has_stale_fragments:
+        issues.append(f"paper_framework.paper_fragments contains stale items in phase {phase}")
 
     if phase == "completed":
         if any_subproblem_stale:
@@ -1297,8 +1182,14 @@ def validate_state_file(
             return issues
         except RUNTIME_ASSURANCE.ProjectStateReadError as exc:
             return [str(exc)]
+    try:
+        state_text = path.read_text(encoding="utf-8")
+        ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(state_text, Loader=yaml.SafeLoader))
+        payload = safe_yaml.safe_load(state_text)
+    except (OSError, UnicodeError, yaml.YAMLError, ARTIFACT_IDENTITY.ArtifactIdentityError) as exc:
+        return [str(exc)]
     return validate_state_payload(
-        load_yaml(path), project_root=root,
+        payload, project_root=root,
         allow_read_only_source_drift=allow_read_only_source_drift,
     )
 

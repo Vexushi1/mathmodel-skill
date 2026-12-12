@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def load_resolver():
     spec = importlib.util.spec_from_file_location(
-        "resolve_workflow_v861", ROOT / "scripts/resolve_workflow.py"
+        "workflow_plan_v861", ROOT / "scripts/workflow_plan.py"
     )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -90,8 +90,9 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         question = self.manifest["cumcm_question_section"]
         self.assertEqual(question["internal_structure"], "adaptive")
         self.assertEqual(question["default_complex_question_headings_role"], "maintained_example_profile_only")
-        adaptive = self.reasoning["model_establishment_solution_narrative"]["within_question_subsection_architecture"]["adaptive_separation"]
-        self.assertEqual(adaptive, {"authority": "Paper Writing Protocol §2.2"})
+        template_authority = "modules/05_writing/paper_writing_protocol.md#按当前模板安排章节"
+        self.assertEqual(question["default_heading_authority"], template_authority)
+        self.assertEqual(self.reasoning["subsection_granularity"]["heading_authority"], template_authority)
 
     def test_output_contract_exposes_v86_reasoning_owners_without_copying_rules(self):
         policy = self.output["writing_policy"]
@@ -108,13 +109,14 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
 
     def test_runtime_router_distinguishes_raw_candidate_surface_from_effective_plan(self):
         text = (ROOT / "RUNTIME_ROUTER.md").read_text(encoding="utf-8")
-        self.assertIn("Declarative candidate surface", text)
-        self.assertIn("effective plan", text)
-        self.assertIn("raw manifest", text)
-        self.assertIn("resolver 返回计划", text)
+        for authority in ("core/workflow_router.yaml", "core/module_manifest.yaml",
+                          "scripts/resolve_runtime.py", "scripts/workflow_plan.py"):
+            self.assertIn(authority, text)
+        for field in ("terminal_outputs", "pause_state", "pre_delivery_gates", "awaiting_model_approval"):
+            self.assertIn(field, text)
 
     def test_resolved_boundaries_remain_effective(self):
-        unapproved = self.resolver.resolve_workflow(
+        unapproved = self.resolver.build_plan(
             "full_solution", objective="optimization", preprocessing_decision="not_needed"
         )
         self.assertEqual(unapproved["pause_state"], "awaiting_model_approval")
@@ -122,7 +124,7 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         self.assertNotIn("locked_model_spec", unapproved["terminal_outputs"])
         self.assertNotIn("modules/03_solve_validate.md", unapproved["modules"])
 
-        preprocessing = self.resolver.resolve_workflow(
+        preprocessing = self.resolver.build_plan(
             "full_solution",
             objective="optimization",
             preprocessing_decision="project_level",
@@ -132,7 +134,7 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         self.assertIn("modules/03_data_preprocessing.md", preprocessing["modules"])
         self.assertNotIn("modules/03_solve_validate.md", preprocessing["modules"])
 
-        solve = self.resolver.resolve_workflow(
+        solve = self.resolver.build_plan(
             "full_solution",
             objective="optimization",
             preprocessing_decision="not_needed",
@@ -140,7 +142,8 @@ class TestV861ActiveConsistencySemanticDrift(unittest.TestCase):
         )
         self.assertEqual(solve["pause_state"], "awaiting_user_execution")
         self.assertIn("modules/03_solve_validate.md", solve["modules"])
-        self.assertIn("python_code", solve["terminal_outputs"])
+        self.assertIn("primary_code", solve["terminal_outputs"])
+        self.assertNotIn("python_code", solve["terminal_outputs"])
 
     def test_current_release_carriers_remain_in_sync_during_patch(self):
         current = str(self.bootstrap["skill_version"])

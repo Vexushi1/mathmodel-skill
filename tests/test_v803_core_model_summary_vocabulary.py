@@ -1,9 +1,16 @@
+from copy import deepcopy
 from pathlib import Path
+import shutil
+import sys
+import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from validate_template_manifest import validate_template_manifest
 
 
 class TestV803CoreModelSummaryVocabulary(unittest.TestCase):
@@ -11,7 +18,6 @@ class TestV803CoreModelSummaryVocabulary(unittest.TestCase):
     def setUpClass(cls):
         cls.reasoning = yaml.safe_load((ROOT / "core/writing_reasoning_contract.yaml").read_text(encoding="utf-8"))
         cls.manifest = yaml.safe_load((ROOT / "templates/latex/cumcm/hsk/template_manifest.yaml").read_text(encoding="utf-8"))
-        cls.protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
 
     def test_semantic_and_rendering_modes_are_explicitly_distinct(self):
         summary = self.reasoning["adaptive_core_model_summary"]
@@ -21,27 +27,39 @@ class TestV803CoreModelSummaryVocabulary(unittest.TestCase):
         self.assertEqual(rendering["rendering_mode"]["field_role"], "cumcm_presentation")
         self.assertEqual(rendering["rendering_mode"]["values"], ["displayed", "inline", "omitted"])
 
-    def test_single_authoritative_mapping_is_preserved_with_read_aliases(self):
-        compat = self.reasoning["v8_compatibility"]["adaptive_core_model_summary"]
-        expected = {"required": "displayed", "inline": "inline", "not_applicable": "omitted"}
-        self.assertEqual(compat["semantic_to_rendering_mode"], expected)
-        self.assertEqual(compat["old_to_new_modes"], expected)
-        self.assertEqual(compat["legacy_mapping_field"]["canonical_field"], "semantic_to_rendering_mode")
-        self.assertEqual(self.manifest["core_model_summary_rendering"]["semantic_mapping_authority"], "core/writing_reasoning_contract.yaml#v8_compatibility.adaptive_core_model_summary.semantic_to_rendering_mode")
-
-    def test_legacy_aliases_remain_readable_until_v9(self):
+    def test_template_maps_each_model_summary_to_its_current_presentation(self):
         summary = self.reasoning["adaptive_core_model_summary"]
         rendering = self.manifest["core_model_summary_rendering"]
-        self.assertEqual(summary["modes"], summary["semantic_summary_mode"]["values"])
-        self.assertEqual(rendering["modes"], rendering["rendering_mode"]["values"])
-        self.assertEqual(str(summary["legacy_modes_field"]["removal_not_before_skill_version"]), "9.0.0")
-        self.assertEqual(str(rendering["legacy_modes_field"]["removal_not_before_skill_version"]), "9.0.0")
+        self.assertEqual(summary["presentation"],
+                         "templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering")
+        self.assertEqual(rendering["semantic_to_rendering_mode"],
+                         {"required": "displayed", "inline": "inline", "not_applicable": "omitted"})
 
-    def test_protocol_describes_two_layers_without_creating_second_mapping(self):
-        self.assertIn("semantic_summary_mode", self.protocol)
-        self.assertIn("rendering_mode", self.protocol)
-        self.assertIn("唯一映射", self.protocol)
-        self.assertNotIn("semantic_to_rendering_mode:", self.protocol)
+    def test_current_summary_fields_replace_retired_aliases(self):
+        summary = self.reasoning["adaptive_core_model_summary"]
+        rendering = self.manifest["core_model_summary_rendering"]
+        for current in (summary, rendering):
+            self.assertNotIn("modes", current)
+            self.assertNotIn("legacy_modes_field", current)
+
+    def test_missing_current_mapping_cannot_fall_back_to_old_modes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            template = Path(temporary) / "template"
+            shutil.copytree(ROOT / "templates/latex/cumcm/hsk", template)
+            path = template / "template_manifest.yaml"
+            self.assertEqual(validate_template_manifest(path), [])
+            for missing in ("rendering_mode", "semantic_to_rendering_mode"):
+                for old_modes in (False, True):
+                    with self.subTest(missing=missing, old_modes=old_modes):
+                        manifest = deepcopy(self.manifest)
+                        rendering = manifest["core_model_summary_rendering"]
+                        del rendering[missing]
+                        if old_modes:
+                            rendering["modes"] = ["displayed", "inline", "omitted"]
+                        path.write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+                        self.assertEqual(validate_template_manifest(path), [
+                            "core_model_summary_rendering must map each semantic mode to a declared rendering mode",
+                        ])
 
     def test_rendering_behavior_and_simple_problem_boundary_are_unchanged(self):
         rendering = self.manifest["core_model_summary_rendering"]

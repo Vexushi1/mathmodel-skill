@@ -4,11 +4,12 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 import subprocess
+from functools import lru_cache
 import sys
 
 import yaml
 
-from g1a_current_behavior import LOADER, sha256
+from g1a_current_behavior import LOADER, section_index_ranges, sha256
 
 
 TEMPLATE = "templates/latex/cumcm/hsk"
@@ -20,19 +21,19 @@ OUTPUT = "core/output_contract.yaml"
 FIGURE = "modules/04_figure_evidence.md"
 MECHANISM_QA = "templates/figure/mechanism_qa.md"
 MATLAB_README = "templates/matlab/README.md"
-PUBLICATION_HEADING = "## Publication Rendering Grammar：成熟论文图实现层"
-MECHANISM_HEADING = "## A 类：机理与推导图"
-PREPROCESSING_FIGURE_HEADING = "## B 类：项目级预处理证据图"
+PRIOR_PUBLICATION_HEADING = "## Publication Rendering Grammar：成熟论文图实现层"
+PRIOR_MECHANISM_HEADING = "## A 类：机理与推导图"
+PRIOR_PREPROCESSING_FIGURE_HEADING = "## B 类：项目级预处理证据图"
 MECHANISM_REVIEW = "mechanism_review_in_scope"
 MATLAB_PLOT_API = "matlab_plot_api_in_scope"
 PREPROCESSING_FIGURE = "project_level_preprocessing_figure_is_in_scope"
 
-REVIEW_FIGURE_HEADINGS = [
+PRIOR_REVIEW_FIGURE_HEADINGS = [
     "## C 类：各问结果图合同", "## Figure Evidence 层级",
     "## Figure Portfolio Scientific Quality Gate", "## Missing Scientific Evidence Check",
-    PUBLICATION_HEADING, "## 图题、配色与风格", "## 入文闭环",
+    PRIOR_PUBLICATION_HEADING, "## 图题、配色与风格", "## 入文闭环",
 ]
-FIGURE_PROFILE_HEADINGS = {
+PRIOR_FIGURE_PROFILE_HEADINGS = {
     "figure_design": [
         "## 正确顺序", "## C 类：各问结果图合同", "## Figure Evidence 层级",
         "## Scientific Figure Synthesis Gate：从证据结构设计 Figure",
@@ -40,22 +41,86 @@ FIGURE_PROFILE_HEADINGS = {
         "## Composite Encoding Preference：按真实信息增益选择互补编码",
         "## Scientific Rendering Profiles：选定视觉结构后的专属科研表达",
         "## Figure Layout Gate：单图 / 1×2 / 2×2 动态判断",
-        "## Figure Enhancement Gate：焦点—上下文信息增强", PUBLICATION_HEADING,
+        "## Figure Enhancement Gate：焦点—上下文信息增强", PRIOR_PUBLICATION_HEADING,
         "## 视觉注意力预算", "## 实表读取规则", "## 图题、配色与风格",
         "## Figure Portfolio Scientific Quality Gate", "## Missing Scientific Evidence Check",
         "## 分析图准入", "## 入文闭环",
     ],
     "figure_style": [
         "## 正确顺序", "### 视觉修改与语义修改分流", "## C 类：各问结果图合同",
-        PUBLICATION_HEADING, "## 实表读取规则", "## 图题、配色与风格", "## 入文闭环",
+        PRIOR_PUBLICATION_HEADING, "## 实表读取规则", "## 图题、配色与风格", "## 入文闭环",
     ],
-    "mechanism": ["## 正确顺序", MECHANISM_HEADING, "## 入文闭环"],
-    "review": REVIEW_FIGURE_HEADINGS,
+    "mechanism": ["## 正确顺序", PRIOR_MECHANISM_HEADING, "## 入文闭环"],
+    "review": PRIOR_REVIEW_FIGURE_HEADINGS,
 }
-MECHANISM_REVIEW_BRANCH = {
+PRIOR_MECHANISM_REVIEW_BRANCH = {
     "when": "本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。",
     "read": [f"{FIGURE}#A 类：机理与推导图", MECHANISM_QA],
 }
+
+PUBLICATION_HEADING = "## 查看当前成图并处理修改"
+MECHANISM_HEADING = "## 绘制机理和推导图"
+PREPROCESSING_FIGURE_HEADING = "## 绘制项目级预处理图"
+PURPOSE = "## 确定每张图要说明什么"
+EVIDENCE = "## 按图中实际用量查来源"
+NUMERIC = "## 用工作簿生成数值图"
+LAYOUT = "## 选择图型和版式"
+HANDOFF = "## 将批准图片写入论文"
+REVIEW_FIGURE_HEADINGS = [PURPOSE, EVIDENCE, NUMERIC, PUBLICATION_HEADING, HANDOFF]
+FIGURE_PROFILE_HEADINGS = {
+    "figure_design": [PURPOSE, EVIDENCE, NUMERIC, LAYOUT, PUBLICATION_HEADING, HANDOFF],
+    "figure_style": [PUBLICATION_HEADING],
+    "mechanism": [PURPOSE, EVIDENCE, MECHANISM_HEADING, PUBLICATION_HEADING, HANDOFF],
+    "review": REVIEW_FIGURE_HEADINGS,
+}
+MECHANISM_REVIEW_BRANCH = {
+    **PRIOR_MECHANISM_REVIEW_BRANCH,
+    "read": [f"{FIGURE}#{MECHANISM_HEADING[3:]}", MECHANISM_QA],
+}
+CHART = "templates/figure/chart_selection.md"
+PATTERNS = "templates/figure/figure_enhancement_patterns.md"
+RESULT_QA = "templates/figure/result_figure_qa.md"
+PYTHON_PLOT = "templates/plot/python/README.md"
+CHOOSE_CHART = "candidate_visual_structure_is_being_selected"
+CHOOSE_PATTERN = "selected_enhancement_requires_an_implementation_pattern"
+PRIOR_GENERIC_MANUALS = [
+    (CHART, {}, "selecting_or_changing_the_visual_structure"),
+    (PATTERNS, {}, "chosen_enhancement_needs_implementation"),
+]
+
+
+def figure_profile_specs(profile, *, current=True, matlab_api=True, plotting_backend=None):
+    """Registered business sources for the pinned and current Figure actions, in order."""
+    headings = FIGURE_PROFILE_HEADINGS if current else PRIOR_FIGURE_PROFILE_HEADINGS
+    now = [(FIGURE, {"headings": list(headings[profile])}, None)]
+    later = []
+    menu = {"section_index": True} if current else {}
+    if profile == "mechanism":
+        now.extend([("templates/figure/mechanism_contract.md", {}, None), (MECHANISM_QA, {}, None)])
+        later.extend([("templates/figure/mechanism_drawio_spec.yaml", {}, "drawio_backend_selected"),
+                      ("templates/figure/mechanism_drawio_patterns.md", {}, "drawio_source_is_being_generated_or_repaired")])
+    elif profile in ("figure_design", "figure_style"):
+        if not current:
+            later.extend(PRIOR_GENERIC_MANUALS)
+        if current or profile == "figure_design":
+            later.append((CHART, menu, CHOOSE_CHART))
+        if profile == "figure_design":
+            if current:
+                now.append((CHART, {"headings": ["## 按证据选图"]}, None))
+            now.append(("templates/figure/result_figure_contract.md", {}, None))
+            later.extend([(PATTERNS, menu, CHOOSE_PATTERN),
+                          (FIGURE, {"headings": [PREPROCESSING_FIGURE_HEADING if current
+                                               else PRIOR_PREPROCESSING_FIGURE_HEADING]}, PREPROCESSING_FIGURE)])
+        qa = {"headings": ["## 检查布局和外观"]} if current and profile == "figure_style" else {}
+        now.append((RESULT_QA, qa, None))
+        if matlab_api and (not current or plotting_backend != "python"):
+            later.append((MATLAB_README, menu, MATLAB_PLOT_API))
+        if current and plotting_backend != "matlab":
+            later.append((PYTHON_PLOT, menu, "python_plot_api_in_scope"))
+    else:
+        raise ValueError(f"unknown Figure profile: {profile}")
+    return {"read_now": now, "conditional": later}
+
 
 QUESTION_STAGE = "question_model_solution_result_validation"
 REASONING = "core/writing_reasoning_contract.yaml"
@@ -134,22 +199,18 @@ WORD_REVIEW_LOAD = [
 ]
 
 REVIEW_PROTOCOL_HEADINGS = [
-    "## 2. 模板与写作职责",
-    "## 3. 每问的四个功能槽",
-    "## 4. Local Narrative Chain",
-    "## 5. Paragraph Handoff Test",
-    "## 6. 前置章节内容",
-    "## 7. 模型建立",
-    "## 8. 模型求解",
-    "## 9. 求解结果、数值与术语",
-    "## 10. 结果与验证的分层",
-    "## 11. Result → Validation Bridge",
-    "## 12. 跨问递进",
-    "## 13. 图结果叙事",
-    "## 14. 摘要",
-    "## 15. 模型评价、逐问结论与附录",
-    "## 16. 引用与正文语言",
+    "## 按当前模板安排章节", "### 连接段落与各问", "## 写好前置章节", "## 解释模型如何建立",
+    "## 说明算法和求解前提", "## 给出结果并检验结论", "## 让图表参与论证", "## 撰写固定格式摘要",
+    "## 完成评价与结论并整理附录", "## 统一术语并规范引用和行文",
 ]
+ASSEMBLED_HANDOFF = "### 核对装配后的章节交接"
+MODEL_PRESENTATIONS = {
+    "optimization_model": ("本问的批准模型含决策变量、优化目标和可行域。", f"{PROTOCOL}#用变量表达优化目标与约束"),
+    "nonoptimization_model": ("本问的批准模型用来解释、预测、评价或仿真。", f"{PROTOCOL}#非优化模型的作用关系"),
+    "adaptive_core_model_summary": ("逐问预检要求集中展示核心模型或将最终关系写在相邻正文中。",
+                                    f"{MANIFEST}#core_model_summary_rendering.semantic_to_rendering_mode"),
+}
+
 
 EXPANSION = "relevant_stage_or_scope_expansion_requires_this_resource"
 MODULAR_REVIEW = "current_shared_modular_latex_review"
@@ -159,10 +220,10 @@ WORD_CONDITIONAL = [
     (PROTOCOL, {}, EXPANSION),
     (OUTPUT, {}, "current_delivery_scope_or_file_layout_requires_definition"),
     (ADAPTER, {}, EXPANSION),
-    (PROTOCOL, {"headings": ["## 5A. Cross-File Chapter Handoff"]}, MODULAR_REVIEW),
+    (PROTOCOL, {"headings": [ASSEMBLED_HANDOFF]}, MODULAR_REVIEW),
     (MANIFEST, {"yaml_paths": ["paper_skeleton"]}, MODULAR_REVIEW),
     (RUNTIME, {"yaml_paths": ["per_question_writing_capability_preflight"]}, "current_shared_progressive_writing_review"),
-    ("modules/05_latex_compile_quality.md", {"headings": ["## 终稿检查"]}, "final_latex_pdf_review"),
+    ("modules/05_latex_compile_quality.md", {"headings": ["## 查看当前 PDF 的每一页"]}, "final_latex_pdf_review"),
     ("core/compile_profiles.yaml", {}, "final_latex_pdf_review"),
     (ADAPTER, {"headings": ["## 5. 图、表、命题和算法环境"]}, "algorithm_presentation_review_in_scope"),
     (FIGURE, {"headings": [MECHANISM_HEADING]}, MECHANISM_REVIEW),
@@ -185,10 +246,18 @@ def expected_cumcm_draft(checkout):
 
 
 def expected_ranges(reference, candidate, path, selectors):
-    """Apply the pinned reader to the candidate's verified bytes, independently of its plan."""
+    """Resolve independently from verified source bytes. Cache the pinned reader per checkout."""
+    return [list(pair) for pair in _verified_ranges(reference, candidate, path, json.dumps(selectors))]
+
+
+@lru_cache(maxsize=512)
+def _verified_ranges(reference, candidate, path, encoded):
+    selectors = json.loads(encoded)
     raw = candidate.source(path)
     if not selectors:
         return [[1, len(raw.splitlines())]]
+    if selectors == {"section_index": True}:
+        return section_index_ranges(raw, path)
     reference.source("scripts/reading_plan.py")
     query = """import json, sys
 from pathlib import Path
@@ -232,8 +301,72 @@ def preprocessing_figure_expected(reference, candidate):
 
 
 def matlab_plot_expected(reference, candidate):
-    return {"path": MATLAB_README, "selectors": {}, "origin": "skill", "resolution": "exact",
-            "when": MATLAB_PLOT_API, "ranges": expected_ranges(reference, candidate, MATLAB_README, {})}
+    selectors = {"section_index": True}
+    return {"path": MATLAB_README, "selectors": selectors, "origin": "skill", "resolution": "exact",
+            "when": MATLAB_PLOT_API, "ranges": expected_ranges(reference, candidate, MATLAB_README, selectors)}
+
+
+def _figure_row(reference, source, spec, fallback_field):
+    path, selectors, when = spec
+    row = {"path": path, "origin": "skill", "resolution": "exact", "when": when,
+           "selectors": selectors, "ranges": expected_ranges(reference, source, path, selectors)}
+    if fallback_field:
+        row["fallback_reason"] = None
+    return row
+
+
+@lru_cache(maxsize=32)
+def _reference_profile(checkout, profile):
+    router = yaml.load(checkout.source("core/workflow_router.yaml"), Loader=LOADER)
+    declaration = router["reading_policy"]["profiles"][profile]
+    actual = declaration["read_now"][0]["headings"]
+    for current, registered in ((True, FIGURE_PROFILE_HEADINGS), (False, PRIOR_FIGURE_PROFILE_HEADINGS)):
+        if actual == registered[profile]:
+            has_matlab = any(row.get("when") == MATLAB_PLOT_API for row in declaration.get("conditional", []))
+            return current, has_matlab
+    raise ValueError("unregistered Figure declaration in reference checkout")
+
+
+def remap_figure_rows(reference, candidate, profile, group, before, after, observed_before,
+                      observed_after, *, plotting_backend=None, fallback_field=False):
+    """Map a registered reference declaration to the current one; compare the actual ranges on both sides."""
+    target = figure_profile_specs(profile, plotting_backend=plotting_backend)[group]
+    variants = [_reference_profile(reference, profile)] if "core/workflow_router.yaml" in reference.blobs else [
+        (False, False), (False, True), (True, True),
+    ]
+    owned = {(path, when) for current in (False, True)
+             for path, _, when in figure_profile_specs(profile, current=current)[group]}
+    positions = [i for i, row in enumerate(before) if (row["path"], row["when"]) in owned]
+    for current, matlab in variants:
+        prior = figure_profile_specs(profile, current=current, matlab_api=matlab,
+                                    plotting_backend=plotting_backend)[group]
+        if [(before[i]["path"], before[i]["selectors"], before[i]["when"]) for i in positions] == prior:
+            break
+    else:
+        raise ValueError(f"missing, duplicated or reordered reference {profile}/{group} sources")
+    for i, spec in zip(positions, prior):
+        row = {**before[i], "ranges": observed_before[i]["ranges"]}
+        if row != _figure_row(reference, reference, spec, fallback_field):
+            raise ValueError(f"reference Figure selection differs from its complete Git source: {row['path']}")
+
+    # Generic v11 handbook deferrals came from the inventory and could precede unrelated resources.
+    # The v12 action-specific menu follows the inventory, before any project backend CLI.
+    if group == "conditional":
+        before[:] = [row for i, row in enumerate(before) if i not in positions]
+        insertion = next((i for i, row in enumerate(before)
+                          if row["when"] == "project_backend_cli_failure_or_explicit_implementation_review"), len(before))
+    else:
+        if not positions or positions != list(range(positions[0], positions[0] + len(positions))):
+            raise ValueError("reference Figure sources are separated or missing")
+        insertion = positions[0]
+        del before[insertion:insertion + len(positions)]
+    replacement = [_figure_row(reference, candidate, spec, fallback_field) for spec in target]
+    before[insertion:insertion] = replacement
+    indices = set(range(insertion, insertion + len(replacement)))
+    for i in sorted(indices):
+        if i < len(after):
+            after[i]["ranges"] = observed_after[i]["ranges"]
+    return indices
 
 
 class WritingDeclarationLoader(LOADER):
@@ -257,34 +390,104 @@ def question_conditions(stages):
     return questions[0]["conditional_reads_before_relevant_passage"]
 
 
+def expected_protocol_groups(stage_id):
+    """Independent authoring selections; all interleaved non-prose resources keep their positions."""
+    review = [title.split(" ", 1)[1] for title in REVIEW_PROTOCOL_HEADINGS]
+    handoff = ASSEMBLED_HANDOFF.split(" ", 1)[1]
+    return {
+        "problem_restatement": [["问题重述"]],
+        "problem_analysis": [["问题分析"]],
+        "assumptions_symbols_and_preparation": [["模型假设与符号说明", "数据说明与预处理", "多问共用的数学基础"]],
+        QUESTION_STAGE: [["确认本轮写作输入", "按当前模板安排章节", "连接段落与各问", "从条件推出关键公式",
+                          "说明化简和核心模型", "说明算法和求解前提", "给出结果并检验结论", "统一术语并规范引用和行文"]],
+        "evaluation_references_conclusion_appendix": [["完成评价与结论并整理附录", "统一术语并规范引用和行文"]],
+        "abstract_title_and_keywords": [["撰写固定格式摘要"]],
+        "draft_semantic_review": [review, [handoff]],
+        "ai_cleanup": [["连接段落与各问", "统一术语并规范引用和行文"]],
+        "final_review_and_delivery": [[*review, handoff]],
+    }.get(stage_id, [])
+
+
+def remap_writing_reads(reads, groups):
+    result = []
+    position = 0
+    i = 0
+    while i < len(reads):
+        if not reads[i].startswith(PROTOCOL + "#"):
+            result.append(reads[i])
+            i += 1
+            continue
+        while i < len(reads) and reads[i].startswith(PROTOCOL + "#"):
+            i += 1
+        if position >= len(groups):
+            raise ValueError("unexpected writing source group")
+        result.extend(f"{PROTOCOL}#{title}" for title in groups[position])
+        position += 1
+    if position != len(groups):
+        raise ValueError("missing writing source group")
+    return result
+
+
 def expected_review_sequence(stages):
     """Apply the declared question and Figure changes to a verified stage sequence."""
     expected = deepcopy(stages)
     branches = question_conditions(expected)
-    known = CURRENT_QUESTION_BRANCHES if "current_proof_presentation" in branches else PRIOR_QUESTION_BRANCHES
-    if list(branches) != [*known, *OTHER_QUESTION_BRANCHES] or any(branches[key] != row for key, row in known.items()):
-        raise ValueError("question proof or algorithm declarations differ from the registered source")
+    current = deepcopy(CURRENT_QUESTION_BRANCHES)
+    algorithm_reads = current["current_algorithm_presentation"]["read"]
+    algorithm_reads[algorithm_reads.index(f"{PROTOCOL}#8-模型求解")] = f"{PROTOCOL}#说明算法和求解前提"
+    if "current_proof_presentation" in branches:
+        before_flattening = branches["current_algorithm_presentation"]["read"] != algorithm_reads
+        known = CURRENT_QUESTION_BRANCHES if before_flattening else current
+    else:
+        known = PRIOR_QUESTION_BRANCHES
+    presentations = {key: {"when": when, "read": [source]} for key, (when, source) in MODEL_PRESENTATIONS.items()}
+    extra = presentations if "optimization_model" in branches else {}
+    registered = {**known, **extra}
+    if list(branches) != [*registered, *OTHER_QUESTION_BRANCHES] or any(
+            branches[key] != row for key, row in registered.items()):
+        raise ValueError("question proof, algorithm or model declarations differ from the registered source")
     others = {key: branches[key] for key in OTHER_QUESTION_BRANCHES}
     branches.clear()
-    branches.update(deepcopy(CURRENT_QUESTION_BRANCHES))
+    branches.update(current)
+    branches.update(presentations)
     branches.update(others)
+    for stage in expected:
+        stage["read_now"] = remap_writing_reads(stage["read_now"], expected_protocol_groups(stage["id"]))
+        if stage["id"] == "final_review_and_delivery":
+            old = "modules/05_latex_compile_quality.md#终稿检查"
+            new = "modules/05_latex_compile_quality.md#查看当前-pdf-的每一页"
+            matches = [i for i, source in enumerate(stage["read_now"]) if source in (old, new)]
+            if len(matches) != 1:
+                raise ValueError("final review must read the current PDF inspection section exactly once")
+            stage["read_now"][matches[0]] = new
+        if stage["id"] == QUESTION_STAGE:
+            preflight = stage["before_write_preflight"]
+            preflight["read_now"] = remap_writing_reads(preflight["read_now"], [["让图表参与论证"]])
+            preflight["gate"] = preflight["gate"].replace("Protocol §13.0", "“让图表参与论证”")
+        if "gate" in stage:
+            for old, new in (("Protocol §6.3", "“模型假设与符号说明”"), ("Protocol §13.0", "“让图表参与论证”"),
+                             ("Protocol §14", "“撰写固定格式摘要”")):
+                stage["gate"] = stage["gate"].replace(old, new)
     required = {"draft_semantic_review", "final_review_and_delivery"}
     found = [stage["id"] for stage in expected if stage["id"] in required]
     if len(found) != len(required) or set(found) != required:
         raise ValueError("review stages are missing or duplicated")
     anchors = [f"{FIGURE}#{heading[3:]}" for heading in REVIEW_FIGURE_HEADINGS]
-    publication = f"{FIGURE}#{PUBLICATION_HEADING[3:]}"
-    prior = [anchor for anchor in anchors if anchor != publication]
+    legacy = [f"{FIGURE}#{heading[3:]}" for heading in PRIOR_REVIEW_FIGURE_HEADINGS]
+    prior = [anchor for anchor in legacy if anchor != f"{FIGURE}#{PRIOR_PUBLICATION_HEADING[3:]}"]
     for stage in expected:
         if stage["id"] not in required:
             continue
-        current = [item for item in stage["read_now"] if item.startswith(FIGURE + "#")]
-        if current == prior:
-            stage["read_now"].insert(stage["read_now"].index(f"{FIGURE}#图题、配色与风格"), publication)
-        elif current != anchors:
+        reads = stage["read_now"]
+        positions = [i for i, item in enumerate(reads) if item.startswith(FIGURE + "#")]
+        actual = [reads[i] for i in positions]
+        if actual not in (anchors, legacy, prior) or positions != list(range(positions[0], positions[-1] + 1)):
             raise ValueError("review Figure source membership or order differs")
-        branches = stage.setdefault("conditional_reads_before_relevant_passage", {})
-        if MECHANISM_REVIEW in branches and branches[MECHANISM_REVIEW] != MECHANISM_REVIEW_BRANCH:
+        reads[positions[0]:positions[-1] + 1] = anchors
+        conditions = stage.setdefault("conditional_reads_before_relevant_passage", {})
+        branch = conditions.get(MECHANISM_REVIEW)
+        if branch not in (PRIOR_MECHANISM_REVIEW_BRANCH, MECHANISM_REVIEW_BRANCH) and (
+                branch is not None or actual == anchors):
             raise ValueError("review mechanism condition differs")
-        branches[MECHANISM_REVIEW] = deepcopy(MECHANISM_REVIEW_BRANCH)
+        conditions[MECHANISM_REVIEW] = deepcopy(MECHANISM_REVIEW_BRANCH)
     return expected

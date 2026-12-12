@@ -1,28 +1,22 @@
-# 仅在用户明确要求完整复现包、跨聊天交接或终稿审查时生成。
-# 实际文件应放在项目级 internal_metadata/，不得放入问题X求解/。
+# 用户明确要求完整复现包时，按需填在项目级 internal_metadata/。用实际项目和已核对的产物替换示例。
 project:
-  competition: "<实际赛事名称>"
-  problem: "A"
-  version: "v1.0-current"
-  random_seed: 2026
+  competition: null
+  problem: null
+  version: null
+  random_seed: null
   model_paper_framework: "模型论文框架.md"
-  framework_sync_status: "current"
+  framework_sync_status: null
 
 outputs:
   问题一:
-    framework_section: "### Q1：填写问题名称"
-    result_summary_status: "current"
+    framework_section: null  # 填框架中的实际小问标题
+    result_summary_status: null
     result_directory: "问题一求解"
-    solution_workbook: "问题一求解/问题一求解结果.xlsx"
-    result_analysis_workbook: "问题一求解/问题一结果深化分析.xlsx"
-    matlab_script: "问题一求解/q1_plot.m"
-    figure_sources:
-      - figure: "图 1"
-        workbook: "问题一求解结果.xlsx"
-        worksheet: "明细结果"
-        required_headers: ["记录键", "横轴真实字段", "纵轴真实字段"]
-        matlab_script: "问题一求解/q1_plot.m"
-        exported_file: "figures/q1_core_result.pdf"
-        framework_registry: "模型论文框架.md / 图表证据链 / 图1"
-    final: true
-    risk_note: "填写仍需人工复核的风险点"
+    solution_workbook: null  # 例：问题一求解/问题一求解结果.xlsx
+    result_analysis_workbook: null  # 仅在用到已验深化簿时填，例如问题一求解/问题一结果深化分析.xlsx
+    # 按项目绘图后端填写实际入口，例如 matlab_script: 问题一求解/q1_plot.m 或 plot_script: 问题一求解/q1_plot.py。
+    figure_sources: []
+    # 每张实际图填写 figure、workbook、worksheet、required_headers、所选脚本、
+    # exported_file 与 framework_registry。示例字段替换为实际工作簿、表头和图号。
+    final: false
+    risk_note: null

@@ -19,11 +19,13 @@ for station = 1:numel(stations)
         events(end+1,:) = {stations(station), "已触发", times(triggered), "达到阈值"}; %#ok<AGROW>
     end
 end
+covered = numel(unique(string(peaks(2:end,2))));
 sheets = {
     '运行配置', {'项目','值';'execution_owner','user';'execution_profile','full_fidelity';'stage','primary'};
     '核心指标', {'指标','数值';'全网峰值',max(sum(values,1))};
     '数据审计', {'等级','检查项','信息','处理方式';'Info','事件时刻','未触发事件的时刻缺失','保留空值、状态与原因'};
-    '主结果质量门', {'检查项','是否通过','证据';'逐站峰值',true,'每站保留全部并列峰时'};
+    '主结果质量门', {'Verification ID','检查项','是否通过','证据','判定关系','阈值或容差','实际值','证据工作表','阈值来源'; ...
+        'PQ-Q1-01','逐站峰值覆盖',covered >= numel(stations),'由峰值表重数站点','>=',numel(stations),covered,'站点峰值','mathematical_definition'};
     '站点峰值', peaks;
     '执行停止证据', {'迭代或样本数','指标','数值','单位';numel(times),'末采样时刻',times(end),'s'};
     '事件状态', events;

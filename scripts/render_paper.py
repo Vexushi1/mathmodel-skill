@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Compile an existing LaTeX project using repository compile profiles.
-
-Formal compilation first creates a strict project audit attestation, then compiles with
-the selected profile and binds the resulting PDF to the audit, source bundle and profile
-fingerprint in compile_report.yaml. Template smoke mode is explicit and cannot satisfy
-formal delivery verification.
-"""
+"""Audit and compile the selected LaTeX manuscript with current source evidence."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import re
 import shutil
@@ -18,7 +13,10 @@ from typing import Any, Mapping
 import yaml
 
 from audit_latex_project import audit_project, discover_tex_graph, flatten_tex, write_audit_report
-from latex_delivery import write_compile_report
+from latex_delivery import (
+    require_latex_output_path, require_latex_working_directory, require_paper_write, write_compile_report,
+)
+from project_transaction import ProjectTransactionError
 from prepare_cumcm_class import patch_cumcm_class
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,35 +70,31 @@ def resolve_main(
     main_name: str | None,
     profile: Mapping[str, Any] | None = None,
 ) -> Path:
-    if main_name:
-        main = project / main_name
-        if not main.is_file():
-            raise SystemExit(f"main tex not found: {main}")
-        return main
-
-    # Exact B2 1.5 makes its selected LaTeX carrier authoritative even when a
-    # legacy main.tex remains beside it.  This is only discovery; the formal
-    # audit still revalidates the policy and exact entrypoint.
     state_path = project.parent / "state/project_state.yaml"
     if project.name == "final_latex" and state_path.is_file():
         try:
             state = yaml.safe_load(state_path.read_text(encoding="utf-8")) or {}
-            framework = state.get("paper_framework") if isinstance(state, Mapping) else None
-            policy = (framework.get("claim_consumption_policy")
-                      if isinstance(framework, Mapping) else None)
-            source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-            if ((policy.get("protocol_version"), policy.get("mode"))
-                    == ("1.5.0", "enforce_selected_paper_claim_chain")
-                    and isinstance(source, Mapping) and source.get("format") == "latex"):
-                entrypoint = source.get("entrypoint")
-                selected = ((project.parent / str(entrypoint)).resolve()
-                            if isinstance(entrypoint, str) else None)
-                if (selected is None or selected.parent != project.resolve()
-                        or selected.suffix.lower() != ".tex" or not selected.is_file()):
-                    raise SystemExit("selected B2 1.5 LaTeX entrypoint is missing or invalid")
-                return selected
+            if issue := PAPER.current_issue(state, required=True):
+                raise SystemExit(issue)
+            source = PAPER.selected_paper_source(state)
+            if source is None or source[0] != "latex":
+                raise SystemExit("当前论文记录未选择有效 LaTeX 入口")
+            selected = project.parent / source[1]
+            require_latex_working_directory(project, selected)
+            if main_name and (project / main_name).resolve() != selected.resolve():
+                raise SystemExit("LaTeX 入口必须等于选定 paper_source")
+            if not selected.is_file():
+                raise SystemExit("selected LaTeX entrypoint is missing or invalid")
+            return selected.resolve()
         except (OSError, UnicodeError, yaml.YAMLError, AttributeError, TypeError) as exc:
-            raise SystemExit(f"cannot read selected B2 1.5 LaTeX entrypoint: {exc}") from exc
+            raise SystemExit(f"cannot read selected LaTeX entrypoint: {exc}") from exc
+
+    if main_name:
+        main = project / main_name
+        if not main.is_file():
+            raise SystemExit(f"main tex not found: {main}")
+        require_latex_working_directory(project, main)
+        return main
 
     candidates: list[Path] = []
     if profile:
@@ -112,10 +106,12 @@ def resolve_main(
     candidates.extend(project / name for name in ("hsk_main.tex", "main.tex", "paper.tex"))
     detected = [path for path in dict.fromkeys(candidates) if path.is_file()]
     if detected:
+        require_latex_working_directory(project, detected[0])
         return detected[0]
     tex_files = sorted(project.glob("*.tex"))
     if len(tex_files) != 1:
         raise SystemExit("cannot uniquely identify main .tex; use --main")
+    require_latex_working_directory(project, tex_files[0])
     return tex_files[0]
 
 
@@ -189,7 +185,7 @@ def prepare_profile_files(project: Path, profile_name: str) -> None:
     """Materialize audited local template dependencies and apply narrow patches."""
     if profile_name != "cumcm":
         return
-    class_file = project / "cumcmthesis.cls"
+    class_file = require_latex_output_path(project / "cumcmthesis.cls", "模板类文件")
     if not class_file.is_file():
         if not CUMCM_CLASS_SOURCE.is_file():
             raise SystemExit(f"CUMCM class source missing: {CUMCM_CLASS_SOURCE}")
@@ -212,6 +208,13 @@ def engine_command(engine: str, main_name: str) -> list[str]:
     return [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-recorder", main_name]
 
 
+def _require_compile_output_paths(project: Path, main: Path) -> None:
+    stem = main.resolve().stem
+    for suffix in (".pdf", *AUX_SUFFIXES):
+        target = project / (stem + suffix)
+        require_latex_output_path(target, f"编译产物 {target.name}")
+
+
 def compile_project(
     project: Path,
     main: Path,
@@ -219,7 +222,12 @@ def compile_project(
     engine_override: str | None,
     bibliography_override: str | None,
     runs_override: int | None,
+    *,
+    template_smoke: bool = False,
 ) -> list[str]:
+    require_paper_write(main, template_smoke=template_smoke, working_directory=project)
+    _require_compile_output_paths(project, main)
+    project, main = project.resolve(), main.resolve()
     engine = engine_override or str(config.get("engine", "xelatex"))
     bibliography = bibliography_override or str(config.get("bibliography", "none"))
     sequence = [str(step) for step in config.get("sequence", [])]
@@ -258,6 +266,8 @@ def compile_project(
 
 
 def create_audit_attestation(project: Path, main_tex: Path, *, template_smoke: bool) -> Path:
+    require_paper_write(main_tex, template_smoke=template_smoke, working_directory=project)
+    project, main_tex = project.resolve(), main_tex.resolve()
     framework = None if template_smoke else project.parent / "模型论文框架.md"
     if not template_smoke and not framework.is_file():
         raise SystemExit(f"formal LaTeX compile requires current framework: {framework}")
@@ -307,7 +317,7 @@ def main() -> int:
     if args.attest_existing and not args.template_smoke:
         raise SystemExit("--attest-existing is restricted to --template-smoke and cannot certify formal delivery")
 
-    project = Path(args.project).resolve()
+    project = Path(args.project)
     if not project.is_dir():
         raise SystemExit(f"project directory not found: {project}")
     profiles = load_profiles()
@@ -316,7 +326,16 @@ def main() -> int:
     if explicit and legacy_alias and explicit != legacy_alias:
         raise SystemExit("--profile and --competition select different compile profiles")
     profile_name = explicit or legacy_alias
-    main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
+    try:
+        main_tex = resolve_main(project, args.main, profiles.get(profile_name) if profile_name else None)
+        require_paper_write(main_tex, template_smoke=args.template_smoke, working_directory=project,
+                            report_path=project / "latex_audit_report.yaml")
+        require_latex_output_path(project / "compile_report.yaml", "编译报告")
+        if not args.attest_existing:
+            _require_compile_output_paths(project, main_tex)
+    except ProjectTransactionError as exc:
+        raise SystemExit(str(exc)) from exc
+    project, main_tex = project.resolve(), main_tex.resolve()
     profile_name = profile_name or infer_profile(main_tex, profiles)
     profile_config = profiles[profile_name]
     validate_profile_identity(main_tex, profile_name, profile_config)
@@ -335,7 +354,8 @@ def main() -> int:
     if args.attest_existing:
         sequence = [str(step) for step in profile_config.get("sequence", [])]
     else:
-        sequence = compile_project(project, main_tex, profile_config, args.engine, bibliography, args.runs)
+        sequence = compile_project(project, main_tex, profile_config, args.engine, bibliography, args.runs,
+                                   template_smoke=args.template_smoke)
 
     report = write_compile_report(
         project=project,

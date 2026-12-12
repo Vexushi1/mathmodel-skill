@@ -1,4 +1,4 @@
-version: 11.6.4
+version: 12.0.0
 role: >-
   普通论文写作的按需加载映射：模板、项目事实、证据及 writing_reasoning_contract 中声明的语义能力。
 
@@ -9,15 +9,6 @@ principles:
   - 模型论文框架只提供当前项目事实和证据位置。
   - 数值事实必须回到当前有效工作簿或等价证据源。
   - 内部状态治理词只用于上游状态判断，不作为正文语言输入。
-
-candidate_formal_reading:
-  authority: core/bootstrap.yaml#startup_contract
-  stage_reading: >-
-    正式启动或恢复先按固定提交取得规范全文。开始或切换小问、章节时，再取当前动作的适用原文与项目依据，
-    包括该问相关的图表登记。取齐规则只说明阅读范围；当前模型批准、有效结果、前序写作门与本次请求共同决定可写的内容。
-  carrier: >-
-    各赛事共用逐问证据与图表交接规则。适用的模板、实际生效的项目骨架和所请求载体决定写入位置；
-    LaTeX 工程统一使用 CUMCM HSK 骨架。必要证据不齐时先交付有依据的提纲。
 
 required_runtime_inputs:
   - current_model_paper_framework
@@ -102,7 +93,7 @@ current_question_evidence_bundle:
     - "`current_question_proposition_plan` 是由全局 proposition plan、按 `related_question` 过滤的命题项以及当前 framework preflight 记录派生的逐问视图，不是第四套独立状态事实源。"
     - 任一 required 子状态缺失时不得静默按 not_applicable 或 not_needed 处理；先进入逐问能力预检的 needs_adjudication。
     - stale 项目事实不得因为进入写作阶段而自动恢复为 current。
-    - current_question_figure_map 包含本问、全局证据链与跨问共享中的相关登记，含位置空缺或待定项；其预登记到正文的交接只服从 paper_writing_protocol §13.0。
+    - current_question_figure_map 包含本问、全局证据链与跨问共享中的相关登记，含位置空缺或待定项；按写作规范“让图表参与论证”回填实际位置。
 
 per_question_writing_capability_preflight:
   mode: mandatory_before_each_question_write
@@ -248,10 +239,9 @@ template_first_progressive_authoring:
     - core/writing_runtime_contract.yaml
     - templates/latex/cumcm/hsk/template_manifest.yaml
     - templates/latex/cumcm/hsk/hsk_main.tex
-  # Existing stage-scoped entry. The formal/recovery candidate returns candidate_formal_reading.stage_reading.
   resource_order_semantics: >-
-    ordinary_writing_resource_order 只声明本次任务可用资源及稳定解析顺序，不表示可以在开篇一次性预读全部写作、去 AI、编译和终审模块。
-    实际读取时机只能服从 stages；完成当前阶段写入与 gate 后，才读取下一阶段资源。
+    正式开场和恢复按启动合同读取公共分卷。按当前阶段取写作原文、本问图表登记与项目证据，核对本阶段交付后再进入下一阶段。
+    各赛事沿用逐问证据交接；实际模板、启用的章节和载体决定写入位置，缺证据时先写有依据的部分。
   hard_rules:
     - 每次新论文或结构性重写都先读取 active Template Manifest、main 编排文件和 active slot 列表，只确定固定骨架、条件槽与目标文件；此时不生成正文。
     - 每个正文阶段必须执行 read_now → write_now → gate，不得只凭模板注释、旧聊天记忆或后续章节规则提前生成当前章节。
@@ -264,7 +254,7 @@ template_first_progressive_authoring:
     - Chapter Handoff Map 是 writing-only 项目记忆；纯 handoff 修改不得递增模型 semantic revision、使 locked model stale 或触发 Model Approval/primary solve。
 
   cross_file_chapter_handoff:
-    authority: modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff
+    authority: modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接
     project_memory: templates/model/model_paper_framework.md#Chapter-Handoff-Map
     role: >-
       解析最终 active physical-file adjacency；所有边界均在 draft/final review 进行 assembled seam sweep，
@@ -379,7 +369,7 @@ template_first_progressive_authoring:
       gate: 固定一级骨架、条件槽、问题数量、目标 section 文件和任何已批准 override 均已确定；不得生成正文。
     - id: problem_restatement
       read_now:
-        - modules/05_writing/paper_writing_protocol.md#6.1-问题重述
+        - modules/05_writing/paper_writing_protocol.md#问题重述
         - current_problem_contract
         - original_problem_text
       write_now:
@@ -388,7 +378,7 @@ template_first_progressive_authoring:
     - id: problem_analysis
       read_now:
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
-        - modules/05_writing/paper_writing_protocol.md#6.2-问题分析
+        - modules/05_writing/paper_writing_protocol.md#问题分析
         - current_problem_contract
         - current_classification_and_cross_question_dependencies
       write_now:
@@ -396,16 +386,16 @@ template_first_progressive_authoring:
       gate: 形成对象/条件 → 困难 → 数学抓手 → 建模转化 → 准备建立的结构 → 跨问关系的连续论证，不得写成散乱清单或软件流水线。问题分析采用纯文本，不出现数学公式或数学表达式。
     - id: assumptions_symbols_and_preparation
       read_now:
-        - modules/05_writing/paper_writing_protocol.md#6.3-模型假设与符号说明
-        - modules/05_writing/paper_writing_protocol.md#6.4-数据说明与必要预处理
-        - modules/05_writing/paper_writing_protocol.md#6.5-共享基础与模型准备
+        - modules/05_writing/paper_writing_protocol.md#模型假设与符号说明
+        - modules/05_writing/paper_writing_protocol.md#数据说明与预处理
+        - modules/05_writing/paper_writing_protocol.md#多问共用的数学基础
         - current_model_paper_framework#预处理判定与共享关系
       write_now:
         - templates/latex/cumcm/hsk/sections/03_assumptions.tex
         - templates/latex/cumcm/hsk/sections/04_symbols.tex
         - templates/latex/cumcm/hsk/sections/05_data.tex when project facts activate it
         - templates/latex/cumcm/hsk/sections/05_model_preparation.tex when project facts activate it
-      gate: 模型假设按 Protocol §6.3 分条陈述；假设、符号、数据处理和共享关系均有真实依据；未激活的条件章节保持关闭。
+      gate: 模型假设按 “模型假设与符号说明” 分条陈述；假设、符号、数据处理和共享关系均有真实依据；未激活的条件章节保持关闭。
     - id: question_model_solution_result_validation
       repeat_for_each_question_in_template_order: true
       before_write_preflight:
@@ -413,26 +403,22 @@ template_first_progressive_authoring:
         read_now:
           - current_question_evidence_bundle
           - current_model_paper_framework#逐问写作能力预检
-          - modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型
+          - modules/05_writing/paper_writing_protocol.md#让图表参与论证
         dispatch_from_project_state: true
         required_before_write_now: true
         gate: >-
           本问 Formula roles、Core Model Summary、Proposition / Proof、Algorithm presentation 以及所需条件资源均已显式裁决；
-          图表登记按 Protocol §13.0 完成本问范围盘点与用途裁决，未完成项保留真实待办；
+          图表登记按 “让图表参与论证” 完成本问范围盘点与用途裁决，未完成项保留真实待办；
           missing/stale 不得静默降级，也不得依赖用户再次提醒能力名称。
       read_now:
-        - modules/05_writing/paper_writing_protocol.md#1-写作输入
-        - modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽
-        - modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain
-        - modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test
-        - modules/05_writing/paper_writing_protocol.md#7-模型建立
-        - modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释
-        - modules/05_writing/paper_writing_protocol.md#8-模型求解
-        - modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语
-        - modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层
-        - modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge
-        - modules/05_writing/paper_writing_protocol.md#12-跨问递进
-        - modules/05_writing/paper_writing_protocol.md#13-图结果叙事
+        - modules/05_writing/paper_writing_protocol.md#确认本轮写作输入
+        - modules/05_writing/paper_writing_protocol.md#按当前模板安排章节
+        - modules/05_writing/paper_writing_protocol.md#连接段落与各问
+        - modules/05_writing/paper_writing_protocol.md#从条件推出关键公式
+        - modules/05_writing/paper_writing_protocol.md#说明化简和核心模型
+        - modules/05_writing/paper_writing_protocol.md#说明算法和求解前提
+        - modules/05_writing/paper_writing_protocol.md#给出结果并检验结论
+        - modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
         - current_question_model_formula_algorithm_result_and_figure_evidence
       write_now:
         - current_question_section_file
@@ -489,9 +475,21 @@ template_first_progressive_authoring:
             - core/writing_reasoning_contract.yaml#claim_strength_calibration
             - core/writing_reasoning_contract.yaml#formula_reasoning_chain
             - packs/artifact/algorithm_flow.md
-            - modules/05_writing/paper_writing_protocol.md#8-模型求解
+            - modules/05_writing/paper_writing_protocol.md#说明算法和求解前提
             - modules/05_writing/latex.md#5-图表命题和算法环境
           required_outcome: 排版后的步骤或伪代码与现行 Trace、实现和工作簿一致，输入、分支、更新、停止条件和输出保持原义。
+        optimization_model:
+          when: 本问的批准模型含决策变量、优化目标和可行域。
+          read:
+            - modules/05_writing/paper_writing_protocol.md#用变量表达优化目标与约束
+        nonoptimization_model:
+          when: 本问的批准模型用来解释、预测、评价或仿真。
+          read:
+            - modules/05_writing/paper_writing_protocol.md#非优化模型的作用关系
+        adaptive_core_model_summary:
+          when: 逐问预检要求集中展示核心模型或将最终关系写在相邻正文中。
+          read:
+            - templates/latex/cumcm/hsk/template_manifest.yaml#core_model_summary_rendering.semantic_to_rendering_mode
         complex_semantic_dispute:
           when: Model/Solver/Validator、优化语义、跨问依赖、术语数值、Model Construction Rationale、Reduction Provenance、solver precondition、Preflight 缺失状态或 Claim Strength 存在争议。
           read:
@@ -506,12 +504,12 @@ template_first_progressive_authoring:
           read:
             - modules/05_writing/references/model_construction_solution_rationale_examples.md
           required_outcome: 只提取“gap—结构—适用边界—solver/参数—导航”的功能，不复制示例标题、算法、对象或数值作为当前项目事实。
-      gate: 当前问题已通过 capability preflight，并完成模型建立理由/适用边界 → 模型闭合 → solver 前提与适配 → 求解结果 → 真实验证/边界 → 直接回答的局部闭环；按 Protocol §13.0 核对拟入文图表去向并回填实际引用，待办不得冒充完成；简单题可合并标题并省略已明确裁决为不适用的功能，但不得因未读取而删掉必要功能。
+      gate: 当前问题已通过 capability preflight，并完成模型建立理由/适用边界 → 模型闭合 → solver 前提与适配 → 求解结果 → 真实验证/边界 → 直接回答的局部闭环；按 “让图表参与论证” 核对拟入文图表去向并回填实际引用，待办不得冒充完成；简单题可合并标题并省略已明确裁决为不适用的功能，但不得因未读取而删掉必要功能。
     - id: evaluation_references_conclusion_appendix
       read_now:
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
-        - modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录
-        - modules/05_writing/paper_writing_protocol.md#16-引用与正文语言
+        - modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录
+        - modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
         - current_citation_evidence_and_final_question_answers
       write_now:
         - templates/latex/cumcm/hsk/sections/09_evaluation.tex
@@ -521,50 +519,42 @@ template_first_progressive_authoring:
       gate: 评价不替代验证，结论不新增主张，外部事实有真实 citation key，正文论证主体未被移入附录。
     - id: abstract_title_and_keywords
       read_now:
-        - modules/05_writing/paper_writing_protocol.md#2-模板与写作职责
-        - modules/05_writing/paper_writing_protocol.md#14-摘要
+        - modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要
         - current_final_question_answers_and_validation_boundaries
       write_now:
         - templates/latex/cumcm/hsk/frontmatter/abstract.tex
         - current_template_metadata_title_and_keywords
-      gate: 摘要按 Protocol §14 撰写，逐问闭合任务—模型—目标/条件—方法—结果—真实检验—结论，标题和关键词均有正文及结果证据，不虚构敏感性或鲁棒性。
+      gate: 摘要按 “撰写固定格式摘要” 撰写，逐问闭合任务—模型—目标/条件—方法—结果—真实检验—结论，标题和关键词均有正文及结果证据，不虚构敏感性或鲁棒性。
     - id: draft_semantic_review
       read_now:
         - core/writing_reasoning_contract.yaml
         - core/output_contract.yaml#per_question
         - core/workbook_schema.yaml
-        - modules/05_writing/paper_writing_protocol.md#2-模板与写作职责
-        - modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽
-        - modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain
-        - modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test
-        - modules/05_writing/paper_writing_protocol.md#6-前置章节内容
-        - modules/05_writing/paper_writing_protocol.md#7-模型建立
-        - modules/05_writing/paper_writing_protocol.md#8-模型求解
-        - modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语
-        - modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层
-        - modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge
-        - modules/05_writing/paper_writing_protocol.md#12-跨问递进
-        - modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型
-        - modules/05_writing/paper_writing_protocol.md#14-摘要
-        - modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录
-        - modules/05_writing/paper_writing_protocol.md#16-引用与正文语言
+        - modules/05_writing/paper_writing_protocol.md#按当前模板安排章节
+        - modules/05_writing/paper_writing_protocol.md#连接段落与各问
+        - modules/05_writing/paper_writing_protocol.md#写好前置章节
+        - modules/05_writing/paper_writing_protocol.md#解释模型如何建立
+        - modules/05_writing/paper_writing_protocol.md#说明算法和求解前提
+        - modules/05_writing/paper_writing_protocol.md#给出结果并检验结论
+        - modules/05_writing/paper_writing_protocol.md#让图表参与论证
+        - modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要
+        - modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录
+        - modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
         - modules/06_review_delivery.md
         - modules/06_review/content_review.md
-        - modules/04_figure_evidence.md#C 类：各问结果图合同
-        - modules/04_figure_evidence.md#Figure Evidence 层级
-        - modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate
-        - modules/04_figure_evidence.md#Missing Scientific Evidence Check
-        - modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层
-        - modules/04_figure_evidence.md#图题、配色与风格
-        - modules/04_figure_evidence.md#入文闭环
+        - modules/04_figure_evidence.md#确定每张图要说明什么
+        - modules/04_figure_evidence.md#按图中实际用量查来源
+        - modules/04_figure_evidence.md#用工作簿生成数值图
+        - modules/04_figure_evidence.md#查看当前成图并处理修改
+        - modules/04_figure_evidence.md#将批准图片写入论文
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
-        - modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff
+        - modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接
         - current_model_paper_framework#Chapter-Handoff-Map
       conditional_reads_before_relevant_passage:
         mechanism_review_in_scope:
           when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
           read:
-            - modules/04_figure_evidence.md#A 类：机理与推导图
+            - modules/04_figure_evidence.md#绘制机理和推导图
             - templates/figure/mechanism_qa.md
       run_now:
         - assembled_seam_sweep
@@ -575,8 +565,8 @@ template_first_progressive_authoring:
     - id: ai_cleanup
       read_now:
         - modules/05_writing/ai_cleanup.md
-        - modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test
-        - modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释
+        - modules/05_writing/paper_writing_protocol.md#连接段落与各问
+        - modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
         - resolved_draft_review_findings
       write_now:
         - cleaned_paper_text
@@ -600,35 +590,28 @@ template_first_progressive_authoring:
         - core/writing_reasoning_contract.yaml
         - core/output_contract.yaml#per_question
         - core/workbook_schema.yaml
-        - modules/05_writing/paper_writing_protocol.md#2-模板与写作职责
-        - modules/05_writing/paper_writing_protocol.md#3-每问的四个功能槽
-        - modules/05_writing/paper_writing_protocol.md#4-Local-Narrative-Chain
-        - modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test
-        - modules/05_writing/paper_writing_protocol.md#6-前置章节内容
-        - modules/05_writing/paper_writing_protocol.md#7-模型建立
-        - modules/05_writing/paper_writing_protocol.md#8-模型求解
-        - modules/05_writing/paper_writing_protocol.md#9-求解结果数值与术语
-        - modules/05_writing/paper_writing_protocol.md#10-结果与验证的分层
-        - modules/05_writing/paper_writing_protocol.md#11-Result-Validation-Bridge
-        - modules/05_writing/paper_writing_protocol.md#12-跨问递进
-        - modules/05_writing/paper_writing_protocol.md#13.0-CUMCM-图表的正文落点先论证职责后图型
-        - modules/05_writing/paper_writing_protocol.md#14-摘要
-        - modules/05_writing/paper_writing_protocol.md#15-模型评价逐问结论与附录
-        - modules/05_writing/paper_writing_protocol.md#16-引用与正文语言
-        - modules/05_writing/paper_writing_protocol.md#5A-Cross-File-Chapter-Handoff
+        - modules/05_writing/paper_writing_protocol.md#按当前模板安排章节
+        - modules/05_writing/paper_writing_protocol.md#连接段落与各问
+        - modules/05_writing/paper_writing_protocol.md#写好前置章节
+        - modules/05_writing/paper_writing_protocol.md#解释模型如何建立
+        - modules/05_writing/paper_writing_protocol.md#说明算法和求解前提
+        - modules/05_writing/paper_writing_protocol.md#给出结果并检验结论
+        - modules/05_writing/paper_writing_protocol.md#让图表参与论证
+        - modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要
+        - modules/05_writing/paper_writing_protocol.md#完成评价与结论并整理附录
+        - modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文
+        - modules/05_writing/paper_writing_protocol.md#核对装配后的章节交接
         - current_model_paper_framework#Chapter-Handoff-Map
         - modules/06_review_delivery.md
         - modules/06_review/content_review.md
         - modules/06_review/final_delivery.md
-        - modules/04_figure_evidence.md#C 类：各问结果图合同
-        - modules/04_figure_evidence.md#Figure Evidence 层级
-        - modules/04_figure_evidence.md#Figure Portfolio Scientific Quality Gate
-        - modules/04_figure_evidence.md#Missing Scientific Evidence Check
-        - modules/04_figure_evidence.md#Publication Rendering Grammar：成熟论文图实现层
-        - modules/04_figure_evidence.md#图题、配色与风格
-        - modules/04_figure_evidence.md#入文闭环
+        - modules/04_figure_evidence.md#确定每张图要说明什么
+        - modules/04_figure_evidence.md#按图中实际用量查来源
+        - modules/04_figure_evidence.md#用工作簿生成数值图
+        - modules/04_figure_evidence.md#查看当前成图并处理修改
+        - modules/04_figure_evidence.md#将批准图片写入论文
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
-        - modules/05_latex_compile_quality.md#终稿检查
+        - modules/05_latex_compile_quality.md#查看当前-pdf-的每一页
         - core/compile_profiles.yaml
         - config/competition_profiles.yaml
         - packs/competition/cumcm.md
@@ -638,7 +621,7 @@ template_first_progressive_authoring:
         mechanism_review_in_scope:
           when: 本次审查包含机理、推导图，或其 draw.io 源文件、预览与入文批准。
           read:
-            - modules/04_figure_evidence.md#A 类：机理与推导图
+            - modules/04_figure_evidence.md#绘制机理和推导图
             - templates/figure/mechanism_qa.md
       run_now:
         - assembled_seam_sweep

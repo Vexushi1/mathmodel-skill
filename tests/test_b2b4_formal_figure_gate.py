@@ -1,4 +1,4 @@
-"""Explicit 1.3.0 Figure-chain gate over live B1 and static modular LaTeX."""
+"""Current Figure-chain gate over live B1 and static modular LaTeX."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -33,7 +33,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         fixture.FigureCaptionNumericTests.setUp(self)
         policy = self.state['paper_framework']['claim_consumption_policy']
         policy.update(
-            protocol_version='1.3.0', mode='enforce_latex_text_and_figure_chain',
+            protocol_version='2.0.0',
             required_consumptions=[{
                 'claim_id': 'answer_claim',
                 'fragment_kinds': ['abstract_claim', 'question_result_text', 'figure_or_table_claim'],
@@ -56,17 +56,17 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
     def tearDown(self):
         fixture.FigureCaptionNumericTests.tearDown(self)
 
-    def test_schema_requires_nonempty_bindings_and_each_source_binding(self):
+    def test_schema_allows_pure_text_and_requires_each_declared_source_binding(self):
         schema = yaml.safe_load((Path(__file__).resolve().parents[1] /
                                  'core/project_state.schema.yaml').read_text(encoding='utf-8'))
-        self.assertEqual(schema['version'], '8.16.0')
+        self.assertEqual(schema['version'], '9.0.0')
         validator = Draft202012Validator({
             '$ref': '#/$defs/claim_consumption_policy', '$defs': schema['$defs']})
         policy = self.state['paper_framework']['claim_consumption_policy']
         self.assertTrue(validator.is_valid(policy))
-        self.assertFalse(validator.is_valid({k: v for k, v in policy.items()
+        self.assertTrue(validator.is_valid({k: v for k, v in policy.items()
                                              if k != 'figure_bindings'}))
-        self.assertFalse(validator.is_valid({**policy, 'figure_bindings': []}))
+        self.assertTrue(validator.is_valid({**policy, 'figure_bindings': []}))
         row = dict(policy['figure_bindings'][0])
         row.pop('source_bindings')
         self.assertFalse(validator.is_valid({**policy, 'figure_bindings': [row]}))
@@ -74,10 +74,10 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
 
     def test_live_chain_passes_and_exposes_only_approved_graphic_paths(self):
         before = bytes_in(self.root)
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'passed', gate)
-        self.assertEqual(gate['policy_protocol_version'], '1.3.0')
-        self.assertEqual(gate['mode'], 'enforce_latex_text_and_figure_chain')
+        self.assertEqual(gate['policy_protocol_version'], '2.0.0')
+        self.assertNotIn('mode', gate)
         self.assertEqual(gate['b1_status'], 'evidence_checked')
         self.assertEqual(gate['figure_image_paths'], ['figures/q1_f01.png'])
         self.assertEqual(gate['figure_graphic_bindings'], [{
@@ -88,17 +88,18 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         self.assertIn('final_latex/body.tex', gate['observed_sources']['project'])
         self.assertIn('scripts/claim_figure_source.py', gate['observed_sources']['skill'])
         self.assertEqual(bytes_in(self.root), before)
-        self.assertEqual(claims.formal_text_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(
+            self.root, paper_format='latex', tex_main=self.latex / 'main.tex')['status'], 'passed')
 
-    def test_old_pairs_are_not_applicable_to_new_gate(self):
+    def test_old_pairs_are_rejected_by_current_gate(self):
         policy = self.state['paper_framework']['claim_consumption_policy']
         for version, mode in (('1.0.0', 'observe'), ('1.1.0', 'propagate'),
                               ('1.2.0', 'enforce_latex_text')):
             with self.subTest(version=version):
                 policy.update(protocol_version=version, mode=mode)
                 self.save_projection()
-                gate = claims.formal_figure_gate(self.root)
-                self.assertEqual(gate['status'], 'not_applicable', gate)
+                gate = claims.formal_paper_gate(self.root)
+                self.assertEqual(gate['status'], 'failed', gate)
                 self.assertEqual(gate['figure_image_paths'], [])
                 self.assertEqual(gate['figure_graphic_bindings'], [])
 
@@ -114,7 +115,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
                 original = deepcopy(policy)
                 mutate()
                 self.save_projection()
-                gate = claims.formal_figure_gate(self.root)
+                gate = claims.formal_paper_gate(self.root)
                 self.assertEqual(gate['status'], 'failed', gate)
                 self.assertEqual(gate['figure_image_paths'], [])
                 self.assertEqual(gate['figure_graphic_bindings'], [])
@@ -124,15 +125,15 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
     def test_changed_image_caption_and_text_candidates_each_fail_closed(self):
         original_image = (self.root / 'figures/q1_f01.png').read_bytes()
         (self.root / 'figures/q1_f01.png').write_bytes(b'changed after approval')
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         (self.root / 'figures/q1_f01.png').write_bytes(original_image)
         self.set_caption('Result evidence 110.00 ratio.')
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'failed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'failed')
         self.set_caption('Result evidence 100.00 ratio.')
         body = self.latex / 'body.tex'
         body.write_text(body.read_text(encoding='utf-8') +
                         'Globally optimal at 77.\n', encoding='utf-8')
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertEqual(gate['figure_image_paths'], [])
         self.assertTrue(any('unregistered' in issue for issue in gate['issues']), gate)
@@ -140,12 +141,12 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
     def test_bound_figure_fragment_must_stay_current_and_located(self):
         self.fragments[0]['status'] = 'stale'
         self.save_projection()
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertEqual(gate['figure_graphic_bindings'], [])
 
     def test_textual_handoff_disposition_cannot_discharge_a_bound_figure(self):
-        self.assertEqual(claims.formal_figure_gate(self.root)['status'], 'passed')
+        self.assertEqual(claims.formal_paper_gate(self.root)['status'], 'passed')
         policy = deepcopy(self.state['paper_framework']['claim_consumption_policy'])
         numerical = deepcopy(self.state['subproblems'])
         self.registry_row = self.registry_row.replace(
@@ -157,7 +158,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         )
         self.save_projection()
         before = bytes_in(self.root)
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertEqual(gate['b1_status'], 'evidence_checked', gate)
         self.assertIn('Figure identity is not matched: Q1_F01', gate['issues'])
@@ -178,7 +179,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         body.write_text('Context: method.\n' + body.read_text(encoding='utf-8'),
                         encoding='utf-8')
         self.save_projection()
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertIn('active fragment is not current: paper.context.q1', gate['issues'])
         self.assertEqual(gate['figure_graphic_bindings'], [])
@@ -193,7 +194,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
         audit = claims.inspect_project(self.root)
         self.assertEqual(audit['figure_caption_numeric_checks'][0]['status'], 'matched', audit)
         self.assertTrue(any(row['literal'] == '77' for row in audit['unregistered_candidates']), audit)
-        gate = claims.formal_figure_gate(self.root)
+        gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('unregistered numeric' in issue for issue in gate['issues']), gate)
 
@@ -213,7 +214,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
             return audit
 
         with patch.object(claims, 'inspect_project', side_effect=capped_audit):
-            gate = claims.formal_figure_gate(self.root)
+            gate = claims.formal_paper_gate(self.root)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertTrue(any('report reached its limit' in issue for issue in gate['issues']), gate)
         self.assertEqual(gate['figure_image_paths'], [])
@@ -233,7 +234,7 @@ class B2b4FormalFigureGateTests(unittest.TestCase):
             return original(root, observed)
 
         with patch.object(claims.bounded, '_recheck', side_effect=drift_at_gate_recheck):
-            gate = claims.formal_figure_gate(self.root)
+            gate = claims.formal_paper_gate(self.root)
         self.assertGreaterEqual(calls, 2)
         self.assertEqual(gate['status'], 'failed', gate)
         self.assertEqual(gate['figure_image_paths'], [])

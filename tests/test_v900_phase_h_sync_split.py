@@ -30,7 +30,7 @@ def load_module(name: str, relative: str):
 SYNC = load_module("phase_h_sync", "scripts/sync_project.py")
 FINGERPRINT = load_module("phase_h_fingerprint", "scripts/artifact_fingerprint.py")
 SNAPSHOT = load_module("phase_h_snapshot", "scripts/project_snapshot.py")
-MOVED = ['sha256_file', 'sha256_text', 'combined_hash', 'framework_section_text', 'framework_section_hash', 'question_key', 'chinese_question_name', 'question_number', 'preprocessing_decision', 'data_source_files', 'active_data_hash', '_classification', '_question_dir', '_question_names', '_stage_code_paths', '_python_files', '_analysis_path', '_figure_files', '_validate_workbook', '_has_sheets', '_matlab_executable_text', '_parse_matlab', '_snapshot_question']
+MOVED = ['sha256_file', 'sha256_text', 'combined_hash', 'framework_section_text', 'framework_section_hash', 'question_key', 'chinese_question_name', 'question_number', 'preprocessing_decision', 'data_source_files', 'active_data_hash', '_classification', '_question_dir', '_question_names', '_figure_files', '_validate_workbook', '_has_sheets', '_matlab_executable_text', '_parse_matlab', '_snapshot_question']
 
 
 class PhaseHMechanicalSplitTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class PhaseHMechanicalSplitTests(unittest.TestCase):
     def test_compatibility_aliases_preserve_existing_surface(self):
         for name in ['sha256_file', 'sha256_text', 'combined_hash', 'framework_section_text', 'framework_section_hash']:
             self.assertIs(getattr(SYNC, name), getattr(SYNC.ARTIFACT_FINGERPRINT, name))
-        for name in ['question_key', 'chinese_question_name', 'question_number', 'preprocessing_decision', 'data_source_files', 'active_data_hash', '_classification', '_question_dir', '_question_names', '_stage_code_paths', '_python_files', '_analysis_path', '_figure_files', '_validate_workbook', '_has_sheets', '_matlab_executable_text', '_parse_matlab', '_snapshot_question']:
+        for name in ['question_key', 'chinese_question_name', 'question_number', 'preprocessing_decision', 'data_source_files', 'active_data_hash', '_classification', '_question_dir', '_question_names', '_figure_files', '_validate_workbook', '_has_sheets', '_matlab_executable_text', '_parse_matlab', '_snapshot_question']:
             self.assertIs(getattr(SYNC, name), getattr(SYNC.PROJECT_SNAPSHOT, name))
 
     def test_synchronize_preserves_legacy_parameters_and_optional_mechanism_selectors(self):

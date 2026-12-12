@@ -10,6 +10,9 @@ from unittest.mock import patch
 
 import yaml
 
+from tests.current_paper_fixture import attest_current_paper, prepare_current_paper
+from tests.current_package_fixture import complete_project
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
@@ -48,7 +51,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main = final / "main.tex"
             main.write_text("\\documentclass{article}\n\\begin{document}\n正文。\n\\end{document}\n", encoding="utf-8")
             framework = project / "模型论文框架.md"
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
+            prepare_current_paper(project, main)
             findings = self.audit.audit_project(main, framework_path=framework, require_framework=True)
             report = self.audit.write_audit_report(
                 main_file=main,
@@ -56,15 +59,60 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 framework_path=framework,
                 mode="formal",
             )
-            self.assertEqual(report["audit_schema_version"], "1.0.0")
-            self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"])
+            self.assertEqual(report["audit_schema_version"], "2.0.0")
+            self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(
+                main, project_root=project, allowed_external_graphics={})["source_bundle_sha256"])
             self.assertEqual(report["framework_sha256"], self.delivery.sha256_file(framework))
+
+    def test_production_manuscripts_bind_real_current_results_before_native_compile(self):
+        import openpyxl
+        from tests.production_latex_fixture import PROOF_PARAGRAPH, prepare
+
+        for long_proof in (False, True):
+            with self.subTest(long_proof=long_proof), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                state = prepare(root, long_proof=long_proof)
+                self.assertEqual(state["project"]["evidence_format"], "2.0.0")
+                workbook = state["subproblems"]["Q1"]["solution_workbook"]
+                book = openpyxl.load_workbook(root / workbook, read_only=True, data_only=True)
+                try:
+                    self.assertEqual(dict(book["核心指标"].values)["解"], 3)
+                finally:
+                    book.close()
+                final = root / "final_latex"
+                main = final / "main.tex"
+                self.render.prepare_profile_files(final, "cumcm")
+                framework = root / "模型论文框架.md"
+                findings = self.audit.audit_project(
+                    main, framework_path=framework, require_framework=True, formal=True,
+                )
+                report = self.audit.write_audit_report(
+                    main_file=main, findings=findings, framework_path=framework, mode="formal",
+                )
+                self.assertEqual(report["status"], "passed", report)
+                self.assertEqual(report["audit_schema_version"], "2.0.0")
+                gate = report["claim_figure_gate"]
+                self.assertEqual(gate["status"], "passed", gate)
+                self.assertEqual(gate["policy_protocol_version"], "2.0.0")
+                self.assertEqual(gate["observed_sources"]["project"][workbook],
+                                 self.delivery.sha256_file(root / workbook))
+                self.assertEqual(report["source_bundle_sha256"], self.delivery.source_bundle_snapshot(
+                    main, project_root=root, allowed_external_graphics={})["source_bundle_sha256"])
+                text = main.read_text(encoding="utf-8")
+                self.assertIn(r"\cite{proofci}" if long_proof else r"\cite{ci}", text)
+                if long_proof:
+                    self.assertEqual(text.count(PROOF_PARAGRAPH), 54)
+                    for command in (r"\label{prop:long-core-proof}", r"\label{eq:long-proof-final}",
+                                    r"\ref{prop:long-core-proof}", r"\eqref{eq:long-proof-final}"):
+                        self.assertIn(command, text)
 
     def test_audit_attestation_separates_gate_status_from_highest_severity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            main = root / "main.tex"
+            main = root / "formal/final_latex/main.tex"
+            main.parent.mkdir(parents=True)
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
+            prepare_current_paper(main.parent.parent, main)
             warning = [self.audit.Finding("warning", "w", "warning-only")]
             formal_warning = self.audit.write_audit_report(main_file=main, findings=warning, mode="formal")
             self.assertEqual(formal_warning["status"], "passed")
@@ -72,18 +120,23 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             review = [self.audit.Finding("review_required", "r", "needs review")]
             formal_review = self.audit.write_audit_report(main_file=main, findings=review, mode="formal")
             self.assertEqual(formal_review["status"], "failed")
-            smoke_review = self.audit.write_audit_report(main_file=main, findings=review, mode="template_smoke")
+            smoke = root / "template/main.tex"
+            smoke.parent.mkdir()
+            smoke.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
+            smoke_review = self.audit.write_audit_report(main_file=smoke, findings=review, mode="template_smoke")
             self.assertEqual(smoke_review["status"], "passed")
             self.assertEqual(smoke_review["highest_severity"], "review_required")
 
     def test_failed_audit_report_is_persisted_for_invalid_source_graph(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            main = root / "main.tex"
+            main = root / "final_latex/main.tex"
+            main.parent.mkdir()
             main.write_text(
                 r"\documentclass{article}\begin{document}\input{sections/missing}\end{document}",
                 encoding="utf-8",
             )
+            prepare_current_paper(root, main)
             findings = self.audit.audit_project(main)
             self.assertTrue(any(item.code == "latex_include_missing" for item in findings), findings)
             report_path = root / "latex_audit_report.yaml"
@@ -105,7 +158,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             final.mkdir()
             main = final / "main.tex"
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
-            (project / "模型论文框架.md").write_text("# 模型论文框架\n", encoding="utf-8")
+            prepare_current_paper(project, main)
             with patch.object(self.render, "audit_project", return_value=[]), patch.object(
                 self.render,
                 "write_audit_report",
@@ -151,11 +204,11 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             audit_report = {
-                "audit_schema_version": "1.0.0",
+                "audit_schema_version": "2.0.0",
                 "status": "passed",
                 "mode": "template_smoke",
                 "main": "main.tex",
-                "source_bundle_sha256": self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"],
+                **self.delivery.source_bundle_snapshot(main),
                 "framework_sha256": None,
             }
             (project / "latex_audit_report.yaml").write_text(
@@ -185,6 +238,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             )
             self.assertEqual(report["status"], "failed")
             self.assertFalse(report["log_present"])
+            self.assertEqual(report["audit_issues"], [])
 
     def test_compile_verifier_detects_profile_definition_drift(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -197,19 +251,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             (final / "main.log").write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-            snapshot = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit_report = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": snapshot,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit_report, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.
@@ -251,19 +293,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             main.write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
             pdf.write_bytes(b"pdf")
             (final / "main.log").write_text("This is XeTeX\n", encoding="utf-8")
-            framework.write_text("# 模型论文框架\n", encoding="utf-8")
-            snapshot = self.delivery.source_bundle_snapshot(main)["source_bundle_sha256"]
-            audit_report = {
-                "audit_schema_version": "1.0.0",
-                "status": "passed",
-                "mode": "formal",
-                "main": "main.tex",
-                "source_bundle_sha256": snapshot,
-                "framework_sha256": self.delivery.sha256_file(framework),
-            }
-            (final / "latex_audit_report.yaml").write_text(
-                yaml.safe_dump(audit_report, allow_unicode=True), encoding="utf-8"
-            )
+            attest_current_paper(project, main)
             profiles = yaml.safe_load((ROOT / "core/compile_profiles.yaml").read_text(encoding="utf-8"))
             profile = profiles["profiles"]["cumcm"]
             # Synthetic recorder for this attestation unit fixture; no TeX run is claimed.
@@ -311,16 +341,8 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
 
     def test_official_package_positive_path_uses_verified_exact_allowlist(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            final = root / "final_latex"
-            final.mkdir()
-            pdf = final / "main.pdf"
-            pdf.write_bytes(b"official-pdf")
-            state_dir = root / "state"
-            state_dir.mkdir()
-            (state_dir / "project_state.yaml").write_text(
-                yaml.safe_dump({"artifacts": {"compiled_pdf": "final_latex/main.pdf"}}), encoding="utf-8"
-            )
+            root = Path(temp).resolve()
+            complete_project(root, questions=1)
             profiles_path = root / "competition_profiles.yaml"
             profiles_path.write_text(
                 yaml.safe_dump(
@@ -347,6 +369,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 self.package_validator, "COMPETITION_PROFILES", profiles_path
             ):
                 files, metadata = self.pack.official_files(root, "DEMO")
+                self.assertEqual(files, [root / "final_latex/main.pdf"])
                 manifest = self.pack.build_manifest(root, files, kind="official", metadata=metadata)
                 with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
                     for path in files:
@@ -354,6 +377,9 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                     archive.writestr("submission_manifest.yaml", yaml.safe_dump(manifest, allow_unicode=True))
                 report = self.package_validator.validate_package(root, package, competition="DEMO")
             self.assertEqual(report["status"], "passed", report)
+            with zipfile.ZipFile(package) as archive:
+                self.assertEqual(set(archive.namelist()),
+                                 {"final_latex/main.pdf", "submission_manifest.yaml"})
 
     def test_declared_package_path_refuses_ambiguous_zip_selection(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -402,13 +428,14 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
             self.assertTrue(any("模型论文框架.md" in item for item in report["issues"]), report)
 
     def test_reproducibility_manifest_detects_stale_packaged_pdf(self):
-        from tests.test_audit_package_completeness import complete_project
+        from tests.test_audit_package_completeness import compile_fixture, complete_project
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            complete_project(root, questions=1)
+            state = complete_project(root, questions=1)
             final = root / "final_latex"
             (final / "main.pdf").write_bytes(b"pdf-v1")
+            compile_fixture(root, state)
             package = root / "package.zip"
             files = self.pack.reproducibility_files(root, package)
             manifest = self.pack.build_manifest(root, files, kind="reproducibility", metadata={
@@ -417,6 +444,7 @@ class TestV7100DeliveryAttestation(unittest.TestCase):
                 "rule_verified_at": None,
                 "rule_source": None,
                 "submission_files_allowlist": None,
+                "input_roles": self.pack.package_role_inputs(root, state)[0],
             })
             with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
                 for path in files:

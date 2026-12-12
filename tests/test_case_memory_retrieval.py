@@ -439,6 +439,37 @@ class RetrievalBehaviorTests(unittest.TestCase):
         write_json(self.corpus / "retrieval_features.json", payload)
         self.assert_unavailable(self.search())
 
+    def test_authority_identity_accepts_only_current_content(self):
+        authority = self.root / "authority.yaml"
+        original = yaml.safe_load(Path(RETRIEVAL.AUTHORITY_PATH).read_text(encoding="utf-8"))
+        self.assertEqual(original["x-retrieval"]["weights"]["objective"], 40)
+        changes = (
+            ((), None),
+            (("introduced_in_skill_version",), "10.17.0"),
+            (("introduced_in_skill_version",), "999.0.0"),
+            (("unexpected_authority_field",), "unsupported"),
+            (("x-retrieval", "weights", "objective"), 41),
+        )
+        for path, value in changes:
+            with self.subTest(path=path, value=value):
+                payload = deepcopy(original)
+                if path:
+                    target = payload
+                    for key in path[:-1]:
+                        target = target[key]
+                    target[path[-1]] = value
+                authority.write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
+                with mock.patch.object(RETRIEVAL, "AUTHORITY_PATH", authority):
+                    report = self.search(top_k=1)
+                if path:
+                    self.assertEqual(report["status"], "blocked", report)
+                    self.assertEqual([error["code"] for error in report["errors"]], ["authority_invalid"])
+                    self.assertEqual(report["matches"], [])
+                else:
+                    self.assertEqual(report["status"], "matches", report)
+                    self.assertEqual(report["errors"], [])
+                    self.assertEqual(self.ids(report), ["CM-SYN-003"])
+
     def test_lowered_report_budget_rejects_oversized_retrieval_context(self):
         authority = self.root / "bounded-authority.yaml"
         payload = yaml.safe_load(Path(RETRIEVAL.AUTHORITY_PATH).read_text(encoding="utf-8"))

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,7 +40,7 @@ class TestV800TemplateAuthority(unittest.TestCase):
         cls.validator = load_validator_module()
 
     def test_manifest_is_template_authority_not_writing_authority(self):
-        self.assertEqual(self.manifest["schema_version"], "1.0.0")
+        self.assertEqual(self.manifest["schema_version"], "2.0.0")
         self.assertEqual(self.manifest["template_id"], "hsk_cumcm_v8")
         owned = set(self.manifest["authority_boundary"]["template_owns"])
         forbidden = set(self.manifest["authority_boundary"]["forbidden_template_authority"])
@@ -91,8 +93,8 @@ class TestV800TemplateAuthority(unittest.TestCase):
     def test_core_model_summary_is_rendering_mode_not_named_subsection(self):
         rendering = self.manifest["core_model_summary_rendering"]
         self.assertEqual(rendering["rendering_mode"]["values"], ["displayed", "inline", "omitted"])
-        self.assertEqual(rendering["modes"], ["displayed", "inline", "omitted"])
-        self.assertEqual(rendering["legacy_modes_field"]["canonical_field"], "rendering_mode.values")
+        self.assertEqual(rendering["semantic_to_rendering_mode"],
+                         {"required": "displayed", "inline": "inline", "not_applicable": "omitted"})
         self.assertFalse(rendering["independent_named_subsection_default"])
         self.assertTrue(rendering["simple_problem_anti_bloat"])
         self.assertNotIn(r"\subsection{核心模型汇总}", self.question)
@@ -108,6 +110,22 @@ class TestV800TemplateAuthority(unittest.TestCase):
     def test_template_validator_passes_current_template(self):
         errors = self.validator.validate_template_manifest(MANIFEST_PATH)
         self.assertEqual(errors, [], errors)
+
+    def test_template_validator_rejects_old_unknown_or_missing_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            template = Path(temporary) / "template"
+            shutil.copytree(MANIFEST_PATH.parent, template)
+            path = template / "template_manifest.yaml"
+            for version in ("1.0.0", "9.0.0", None):
+                with self.subTest(version=version):
+                    manifest = dict(self.manifest)
+                    if version is None:
+                        del manifest["schema_version"]
+                    else:
+                        manifest["schema_version"] = version
+                    path.write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+                    self.assertEqual(self.validator.validate_template_manifest(path),
+                                     ["schema_version must be 2.0.0"])
 
     def test_cumcm_is_the_only_paper_template(self):
         templates = ROOT / "templates/latex"

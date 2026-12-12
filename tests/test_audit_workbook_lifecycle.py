@@ -72,6 +72,8 @@ class WorkbookLifecycleTests(unittest.TestCase):
         config = {
             "execution_owner": "user", "execution_profile": "full_fidelity", "stage": "primary",
             "problem_name": "问题一", "code_sha256": "a" * 64, "data_sha256": "b" * 64,
+            "run_receipt_version": "2.0.0", "run_id": "lifecycle-reader", "solver_backend": "python",
+            "code_bundle_sha256": "c" * 64, "input_members": "[]",
             "solver": "fixture", "solver_version": "1", "tolerance": 1e-8,
             "iteration_or_time_limit": "full", "actual_stop_reason": "optimal", "random_seed": 1,
             "repetitions_or_scenarios": 1, "grid_or_time_range": "full", "fallback_used": False,

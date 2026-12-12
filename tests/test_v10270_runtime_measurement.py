@@ -66,6 +66,63 @@ def _state_schema_pair():
     return prefix + separate + suffix, prefix + grouped + suffix
 
 
+class EndpointStateProjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.schema = {
+            "version": "9.0.0", "properties": {
+                "project": {"required": ["evidence_format"], "properties": {"evidence_format": {"const": "2.0.0"}}},
+                "paper_framework": {"additionalProperties": False, "properties": {"proposition_count": {"type": "integer"}}},
+                "subproblems": {"additionalProperties": {"additionalProperties": False, "properties": {}}},
+            },
+        }
+        self.base = {
+            "project": {"state_generation": 0},
+            "paper_framework": {
+                "proposition_budget_status": "within_default_budget", "proposition_budget_reason": "",
+                "proposition_default_budget": 4, "proposition_count": 0,
+                "proposition_status": "not_assessed", "propositions": [],
+            },
+            "subproblems": {"Q1": {"validation_status": "pending", "result_quality_status": "pending",
+                                    "result_analysis_status": "pending", "human_model_approval_status": "pending"}},
+        }
+
+    def test_only_registered_pending_defaults_change_and_original_input_is_kept(self):
+        original = deepcopy(self.base)
+        expected = deepcopy(self.base)
+        expected["project"]["evidence_format"] = "2.0.0"
+        for key in ("proposition_budget_status", "proposition_budget_reason"):
+            del expected["paper_framework"][key]
+        del expected["subproblems"]["Q1"]["validation_status"]
+        self.assertEqual(MEASURE._endpoint_state_base(self.base, self.schema), expected)
+        self.assertEqual(self.base, original)
+        self.assertEqual(MEASURE._endpoint_state_base(expected, self.schema), expected)
+        prior = deepcopy(self.schema)
+        prior["version"] = "8.16.0"
+        prior["properties"]["project"]["required"] = []
+        self.assertEqual(MEASURE._endpoint_state_base(self.base, prior), original)
+
+    def test_nondefault_or_still_accepted_fields_cannot_be_erased(self):
+        changes = (("proposition_budget_status", "justified"), ("proposition_budget_reason", "accepted extension"),
+                   ("proposition_count", 1), ("propositions", [{"id": "P5"}]), ("proposition_status", "passed"))
+        for key, value in changes:
+            base = deepcopy(self.base)
+            base["paper_framework"][key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "proposition defaults"):
+                MEASURE._endpoint_state_base(base, self.schema)
+        for key in ("validation_status", "result_quality_status", "result_analysis_status"):
+            base = deepcopy(self.base)
+            base["subproblems"]["Q1"][key] = "passed"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "pending default"):
+                MEASURE._endpoint_state_base(base, self.schema)
+        for shape, key in (("paper_framework", "proposition_budget_reason"), ("question", "validation_status")):
+            schema = deepcopy(self.schema)
+            target = (schema["properties"]["paper_framework"] if shape == "paper_framework"
+                      else schema["properties"]["subproblems"]["additionalProperties"])
+            target["properties"][key] = {"type": "string"}
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "does not retire"):
+                MEASURE._endpoint_state_base(self.base, schema)
+
+
 class StateSchemaEquivalenceTests(unittest.TestCase):
     def test_only_disjoint_target_groups_are_normalized(self):
         before, after = _state_schema_pair()
@@ -158,6 +215,23 @@ class StateSchemaEquivalenceTests(unittest.TestCase):
 
 
 class CurrentG1ACorpusTests(unittest.TestCase):
+    def test_conditional_index_covers_the_introduction_and_only_real_titles(self):
+        lines = ["# Handbook", "Read first.", "## Alpha", "Prose.", "````python", "### Fake",
+                 "```", "## Also fake", "````", "### Child", "## Beta", "Other prose."]
+        raw = ("\n".join(lines) + "\n").encode()
+        ranges = [[1, 3], [10, 11]]
+        row = {"path": "manual.md", "origin": "skill", "when": "at_plotting",
+               "resolution": "exact", "selectors": {"section_index": True}, "ranges": ranges}
+        self.assertEqual(CURRENT.read_coverage(row, raw),
+                         hashlib.sha256(b"# Handbook\nRead first.\n## Alpha\n### Child\n## Beta\n").hexdigest())
+        for override in ({"ranges": [[2, 3], [10, 11]]}, {"ranges": [[1, 3], [11, 11]]},
+                         {"ranges": [[1, 3], [6, 6], [10, 11]]}, {"ranges": [[1, 11]]},
+                         {"when": None}, {"origin": "project"}, {"path": "manual.yaml"},
+                         {"resolution": "whole_file_fallback"}, {"selectors": {"section_index": 1}},
+                         {"selectors": {"section_index": True, "headings": ["## Alpha"]}}):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "section index"):
+                CURRENT.read_coverage({**row, **override}, raw)
+
     def test_corpus_is_distinct_and_typed(self):
         cases = MEASURE.load_cases(ROOT / "tests/fixtures/v10270_runtime_cases.yaml")
         self.assertGreaterEqual(len(cases), 6)
@@ -175,7 +249,7 @@ class CurrentG1ACorpusTests(unittest.TestCase):
         self.assertNotIn(EXPECTED.MATLAB_README, {source["path"] for source in row["behavior"]["read_now"]})
         matlab = [source for source in row["behavior"]["conditional"] if source["path"] == EXPECTED.MATLAB_README]
         self.assertEqual(len(matlab), 1)
-        self.assertEqual((matlab[0]["selectors"], matlab[0]["when"]), ({}, EXPECTED.MATLAB_PLOT_API))
+        self.assertEqual((matlab[0]["selectors"], matlab[0]["when"]), ({"section_index": True}, EXPECTED.MATLAB_PLOT_API))
 
 
 class CurrentG1ATests(unittest.TestCase):
@@ -221,8 +295,10 @@ class CurrentG1ATests(unittest.TestCase):
 
     def capture_fixture(self, root, schema_ranges, router_ranges):
         hashes = [hashlib.sha256((root / path).read_bytes()).hexdigest() for path in self.paths]
+        authorities = yaml.safe_load((root / CURRENT.RUNTIME_ASSURANCE).read_bytes())["authority_fingerprint"]["ordered_sources"]
+        authority_hashes = [hashlib.sha256((root / path).read_bytes()).hexdigest() for path in authorities]
         fingerprint = hashlib.sha256()
-        for path, digest in zip(self.paths, hashes):
+        for path, digest in zip(authorities, authority_hashes):
             fingerprint.update(f"{path}\0{digest}\n".encode())
         reads = [{"origin": "skill", "path": path, "resolution": "exact", "when": None,
                   "selectors": selectors, "ranges": ranges}
@@ -238,13 +314,182 @@ class CurrentG1ATests(unittest.TestCase):
                                               "task_code_execution_allowed": False},
                 "source_identity": {
                     "skill_version": "11.4.0", "authority_sha256": fingerprint.hexdigest(),
-                    "sources": [{"path": p, "sha256": h} for p, h in zip(self.paths, hashes)]},
+                    "sources": [{"path": p, "sha256": h} for p, h in zip(authorities, authority_hashes)]},
                 "read_source_sha256": {"read_now": hashes, "conditional": []},
             }],
         }
 
     def compare(self, after):
         return MEASURE.compare_current(self.before, after, self.reference, self.current)
+
+    def test_planner_replacement_requires_both_raw_fingerprints_and_the_same_position(self):
+        old, new = CURRENT.LEGACY_PLANNER, CURRENT.CURRENT_PLANNER
+        original = [self.paths[0], old, self.paths[1]]
+        replacement = [self.paths[0], new, self.paths[1]]
+
+        def capture(root, paths, version, *, retain_old=False):
+            if root == self.current and old not in paths:
+                (root / old).unlink(missing_ok=True)
+                if retain_old:
+                    (root / old).write_text("# Retired entrypoint still present.\n", encoding="utf-8")
+            for path in paths:
+                target = root / path
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("# Independently committed planner fixture.\n", encoding="utf-8")
+            (root / CURRENT.RUNTIME_ASSURANCE).write_text(yaml.safe_dump({
+                "version": version, "authority_fingerprint": {"ordered_sources": paths},
+            }), encoding="utf-8", newline="\n")
+            self.commit(root)
+            return self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+
+        self.before = capture(self.reference, original, "2.5.0")
+        after = capture(self.current, replacement, "3.0.0")
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+            self.assertEqual(self.compare(after)["status"], "pass")
+            for side in (0, 1):
+                for mutation in ("digest", "aggregate", "membership", "order", "duplicate"):
+                    reports = [deepcopy(self.before), deepcopy(after)]
+                    identity = reports[side]["cases"][0]["source_identity"]
+                    rows = identity["sources"]
+                    if mutation == "digest":
+                        rows[1]["sha256"] = "0" * 64
+                    elif mutation == "aggregate":
+                        identity["authority_sha256"] = "0" * 64
+                    elif mutation == "membership":
+                        rows[1]["path"] = new if side == 0 else old
+                    elif mutation == "order":
+                        rows.reverse()
+                    else:
+                        rows.insert(1, deepcopy(rows[1]))
+                    with self.subTest(side=side, mutation=mutation), self.assertRaisesRegex(ValueError, "fingerprint"):
+                        MEASURE.compare_current(*reports, self.reference, self.current)
+            for field, value in (("pause_state", "awaiting_model_approval"),
+                                 ("pre_delivery_gates", [{"name": "extra_gate"}]),
+                                 ("task_code_execution_allowed", True)):
+                changed = deepcopy(after)
+                changed["cases"][0]["behavior"][field] = value
+                with self.subTest(behavior=field):
+                    report = self.compare(changed)
+                    self.assertEqual(report["status"], "blocked")
+                    self.assertEqual([row["path"] for row in report["cases"][0]["behavior_deltas"]], [field])
+            retained = capture(self.current, replacement, "3.0.0", retain_old=True)
+            with self.assertRaisesRegex(ValueError, "Git tree must contain workflow_plan.py and omit resolve_workflow.py"):
+                self.compare(retained)
+            for name, paths, version in (
+                ("moved", [new, *self.paths], "3.0.0"),
+                ("extra", [*replacement, "core/bootstrap.yaml"], "3.0.0"),
+                ("missing", self.paths, "3.0.0"),
+                ("retained", original, "3.0.0"),
+                ("duplicate", [self.paths[0], new, new, self.paths[1]], "3.0.0"),
+                ("other replacement", [self.paths[0], "scripts/other_plan.py", self.paths[1]], "3.0.0"),
+                ("unregistered version", replacement, "9.0.0"),
+                ("unchanged path with unregistered version", original, "9.0.0"),
+            ):
+                rejected = capture(self.current, paths, version)
+                with self.subTest(source_change=name), self.assertRaisesRegex(ValueError, "authority|planner"):
+                    self.compare(rejected)
+            self.before = capture(self.reference, replacement, "2.5.0")
+            unchanged_paths = capture(self.current, replacement, "3.0.0")
+            with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]), \
+                    self.assertRaisesRegex(ValueError, "version change requires the registered path replacement"):
+                self.compare(unchanged_paths)
+
+    def test_figure_role_retirement_preserves_terminal_membership_and_order(self):
+        legacy = ["preprocessing_matlab_script", "preprocessing_figures", "matlab_scripts",
+                  "figure_contracts", "approved_figures", "model_paper_framework"]
+        current = ["preprocessing_plot_script", "preprocessing_figures", "figure_scripts",
+                   "figure_contracts", "approved_figures", "model_paper_framework"]
+        self.before["cases"][0]["behavior"]["terminal_outputs"] = legacy
+        after = self.capture_fixture(self.current, [[1, 2]], [[1, 1], [3, 4]])
+        after["cases"][0]["behavior"]["terminal_outputs"] = current
+        self.assertEqual(self.compare(after)["status"], "pass")
+        for change, roles in (
+            ("retired roles retained", legacy),
+            ("retired role mixed back", [*current[:2], "matlab_scripts", *current[3:]]),
+            ("public role renamed", [*current[:4], "unapproved_figures", current[5]]),
+            ("member omitted", current[:-1]),
+            ("member added", [*current, "unexpected_role"]),
+            ("member duplicated", [*current, "approved_figures"]),
+            ("order changed", list(reversed(current))),
+        ):
+            with self.subTest(change=change):
+                changed = deepcopy(after)
+                changed["cases"][0]["behavior"]["terminal_outputs"] = roles
+                result = self.compare(changed)
+                self.assertEqual(result["status"], "blocked")
+                self.assertTrue(all(row["path"].startswith("terminal_outputs")
+                                    for row in result["cases"][0]["behavior_deltas"]))
+
+    def test_stage_output_retirement_preserves_every_other_declared_field(self):
+        path = "core/output_contract.yaml"
+        current = (
+            "per_question:\n  question_directory: 问题{中文序号}求解/\n"
+            "  solver_scripts:\n    python: {primary: solve.py, result_analysis: analysis.py}\n"
+            "    matlab: {primary: solve.m, result_analysis: analysis.m}\n"
+            "  mandatory_workbooks: {solution: 求解结果.xlsx}\n"
+            "  conditional_workbooks:\n    result_analysis: {path: analysis.xlsx, when: passed}\n"
+            "  plot_scripts: {python: plot.py, matlab: plot.m}\n"
+            "  stage_policy: {primary: freeze, result_analysis: required_only, not_required: reason}\n"
+            "  retained_policy: strict\n"
+            "outside: unchanged\n"
+        )
+        retired = (
+            "  python_scripts:\n    primary: solve.py\n    result_analysis: analysis.py\n"
+            "  matlab_script: plot.m\n  base_default_files: [solve.py, 求解结果.xlsx, plot.m]\n"
+            "  analysis_required_additional_files: [analysis.py, analysis.xlsx]\n"
+            "  two_python_stage_policy:\n    primary: freeze\n    result_analysis: required_only\n"
+            "    not_required: reason\n    no_backwrite: true\n    raw_shared_data_read: conditional\n"
+            "  legacy_compatibility:\n    result_directory: 结果数据表/问题{中文序号}/\n"
+            "    single_evolving_python: root Python\n"
+            "    sensitivity_robustness_filename: old analysis.xlsx\n"
+            "    v7_13_primary_without_verification_id: read_only\n    mode: read_only\n"
+        )
+        original = current.replace("per_question:\n", "per_question:\n" + retired, 1)
+
+        def capture(root, content):
+            (root / path).write_bytes(content.encode("utf-8"))
+            self.commit(root)
+            report = self.capture_fixture(root, [[1, 2]], [[1, 1], [3, 4]])
+            case = report["cases"][0]
+            case["behavior"]["read_now"].append({
+                "path": path, "origin": "skill", "resolution": "exact", "when": None,
+                "selectors": {"yaml_paths": ["per_question"]},
+                "ranges": [[1, len(content.splitlines()) - 1]],
+            })
+            case["read_source_sha256"]["read_now"].append(hashlib.sha256(content.encode()).hexdigest())
+            return report
+
+        self.before = capture(self.reference, original)
+        with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+            after = capture(self.current, current)
+            self.assertEqual(self.compare(after)["status"], "pass")
+            for name, content in (
+                ("retired fields retained", original),
+                ("current output renamed", current.replace("求解结果.xlsx", "其他结果.xlsx")),
+                ("current analysis policy changed", current.replace("required_only", "always")),
+                ("current solver mapping removed", current.replace(
+                    "    matlab: {primary: solve.m, result_analysis: analysis.m}\n", "")),
+                ("unrelated policy changed", current.replace("retained_policy: strict", "retained_policy: relaxed")),
+            ):
+                with self.subTest(change=name):
+                    rejected = self.compare(capture(self.current, content))
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
+            after = capture(self.current, current)
+            after["cases"][0]["behavior"]["read_now"][-1]["ranges"][0][1] -= 1
+            with self.assertRaisesRegex(ValueError, "incomplete YAML"):
+                self.compare(after)
+        for group in ("python_scripts", "two_python_stage_policy", "legacy_compatibility"):
+            with self.subTest(unregistered_group_child=group):
+                extra = "    unregistered_policy: keep\n"
+                reference_with_extra = original.replace(f"  {group}:\n", f"  {group}:\n" + extra, 1)
+                current_with_extra = current.replace(
+                    "per_question:\n", f"per_question:\n  {group}:\n" + extra, 1)
+                self.before = capture(self.reference, reference_with_extra)
+                with patch.object(CURRENT, "REFERENCE", self.before["source_commit"]):
+                    self.assertEqual(self.compare(capture(self.current, current_with_extra))["status"], "pass")
+                    rejected = self.compare(capture(self.current, current))
+                    self.assertEqual((rejected["status"], rejected["unapproved_delta_count"]), ("blocked", 1))
 
     def test_schema_regrouping_keeps_verified_sources_and_behavior_strict(self):
         separate, grouped = _state_schema_pair()
@@ -322,24 +567,18 @@ class CurrentG1ATests(unittest.TestCase):
                 self.compare(changed)
 
     def test_word_review_requires_complete_protocol_for_same_and_changed_blob(self):
-        headings = [
-            "## 2. 模板与写作职责", "## 3. 每问的四个功能槽",
-            "## 4. Local Narrative Chain", "## 5. Paragraph Handoff Test",
-            "## 6. 前置章节内容", "## 7. 模型建立", "## 8. 模型求解",
-            "## 9. 求解结果、数值与术语", "## 10. 结果与验证的分层",
-            "## 11. Result → Validation Bridge", "## 12. 跨问递进",
-            "## 13. 图结果叙事", "## 14. 摘要",
-            "## 15. 模型评价、逐问结论与附录", "## 16. 引用与正文语言",
-        ]
-        section13 = "## 13. 图结果叙事"
-        old_headings = [heading for heading in headings if heading != section13]
+        headings = list(EXPECTED.REVIEW_PROTOCOL_HEADINGS)
+        figure_section = "## 让图表参与论证"
+        old_headings = [heading for heading in headings if heading != figure_section]
         original = "# Protocol fixture\nGlobal applicability.\n## 0. Unselected\nOutside review.\n"
         for heading in headings:
+            if heading == "### 连接段落与各问":
+                original += "## 连接段落和章节\nScope of the local and assembled handoff.\n"
             original += heading + "\nCurrent rule.\n"
-            if heading == "## 5. Paragraph Handoff Test":
-                original += "## 5A. Cross-File Chapter Handoff\nConditional source.\n"
-            if heading == section13:
-                original += "### 13.0 Figure placement\nWord caption rule.\nAccepted value and unit rule.\n"
+            if heading == "### 连接段落与各问":
+                original += "### 核对装配后的章节交接\nConditional source.\n"
+            if heading == figure_section:
+                original += "### Current figure placement\nWord caption rule.\nAccepted value and unit rule.\n"
         original += "## 17. Unselected\nOutside review.\n"
         for root in (self.reference, self.current):
             path = root / EXPECTED.PROTOCOL
@@ -354,13 +593,18 @@ class CurrentG1ATests(unittest.TestCase):
             self.commit(root)
 
         def fixture_ranges(raw, selected_headings):
-            # This tiny source has only H2 sections and one H3 child.
+            # The handoff body is an H3 sibling. Include its parent preamble and omit its other child.
             lines = raw.decode("utf-8").splitlines()
             boundaries = [i for i, line in enumerate(lines) if line.startswith("## ")]
             selected = set(range(boundaries[0]))
             for heading in selected_headings:
                 start = lines.index(heading)
-                end = next((i for i in boundaries if i > start), len(lines))
+                if heading.startswith("### "):
+                    parent = max(i for i in boundaries if i < start)
+                    selected.update(range(parent, start))
+                    end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith(("## ", "### ")))
+                else:
+                    end = next((i for i in boundaries if i > start), len(lines))
                 selected.update(range(start, end))
             ranges = []
             for index in sorted(selected):
@@ -408,19 +652,19 @@ class CurrentG1ATests(unittest.TestCase):
                 )
                 with self.subTest(changed_blob=changed):
                     self.assertEqual(self.compare(after)["status"], "pass")
-                for mutation in ("omit_section13", "truncate_section13", "selector", "selector_order",
+                for mutation in ("omit_figure_section", "truncate_figure_section", "selector", "selector_order",
                                  "when", "other_source_order", "pause", "gate", "execution"):
                     broken = deepcopy(after)
                     case = broken["cases"][0]
                     behavior = case["behavior"]
                     row = behavior["read_now"][-1]
                     raw = (self.current / EXPECTED.PROTOCOL).read_bytes()
-                    if mutation == "omit_section13":
-                        row["selectors"]["headings"].remove(section13)
+                    if mutation == "omit_figure_section":
+                        row["selectors"]["headings"].remove(figure_section)
                         row["ranges"] = fixture_ranges(raw, row["selectors"]["headings"])
-                    elif mutation == "truncate_section13":
+                    elif mutation == "truncate_figure_section":
                         # Keep the section heading, but omit its final substantive line.
-                        omitted = raw.decode("utf-8").splitlines().index("## 14. 摘要")
+                        omitted = raw.decode("utf-8").splitlines().index("## 撰写固定格式摘要")
                         row["ranges"] = [part for start, end in row["ranges"]
                                          for part in ([[start, omitted - 1], [omitted + 1, end]]
                                                       if start <= omitted <= end else [[start, end]])
@@ -446,21 +690,37 @@ class CurrentG1ATests(unittest.TestCase):
 
     def test_figure_reads_require_current_complete_sources_and_exact_conditions(self):
         identifiers = ("pure_python_figures", "explicit_figure_scope", "review_word_readonly")
-        design = EXPECTED.FIGURE_PROFILE_HEADINGS["figure_design"]
         review = EXPECTED.REVIEW_FIGURE_HEADINGS
-        old_review = [heading for heading in review if heading != EXPECTED.PUBLICATION_HEADING]
-        headings = list(dict.fromkeys(design + [EXPECTED.MECHANISM_HEADING, EXPECTED.PREPROCESSING_FIGURE_HEADING]))
-        figure = "# Figure fixture\n适用范围与上下文。\n## Unselected\nOutside selection.\n"
-        for heading in headings:
-            figure += heading + "\n完整当前规则。\n### " + heading[3:] + " child condition\n保留子级条件和规则。\n"
-        figure += "## Outside\nNot selected.\n"
+        old_review = [heading for heading in EXPECTED.PRIOR_REVIEW_FIGURE_HEADINGS
+                      if heading != EXPECTED.PRIOR_PUBLICATION_HEADING]
+        profiles = {
+            current: EXPECTED.figure_profile_specs("figure_design", current=current, matlab_api=current)
+            for current in (False, True)
+        }
+        enhancement_path = "templates/figure/figure_enhancement_patterns.md"
+        resources = {}
+        for specs in profiles.values():
+            for rows in specs.values():
+                for path, selectors, _ in rows:
+                    titles = resources.setdefault(path, [])
+                    for heading in selectors.get("headings", []):
+                        if heading not in titles:
+                            titles.append(heading)
+        for heading in [*old_review, *review, EXPECTED.MECHANISM_HEADING]:
+            if heading not in resources[EXPECTED.FIGURE]:
+                resources[EXPECTED.FIGURE].append(heading)
+        resources.setdefault(EXPECTED.MECHANISM_QA, ["## QA"])
         for root in (self.reference, self.current):
-            for path, content in ((EXPECTED.FIGURE, figure),
-                                  (EXPECTED.MATLAB_README, "# MATLAB API\n适用上下文。\n## API\n完整调用方式。\n"),
-                                  (EXPECTED.MECHANISM_QA, "# Mechanism QA\n完整当前核对清单。\n")):
+            for path, headings in resources.items():
+                # Put the old and current sections in both trees for the router-only case.
+                # Each menu lists headings of unselected sections, but never their body.
+                fixture = "# Fixture\n适用范围与上下文。\n## Unselected\nOutside selection.\n"
+                for heading in [*headings, "## Example"]:
+                    fixture += f"{heading}\n完整当前规则。\n### {heading[3:]} child condition\n保留子级条件和规则。\n"
+                fixture += "## Outside\nNot selected.\n"
                 target = root / path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8")
+                target.write_text(fixture, encoding="utf-8")
             (root / self.corpus).write_text(yaml.safe_dump({
                 "schema_version": 1, "cases": [{"id": name, "request": "figures"} for name in identifiers],
             }), encoding="utf-8")
@@ -477,10 +737,13 @@ class CurrentG1ATests(unittest.TestCase):
                 return [[1, len(lines)]]
             boundaries = [i for i, line in enumerate(lines) if line.startswith("## ")]
             selected = set(range(boundaries[0]))
-            for heading in selectors["headings"]:
-                start = lines.index(heading)
-                end = next((i for i in boundaries if i > start), len(lines))
-                selected.update(range(start, end))
+            if selectors.get("section_index"):
+                selected.update(index for index, line in enumerate(lines) if line.startswith(("## ", "### ")))
+            else:
+                for heading in selectors["headings"]:
+                    start = lines.index(heading)
+                    end = next((i for i in boundaries if i > start), len(lines))
+                    selected.update(range(start, end))
             ranges = []
             for index in sorted(selected):
                 if ranges and index == ranges[-1][1]:
@@ -502,9 +765,9 @@ class CurrentG1ATests(unittest.TestCase):
                 case["id"] = name
                 behavior = case["behavior"]
                 word = name == "review_word_readonly"
-                selected = (review if current else old_review) if word else design
-                behavior["read_now"].append(row(root, EXPECTED.FIGURE, {"headings": selected}))
                 if word:
+                    selected = review if current else old_review
+                    behavior["read_now"].append(row(root, EXPECTED.FIGURE, {"headings": selected}))
                     behavior.update(load_order=list(EXPECTED.WORD_REVIEW_LOAD), writing_mode=None, writing_stage_ids=[])
                     if current:
                         behavior["conditional"] = [
@@ -512,10 +775,8 @@ class CurrentG1ATests(unittest.TestCase):
                             row(root, EXPECTED.MECHANISM_QA, {}, EXPECTED.MECHANISM_REVIEW),
                         ]
                 else:
-                    behavior["conditional"] = [row(root, EXPECTED.FIGURE, {
-                        "headings": [EXPECTED.PREPROCESSING_FIGURE_HEADING]}, EXPECTED.PREPROCESSING_FIGURE)]
-                    if current:
-                        behavior["conditional"].append(row(root, EXPECTED.MATLAB_README, {}, EXPECTED.MATLAB_PLOT_API))
+                    for group, specs in profiles[current].items():
+                        behavior[group].extend(row(root, path, selectors, when) for path, selectors, when in specs)
                 case["read_source_sha256"] = {
                     group: [hashlib.sha256((root / source["path"]).read_bytes()).hexdigest() for source in behavior[group]]
                     for group in ("read_now", "conditional")
@@ -539,13 +800,19 @@ class CurrentG1ATests(unittest.TestCase):
                 patch.object(EXPECTED, "word_review_expected", side_effect=word_conditions):
             for changed in (False, True):
                 if changed:
-                    (self.current / EXPECTED.FIGURE).write_text(figure.replace("完整当前规则。", "当前完整规则与示例。\n额外说明。"), encoding="utf-8")
+                    target = self.current / EXPECTED.FIGURE
+                    original = target.read_text(encoding="utf-8")
+                    target.write_text(original.replace("完整当前规则。", "当前完整规则与示例。\n额外说明。"), encoding="utf-8")
                     with (self.current / EXPECTED.MATLAB_README).open("a", encoding="utf-8") as stream:
                         stream.write("当前 MATLAB 参数示例。\n")
                     self.commit(self.current)
                 after = capture(self.current, True)
-                self.assertEqual(self.before["cases"][0]["read_source_sha256"]["read_now"][-1]
-                                 == after["cases"][0]["read_source_sha256"]["read_now"][-1], not changed)
+                def figure_digest(report):
+                    case = report["cases"][0]
+                    return next(sha for item, sha in zip(case["behavior"]["read_now"],
+                                                         case["read_source_sha256"]["read_now"])
+                                if item["path"] == EXPECTED.FIGURE)
+                self.assertEqual(figure_digest(self.before) == figure_digest(after), not changed)
                 self.assertEqual(self.compare(after)["status"], "pass")
                 mutations = ("publication", "publication_truncated", "publication_h3", "preface", "selector",
                              "selector_order", "when", "conditional_missing", "missing_a", "conditional_when",
@@ -557,7 +824,7 @@ class CurrentG1ATests(unittest.TestCase):
                         broken = deepcopy(after)
                         case = broken["cases"][case_index]
                         behavior = case["behavior"]
-                        selected = behavior["read_now"][-1]
+                        selected = next(item for item in behavior["read_now"] if item["path"] == EXPECTED.FIGURE)
                         conditional = behavior["conditional"]
                         if mutation == "publication":
                             selected["selectors"]["headings"].remove(EXPECTED.PUBLICATION_HEADING)
@@ -595,9 +862,10 @@ class CurrentG1ATests(unittest.TestCase):
                             case["read_source_sha256"]["conditional"].reverse()
                         elif mutation == "conditional_range":
                             selected = conditional[0] if name == "review_word_readonly" else conditional[-1]
-                            selected["ranges"][-1][1] -= 1
-                            if selected["path"] == EXPECTED.MATLAB_README:
-                                selected["selectors"] = {"headings": ["## API"]}
+                            if len(selected["ranges"]) > 1:
+                                selected["ranges"].pop()
+                            else:
+                                selected["ranges"][-1][1] -= 1
                         elif mutation == "gate":
                             behavior["pre_delivery_gates"] = [{"name": "extra_gate"}]
                         elif mutation == "pause":
@@ -605,7 +873,43 @@ class CurrentG1ATests(unittest.TestCase):
                         else:
                             behavior["task_code_execution_allowed"] = True
                         with self.subTest(changed_blob=changed, case=name, mutation=mutation):
+                            if mutation == "conditional_range" and name != "review_word_readonly":
+                                with self.assertRaisesRegex(ValueError, "section index"):
+                                    self.compare(broken)
+                            else:
+                                self.assertEqual(self.compare(broken)["status"], "blocked")
+                for name in ("menu_lost_heading", "menu_imported_body", "menu_claims_full_section", "menu_whole_file"):
+                    broken = deepcopy(after)
+                    item = next(entry for entry in broken["cases"][0]["behavior"]["conditional"]
+                                if entry["path"] == enhancement_path and entry["selectors"].get("section_index"))
+                    raw = (self.current / enhancement_path).read_bytes()
+                    if name == "menu_lost_heading":
+                        item["ranges"].pop()
+                    elif name == "menu_imported_body":
+                        item["ranges"][-1][1] += 1
+                    elif name == "menu_claims_full_section":
+                        item["selectors"] = {"headings": ["## Example"]}
+                    else:
+                        item["ranges"] = [[1, len(raw.splitlines())]]
+                    with self.subTest(changed_blob=changed, mutation=name):
+                        if name == "menu_claims_full_section":
                             self.assertEqual(self.compare(broken)["status"], "blocked")
+                        else:
+                            with self.assertRaisesRegex(ValueError, "section index"):
+                                self.compare(broken)
+                moved_menu = deepcopy(after)
+                case = moved_menu["cases"][0]
+                for field in ("behavior", "read_source_sha256"):
+                    case[field]["read_now"].append(case[field]["conditional"].pop())
+                with self.assertRaisesRegex(ValueError, "section index must be conditional"):
+                    self.compare(moved_menu)
+                overshoot = deepcopy(after)
+                option = next(entry for entry in overshoot["cases"][0]["behavior"]["conditional"]
+                              if entry["path"] == enhancement_path)
+                count = len((self.current / enhancement_path).read_bytes().splitlines())
+                option["ranges"][-1][1] = count + 1
+                with self.assertRaisesRegex(ValueError, "invalid reading range"):
+                    self.compare(overshoot)
                 forged = deepcopy(after)
                 forged["cases"][0]["read_source_sha256"]["conditional"][-1] = "0" * 64
                 with self.assertRaisesRegex(ValueError, "read fingerprint"):

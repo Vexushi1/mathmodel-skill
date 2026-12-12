@@ -245,7 +245,6 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
             "result_analysis_status": "pending",
             "primary_execution_status": "pending",
             "analysis_execution_status": "pending",
-            "validation_status": "pending",
             "artifact_hashes": {}, "validated_artifact_hashes": {},
             "stale_layers": [], "artifacts_stale": False,
         }
@@ -279,7 +278,7 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
         raise InitializationError("unresolved canonical template placeholder")
     frame_hash = hashlib.sha256(initial_framework.encode("utf-8")).hexdigest()
     project_entry = {
-        "competition": competition, "problem": problem,
+        "competition": competition, "problem": problem, "evidence_format": "2.0.0",
         "current_phase": "model_design", "state_generation": 0,
     }
     objectives = sorted({str(entry["classification"].get("objective", ""))
@@ -341,20 +340,6 @@ def _candidate_issues(root: Path, state: Mapping[str, Any], framework: str) -> l
     return issues
 
 
-def _historical_project_outputs(root: Path) -> list[str]:
-    found = []
-    for path in root.iterdir():
-        if path.name in {"final_latex", "draft_docx", "sync_report.yaml"}:
-            found.append(path.name)
-        if path.is_dir() and path.name.startswith("问题") and path.name.endswith("求解"):
-            found.append(path.name)
-    state_dir = root / "state"
-    if state_dir.is_dir():
-        found.extend("state/" + x.name for x in state_dir.iterdir()
-                     if x.name not in {".project_transaction.lock"})
-    return sorted(set(found))
-
-
 def initialize_project(
     project_root: Path,
     spec_file: Path,
@@ -381,9 +366,7 @@ def initialize_project(
         if not state_path.is_file() or not framework_path.is_file():
             raise RecoveryRequired("existing project paths are not regular files")
         try:
-            existing = yaml.safe_load(state_path.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict):
-                raise ValueError("existing State is not a mapping")
+            existing = TX.require_current_project(root)
             existing_issues = _candidate_issues(root, existing, framework_path.read_text(encoding="utf-8"))
             if existing_issues:
                 raise RecoveryRequired("existing project fails validation: " + "; ".join(existing_issues))
@@ -397,7 +380,7 @@ def initialize_project(
             raise RecoveryRequired("existing State/framework cannot be safely resumed") from exc
         return {"status": "already_initialized", "generation": existing["project"]["state_generation"],
                 "questions": list(candidate["subproblems"]), "source_sha256": spec_hash}
-    historical = _historical_project_outputs(root)
+    historical = TX._historical_project_outputs(root)
     if historical:
         raise RecoveryRequired("historical project artifacts require recovery: " + ", ".join(historical))
     if not write:
@@ -411,12 +394,11 @@ def initialize_project(
         if violations:
             raise InitializationError("staged initialization failed: " + "; ".join(violations))
 
-    TX.commit_project_state(
-        root, candidate, expected_generation=0,
+    TX._commit_initial_project_state(
+        root, candidate, framework_text=framework,
         expected_file_hashes={
             STATE_PATH: None, FRAMEWORK_PATH: None, relative: spec_hash,
         },
-        writes_before_state=[(FRAMEWORK_PATH, framework)],
         validators=[staged_validator], failure_hook=failure_hook,
     )
     persisted = yaml.safe_load(state_path.read_text(encoding="utf-8"))

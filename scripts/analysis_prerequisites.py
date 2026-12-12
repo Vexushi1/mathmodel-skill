@@ -7,11 +7,11 @@ from typing import Any, Mapping
 
 import artifact_identity as ARTIFACT_IDENTITY
 import conformance_gate as CONFORMANCE
-from execution_provenance import approved_primary_quality_issues
+from execution_provenance import approved_primary_quality_issues, current_workbook_receipt_issues
 import stage_code as STAGE_CODE
 import analysis_comparison_gate as COMPARISON
-from stage_inputs import observe_inputs
-from execution_protocol import is_source_receipt, auxiliary_config_issues
+from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, observe_inputs
+from execution_protocol import current_format_issues, current_project
 
 
 def _file_issues(root: Path, path: Any, expected: Any, label: str) -> list[str]:
@@ -28,28 +28,27 @@ def _file_issues(root: Path, path: Any, expected: Any, label: str) -> list[str]:
 
 
 def _hashes(entry: Mapping[str, Any]) -> tuple[dict, dict]:
-    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-        entry.get("artifact_hashes"), legacy_primary_fallback=entry.get("model_hash"))
-    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-        entry.get("validated_artifact_hashes"), legacy_primary_fallback=entry.get("validated_model_hash"))
+    current = ARTIFACT_IDENTITY.normalize_artifact_hashes(entry.get("artifact_hashes"))
+    validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(entry.get("validated_artifact_hashes"))
     return current, validated
 
 
 def accepted_analysis_workbook_matches(root: Path, entry: Mapping[str, Any], workbook: Path, *,
-                                       workbook_sha256: str | None = None,
-                                       allow_observed_hash: bool = False) -> bool:
-    """Check the exact accepted analysis workbook. Only legacy plan reads may use the observed hash."""
+                                       workbook_sha256: str | None = None) -> bool:
+    """Check the exact accepted analysis workbook bytes."""
+    try:
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError:
+        return False
     if entry.get("analysis_execution_status") != "accepted" or entry.get("result_analysis_status") != "passed":
         return False
-    saved = entry.get("result_analysis_workbook") or entry.get("robustness_workbook")
+    saved = entry.get("result_analysis_workbook")
     if not isinstance(saved, str) or not saved.strip():
         return False
     try:
         current, validated = _hashes(entry)
-        digest = validated.get("result_analysis_workbook") or validated.get("robustness_workbook")
-        if allow_observed_hash and not digest:
-            digest = current.get("result_analysis_workbook")
-        candidate = (root / saved).resolve()
+        digest = validated.get("result_analysis_workbook")
+        candidate = STAGE_CODE._relative_path(root, saved)
         if not digest or not candidate.is_relative_to(root.resolve()) or candidate != workbook.resolve():
             return False
         if workbook_sha256 is None:
@@ -60,12 +59,6 @@ def accepted_analysis_workbook_matches(root: Path, entry: Mapping[str, Any], wor
 
 
 def _project_backend(state: Mapping[str, Any], *, required: bool) -> tuple[str | None, list[str]]:
-    """Use current policy for active work, leaving old states to read-only callers."""
-    execution = state.get("execution") or {}
-    has_policy = isinstance(execution, Mapping) and bool(
-        {"solver_backend", "solver_backend_selection_reason"} & set(execution))
-    if not required and not has_policy:
-        return None, []
     try:
         return STAGE_CODE.current_project_backend(state, required=True), []
     except STAGE_CODE.StageCodeError as exc:
@@ -81,21 +74,21 @@ def stage_input_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str,
         return []  # Source-binding qualification owns missing entrypoint diagnostics.
     try:
         path = STAGE_CODE._relative_path(Path(root), relative)
-        try:
-            _, config = STAGE_CODE.parse_stage_config(path)
-        except (ValueError, SyntaxError):
-            if STAGE_CODE.requires_bundle_binding(root, entry, stage):
-                raise
-            return []  # Explicit historical source-only compatibility.
-        if not is_source_receipt(config.get("run_receipt_protocol_version")):
-            return auxiliary_config_issues(config)  # Unsupported modern versions are rejected by stage binding.
+        _, config = STAGE_CODE.parse_stage_config(path)
+        format_issues = current_format_issues(config, state)
+        if format_issues:
+            return format_issues
         observation = observe_inputs(Path(root), config, state)
         issues = list(observation["issues"])
+        selection = (entry.get("solver_execution") or {}).get(stage) or {}
+        issues.extend(auxiliary_identity_issues(observation, selection))
+        if entry.get(f"{stage}_execution_status") == "accepted":
+            accepted_receipt_observation(selection.get("input_members"), observation)
         if accepted_primary:
             raw_workbook = entry.get("solution_workbook")
             workbook = (Path(root) / raw_workbook).resolve() if raw_workbook else None
             issues.extend(approved_primary_quality_issues(root, state, entry, config, workbook=workbook))
-        if str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
+        if str(observation.get("semantic_data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
             issues.append("delivered input identity differs from current primary data_hash")
         return [f"{stage} input: {issue}" for issue in issues]
     except (OSError, ValueError, SyntaxError, TypeError, KeyError) as exc:
@@ -104,13 +97,15 @@ def stage_input_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str,
 
 def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], *,
                    require_project_policy: bool = False) -> list[str]:
+    if not current_project(state):
+        return ["主结果资格要求当前 State.project.evidence_format=2.0.0"]
     if not isinstance(entry, Mapping):
         return ["subproblem must be a mapping"]
     preprocessing = state.get("preprocessing")
     if preprocessing is not None and not isinstance(preprocessing, Mapping):
         return ["preprocessing must be a mapping"]
     try:
-        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem")
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
         return [str(exc)]
     issues: list[str] = []
@@ -128,12 +123,13 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
     try:
         current, validated = _hashes(entry)
     except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
-        return [*issues, f"artifact identity alias conflict: {exc}"]
+        return [*issues, str(exc)]
     for layer in ("data", "primary_code", "solution_workbook"):
         if layer in current and layer in validated and str(current[layer]).lower() != str(validated[layer]).lower():
             issues.append(f"主结果{layer}当前与已验收哈希不一致")
     issues.extend(_file_issues(root, entry.get("solution_workbook"),
                               validated.get("solution_workbook") or current.get("solution_workbook"), "主工作簿"))
+    issues.extend(current_workbook_receipt_issues(root, state, entry.get("solution_workbook"), "primary"))
     if entry.get("code"):
         issues.extend(_file_issues(root, entry["code"], validated.get("primary_code") or
                                   entry.get("primary_code_sha256") or current.get("primary_code"), "主求解代码"))
@@ -145,7 +141,8 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
             issues.append("project_level预处理必须current且accepted/passed")
         digest = preprocessing.get("workbook_sha256")
         issues.extend(_file_issues(root, preprocessing.get("workbook"), digest, "预处理工作簿"))
-        if not digest or str(entry.get("data_hash", "")).lower() != str(digest).lower():
+        issues.extend(current_workbook_receipt_issues(root, state, preprocessing.get("workbook"), "preprocessing"))
+        if not digest:
             issues.append("主结果数据身份必须绑定已验收预处理工作簿")
     issues.extend(stage_input_issues(root, state, entry, "primary", accepted_primary=True))
     issues.extend(CONFORMANCE.read_issues(root, state, entry, "primary"))
@@ -155,6 +152,10 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
 def analysis_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], *,
                     for_receipt: bool = False, historical_workbook: Path | None = None,
                     data_hash: Any = None, require_project_policy: bool = False) -> list[str]:
+    try:
+        ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope="subproblem", project_root=root.resolve())
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        return [str(exc)]
     issues = primary_issues(root, state, entry, require_project_policy=require_project_policy)
     backend, policy_issues = _project_backend(state, required=require_project_policy)
     if policy_issues:
@@ -170,15 +171,12 @@ def analysis_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, An
             issues.append(f"analysis comparison prerequisite: {exc}")
     if entry.get("result_analysis_status") == "not_required":
         return [*issues, "Analysis Necessity Gate=not_required，必须显式重新裁决后才能交付或验收分析"]
-    historical_read = historical_workbook is not None and accepted_analysis_workbook_matches(
-        root, entry, historical_workbook, allow_observed_hash=True)
-    if not historical_read:
-        reason = entry.get("result_analysis_requirement_reason")
-        methods = entry.get("analysis_methods")
-        if not isinstance(reason, str) or not reason.strip():
-            issues.append("Analysis Necessity Gate未裁决：required计划必须有非空result_analysis_requirement_reason")
-        if not isinstance(methods, list) or not methods or any(not isinstance(item, str) or not item.strip() for item in methods):
-            issues.append("required计划必须有非空analysis_methods")
+    reason = entry.get("result_analysis_requirement_reason")
+    methods = entry.get("analysis_methods")
+    if not isinstance(reason, str) or not reason.strip():
+        issues.append("Analysis Necessity Gate未裁决：required计划必须有非空result_analysis_requirement_reason")
+    if not isinstance(methods, list) or not methods or any(not isinstance(item, str) or not item.strip() for item in methods):
+        issues.append("required计划必须有非空analysis_methods")
     if for_receipt:
         if entry.get("analysis_execution_status") not in {
             "code_delivered", "awaiting_user_execution", "workbook_received", "accepted", "rejected", "redo_required",

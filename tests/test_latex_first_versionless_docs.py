@@ -47,29 +47,15 @@ class LatexFirstVersionlessDocsTests(unittest.TestCase):
         self.assertEqual(policy["docx_mode"], "explicit_only_independent")
         self.assertFalse(policy["docx_is_latex_prerequisite"])
 
-    def test_versionless_active_documents_and_legacy_pointers(self):
-        pairs = {
-            "PROJECT_INSTRUCTIONS_HSK_V622.md": "PROJECT_INSTRUCTIONS.md",
-            "HSK_RUNTIME_ROUTER_V622.md": "RUNTIME_ROUTER.md",
-            "HSK_SKILL_FILE_INDEX_V622.md": "SKILL_FILE_INDEX.md",
-            "HSK_TEMPLATE_INDEX_V622.md": "TEMPLATE_INDEX.md",
-        }
-        for legacy, active in pairs.items():
-            self.assertTrue((ROOT / active).is_file())
-            pointer = (ROOT / legacy).read_text(encoding="utf-8")
-            self.assertIn(active, pointer)
-            self.assertIn("Compatibility Pointer", pointer)
-
-    def test_generator_targets_stable_names(self):
-        text = (ROOT / "scripts/generate_indexes.py").read_text(encoding="utf-8")
-        self.assertIn('SKILL_INDEX = ROOT / "SKILL_FILE_INDEX.md"', text)
-        self.assertIn('TEMPLATE_INDEX = ROOT / "TEMPLATE_INDEX.md"', text)
-        self.assertIn(
-            'LEGACY_SKILL_INDEX = ROOT / "HSK_SKILL_FILE_INDEX_V622.md"', text
-        )
-        self.assertIn(
-            'LEGACY_TEMPLATE_INDEX = ROOT / "HSK_TEMPLATE_INDEX_V622.md"', text
-        )
+    def test_registered_navigation_uses_published_documents(self):
+        bootstrap = yaml.safe_load((ROOT / "core/bootstrap.yaml").read_text(encoding="utf-8"))
+        documents = bootstrap["compatibility"]["versionless_active_documents"]
+        self.assertCountEqual(documents, ["PROJECT_INSTRUCTIONS.md", "RUNTIME_ROUTER.md",
+                                          "SKILL_FILE_INDEX.md", "TEMPLATE_INDEX.md"])
+        for relative in documents:
+            with self.subTest(relative=relative):
+                self.assertTrue((ROOT / relative).is_file())
+        self.assertEqual(list(ROOT.glob("*_V622.md")), [])
 
 
 if __name__ == "__main__":

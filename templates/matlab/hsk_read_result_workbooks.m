@@ -1,7 +1,7 @@
 function books = hsk_read_result_workbooks(location, problemName, requirements)
 % 只检查当前图声明使用的工作簿；空 requirements 仅检查主工作簿。
 % 验收状态由上游工作流核对，本 helper 不因文件存在而宣称结果已验收。
-% 新项目目录为“问题X求解/”；旧目录、robustness 与列号声明只读兼容。
+% 工作簿位于“问题X求解/”，按精确工作表名和表头读取。
 
 arguments
     location (1,1) string
@@ -10,28 +10,21 @@ arguments
 end
 
 requestedBooks = string(fieldnames(requirements));
-assert(all(ismember(requestedBooks, ["solution", "analysis", "robustness"])), ...
-    "requirements 只允许 solution、analysis 或历史 robustness");
-assert(~(isfield(requirements, "analysis") && isfield(requirements, "robustness")), ...
-    "analysis 与 robustness 不能同时声明，请明确唯一分析来源");
+assert(all(ismember(requestedBooks, ["solution", "analysis"])), ...
+    "HSK:WorkbookRole", "requirements 只允许 solution 或 analysis");
 if isempty(requestedBooks), requirements.solution = struct(); end
 
 if strlength(problemName) == 0
     resultDir = location;
     [~, folderName] = fileparts(char(resultDir));
     folderName = string(folderName);
-    assert(endsWith(folderName, "求解"), ...
+    assert(endsWith(folderName, "求解"), "HSK:ResultDirectory", ...
         "直接传入结果目录时，目录名应为问题一求解、问题二求解等");
     problemName = extractBefore(folderName, strlength(folderName) - 1);
 else
     resultDir = fullfile(location, problemName + "求解");
-    if ~isfolder(resultDir)
-        legacyDir = fullfile(location, "结果数据表", problemName);
-        assert(isfolder(legacyDir), "缺少问题求解目录: %s", resultDir);
-        resultDir = legacyDir;
-        warning("使用旧结果数据表目录，仅作只读兼容");
-    end
 end
+assert(isfolder(resultDir), "HSK:ResultDirectory", "缺少当前问题求解目录: %s", resultDir);
 
 books.resultDir = resultDir;
 books.solution = fullfile(resultDir, problemName + "求解结果.xlsx");
@@ -43,25 +36,14 @@ books.analysisSheets = strings(0, 1);
 if isfield(requirements, "solution")
     books.solutionSheets = validate_exact_requirements(books.solution, requirements.solution);
 end
-if isfield(requirements, "analysis") || isfield(requirements, "robustness")
-    legacyAnalysis = fullfile(resultDir, problemName + "敏感性与鲁棒性结果.xlsx");
-    if ~isfile(books.analysis) && isfile(legacyAnalysis)
-        books.analysis = legacyAnalysis;
-        warning("使用旧工作簿名，仅作只读兼容: %s", books.analysis);
-    end
-    if isfield(requirements, "analysis")
-        analysisRequirements = requirements.analysis;
-    else
-        analysisRequirements = requirements.robustness;
-        warning("requirements.robustness 仅作只读兼容；新声明使用 analysis");
-    end
-    books.analysisSheets = validate_exact_requirements(books.analysis, analysisRequirements);
+if isfield(requirements, "analysis")
+    books.analysisSheets = validate_exact_requirements(books.analysis, requirements.analysis);
 end
 end
 
 function availableSheets = validate_exact_requirements(workbookPath, sheetRequirements)
 sheetRequirements = sheet_requirement_pairs(sheetRequirements, workbookPath);
-assert(isfile(workbookPath), "当前图声明的工作簿不存在: %s", workbookPath);
+assert(isfile(workbookPath), "HSK:WorkbookMissing", "当前图声明的工作簿不存在: %s", workbookPath);
 availableSheets = string(sheetnames(workbookPath));
 for index = 1:size(sheetRequirements, 1)
     sheetName = string(sheetRequirements{index, 1});

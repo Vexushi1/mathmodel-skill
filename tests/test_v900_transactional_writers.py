@@ -23,7 +23,7 @@ from tests.test_v900_semantic_governance import framework, identity_payload
 
 
 class TransactionalWriterContractTests(unittest.TestCase):
-    def test_schema_adds_optional_generation_for_legacy_read_compatibility(self):
+    def test_current_schema_keeps_optional_generation_default(self):
         schema = yaml.safe_load((ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8"))
         project = schema["properties"]["project"]
         generation = project["properties"]["state_generation"]
@@ -71,6 +71,7 @@ class TransactionalWriterContractTests(unittest.TestCase):
             state = {
                 "semantic_governance_version": "1.0.0",
                 "project": {
+                    "evidence_format": "2.0.0",
                     "competition": "test",
                     "problem": "A",
                     "current_phase": "model_design",
@@ -100,7 +101,7 @@ class TransactionalWriterContractTests(unittest.TestCase):
             )
             report = SEMANTIC.validate_project(root, write=True, strict=True)
             self.assertEqual(report["status"], "passed", report)
-            self.assertEqual(report["legacy_write_blocked_sources"], [])
+            self.assertEqual(report["missing_identity_sources"], [])
             updated = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
             self.assertEqual(updated["project"]["state_generation"], 1)
             self.assertIn("semantic_identity_hash", updated["subproblems"]["Q1"])
@@ -112,14 +113,16 @@ class TransactionalWriterContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             setup_project(root, status="designed", phase="model_design")
+            original = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
+            initial_generation = TX.state_generation(original)
             first = syncer.synchronize(root, write=True)
             state1 = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(state1["project"]["state_generation"], 1)
+            self.assertEqual(state1["project"]["state_generation"], initial_generation + 1)
             self.assertFalse((root / TX.JOURNAL_RELATIVE_PATH).exists())
 
             second = syncer.synchronize(root, write=True)
             state2 = yaml.safe_load((root / "state/project_state.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(state2["project"]["state_generation"], 2)
+            self.assertEqual(state2["project"]["state_generation"], initial_generation + 2)
             self.assertEqual(second["state_transitions"], [])
             self.assertEqual(second["stale_questions"], first["stale_questions"])
             self.assertFalse((root / TX.JOURNAL_RELATIVE_PATH).exists())

@@ -44,7 +44,8 @@ cases:
     competition: CUMCM
   - id: full_solution_no_approval
     intents: [full_solution]
-    primary: mechanism
+    objective: explanation
+    structures: [physical_mechanism]
     competition: CUMCM
     available_artifacts: []
     preprocessing_decision: not_needed

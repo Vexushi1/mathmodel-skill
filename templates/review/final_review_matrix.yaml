@@ -23,7 +23,7 @@ coverage:
     applicability: applicable
     verification_mode: hybrid
     status: unverifiable
-    rule_source: modules/06_review/final_delivery.md#九final-submission-compliance--evidence-sweep
+    rule_source: modules/06_review/final_delivery.md#记录覆盖与交付结论
     evidence: "TODO: record the PDF/source metadata and visible identity inspection."
   - check_family: ai_disclosure
     applicability: applicable
@@ -41,7 +41,7 @@ coverage:
     applicability: applicable
     verification_mode: manual
     status: unverifiable
-    rule_source: modules/05_latex_compile_quality.md#终稿检查
+    rule_source: modules/05_latex_compile_quality.md#查看当前-pdf-的每一页
     evidence: "TODO: assistant records actual page coverage, findings/repairs and any uncovered pages for the current review_context.compiled_pdf_sha256; unavailable viewing remains unverifiable."
     # 核验时向现有 score_submission.py 传入 --pdf 当前文件。旧散文记录保留供复核。
     # 交付范围确实无需 PDF 时在 evidence 写明依据、标 not_applicable 并留空 PDF 哈希。
@@ -56,7 +56,7 @@ coverage:
     applicability: applicable
     verification_mode: manual
     status: unverifiable
-    rule_source: modules/06_review/content_review.md#六深化分析图表与结果证据审查
+    rule_source: modules/06_review/content_review.md#核对图表和真实结果
     evidence: "TODO: record preregistration disposition, actual placement/reference/explanation closure, redundancy and independent information-value findings."
   - check_family: reproducibility_and_package
     applicability: applicable
@@ -68,7 +68,7 @@ coverage:
     applicability: applicable
     verification_mode: hybrid
     status: unverifiable
-    rule_source: modules/06_review/final_delivery.md#九final-submission-compliance--evidence-sweep
+    rule_source: modules/06_review/final_delivery.md#记录覆盖与交付结论
     evidence: "TODO: record actual question/model/dependency coverage or a not-applicable reason."
 
 findings: []

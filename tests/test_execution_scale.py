@@ -46,19 +46,16 @@ class ExecutionScaleTests(unittest.TestCase):
         }, "primary")
         self.config = {
             "stage": "primary",
-            "run_receipt_protocol_version": "1.4.0",
+            "run_receipt_protocol_version": "2.0.0",
             "execution_scale_plan": self.plan,
             "execution_scale_plan_sha256": scale_plan_sha256(self.plan),
-            "data_paths": ["data.csv"],
         }
         self.receipt = {
             "stage": "primary",
-            "run_receipt_version": "1.4.0",
+            "run_receipt_version": "2.0.0",
             "execution_scale_plan_sha256": scale_plan_sha256(self.plan),
             "actual_scale_count": 80,
             "actual_stop_reason": "criterion_met",
-            "data_paths": '["data.csv"]',
-            "data_identity_mode": "combined",
         }
         self.approved = {"version": "1.0.0", "items": [{
             "id": "PQ-Q1-01",

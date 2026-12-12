@@ -11,7 +11,7 @@ REASONING = "core/writing_reasoning_contract.yaml"
 
 
 def load_resolver():
-    path = ROOT / "scripts/resolve_workflow.py"
+    path = ROOT / "scripts/workflow_plan.py"
     spec = importlib.util.spec_from_file_location("v751_resolver", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -63,27 +63,12 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
     def test_consumers_reference_authority_instead_of_copying_rules(self):
         for relative in (
             "modules/02_model_design.md", "modules/05_writing/latex.md",
-            "modules/05_writing/ai_cleanup.md", "packs/artifact/proposition_proof.md",
+            "packs/artifact/proposition_proof.md",
         ):
             self.assertIn(REASONING, (ROOT / relative).read_text(encoding="utf-8"), relative)
 
         framework = (ROOT / "templates/model/model_paper_framework.md").read_text(encoding="utf-8")
         self.assertIn("core/writing_reasoning_contract.yaml", framework)
-        self.assertIn("不在这里重复", framework)
-
-        protocol = (ROOT / "modules/05_writing/paper_writing_protocol.md").read_text(encoding="utf-8")
-        for marker in (
-            "Source → Derivation → Destination",
-            "高级算法前",
-            "最终可计算结构",
-            "核心模型汇总应当自适应而非机械必设",
-            "required / inline / not_applicable",
-        ):
-            self.assertIn(marker, protocol)
-
-        adapter = (ROOT / "modules/05_writing/latex.md").read_text(encoding="utf-8")
-        self.assertIn("LaTeX Adapter", adapter)
-        self.assertIn("目标函数不得为了大括号整齐而塞进约束系统", adapter)
 
     def test_taxonomy_is_lazy_for_nonclassification_routes(self):
         resolver = load_resolver()
@@ -95,7 +80,7 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
             return original(path)
 
         resolver.load_yaml = traced
-        plan = resolver.resolve_workflow("figures")
+        plan = resolver.build_plan("figures")
         self.assertNotIn(resolver.TAXONOMY_PATH, calls)
         self.assertNotIn(REASONING, plan["load_order"])
         self.assertIn("modules/04_figure_evidence.md", plan["load_order"])
@@ -103,21 +88,18 @@ class ArchitectureSlimmingV751Tests(unittest.TestCase):
         calls.clear()
         taxonomy = yaml.safe_load(resolver.TAXONOMY_PATH.read_text(encoding="utf-8"))
         objective = next(iter(taxonomy["objectives"]))
-        plan = resolver.resolve_workflow("model_selection", objective=objective)
+        plan = resolver.build_plan("model_selection", objective=objective)
         self.assertIn(resolver.TAXONOMY_PATH, calls)
         self.assertIn(REASONING, plan["load_order"])
 
     def test_model_design_reasoning_sections_are_not_duplicated(self):
         model_design = (ROOT / "modules/02_model_design.md").read_text(encoding="utf-8")
-        self.assertEqual(model_design.count("### 4.1 核心 Formula Trace"), 1)
-        self.assertEqual(model_design.count("### 4.2 共享基础与跨问增量"), 1)
-        self.assertEqual(model_design.count("### 4.3 数值参数证据计划"), 1)
-        citation_headings = re.findall(r"^### 4\.\d+ Citation Evidence 计划$", model_design, flags=re.MULTILINE)
-        self.assertEqual(len(citation_headings), 1)
-        self.assertLess(
-            model_design.index(citation_headings[0]),
-            model_design.index("## 5. 复杂度合理性复审"),
-        )
+        headings = re.findall(r"^#{2,3} (.+)$", model_design, flags=re.MULTILINE)
+        self.assertEqual(len(headings), len(set(headings)))
+        formula = model_design.split("### 核心公式和命题", 1)[1].split("\n### ", 1)[0]
+        for use in ("Formula Trace", "Citation Evidence", "引证位置"):
+            self.assertIn(use, formula)
+        self.assertLess(model_design.index("### 主计算的合格条件"), model_design.index("## 复核模型复杂度"))
 
     def test_one_shot_maintenance_files_do_not_leak_into_active_tree_or_manifest(self):
         one_shot_paths = (

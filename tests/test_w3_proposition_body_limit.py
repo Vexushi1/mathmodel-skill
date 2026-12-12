@@ -67,20 +67,20 @@ class W3PropositionBodyLimitTests(unittest.TestCase):
         self.assertIn("核心证明", reasoning["proof_placement_rule"])
 
     def test_word_and_latex_consumers_follow_the_current_body_limit(self):
-        for relative in (
-            "modules/05_writing/docx.md",
-            "packs/artifact/docx.md",
-            "packs/artifact/latex.md",
+        for relative, carrier in (
+            ("packs/artifact/docx.md", "modules/05_writing/docx.md"),
+            ("packs/artifact/latex.md", "modules/05_writing/latex.md"),
         ):
             with self.subTest(relative=relative):
                 text = (ROOT / relative).read_text(encoding="utf-8")
-                self.assertIn("core/writing_reasoning_contract.yaml", text)
+                self.assertIn(carrier, text)
+                self.assertIn("core/writing_reasoning_contract.yaml", (ROOT / carrier).read_text(encoding="utf-8"))
                 self.assertNotIn("超过默认预算时已有必要性说明", text)
                 self.assertNotIn("超过默认 0--4 预算", text)
                 self.assertNotIn("超过预算时按实际数学作用说明必要性，不自动否决", text)
         checklist = (ROOT / "templates/writing/docx_check.md").read_text(encoding="utf-8")
         self.assertIn("全文正文正式命题总数是否不超过 4 个", checklist)
-        self.assertIn("核心证明是否未因篇幅、难度或分页需要被移附录", checklist)
+        self.assertIn("核心证明是否在正文完整展开并自然分页", checklist)
         preamble = (ROOT / "templates/latex/cumcm/hsk/config/preamble.tex").read_text(encoding="utf-8")
         self.assertIn("全文正文正式命题总数不超过 4 个", preamble)
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))
@@ -88,21 +88,19 @@ class W3PropositionBodyLimitTests(unittest.TestCase):
         self.assertIn("正文正式命题总数不超过4个", plan)
         self.assertIn("core/writing_reasoning_contract.yaml#proposition_governance", plan)
 
-    def test_state_count_rejects_five_even_with_legacy_justification(self):
+    def test_current_state_count_accepts_zero_one_four_and_rejects_five(self):
         for count in (0, 1, 4):
             with self.subTest(count=count):
                 st = "planned" if count else "not_assessed"
                 framework = {
                     "proposition_count": count, "proposition_status": st,
-                    "propositions": entries(count), "proposition_budget_status": "within_default_budget",
+                    "propositions": entries(count), "proposition_default_budget": 4,
                 }
                 issues, _, _ = STATE._validate_propositions(framework, framework_sync="current")
                 self.assertFalse(issues, issues)
         five = {
             "proposition_count": 5, "proposition_status": "planned",
             "propositions": entries(5),
-            "proposition_budget_status": "justified",
-            "proposition_budget_reason": "历史上认为不可替代",
         }
         issues, _, _ = STATE._validate_propositions(five, framework_sync="current")
         self.assertTrue(any("exceeding the full-paper body limit" in issue for issue in issues), issues)

@@ -7,7 +7,7 @@
 | 需要确认什么 | 到哪里查 |
 |---|---|
 | 正式建模、局部工作与恢复的开场范围 | `core/bootstrap.yaml` 的 `startup_contract` |
-| 下一步允许执行的动作、模块与有序交付门 | `core/workflow_router.yaml`；工具和项目材料齐备时由 `scripts/resolve_runtime.py` 给出当前计划，`scripts/resolve_workflow.py` 只保留无状态兼容入口 |
+| 下一步执行的动作、模块与有序交付门 | `core/workflow_router.yaml`；显式机器检查由 `scripts/resolve_runtime.py` 给出当前计划 |
 | 题型，模块和工具的输入输出 | `core/task_taxonomy.yaml`、`core/module_manifest.yaml` |
 | 当前阶段的原文和条件来源 | `core/runtime_assurance_contract.yaml` 的 `reading_plan` 及固定提交的 `core/stage_reading_guide.md` |
 
@@ -19,8 +19,6 @@
 | `RUNTIME_ROUTER.md` | 运行时路由说明 |
 | `SKILL_FILE_INDEX.md` | 活动 Skill 文件索引 |
 | `TEMPLATE_INDEX.md` | 活动模板索引 |
-
-旧 `V622` 文件只保留兼容指针，不再承载活动规则，也不计入 Active Skill Index、Active MANIFEST 或活动 REQUIRED 集合；默认 resolver 不加载这些文件。
 
 ## 默认写作策略
 
@@ -49,7 +47,7 @@ CUMCM 固定一级结构只认 `templates/latex/cumcm/hsk/template_manifest.yaml
 | Python/MATLAB主求解与条件式题目专属结果深化分析 | `modules/03_solve_validate.md`、`modules/03_result_analysis.md`；03B 仅在 Analysis Necessity Gate=`required` 时激活 |
 | Python题型 starter | `templates/code/starter/` + `templates/code/hsk_pipeline/` |
 | MATLAB求解模板 | `templates/code/matlab/`；由当前后端按需读取 |
-| MATLAB结果图与机理图 | `modules/04_figure_evidence.md` |
+| Python/MATLAB结果图与机理图 | `modules/04_figure_evidence.md`；数值绘图使用项目已选后端 |
 | 默认 CUMCM LaTeX 写作 | `template_manifest.yaml` + `core/writing_runtime_contract.yaml` + `paper_writing_protocol.md` + `modules/05_writing/latex.md` Adapter |
 | 可选 DOCX 审阅 | `modules/05_writing/docx.md` |
 | 终审与提交包 | `modules/06_review_delivery.md` |
@@ -63,7 +61,7 @@ CUMCM 固定一级结构只认 `templates/latex/cumcm/hsk/template_manifest.yaml
 |---|---|
 | `core/bootstrap.yaml` | 最小入口、权威源指针与仓库维护入口 |
 | `core/runtime_assurance_contract.yaml` | Runtime context precedence、intent provenance、artifact assurance、module/gate contract dependency closure 与 authority fingerprint 的唯一运行时证明合同 |
-| `core/task_taxonomy.yaml` | 正交分类与旧Pack映射 |
+| `core/task_taxonomy.yaml` | 目标、结构、能力及对应任务 Pack |
 | `core/workflow_router.yaml` | 多意图路由、交付scope与显式同步门槛 |
 | `core/module_manifest.yaml` | 模块输入输出、utility gate及terminal output闭环 |
 | `core/output_contract.yaml` | 目录、写作策略、分层哈希、阶段产物与MATLAB证据链 |
@@ -77,21 +75,21 @@ CUMCM 固定一级结构只认 `templates/latex/cumcm/hsk/template_manifest.yaml
 | `core/user_execution_contract.yaml` | 用户 full-fidelity 执行与返回工作簿验收 |
 | `core/code_quality_contract.yaml` | 题目专属 Python/MATLAB 工程质量 |
 | `core/workbook_schema.yaml` | objective/structure/capability工作簿条件与精确表头交接 |
-| `core/project_state.schema.yaml` | 单一capability事实源、semantic revision / structured identity、challenge/approval、分层哈希、stale和框架状态 |
+| `core/project_state.schema.yaml` | 当前分类与能力、结构化模型身份、批准、类型依赖、分层哈希和框架状态 |
 | `core/review_receipt_contract.yaml` | C1 可选审查回执的字段语义、输入与 Authority 快照、执行来源及复验范围；只读核验不授予交付资格 |
 | `core/review_receipt_consumption_contract.yaml` | C2 显式范围的门禁消费、当前回执选择与旧双轮审查兼容；不接管模型批准、数值或终审 Authority |
 
 ## 工具
 
-- `scripts/resolve_runtime.py`：默认 assured resolver；在旧 plan 字段之外提供 project-state hydration、intent diagnostics、artifact assurance、declarative contract closure、authority fingerprint 以及 `runtime_plan/assurance`；
-- `scripts/resolve_workflow.py`：无状态兼容 resolver；保留旧 CLI/显式 artifact-name 调用，不作为默认入口；
+- `scripts/resolve_runtime.py`：公开路由入口，恢复项目上下文、确定意图、核验产物，并返回当前计划与读取安排；
+- `scripts/workflow_plan.py`：内部计划构建器，按确定的意图、当前分类和 Router 配置安排模块与交付门；
 - `scripts/validate_semantic_governance.py`：题意口径、语义闭环、复杂度复审、semantic revision 与跨问 stale 门；
 - `scripts/validate_model_approval.py`：项目级预处理或主求解代码前，检查 current Model Challenge、Human Model Approval 与当前 semantic revision / structured identity 是否完全一致；
 - `scripts/validate_code_delivery.py`：静态校验每问必需的已选主求解代码，并在 Analysis Necessity Gate=`required` 时校验条件激活的独立结果深化代码；
 - `scripts/validate_user_execution.py`：验收必需的主求解工作簿及运行配置、哈希和质量门；Gate=`required` 时再验收条件存在的结果深化分析工作簿，Gate=`not_required` 时按 current disposition + 非空理由继续；
 - `scripts/validate_numerical_evidence.py`：按 `core/numerical_verification_contract.yaml` 独立复算/核对主求解 Verification ID、实际值、阈值、判定关系和证据工作表；
 - `scripts/sync_project.py`：阶段产物发现、工作簿Schema、图表链、分层哈希和stale；
-- `scripts/validate_project_state.py`：分类兼容、哈希与状态语义；
+- `scripts/validate_project_state.py`：当前分类、哈希、依赖与状态语义；
 - `scripts/review_receipts.py`：可选回执的只读结构与当前适用性核验；缺少回执不改变旧项目审查路径，也不插入默认门禁；
 - `scripts/review_receipt_consumption.py`：仅为显式 C2 策略的门禁提供范围、双轮与复验资格判断；旧路径保持原有门禁；
 - `scripts/validate_model_paper_framework.py`：compact/full 模式、Algorithm Trace 与项目记忆确定性校验；

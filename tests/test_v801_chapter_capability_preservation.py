@@ -50,21 +50,15 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         cls.surface = load_surface_audit()
         cls.resolver = load_runtime_resolver()
 
-    def test_full_reasoning_authority_keeps_model_solution_semantic_depth(self):
-        narrative = self.reasoning["model_establishment_solution_narrative"]
-        required = {
-            "continuous_mathematical_narrative",
-            "formula_prose_rhythm",
-            "transition_function_governance",
-            "within_question_subsection_architecture",
-            "detail_allocation_governance",
-            "model_to_solver_bridge",
-            "result_adjacent_interpretation",
-            "figure_result_narrative",
-            "question_section_narrative_closure",
-            "prose_target",
-        }
-        self.assertTrue(required.issubset(narrative), required - set(narrative))
+    def test_model_solution_and_figure_explanations_are_available_in_the_question_stage(self):
+        stages = self.runtime["template_first_progressive_authoring"]["stages"]
+        question = next(stage for stage in stages if stage["id"] == "question_model_solution_result_validation")
+        before_write = question["before_write_preflight"]["read_now"] + question["read_now"]
+        for heading in ("连接段落与各问", "从条件推出关键公式", "说明化简和核心模型",
+                        "说明算法和求解前提", "给出结果并检验结论", "让图表参与论证"):
+            with self.subTest(heading=heading):
+                self.assertIn("modules/05_writing/paper_writing_protocol.md#" + heading, before_write)
+                self.assertRegex(self.protocol, rf"(?m)^#{{2,3}} {heading}$")
 
     def test_compact_runtime_exposes_every_chapter_family(self):
         capabilities = set(self.runtime["semantic_capabilities"]["chapter_content_from_protocol"])
@@ -128,12 +122,12 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         }
         restatement = stages["problem_restatement"]
         analysis = stages["problem_analysis"]
-        self.assertTrue(any("#6.1-问题重述" in item for item in restatement["read_now"]))
+        self.assertTrue(any("#问题重述" in item for item in restatement["read_now"]))
         self.assertEqual(
             ["templates/latex/cumcm/hsk/sections/01_problem_statement.tex"],
             restatement["write_now"],
         )
-        self.assertTrue(any("#6.2-问题分析" in item for item in analysis["read_now"]))
+        self.assertTrue(any("#问题分析" in item for item in analysis["read_now"]))
         self.assertEqual(
             ["templates/latex/cumcm/hsk/sections/02_problem_analysis.tex"],
             analysis["write_now"],
@@ -147,7 +141,7 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         question = stages["question_model_solution_result_validation"]
         self.assertTrue(question["repeat_for_each_question_in_template_order"])
         joined = " ".join(question["read_now"])
-        for section in ("#7-模型建立", "#8-模型求解", "#9-求解结果数值与术语", "#10-结果与验证的分层"):
+        for section in ("#从条件推出关键公式", "#说明化简和核心模型", "#说明算法和求解前提", "#给出结果并检验结论"):
             self.assertIn(section, joined)
         branches = question["conditional_reads_before_relevant_passage"]
         self.assertEqual(
@@ -177,7 +171,7 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         plan = self.resolver.resolve_runtime("latex", competition="CUMCM")
         writing = plan["writing_runtime"]
         self.assertEqual("template_first_progressive_authoring", writing["execution_mode"])
-        self.assertIn("不表示可以在开篇一次性预读", writing["resource_order_semantics"])
+        self.assertIn("核对本阶段交付后再进入下一阶段", writing["resource_order_semantics"])
         self.assertEqual(
             [
                 "core/hsk_core_policy.md",
@@ -193,28 +187,19 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         )
 
     def test_protocol_preserves_detailed_model_establishment_and_solution_inputs(self):
-        for detail in (
-            "决策变量/决策对象及定义域、单位和现实含义",
-            "为什么优化该量就回答本问",
-            "约束条件、来源和对可行域的作用",
-            "不能替代前面对变量、目标函数现实含义、约束来源和关键推导的说明",
-            "只有直接法确实不足时才说明其限制",
-            "本题变量/状态编码、目标或适应度评价、约束处理、初始化、关键参数、精度/终止条件以及输出映射",
-            "程序正常结束",
-        ):
-            self.assertIn(detail, self.protocol)
+        model = self.protocol.split("### 用变量表达优化目标与约束\n", 1)[1].split("\n### ", 1)[0]
+        for item in ("单位及定义域", "现实指标", "原指标", "目标", "约束"):
+            self.assertIn(item, model)
+        solver = self.protocol.split("## 说明算法和求解前提\n", 1)[1].split("\n## ", 1)[0]
+        for item in ("直接法", "编码", "如何处理不可行候选", "初值", "停止条件", "残差", "单位"):
+            self.assertIn(item, solver)
 
     def test_protocol_preserves_non_question_chapter_detail(self):
-        for detail in (
-            "数据说明与必要预处理",
-            "共享基础与模型准备",
-            "数值展示",
-            "术语一致性",
-            "外部经验参数、外部数据、领域事实、非显然标准定理",
-            "模型评价不能替代",
-            "不能把论证主体全部移入附录",
-        ):
-            self.assertIn(detail, self.protocol)
+        for title in ("### 数据说明与预处理", "### 多问共用的数学基础", "## 统一术语并规范引用和行文",
+                      "## 完成评价与结论并整理附录"):
+            self.assertEqual(self.protocol.splitlines().count(title), 1)
+        for item in ("科学计数法", "原始数据", "非显然定理", "完整代码", "核心证明"):
+            self.assertIn(item, self.protocol)
 
     def test_q1_q2_q3_are_maintained_template_examples(self):
         examples = self.manifest["cumcm_question_section"]["maintained_examples"]
@@ -296,13 +281,8 @@ class TestV801ChapterCapabilityPreservation(unittest.TestCase):
         )
 
     def test_review_and_audit_matrix_close_v720_execution_layer(self):
-        for detail in (
-            "v7.20/v8.0.1 章节能力保全检查",
-            "装饰性引号",
-            "solver 入口",
-            "Document Length Profile",
-            "目标函数位于约束大括号外",
-        ):
+        for detail in ("装饰性引号", "求解器的适用前提和实际入口", "按当届要求核对实际页数",
+                       "优化题把目标写在约束组外"):
             self.assertIn(detail, self.review)
         self.assertIn("v7.19 章节能力迁移矩阵", self.audit_doc)
         self.assertIn("v7.20 R1 实施矩阵", self.audit_doc)

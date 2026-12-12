@@ -10,13 +10,15 @@ from unittest.mock import patch
 import yaml
 
 from tests.test_sync_project import load_syncer, setup_project
+from tests.current_receipt_fixture import (deliver_stage, load_state, promote_stage,
+                                           replace_config, run_python_stage)
 
 
 class SyncSourceReadSetTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.result = setup_project(
             self.root, status="solved", phase="solve_validate",
             include_analysis=False, include_analysis_code=False,
@@ -26,13 +28,14 @@ class SyncSourceReadSetTests(unittest.TestCase):
         self.sync = load_syncer()
 
     def _accept_current_bytes(self):
-        initial = self.sync.synchronize(self.root, write=False)
-        state = yaml.safe_load(self.state_path.read_text(encoding="utf-8"))
+        state = load_state(self.root)
         entry = state["subproblems"]["Q1"]
-        entry["artifact_hashes"] = initial["questions"]["Q1"]["artifact_hashes"]
-        entry["validated_artifact_hashes"] = dict(entry["artifact_hashes"])
-        self.state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        self.assertEqual(self.sync.synchronize(self.root, write=False)["stale_questions"], [])
+        self.assertEqual(entry["primary_execution_status"], "accepted")
+        report = self.sync.synchronize(self.root, write=False)
+        self.assertEqual(report["questions"]["Q1"]["issues"], [])
+        for layer in ("data", "primary_code", "solution_workbook"):
+            self.assertEqual(report["questions"]["Q1"]["artifact_hashes"][layer],
+                             entry["validated_artifact_hashes"][layer])
 
     def _assert_concurrent_edit_is_blocked(self, target: Path):
         before_state = self.state_path.read_bytes()
@@ -58,7 +61,7 @@ class SyncSourceReadSetTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 # Each case gets fresh original bytes and accepted identities.
                 with tempfile.TemporaryDirectory() as temp:
-                    self.root = Path(temp)
+                    self.root = Path(temp).resolve()
                     self.result = setup_project(
                         self.root, status="solved", phase="solve_validate",
                         include_analysis=False, include_analysis_code=False,
@@ -73,20 +76,13 @@ class SyncSourceReadSetTests(unittest.TestCase):
         helper.write_text("VALUE = 1\n", encoding="utf-8")
         source = self.result / "问题一求解.py"
         _, config = self.sync.STAGE_CODE.parse_stage_config(source)
-        config["code_dependencies"] = [{
+        config["code_dependencies"].append({
             "path": helper.relative_to(self.root).as_posix(),
-            "sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
-        }]
-        source.write_text("RUN_CONFIG = " + repr(config) + "\n\ndef main():\n    return 0\n", encoding="utf-8")
-        fingerprint = self.sync.STAGE_CODE.stage_code_fingerprint(
-            self.root, source, config["code_dependencies"],
-        )
-        state = yaml.safe_load(self.state_path.read_text(encoding="utf-8"))
-        entry = state["subproblems"]["Q1"]
-        entry["primary_code_sha256"] = fingerprint["entry_sha256"]
-        entry["solver_execution"]["primary"]["bundle_sha256"] = fingerprint["bundle_sha256"]
-        entry["solver_execution"]["primary"]["validated_bundle_sha256"] = fingerprint["bundle_sha256"]
-        self.state_path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            "sha256": hashlib.sha256(helper.read_bytes()).hexdigest()})
+        source.write_text(replace_config(source.read_text(encoding="utf-8"), config), encoding="utf-8", newline="\n")
+        deliver_stage(self.root, source)
+        candidate = run_python_stage(self.root, source, {"samples": self.root / "input.json"})
+        self.assertEqual(promote_stage(self.root, candidate)[0], [])
         self._accept_current_bytes()
         self._assert_concurrent_edit_is_blocked(helper)
 

@@ -27,10 +27,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         text = self.cleanup
         self.assertLess(len(text.encode("utf-8")), 15000)
         for phrase in (
-            "普通自然语言润色消费者",
             "本阶段数学与事实只读",
             "即使认为形式等价，也保留原文",
-            "在原有 review finding 中记录位置和问题，返回对应 Authority",
+            "在原有 review finding 中记录位置和问题",
             "原文自然且准确时 Keep",
         ):
             with self.subTest(phrase=phrase):
@@ -70,14 +69,14 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
     def test_proof_solver_algorithm_and_claim_do_not_gain_rewrite_authority(self):
         for protected in (
             "stepwise/pseudocode Algorithm Trace",
-            "用户本轮没有再次提到这些能力",
-            "只报告给上游",
+            "前提、步骤、推理顺序、停止条件与下游作用",
+            "将公式、推理、数值、引用或主张争议交还原阶段",
             "四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留",
             "solver precondition",
-            "公式、证明、引用、数值或证据冲突返回原写作、数学、数据或 Review 阶段",
-            "数值实验不能成为数学证明",
-            "全局最优",
-            "不替作者编造理由",
+            "误改处回退",
+            "数值实验保留其已检范围",
+            "启发式结果只写已有证据支持的最优性",
+            "未做的检验和失效范围均保留",
         ):
             with self.subTest(protected=protected):
                 self.assertIn(protected, self.cleanup)
@@ -86,7 +85,7 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         for protected in (
             "包括非关键说明数字",
             "不舍入、不重写、不改变显示格式",
-            "不改计算或 accepted 工作簿",
+            "沿用 accepted 工作簿及 Numeric Profile",
             "Terminology Registry",
             "首次准确解释",
             "Citation Evidence",
@@ -100,50 +99,42 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         self.assertEqual(
             self.reasoning["numeric_style_contract"]["ordinary_display_default"]["decimal_places"], 2
         )
-        self.assertIn("论文数值默认保留小数点后两位", self.protocol)
-        self.assertIn("不修改 accepted 工作簿原始数值", self.protocol)
+        self.assertIn("连续数值默认保留两位小数", self.protocol)
+        self.assertIn("以已核对的工作簿原值计算", self.protocol)
 
     def test_headings_figure_entities_and_latex_labels_are_protected(self):
         for protected in (
             "章标题、小节名称及层级",
             "caption、表头、行列、坐标轴、图例、标签与交叉引用命令",
-            "标题与章节层级保持原状",
-            "句数、句序与词语按内容确定",
+            "保留摘要全文、章标题、小节名称及层级",
+            "第一人称和连接词按句中作用处理",
             "LaTeX 源码有真实文字变更时",
         ):
             with self.subTest(protected=protected):
                 self.assertIn(protected, self.cleanup)
-        self.assertIn("Section Title Minimality", self.protocol)
+        self.assertIn("paper_writing_protocol.md#按当前模板安排章节", self.cleanup)
 
     def test_plain_style_actions_only_touch_separable_non_factual_text(self):
         for protected in (
-            "仅编辑普通自然语言的表达层",
-            "已被当前结果、图表或引用支持的结果说明",
-            "保持对象、数值、范围、条件、比较基准、指标方向、引用范围与 Claim Strength 不变",
+            "修改可分离的普通文字",
+            "保留对象、指标、基线、差异方向与数值",
+            "留下关键趋势、范围、条件及图表在本问中唯一必要的解释",
             "Keep / Compress / Re-subject / Delete",
-            "整理可与保护内容分离的过渡句、纯冗余句、语序，以及已被当前结果、图表或引用支持的结果说明",
-            "原研究对象、事实、语气、结论强度",
+            "删去重复预告、逐格报数、重复题注",
+            "删改会改变原意或证据强度时 Keep 并报告",
             "保护内容与普通语言混在一句且无法分离时，保留原文并记录位置",
         ):
             self.assertIn(protected, self.cleanup)
 
     def test_defensive_wording_examples_preserve_results_and_qualifiers(self):
-        protocol_section = self.protocol.split(
-            "### 7.3.7 事实来源、团队经历与反模板边界", 1
-        )[1].split("## 8.", 1)[0]
-        for phrase in (
-            "不承载事实的道歉或自我辩解前缀",
-            "真实负向结果",
-            "题目指定指标",
-            "不得把未开展的验证写成已完成",
-        ):
-            self.assertIn(phrase, protocol_section)
+        writing = self.protocol.split("## 统一术语并规范引用和行文\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("结果低于基线也要写清指标、方向与数值", writing)
 
-        cleanup_section = self.cleanup.split("### C1. 普通自然语言去模板化", 1)[1].split("### C2.", 1)[0]
+        cleanup_section = self.cleanup.split("## 修改可分离的普通文字", 1)[1].split("## 复核与回退", 1)[0]
         for phrase in (
             "只删除“遗憾的是”，保留对象、指标、基线、差异方向与数值",
             "差异方向与数值",
-            "不是禁词",
+            "第一人称和连接词按句中作用处理",
             "真实负面结果",
             "题目要求的指标比较",
             "Keep 并报告",
@@ -199,8 +190,8 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
         self.assertEqual(cleanup_stage["write_now"], ["cleaned_paper_text"])
         self.assertEqual(cleanup_stage["read_now"], [
             "modules/05_writing/ai_cleanup.md",
-            "modules/05_writing/paper_writing_protocol.md#5-Paragraph-Handoff-Test",
-            "modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释",
+            "modules/05_writing/paper_writing_protocol.md#连接段落与各问",
+            "modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文",
             "resolved_draft_review_findings",
         ])
         for protected in ("摘要、公式、中文推导", "数值及显示格式", "章节标题与层级均只读"):
@@ -209,9 +200,9 @@ class ProseOnlyCleanupContractTests(unittest.TestCase):
 
     def test_no_user_checker_or_new_human_approval_is_declared(self):
         for phrase in (
-            "沿用现有项目状态、批准和审查记录，不增加逐句哈希台账或用户本地 checker",
-            "机器审计不得自动重写正文",
-            "不得使用 `first_person_ratio`、`human_like_score`、`AI_like_score` 判断作者身份或将表面自然度定为 Hard 错误",
+            "按原有项目状态与批准推进",
+            "写作审计只标出需人工复读的句段",
+            "词频和句长不能用来判作者身份或语义正确性",
         ):
             self.assertIn(phrase, self.cleanup)
         self.assertNotIn("ai_cleanup_checker:", self.cleanup)

@@ -1,111 +1,59 @@
-# Module 03B：条件式独立结果深化分析代码
+# 03B 结果深化分析
 
-主工作簿核对后，按 `core/user_execution_contract.yaml#result_handoff` 接续结果，执行本问 Analysis Necessity Gate。制定计划前读取当前 `模型论文框架.md` 的模型、验证方案、结果摘要、适用/失效边界和跨问依赖；数值从实际主工作簿核对。
+按 `core/user_execution_contract.yaml#result_handoff` 核对本问已验收的主工作簿。从《模型论文框架.md》读取模型、验证计划、适用边界及跨问依赖。具体数值取自主工作簿。
 
-本模块检验改变参数、场景、seed、初值、算法、结构或验证窗口后的结论，**不得被主求解质量门提前吸收**。主算法定义内必需的多起点或多随机种子可在 03A 完成；检验这些条件改变后结论是否稳定，则进入本模块。
+## 判断本问需不需要深化
 
-读取 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 原文。配合已核对主结果，继承当前数据入口：
+对照题目与准备写入论文的结论，逐项检查：
 
-- `not_needed`：读取必要原始数据；
-- `question_local`：读取原始数据，复现本问数学层已定义的局部变换；
-- `project_level`：读取已验收的统一预处理工作簿，复用公共口径。它替代 `state.preprocessing.covered_raw_sources` 中的源；未覆盖的独立辅助附件按执行合同 `code_delivery.auxiliary_inputs` 登记和读取。
+- 题面、竞赛或用户明确要求参数敏感性、压力场景、替代算法或模型、阈值、异质性、外样本或稳健性检验。
+- 验证计划仍有足以改变核心答案的风险，或实际主结果显示边界不清、替代结构可能影响结论、外推风险较高。
+- 准备声称算法一致、排名稳定、参数不敏感或跨场景有效，现有证据只覆盖主计算。
+- 关键决策贴近约束、事件或策略切换边界，合理的小幅扰动可能改变答案。随机或非凸模型的结论若依赖初值或种子，各自作用也要实际检验。
 
-## 一、Analysis Necessity Gate
+任一情形成立，记 `required`。只有主结果数值质量通过、直接答案可由当前计算得出、重要风险已关闭且论文主张限于已有证据时，记 `not_required`。将具体理由写入 `result_analysis_requirement_reason`，同步框架与 State。此时直接使用已验结果，省去深化脚本、工作簿、图和小节。后来新增稳定性主张时重新判断。状态见执行合同 `analysis_necessity_state_mapping`。
 
-生成 03B 代码前给出 `required / not_required`。以下任一条件成立时，判定 `required`：
+## 设计并交付独立实验
 
-- 题目、竞赛要求或用户明确要求参数敏感性、鲁棒性、压力场景、替代算法/结构、阈值、异质性、外样本或稳定性检验；
-- `validation_plan` 中存在主结果得到后才能检验、且会影响核心答案或论文主张的 residual risk；
-- 正文准备声称结果“稳定、鲁棒、不敏感、跨场景有效、算法一致、结构选择不影响结论”等，而主工作簿只证明当前计算世界；
-- 核心决策/排名/阈值紧贴约束、事件或切换边界，轻微合理扰动可能改变题目答案；
-- 随机、非凸、多起点或启发式方法的**结论稳定性**本身是需要证明的对象，而不是主算法一次运行的内部组成；
-- 真实主结果暴露出异常敏感、边界不清、替代结构可疑或需要外推的高风险信号。
+冻结主求解入口和源码依赖。按真实主结果建立 `result_analysis_plan`。按 `core/global_preprocessing_contract.yaml` 的 `source_policy`、`question_local`、`paper_evidence_contract`、`downstream_contract` 和 `semantic_governance` 继承数据口径。原始附件按需读取，本问局部变换按批准方法复现，项目级数据从已验统一工作簿读取。独立辅助附件沿用已交付的角色与读法。读取 `问题X求解结果.xlsx` 及需要的前问工作簿。
 
-同时满足下列条件时，判定 `not_required`：主结果内在数值有效性通过；直接答案不依赖改变条件的检验；`validation_plan` 没有未关闭的重要 03B 风险；正文主张限于当前计算范围。记录非空 `result_analysis_requirement_reason`，同步状态和框架待办；时间不足或主结果表面正常不能代替判断。
+同一方法可以检验不同主张。例如分别检验“运距变化是否影响成本”和“需求波动是否改变选址”。按 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 给每项实验分配独立检验 ID，在运行前记录方法、分析问题、目标主张、是否必需、判据和预期证据。一个实验可以有多行扰动结果。
 
-`not_required` 时不生成 03B 代码、工作簿、分析图或正文小节，也不据此声称已通过稳健性检验。新增“稳定、鲁棒、跨场景有效、替代算法一致”等主张时重新判断。状态按执行合同 `analysis_necessity_state_mapping` 记录，下游按 `result_handoff` 取用对应证据。
+按执行合同 `solver_backends`、`code_delivery` 和 `core/output_contract.yaml#per_question.solver_scripts`，用项目选定后端建立独立深化入口。保留原主解，分析配置用唯一可静态读取的 `RUN_CONFIG` 声明 `stage="analysis"`，按当前协议绑定输入、入口和源码。启用 A2 时按 `core/model_code_conformance_contract.yaml#activation.integration` 核对绑定。助手静态检查，用户按 `full_fidelity` 运行，返回 `_candidates/<run-id>/问题X结果深化分析.xlsx`。
 
-## 二、执行规则
+## 比较模型或算法
 
-Gate=`required` 时，读取执行合同 `solver_backends`、`code_delivery` 原文，继承项目唯一后端，按输出 Authority 命名独立深化入口。配置和回执使用当前适用版本，覆盖普通路径、合法辅助输入及显式启用的执行规模协议；各路径按合同条件选择。
+| 实际变化 | 如何比较 |
+|---|---|
+| 数学结构改变（`model_comparison`） | 选择至少一个有实质结构差异的合理模型。保持题目对象、合法数据来源和共同评价问题，结果写入“多模型检验”。 |
+| 同一模型改换算法（`algorithm_comparison`） | 保持数学模型、现实参数、目标及全部硬约束，比较至少两种实际求解方法，结果写入“同模型多算法检验”。 |
 
-1. 冻结主求解入口及源码依赖，用真实主结果建立 `result_analysis_plan`，为每项检验登记 target claim、判据和预期证据。
-2. 交付独立 analysis 程序，读取当前数据、已核对的 `问题X求解结果.xlsx` 和必要前问标准工作簿。
-3. 助手静态检查，用户本地 `full_fidelity` 运行，返回同目录 `问题X结果深化分析.xlsx`。
-4. 按 `result_handoff` 核对工作簿，逐项给出 `support / modify / reject`，回填结果并完成对应动作。
+同一方程用两种积分算法属于算法比较，加入物理机制可构成模型比较。只换种子、初值、容差或方法名称不构成两种算法。等价变形须映回原模型并复算目标和约束。两种方法数值接近，只能佐证所测范围内的一致性。
 
-独立深化入口保持可复现，不复制或改写主求解主链。新脚本只定义一个静态可读 `RUN_CONFIG`，设 `stage="analysis"` 并绑定当前输入；源码 bundle、入口 `code_sha256` 和回执对应本次分析。继承的完整计算政策、实际运行事实和旧配置兼容按 `code_delivery` 执行。深化阶段单独记录状态，保留主阶段身份。
+### 实施比较
 
-### 同一方法内的多项检验
+按 `core/model_approval_contract.yaml#analysis_comparison_approval`，用检验 ID 关联 02 登记的对照、比较范围、双审和用户批准。主表验收后，在框架已有的比较节冻结实际对象、输出映射、可用数据划分、评价指标、单位、方向、判据和证据位置。不同目标先映射到同一评价问题；性能比较还需记录预算、硬件及重复条件。比较范围变化只重审该范围和相应分析，改变主模型时才重审主方案。
 
-普通方法的运行前清单见 `core/user_execution_contract.yaml#ordinary_analysis_experiments`。例如，同一问要分别检验成本对运距和需求的敏感性，交付源码时应为两者各登记一个检验 ID、分析问题和目标主张。每个必需 ID 都须在返回工作簿中连到自己的设计、实质观测和主张处置。一个 ID 可有多行不同扰动的观测，具体表列见 `core/workbook_schema.yaml#result_analysis_workbook`。
+显式机器验收按 `core/user_execution_contract.yaml#analysis_comparison` 绑定 `analysis_comparison.checks`、框架中本问的比较区块、配置和回执。用运行前计划绑定判据，用真实子运行核对比较结果。
 
-零、布尔假和推翻预期的数值都可以是有效观测。普通方法的必需实验若在`结论稳定性汇总`中记录`是否保持=False`，按现行验收进入`redo_required`。独立探索项只处理自己的附加主张；若它与必需实验登记了完全相同的主张，完整观测给出的否定也触发核心回退。
+## 验收实验与原始记录
 
-逐 ID 列出缺失设计、观测或处置。必需实验技术失败，或缺少其设计、观测、处置时，整份回执验收为`rejected/failed`；先补齐证据，再完成结论判定与状态回退，不能把已记录的负结果写成工具已完成回退。图文使用已有证据支持的范围。重新提出旧稳健性主张时回到对应实验；历史验收身份仅说明当时接受的字节。
+按 `core/workbook_schema.yaml#result_analysis_workbook` 和 `result_handoff` 打开本次候选分析工作簿。逐个检验 ID 连起设计、观测和结论。按所选实验保存参数值、场景变化、结果、单位、可行状态和失败标记。阈值问题要保存临界点前后状态，跨窗口检验要有样本量和指标，误差分解要能查到对象、时间或场景。同模型多算法、多模型对照逐次记录实际设置、实例或重复、指标、必要残差及停止原因。基准与对照指标用共同单位；相对变化或百分点等与原量单位不同时，在同一行填写并显式引用“差异单位”。
 
-## 三、按需多模型检验与同模型多算法检验
+逐项核对必需实验和探索项。零、布尔假和负面发现都是有效观测。缺设计、缺实质观测、缺处置或必需实验技术失败时，按检验 ID 指出缺项，候选保留待补，已验工作簿仍供取数。身份不符或数据不可比时先解决相应问题。验收一份工作簿后，仍要逐条处理其中的结论。
 
-两类新检验沿用本模块的 Analysis Necessity Gate、独立 analysis 入口、项目唯一 backend 和现有处置，不要求每问两个模型。
+## 按证据保留、修改或退回结论
 
-| 类型 | 保持与改变的对象 | 专项证据表 |
-|---|---|---|
-| `model_comparison` | 保持题目对象、合法数据事实源和共同评价问题；比较至少一个有实质数学差异的合理模型 | `多模型检验` |
-| `algorithm_comparison` | 保持原始数学模型、现实参数、目标和硬约束；比较至少两个不同真实求解方法 | `同模型多算法检验` |
+在框架中记录证据 ID、方法与来源、检验的主张、实际发现、处置、后续动作及所影响的图文位置。
 
-同算法换 seed、初值、容差或函数名不单独计为多算法；不同模型名字不证明模型不同。同一方程改变离散或积分算法通常属于求解方法变化，增加物理机制才可能属于模型变化。等价 reformulation 必须保留原模型映射与回算。两模型一致只提供指定范围内的交叉佐证；不同模型产生差异也不自动否决主模型。
+| 处置 | 动作 |
+|---|---|
+| `support` | 在本次检验覆盖的对象和变化范围内保留结论。 |
+| `modify` | 按实测的范围、阈值、排序或置信度改写结论，更新受影响的图文后再使用。 |
+| `reject` | 撤回被否决的主张。附加表述只修改关联图文；核心答案、模型有效性或关键可行性被否决时，设 `redo_required` 并退回相应阶段。 |
 
-Module 02 的 Comparator 按具体比较问题关联稳定检验 ID。在框架结果摘要后的现有比较节保存数学／算法范围、共同评价、双审结论和用户批准，服从 `core/model_approval_contract.yaml#analysis_comparison_approval`。比较范围变化只失效该范围及 analysis 链，主模型真正变化才处理主批准与结果。
+普通必需实验在“结论稳定性汇总”记录“是否保持=False”时触发 `redo_required`。探索项处置自己的主张；若与必需实验登记的主张完全相同，完整观测的否定也触发核心回退。比较得到不同结果时，按共同判据核对这项差异究竟推翻哪条主张。技术失败不作否定结论。
 
-主工作簿核对后，在该节冻结本次具体检验、对象引用、共同评价、判据和预期证据位置。`required` 项逐项执行并记录真实证据及 disposition；`exploratory` 项记录实际完成情况。明确题目／用户要求和未关闭核心风险继续列为必需项，技术失败时记录缺项及后续动作。
+确定返工位置：主计算的数值或核心答案有误，回 `solve_validate`；项目级公共处理有误，回 `data_preprocessing`；原先判为无需处理或仅本问处理的决定有误，或模型含义有误，回 `model_design`。按 `core/state_transition_contract.yaml` 标记受影响的结果与图文，取得新证据后再使用。
 
-显式运行比较验收工具时，按 `core/user_execution_contract.yaml#analysis_comparison` 填写 `analysis_comparison.checks`、独立 `HSK_ANALYSIS_COMPARISON_BEGIN/END Qn` marker 和配置／回执绑定；计划摘要排除实际结果和运行后处置。普通比较沿用上面的框架记录与真实工作簿交接。
-
-每次真实子运行保留模型／算法、实例或重复、指标、单位、实际设置、停止原因及必要可行性／残差／时间；表列与绘图交接由 `core/workbook_schema.yaml` 定义。共同评价须声明输出映射、因果合法划分、单位、方向和判据；不同目标函数不能直接相减。性能主张还需要适用预算、硬件和重复记录。只写固定比较数字或“通过”不构成执行证据。
-
-`单位` 标记基准与对照指标；相对变化、改进比例或百分点等差异单位与指标单位不同时，必须在同一行明确填写 `差异单位`，并由该差异 selector 显式引用。非空 `差异单位` 不能被普通单位 selector 忽略；空可选列不触发单位推断。机器只对该字面单位作有限转换，不从运算名称补造单位，也不放宽其他指标的单位冲突规则。
-
-有效的负比较结果属于实验发现。技术失败、缺行、不可比数据或身份不符不能冒充 `reject` 或已完成。`modify` 或附加 claim 的 `reject` 可完成检验，但关联正文保持 stale，直到具体动作完成；核心答案／模型有效性 `reject` 按现有核心否证规则 `redo_required` 并回退。
-
-## 四、Analysis Evidence Disposition
-
-每项证据关联具体 target claim，并给出一种处置：
-
-- `support`：主张在该检验范围内保持。
-- `modify`：修改主张的区间、阈值、置信度、排序、边界或文字；依赖的正文在同步前保持 stale。
-- `reject`：撤回或重写被否决的主张。核心答案、核心结构或关键可行性被否决时，设 `redo_required` 并按原因回退；附加主张被否决时，处理对应图文。
-
-先核对实验是否完成，再判断主张能否保留。普通方法按第二节逐项验收，专用比较按第三节处置；accepted不代表所有主张获support。正文完成对应修改后再使用。
-
-显式采用 B2 `1.4.0/enforce_latex_text_and_figure_chain` 或 `1.5.0/enforce_selected_paper_claim_chain` 时，current 的 `modify/reject` 还必须记录 `impact_scope`，不得从 `target_claim` 或 `required_action` 自由文本猜测。`reject/core_answer` 精确声明 `return_stage=solve_validate`；`reject/model_validity` 精确声明 `return_stage=model_design`；`auxiliary_wording` 和 `modify` 不得携带 `return_stage`。若多个否证并存，`model_design` 优先。
-
-每项记录 Evidence ID、method/source、target claim、disposition、key finding、required action 和 paper/figure anchor；B2 1.4.0/1.5.0 current modify/reject 另记 impact scope，核心 reject 另记 return stage。正文说明检验对象、变化范围、支持或否决的主张及处理结果。
-
-## 五、Analysis Evidence Capture：深化分析必须保留可复查的底层结果
-
-分析工作簿保存本次实际产生、足以复核结论和绘图的细粒度证据。按参数、场景、seed、算法、区域、阈值或样本保留结果，不只给摘要判断。
-
-典型底层结构包括：
-
-- `参数值 × 结果指标 × 可行状态`，必要时附基准值、变化率、弹性或统计量；
-- `场景ID × 变化条件 × 结果指标 × 是否可行/失败标记`；
-- `算法 × 实例/重复编号 × 目标值 × 运行时间 × 可行性 × gap`；
-- `seed/初值 × 结果 × 排名/策略 × 是否保持主结论`；
-- `区域/对象 × 参数/场景 × 响应`；
-- 阈值扫描中的当前值、临界前/后状态、策略切换、约束激活和失效标记；
-- 外样本稳定性中的窗口/年份/地区/迁移场景、样本量、指标和相对变化；
-- 误差分解中的误差来源、对象/时间/场景与对应数值，而不是只给总占比。
-
-已有更细记录时保留能支撑正文、Figure、QA 或复现的层级，略去纯调试噪声。图表使用实际实验数据。
-
-## 六、数据与模型边界
-
-沿用已批准的数据处理，局部实质变换按预处理合同的 `paper_evidence_contract` 保存方法、参数、验证和绘图底层证据。
-
-若深化分析发现公共数据处理口径本身导致结论不稳定，且当前为 `project_level`，应回退 `data_preprocessing`；若发现 `not_needed/question_local` 的判定本身错误，则回退 `model_design` 修改 `preprocessing_decision`；若发现模型语义问题，则回退 `model_design`；若仅主求解数值质量不足，则回退 `solve_validate`。任何回退都必须按依赖传播下游 stale。
-
-默认不生成独立运行配置、运行说明或校验报告。
-
-### 可选 A2 一致性绑定
-
-本问本阶段显式启用 A2 时，按 `core/model_code_conformance_contract.yaml#activation.integration` 完成交付、回执与同步中的一致性绑定。
+按 `core/claim_consumption_contract.yaml#activation` 启用结构化退回时，为当前的 `modify` 和 `reject` 填写 `impact_scope`。否决核心答案（`core_answer`）填 `return_stage=solve_validate`；否决模型有效性（`model_validity`）填 `return_stage=model_design`。多项否决同时发生时先修模型。`modify` 或仅涉及 `auxiliary_wording` 的处置只登记影响范围。

@@ -273,7 +273,7 @@ class MigrationContractPolicyTests(unittest.TestCase):
 
 
 class LegacyMigrationAcceptanceTests(unittest.TestCase):
-    def test_l0_historical_legacy_is_readable_but_never_verified(self):
+    def test_l0_historical_fixture_is_rejected_by_current_reader(self):
         case = MATRIX["cases"]["L0_historical_read_only"]
         text = legacy_framework()
         question = legacy_question(text)
@@ -281,21 +281,21 @@ class LegacyMigrationAcceptanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_project(root, question, text)
+            before = (root / "state/project_state.yaml").read_bytes()
             hydration = ASSURANCE.hydrate_project_context(root, "Q1")
+            self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
-        row = locked_row(hydration)
-        self.assertEqual(row["identity_mode"], case["identity_mode"])
-        self.assertEqual(row["status"], case["runtime_locked_model_status"])
+        self.assertEqual(case["identity_mode"], "legacy_text_hash")  # Frozen v9 fixture fact.
+        self.assertFalse(hydration["loaded"])
+        self.assertTrue(any("semantic_hash" in issue and "已退役" in issue for issue in hydration["conflicts"]), hydration)
         self.assertEqual("locked_model_spec" in hydration["verified_artifacts"], case["locked_model_promoted"])
 
         strict_errors = APPROVAL.validate_question("Q1", question)
-        self.assertTrue(any("read-only compatibility" in item for item in strict_errors))
-        self.assertEqual(
-            APPROVAL.validate_question("Q1", question, allow_legacy_read_only=True),
-            [],
-        )
+        self.assertTrue(any("semantic_hash" in item and "已退役" in item for item in strict_errors))
+        with self.assertRaisesRegex(TypeError, "allow_legacy_read_only"):
+            APPROVAL.validate_question("Q1", question, allow_legacy_read_only=True)
 
-    def test_l1_legacy_reentry_returns_to_model_approval_before_primary_solve(self):
+    def test_l1_legacy_reentry_requires_explicit_current_state_migration(self):
         case = MATRIX["cases"]["L1_legacy_reenter_full_solution"]
         text = legacy_framework()
         question = legacy_question(text)
@@ -303,18 +303,10 @@ class LegacyMigrationAcceptanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_project(root, question, text)
-            plan = RESOLVER.resolve_runtime(
-                case["intent"], project_root=root, question="Q1"
-            )
-
-        self.assertEqual(plan["pause_state"], case["expected_pause_state"])
-        self.assertEqual(
-            plan["pause_for_model_approval"], case["expected_pause_for_model_approval"]
-        )
-        self.assertIn(case["required_module"], plan["modules"])
-        self.assertNotIn(case["forbidden_module"], plan["modules"])
-        effective = plan["assurance"]["artifact_assurance"]["effective_artifacts"]
-        self.assertEqual("locked_model_spec" in effective, case["locked_model_promoted"])
+            before = (root / "state/project_state.yaml").read_bytes()
+            with self.assertRaisesRegex(ValueError, "semantic_hash.*已退役"):
+                RESOLVER.resolve_runtime(case["intent"], project_root=root, question="Q1")
+            self.assertEqual((root / "state/project_state.yaml").read_bytes(), before)
 
     def test_l2_current_structured_identity_verifies(self):
         case = MATRIX["cases"]["L2_structured_current"]
@@ -338,7 +330,7 @@ class LegacyMigrationAcceptanceTests(unittest.TestCase):
 
 
 class ArtifactCompatibilityAcceptanceTests(unittest.TestCase):
-    def test_legacy_artifact_names_are_pre_schema_read_only_aliases(self):
+    def test_historical_artifact_adapter_facts_do_not_enable_current_aliases(self):
         config = MATRIX["artifact_compatibility"]
         digest = "a" * 64
 
@@ -346,16 +338,12 @@ class ArtifactCompatibilityAcceptanceTests(unittest.TestCase):
         self.assertTrue(config["historical_adapter_supported"])
         self.assertEqual(config["historical_adapter"], "scripts/artifact_identity.py")
 
-        normalized = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            {config["legacy_artifact_key"]: digest}
-        )
-        self.assertEqual(normalized[config["canonical_artifact_key"]], digest)
-        self.assertNotIn(config["legacy_artifact_key"], normalized)
-
-        fallback = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            {}, legacy_primary_fallback=digest
-        )
-        self.assertEqual(fallback[config["canonical_artifact_key"]], digest)
+        with self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+            ARTIFACT_IDENTITY.normalize_artifact_hashes({config["legacy_artifact_key"]: digest})
+        with self.assertRaisesRegex(TypeError, "legacy_primary_fallback"):
+            ARTIFACT_IDENTITY.normalize_artifact_hashes({}, legacy_primary_fallback=digest)
+        current = {config["canonical_artifact_key"]: digest}
+        self.assertEqual(ARTIFACT_IDENTITY.normalize_artifact_hashes(current), current)
 
         with self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
             ARTIFACT_IDENTITY.normalize_artifact_hashes(
@@ -369,21 +357,13 @@ class ArtifactCompatibilityAcceptanceTests(unittest.TestCase):
         contract = yaml.safe_load(
             (ROOT / "core/state_transition_contract.yaml").read_text(encoding="utf-8")
         )
-        compatibility = contract["compatibility"]
-        self.assertFalse(
-            compatibility["obsolete_implementation_artifact_aliases_in_active_state_supported"]
-        )
-        self.assertEqual(
-            compatibility["historical_implementation_alias_adapter"],
-            MATRIX["artifact_compatibility"]["historical_adapter"],
-        )
-        self.assertEqual(
-            compatibility["historical_implementation_alias_adapter_scope"],
-            "read_only_audit_or_pre_schema_migration",
-        )
-        self.assertNotIn("legacy_model_artifact_layer_read_supported", compatibility)
-        self.assertNotIn("legacy_model_artifact_layer_maps_to", compatibility)
-        self.assertNotIn("legacy_model_artifact_layer_write_supported", compatibility)
+        self.assertEqual(contract["version"], "2.0.0")
+        self.assertNotIn("compatibility", contract)
+        self.assertEqual(contract["state_shape"]["artifact_identity"], "scripts/artifact_identity.py")
+        self.assertEqual(contract["state_shape"]["question_dependencies"],
+                         "core/project_state.schema.yaml#/$defs/dependency_entry")
+        with self.assertRaises(ARTIFACT_IDENTITY.ArtifactIdentityError):
+            ARTIFACT_IDENTITY.normalize_stale_layers(["model"])
 
         schema = yaml.safe_load(
             (ROOT / "core/project_state.schema.yaml").read_text(encoding="utf-8")

@@ -1,4 +1,3 @@
-import hashlib
 import importlib.util
 import sys
 import tempfile
@@ -11,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = str(ROOT / "scripts")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
-from tests import test_solver_backends as solver_fixtures
+from tests.test_solver_backend_downstream_identity import project_fixture
 
 
 def load_module(name: str, relative: str):
@@ -29,68 +28,22 @@ SYNC = load_module("p7_sync_project", "scripts/sync_project.py")
 
 
 class TestP7ConditionalAnalysisAppendix(unittest.TestCase):
-    def _state(self, root: Path, digest: str, *, reason: str | None):
-        fixture = solver_fixtures.SolverBackendTests()
-        fixture.root = root
-        config = fixture.config("python")
-        source = fixture.source(config)
-        binding = fixture.entry(source, config, accepted=True)
-        q1 = {
-            **binding,
-            "status": "analyzed",
-            "selected_model": "demo",
-            "capabilities": {
-                "has_explicit_constraints": False,
-                "requires_feasibility_check": False,
-                "requires_equilibrium_residual": False,
-                "requires_conservation_residual": False,
-                "requires_discretization_check": False,
-                "requires_convergence_diagnostic": False,
-            },
-            "result_quality_status": "passed",
-            "result_analysis_status": "not_required",
-            "framework_section": "Q1",
-            "result_summary_status": "current",
-            "primary_execution_status": "accepted",
-            "analysis_execution_status": "pending",
-            "solution_workbook": "问题一求解/问题一求解结果.xlsx",
-            "artifact_hashes": {"data": config["data_sha256"],
-                                "primary_code": binding["primary_code_sha256"],
-                                "solution_workbook": digest},
-            "validated_artifact_hashes": {"data": config["data_sha256"],
-                                          "primary_code": binding["primary_code_sha256"],
-                                          "solution_workbook": digest},
-            "validated_data_hash": config["data_sha256"],
-        }
-        if reason is not None:
+    def _state(self, root: Path, *, reason: str | None):
+        state = project_fixture(root, ("python",))
+        state["project"]["current_phase"] = "figure_evidence"
+        q1 = state["subproblems"]["Q1"]
+        q1["result_analysis_status"] = "not_required"
+        if reason is None:
+            q1.pop("result_analysis_requirement_reason", None)
+        else:
             q1["result_analysis_requirement_reason"] = reason
-        return {
-            "project": {"competition": "demo", "problem": "A", "current_phase": "figure_evidence"},
-            "execution": {"solver_backend": "python",
-                          "solver_backend_selection_reason": "Synthetic whole-problem review"},
-            "requirements": {"total": 1, "completed": [], "pending": []},
-            "decisions": {},
-            "subproblems": {"Q1": q1},
-            "variables": {"locked": [], "source": {}},
-            "paper_framework": {
-                "path": "模型论文框架.md", "version": "v0.8-project-memory",
-                "sync_status": "current", "last_sync_scope": "results",
-                "proposition_count": 0, "proposition_status": "not_assessed", "propositions": [],
-            },
-            "artifacts": {"code": [], "results": [], "figures": [], "papers": []},
-            "risks": [],
-            "next_gate": {"module": "figure_evidence", "condition": "validated_results"},
-        }
+        return state
 
     def test_runtime_promotes_validated_results_without_fake_analysis_workbook(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            workbook = root / "问题一求解" / "问题一求解结果.xlsx"
-            workbook.parent.mkdir(parents=True)
-            workbook.write_bytes(b"accepted-primary")
-            digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
-            state = self._state(root, digest, reason="题目与计划正文只使用当前计算世界，且无未关闭的03B风险。")
-            (root / "state").mkdir()
+            state = self._state(root, reason="题目与计划正文只使用当前计算世界，且无未关闭的03B风险。")
+            (root / "state").mkdir(exist_ok=True)
             (root / "state/project_state.yaml").write_text(
                 yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8"
             )
@@ -105,12 +58,8 @@ class TestP7ConditionalAnalysisAppendix(unittest.TestCase):
     def test_not_required_without_reason_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            workbook = root / "问题一求解" / "问题一求解结果.xlsx"
-            workbook.parent.mkdir(parents=True)
-            workbook.write_bytes(b"accepted-primary")
-            digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
-            state = self._state(root, digest, reason=None)
-            (root / "state").mkdir()
+            state = self._state(root, reason=None)
+            (root / "state").mkdir(exist_ok=True)
             (root / "state/project_state.yaml").write_text(
                 yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8"
             )

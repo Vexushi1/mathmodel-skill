@@ -9,11 +9,13 @@ actual compilation log.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -21,6 +23,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import yaml
+import project_transaction as PROJECT_TX
 
 from prepare_cumcm_class import is_audited_cumcm_class
 
@@ -223,13 +226,33 @@ def _resolve_graphic(root: Path, token: str, directories: Iterable[Path]) -> Pat
 
 def _v5_lexical(path: Path) -> Path:
     """Normalize spelling without following a symlink or Windows junction."""
-    return Path(os.path.abspath(path))
+    lexical = Path(os.path.abspath(path))
+    if os.name == "nt":
+        from stage_code import _expand_windows_short_path
+
+        lexical = _expand_windows_short_path(lexical)
+    return lexical
+
+
+def _v5_has_link_component(path: Path) -> bool:
+    path = Path.cwd() / path
+    for component in (path, *path.parents):
+        try:
+            metadata = component.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(metadata.st_mode) or (
+            getattr(metadata, "st_reparse_tag", 0)
+            == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+        ):
+            return True
+    return False
 
 
 def _v5_no_alias(path: Path, label: str) -> Path:
     lexical = _v5_lexical(path)
     actual = lexical.resolve(strict=True)
-    if lexical != actual:
+    if _v5_has_link_component(path) or lexical != actual:
         raise ValueError(f"v5 {label} uses a symbolic-link/junction alias: {path}")
     return actual
 
@@ -268,7 +291,7 @@ def _v5_graphic_context(
 
 
 def _v5_check_local_source_aliases(root: Path, files: set[Path], bib_path: Path | None) -> None:
-    """Reject aliases hidden by the legacy resolver's canonical path set."""
+    """Check aliases before comparing resolved source paths."""
     if bib_path is not None and bib_path.is_file():
         _v5_no_alias(bib_path, "bibliography")
     if (root / "references.bib").is_file():
@@ -308,7 +331,7 @@ def _v5_source_bundle_files(
     allowed_external_graphics: Mapping[str, Path] | None,
 ) -> list[Path]:
     project, root, approved = _v5_graphic_context(main, project_root, allowed_external_graphics)
-    files = set(source_bundle_files(main, bib_path))  # Preserve the v4 local-source discovery.
+    files = set(source_bundle_files(main, bib_path))
     visited, combined = _discover_tex_graph(main)
     support_files, support_text = _discover_local_support_files(root, combined, v5_graphics=True)
     _v5_check_local_source_aliases(root, visited | support_files, bib_path)
@@ -499,11 +522,12 @@ def _v5_recorded_input_snapshot(
                 issues.append("recorder 的工作目录不属于当前 LaTeX 工程；请重编译")
         elif line.startswith("INPUT "):
             raw = Path(line[6:].strip().strip('"'))
-            lexical = _v5_lexical(raw if raw.is_absolute() else cwd / raw)
+            supplied = raw if raw.is_absolute() else cwd / raw
+            lexical = _v5_lexical(supplied)
             path = lexical.resolve()
             if path.is_relative_to(project):
-                if lexical != path:
-                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {lexical}")
+                if _v5_has_link_component(supplied) or lexical != path:
+                    issues.append(f"实际项目输入使用符号链接或 junction 别名: {supplied}")
                 if (path in outputs and (
                     path.suffix.lower() in GENERATED_INPUT_SUFFIXES
                     or path == main.with_suffix(".run.xml")
@@ -658,28 +682,6 @@ def inspect_log(log_path: Path) -> dict[str, Any]:
     }
 
 
-def _claim_text_proof_issues(*, project: Path, main: Path,
-                             report: Mapping[str, Any]) -> list[str]:
-    """Replay the current B2 gate and bind formal audit to its whole read set."""
-    from claim_consumption import formal_text_gate
-
-    latex_root = project.resolve()
-    project_root = latex_root.parent if latex_root.name == 'final_latex' else latex_root
-    gate = formal_text_gate(project_root, tex_main=main)
-    recorded = report.get('claim_text_gate')
-    if gate['status'] == 'failed':
-        return ['当前B2正式文本门未通过: ' + '; '.join(gate['issues'][:8])]
-    if gate['status'] == 'not_applicable':
-        return ['B2策略在审计后变化；latex_audit_report stale'] if recorded is not None else []
-    if not isinstance(recorded, Mapping) or recorded.get('status') != 'passed':
-        return ['latex_audit_report缺少当前B2正式文本门证明；请重新审计']
-    if (recorded.get('policy_protocol_version') != gate.get('policy_protocol_version')
-            or recorded.get('mode') != gate.get('mode')
-            or recorded.get('observed_sources') != gate['observed_sources']):
-        return ['B2 State/Framework/工作簿/LaTeX读集在审计后变化；latex_audit_report stale']
-    return []
-
-
 def _project_root_for_main(main: Path) -> Path:
     """Locate the project whose selected LaTeX source contains ``main``."""
     resolved = main.resolve()
@@ -687,7 +689,70 @@ def _project_root_for_main(main: Path) -> Path:
         if ((candidate / "state/project_state.yaml").is_file()
                 and resolved.is_relative_to(candidate / "final_latex")):
             return candidate
-    return resolved.parent.parent
+    return resolved.parent.parent if resolved.parent.name == "final_latex" else resolved.parent
+
+
+def require_latex_working_directory(project: Path, main: Path) -> None:
+    """Bind the compiler's working directory to its actual main source."""
+    try:
+        directory = _v5_no_alias(Path(project), "LaTeX working directory")
+        source = _v5_no_alias(Path(main), "main source")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    if source.parent != directory:
+        raise PROJECT_TX.ProjectFormatError("LaTeX主文件与编译目录不一致")
+
+
+def require_latex_output_path(path: Path, label: str) -> Path:
+    """Check an output path before creating or replacing its file."""
+    try:
+        if _v5_has_link_component(path):
+            raise ValueError(f"{label}目标不能使用符号链接或junction")
+        lexical = _v5_lexical(path)
+        destination = lexical.resolve()
+        if lexical != destination:
+            raise ValueError(f"{label}目标路径存在别名")
+    except (OSError, ValueError) as exc:
+        raise PROJECT_TX.ProjectFormatError(str(exc)) from exc
+    return destination
+
+
+def _require_report_destination(root: Path, report_path: Path, label: str) -> None:
+    destination = require_latex_output_path(report_path, label)
+    for directory in (destination.parent, *destination.parent.parents):
+        if directory == root:
+            if any(destination == root / relative for relative in (
+                *PROJECT_TX.PROJECT_MARKER_PATHS, PROJECT_TX.LOCK_RELATIVE_PATH,
+            )):
+                raise PROJECT_TX.ProjectFormatError(f"{label}不能覆盖项目治理文件")
+            return
+        if any(os.path.lexists(directory / relative) for relative in PROJECT_TX.PROJECT_MARKER_PATHS):
+            raise PROJECT_TX.ProjectFormatError(f"{label}目标属于另一个项目")
+
+
+def require_paper_write(
+    main: Path, *, template_smoke: bool = False,
+    working_directory: Path | None = None, report_path: Path | None = None,
+    report_label: str = "审计报告",
+) -> None:
+    main = Path(main)
+    require_latex_working_directory(working_directory if working_directory is not None else main.parent, main)
+    root = _project_root_for_main(main)
+    if template_smoke:
+        PROJECT_TX.require_template_workspace(root)
+    else:
+        state = PROJECT_TX.require_current_project(root)
+        if issue := PAPER.current_issue(state, required=True):
+            raise PROJECT_TX.ProjectFormatError(issue)
+        selected = PAPER.selected_paper_source(state)
+        if selected is None or selected[0] != "latex":
+            raise PROJECT_TX.ProjectFormatError("正式 LaTeX 写入要求有效的 paper_source")
+        if (root / selected[1]).resolve() != main.resolve():
+            raise PROJECT_TX.ProjectFormatError("LaTeX 主文件与 paper_source 不一致")
+    if report_path is not None:
+        _require_report_destination(root, Path(report_path), report_label)
+    if not template_smoke:
+        PROJECT_TX._check_recovery_identity(root)
 
 
 def _claim_policy(project: Path) -> Mapping[str, Any] | None:
@@ -696,98 +761,61 @@ def _claim_policy(project: Path) -> Mapping[str, Any] | None:
         return None
     state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
     if not isinstance(state, Mapping):
-        raise ValueError("project State is malformed; cannot select LaTeX proof version")
-    framework = state.get("paper_framework")
-    if framework is None:
-        return None
-    if not isinstance(framework, Mapping):
-        raise ValueError("paper_framework is malformed; cannot select LaTeX proof version")
-    policy = framework.get("claim_consumption_policy")
-    if policy is None:
-        return None
-    if not isinstance(policy, Mapping):
-        raise ValueError("claim_consumption_policy is malformed; cannot select LaTeX proof version")
-    return policy
+        raise ValueError("project State must be a mapping")
+    if issue := PAPER.current_issue(state, required=True):
+        raise ValueError(issue)
+    return state["paper_framework"]["claim_consumption_policy"]
 
 
 def _selected_latex_main(project: Path) -> Path:
-    """Use the 1.5 carrier declaration; preserve the legacy main.tex default."""
+    """Read the selected entrypoint; local source tools may have no project State."""
     policy = _claim_policy(project)
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, Mapping) else None)
-    if pair != ("1.5.0", "enforce_selected_paper_claim_chain"):
+    if policy is None:
         return (project / "final_latex/main.tex").resolve()
     source = policy.get("paper_source")
     if not isinstance(source, Mapping) or source.get("format") != "latex":
-        raise ValueError("B2 1.5 selected carrier is not LaTeX")
+        raise ValueError("selected paper_source is not LaTeX")
     entrypoint = source.get("entrypoint")
     if not isinstance(entrypoint, str) or not entrypoint.strip():
-        raise ValueError("B2 1.5 selected LaTeX entrypoint is missing")
+        raise ValueError("selected LaTeX entrypoint is missing")
     selected = (project / entrypoint).resolve()
     latex_root = (project / "final_latex").resolve()
     if not selected.is_relative_to(latex_root) or selected.suffix.lower() != ".tex":
-        raise ValueError("B2 1.5 selected LaTeX entrypoint must stay under final_latex")
+        raise ValueError("selected LaTeX entrypoint must stay under final_latex")
     return selected
 
 
-def _v5_policy_declared(main: Path) -> bool:
-    project = _project_root_for_main(main)
-    policy = _claim_policy(project)
-    if policy is None:
-        return False
-    pair = (policy.get("protocol_version"), policy.get("mode"))
-    legacy = (policy.get("protocol_version") in {"1.3.0", "1.4.0"} or
-              policy.get("mode") == "enforce_latex_text_and_figure_chain")
-    selected = pair == ("1.5.0", "enforce_selected_paper_claim_chain")
-    if selected:
-        source = policy.get("paper_source")
-        return isinstance(source, Mapping) and source.get("format") == "latex"
-    return legacy
-
-
 def _v5_live_figure_options(main: Path, report: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Reconstruct Figure authority from current project bytes, never a report allowlist."""
-    from claim_consumption import formal_figure_gate
+    """Read current paper evidence and its exact image bindings."""
+    from claim_consumption import formal_paper_gate
 
     project_root = _project_root_for_main(main)
-    policy = _claim_policy(project_root)
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, Mapping) else None)
-    selected = pair == ("1.5.0", "enforce_selected_paper_claim_chain")
-    if selected:
-        from claim_consumption import formal_paper_gate
-        gate = formal_paper_gate(project_root)
-    else:
-        gate = formal_figure_gate(project_root, tex_main=main)
-    expected_mode = ("enforce_selected_paper_claim_chain" if selected
-                     else "enforce_latex_text_and_figure_chain")
-    expected_versions = {"1.5.0"} if selected else {"1.3.0", "1.4.0"}
+    gate = formal_paper_gate(project_root, paper_format="latex", tex_main=main)
     if (gate.get("status") != "passed"
-            or gate.get("carrier_format", "latex") != "latex"
-            or gate.get("policy_protocol_version") not in expected_versions
-            or gate.get("mode") != expected_mode):
+            or gate.get("carrier_format") != "latex"
+            or gate.get("policy_protocol_version") != PAPER.CURRENT_FORMAT):
         detail = "; ".join(str(x) for x in gate.get("issues", [])[:8])
-        raise ValueError("当前 B2 正式 Figure 门未通过" + (": " + detail if detail else ""))
+        raise ValueError("当前论文消费检查未通过" + (": " + detail if detail else ""))
     if report is not None:
         recorded = report.get("claim_figure_gate")
-        fields = ("status", "policy_protocol_version", "mode", "carrier_format",
+        fields = ("status", "policy_protocol_version", "carrier_format",
                   "human_semantic_coverage",
                   "observed_sources", "issues", "figure_image_paths", "figure_graphic_bindings")
         expected = {key: gate[key] for key in fields if key in gate}
         if not isinstance(recorded, Mapping) or dict(recorded) != expected:
-            raise ValueError("B2 Figure gate 读集或图像绑定在审计后变化；latex_audit_report stale")
+            raise ValueError("论文读集或图像绑定在审计后变化；latex_audit_report stale")
     bindings = gate.get("figure_graphic_bindings")
     if not isinstance(bindings, list) or any(
         not isinstance(row, Mapping) or not isinstance(row.get("image_token"), str)
         or not isinstance(row.get("image_path"), str) for row in bindings
     ):
-        raise ValueError("当前 B2 Figure gate 缺少确切图像绑定")
+        raise ValueError("当前论文消费检查缺少确切图像绑定")
     allowlist: dict[str, Path] = {}
     for row in bindings:
         token = row["image_token"]
         image = project_root / row["image_path"]
         if token in allowlist and allowlist[token] != image:
-            raise ValueError(f"当前 B2 Figure gate 图像字面路径冲突: {token}")
+            raise ValueError(f"当前论文图像字面路径冲突: {token}")
         allowlist[token] = image
     return {"project_root": project_root, "allowed_external_graphics": allowlist}
 
@@ -802,15 +830,8 @@ def verify_audit_report(
 ) -> list[str]:
     """Verify that an audit attestation still describes the current source/framework."""
     issues: list[str] = []
-    try:
-        figure_mode = _v5_policy_declared(main)
-    except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
-        return [f"无法从当前 State 判定 LaTeX 证明版本: {exc}"]
-    expected_schema = "2.0.0" if figure_mode else "1.0.0"
-    if str(report.get("audit_schema_version", "")) != expected_schema:
-        if figure_mode:
-            return ["latex_audit_report缺少当前v2 Figure审计证明Schema；请重新运行当前项目审计"]
-        return ["latex_audit_report缺少v1审计证明Schema；请重新运行当前项目审计"]
+    if str(report.get("audit_schema_version", "")) != "2.0.0":
+        return ["latex_audit_report必须使用2.0.0；请重新审计"]
     if str(report.get("status", "")).lower() != "passed":
         issues.append("latex_audit_report未通过")
     if require_formal and str(report.get("mode", "")) != "formal":
@@ -822,16 +843,17 @@ def verify_audit_report(
     if identity_issue:
         issues.append(identity_issue)
     try:
-        options = _v5_live_figure_options(main, report) if figure_mode else {}
+        options = (_v5_live_figure_options(main, report)
+                   if require_formal or report.get("mode") == "formal" else {})
         snapshot = source_bundle_snapshot(main, **options)
         current_source = snapshot["source_bundle_sha256"]
     except Exception as exc:  # noqa: BLE001
-        return [f"LaTeX source bundle无法重建: {exc}"]
+        return [*issues, f"LaTeX source bundle无法重建: {exc}"]
     if str(report.get("source_bundle_sha256", "")) != current_source:
         issues.append("LaTeX源码在审计后发生变化；latex_audit_report stale")
-    if figure_mode and any(report.get(field) != snapshot[field]
-                           for field in ("source_files", "source_file_count")):
-        issues.append("v2 Figure审计报告的项目根源码清单已变化或缺失")
+    if any(report.get(field) != snapshot[field]
+           for field in ("source_files", "source_file_count")):
+        issues.append("审计报告的源码清单已变化或缺失")
     if require_formal:
         try:
             issues.extend(formal_assembly_issues(main))
@@ -845,8 +867,6 @@ def verify_audit_report(
             recorded = str(report.get("framework_sha256", ""))
             if not recorded or recorded != sha256_file(framework):
                 issues.append("模型论文框架在审计后发生变化；latex_audit_report stale")
-        if not figure_mode:
-            issues.extend(_claim_text_proof_issues(project=project, main=main, report=report))
     return issues
 
 
@@ -863,6 +883,9 @@ def write_compile_report(
     attestation_mode: str = "formal",
     bib_path: Path | None = None,
 ) -> dict[str, Any]:
+    require_paper_write(main, template_smoke=attestation_mode == "template_smoke",
+                        working_directory=project, report_path=project / "compile_report.yaml",
+                        report_label="编译报告")
     project = project.resolve()
     main = main.resolve()
     pdf = project / f"{main.stem}.pdf"
@@ -870,18 +893,12 @@ def write_compile_report(
         raise FileNotFoundError(pdf)
     source_issues: list[str] = []
     figure_options: dict[str, Any] | None = {}
-    try:
-        figure_mode = _v5_policy_declared(main)
-    except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
-        figure_mode = True  # An unreadable policy must never fall back to v4.
-        figure_options = None
-        source_issues.append(f"无法从当前 State 判定 LaTeX 证明版本: {exc}")
-    if figure_mode and figure_options is not None:
+    if attestation_mode == "formal":
         try:
             figure_options = _v5_live_figure_options(main)
         except Exception as exc:  # noqa: BLE001 - persist a failed report
             figure_options = None
-            source_issues.append(f"当前 B2 Figure 正式门无法重建: {exc}")
+            source_issues.append(f"当前论文消费检查无法重建: {exc}")
     try:
         if figure_options is None:
             raise ValueError("v5 Figure proof unavailable")
@@ -935,7 +952,7 @@ def write_compile_report(
         sequence=effective_sequence,
     )
     report = {
-        "report_schema_version": "5.0.0" if figure_mode else "4.0.0",
+        "report_schema_version": "5.0.0",
         "status": status,
         "attestation_mode": attestation_mode,
         "profile": profile,
@@ -973,17 +990,8 @@ def verify_compile_report(
     report: Mapping[str, Any],
 ) -> list[str]:
     issues: list[str] = []
-    try:
-        figure_mode = _v5_policy_declared(main)
-    except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
-        return [f"无法从当前 State 判定 LaTeX 证明版本: {exc}"]
-    expected_schema = "5.0.0" if figure_mode else "4.0.0"
-    if str(report.get("report_schema_version", "")) != expected_schema:
-        if figure_mode:
-            issues.append("当前 B2 Figure 策略缺少v5实际图像输入证明；请重新审计并编译")
-        else:
-            issues.append("旧compile_report缺少v4实际输入证明；可保留只读记录，但正式交付需重审并重新编译")
-        return issues
+    if str(report.get("report_schema_version", "")) != "5.0.0":
+        return ["compile_report必须使用5.0.0；请重新审计并编译"]
     if str(report.get("status", "")).lower() != "passed":
         issues.append("compile_report未通过")
     if str(report.get("attestation_mode", "")) != "formal":
@@ -998,10 +1006,10 @@ def verify_compile_report(
         if identity_issue:
             issues.append(identity_issue)
     try:
-        figure_options = _v5_live_figure_options(main) if figure_mode else {}
+        figure_options = _v5_live_figure_options(main)
         snapshot = source_bundle_snapshot(main, **figure_options)
     except Exception as exc:  # noqa: BLE001
-        return [f"LaTeX source bundle无法重建: {exc}"]
+        return [*issues, f"LaTeX source bundle无法重建: {exc}"]
     current_source = snapshot["source_bundle_sha256"]
     recorded_source = str(report.get("source_bundle_sha256", ""))
     compiled_source = str(report.get("compiled_from_source_sha256", ""))
@@ -1009,9 +1017,9 @@ def verify_compile_report(
         issues.append("compile_report缺少source_bundle_sha256/compiled_from_source_sha256")
     elif current_source != recorded_source or current_source != compiled_source:
         issues.append("LaTeX source bundle已在编译后变化；当前PDF stale，必须重新编译")
-    if figure_mode and any(report.get(field) != snapshot[field]
-                           for field in ("source_files", "source_file_count")):
-        issues.append("v5 Figure编译报告的项目根源码清单已变化或缺失")
+    if any(report.get(field) != snapshot[field]
+           for field in ("source_files", "source_file_count")):
+        issues.append("编译报告的项目根源码清单已变化或缺失")
     try:
         dependencies = recorded_input_snapshot(main, **figure_options)
     except (OSError, ValueError) as exc:

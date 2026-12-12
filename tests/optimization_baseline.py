@@ -17,8 +17,8 @@ import yaml
 HERE = Path(__file__).resolve()
 DEFAULT_CASES = HERE.parent / "fixtures" / "skill_optimization_cases.yaml"
 CALL_FIELDS = {
-    "intents", "request", "objective", "structures", "capabilities", "primary",
-    "secondary", "competition", "available_artifacts", "preprocessing_decision",
+    "intents", "request", "objective", "structures", "capabilities",
+    "competition", "available_artifacts", "preprocessing_decision",
 }
 BEHAVIOR_FIELDS = (
     "intents", "modules", "delivery_scope", "pause_state", "formal_delivery",
@@ -119,6 +119,11 @@ def build_project(repo: Path, root: Path, mode: str) -> None:
     }
     question["capabilities"] = {"requires_feasibility_check": True}
     helper.write_project(root, state_question=question, framework_text=text)
+    if (repo / "templates/code/current/stage_run.py").is_file():
+        path = root / "state/project_state.yaml"
+        state = yaml.safe_load(path.read_bytes())
+        state.setdefault("project", {})["evidence_format"] = "2.0.0"
+        path.write_text(yaml.safe_dump(state, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
 def normalize(value: Any, repo: Path, project: Path | None) -> Any:
@@ -138,14 +143,29 @@ def measure_plan(repo: Path, case: dict[str, Any], project: Path | None) -> dict
     # Each worker imports only one target checkout; baseline and candidate cannot share caches.
     sys.path.insert(0, str(repo / "scripts"))
     from resolve_runtime import resolve_runtime
+    from runtime_assurance import ProjectStateShapeError
 
     arguments = {key: value for key, value in case.items() if key in CALL_FIELDS}
     if project is not None:
         arguments.update(project_root=project, question="Q1")
     before = tree_identity(project) if project is not None else None
-    plan = resolve_runtime(**arguments)
-    if project is not None and tree_identity(project) != before:
-        raise RuntimeError("Resolver mutated the synthetic project during read-only measurement")
+    try:
+        plan = resolve_runtime(**arguments)
+    except ProjectStateShapeError as exc:
+        if (case["id"] != "hydrated_legacy" or case.get("project_fixture") != "legacy"
+                or exc.code != "invalid_project_state"
+                or exc.field != "subproblems.Q1.semantic_hash"):
+            raise
+        return {
+            "id": case["id"], "input": case, "behavior": None, "measurement": None,
+            "authority_fingerprint": None,
+            "rejection": {"type": type(exc).__name__, "code": exc.code,
+                          "field": exc.field, "reason": str(exc)},
+            "project_read_only": True, "project_read_only_applicable": True,
+        }
+    finally:
+        if project is not None and tree_identity(project) != before:
+            raise RuntimeError("Resolver mutated the synthetic project during read-only measurement")
     assurance = plan["assurance"]
     closure = assurance["dependency_closure"]
     declared = resource_rows(repo, plan["load_order"])
@@ -229,18 +249,20 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     rows = []
     for identifier in left:
         a, b = left[identifier], right[identifier]
+        old_bytes = a["measurement"]["declared_resource_bytes"] if a["measurement"] is not None else None
+        new_bytes = b["measurement"]["declared_resource_bytes"] if b["measurement"] is not None else None
         rows.append({
-            "id": identifier, "behavior_equal": a["behavior"] == b["behavior"],
+            "id": identifier, "behavior_equal": a["behavior"] == b["behavior"] and a.get("rejection") == b.get("rejection"),
             "authority_fingerprint_equal": a["authority_fingerprint"] == b["authority_fingerprint"],
-            "baseline_declared_bytes": a["measurement"]["declared_resource_bytes"],
-            "candidate_declared_bytes": b["measurement"]["declared_resource_bytes"],
-            "declared_bytes_delta": b["measurement"]["declared_resource_bytes"] - a["measurement"]["declared_resource_bytes"],
+            "baseline_declared_bytes": old_bytes, "candidate_declared_bytes": new_bytes,
+            "declared_bytes_delta": new_bytes - old_bytes if old_bytes is not None and new_bytes is not None else None,
+            "measurement_equal": a["measurement"] == b["measurement"],
         })
     return {
         "schema_version": 1, "baseline_commit": before["source_commit"],
         "candidate_commit": after["source_commit"], "cases": rows,
         "all_equal": all(row["behavior_equal"] and row["authority_fingerprint_equal"]
-                         and row["declared_bytes_delta"] == 0 for row in rows),
+                         and row["measurement_equal"] for row in rows),
         "note": "P1 characterizes unchanged behavior; zero delta is expected, not a claimed optimization.",
     }
 

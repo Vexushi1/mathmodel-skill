@@ -103,7 +103,8 @@ class P3BWritingRoleTests(unittest.TestCase):
         legacy_bytes = self.review_read_bytes(legacy)
         self.assertGreater(draft_bytes, 0)
         self.assertLess(draft_bytes, final_bytes)
-        self.assertLess(final_bytes, legacy_bytes)
+        self.assertEqual(final_bytes, legacy_bytes)
+        self.assertEqual(final_bytes, sum((ROOT / path).stat().st_size for path in CANONICAL_PATHS))
         self.assertGreater(legacy_bytes, len(self.review_entry.encode("utf-8")))
         # Adding duplicate rows changes neither the actual selected set nor its
         # byte measure. No planned/token-savings claim comes from file sizes.
@@ -179,7 +180,7 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn(pdf_rules, final_paths)
         source_lines = (ROOT / protocol).read_bytes().decode("utf-8").splitlines(keepends=True)
         titles = [line.rstrip("\r\n") for line in source_lines]
-        section13 = "".join(source_lines[titles.index("## 13. 图结果叙事"):titles.index("## 14. 摘要")])
+        figure_section = "".join(source_lines[titles.index("## 让图表参与论证"):titles.index("## 统一术语并规范引用和行文")])
         preface = "".join(source_lines[:next(i for i, line in enumerate(source_lines) if line.startswith("## "))])
         figure_lines = (ROOT / FIGURE).read_bytes().decode("utf-8").splitlines(keepends=True)
         figure_titles = [line.rstrip("\r\n") for line in figure_lines]
@@ -198,17 +199,21 @@ class P3BWritingRoleTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 protocol_text = self.selected_source_text(rows, protocol)
                 self.assertIn(preface, protocol_text)
-                self.assertIn(section13, protocol_text)
-                self.assertIn("5A. Cross-File Chapter Handoff", protocol_text)
-                self.assertIn("7.0 Model Construction Rationale", protocol_text)
-                self.assertIn("7.0.1 Formula Roles", protocol_text)
-                self.assertIn("7.0.2 Structural Reduction", protocol_text)
+                self.assertIn(figure_section, protocol_text)
+                # Both stages inspect the assembled LaTeX paper. Separate ordinary prose and the
+                # cross-file rules are checked against complete, physically adjacent source sections.
+                for start, stop in (("### 核对装配后的章节交接", "## 解释模型如何建立"),
+                                    ("### 从条件推出关键公式", "### 说明化简和核心模型"),
+                                    ("### 说明化简和核心模型", "### 用变量表达优化目标与约束")):
+                    self.assertIn("".join(source_lines[titles.index(start):titles.index(stop)]), protocol_text)
                 figure_row = next(row for row in rows if row["path"] == FIGURE)
                 self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
                 figure_text = self.consume_stage_source(plan, stage, figure)
-                self.assertIn("Figure Portfolio Scientific Quality Gate", figure_text)
-                self.assertIn("Missing Scientific Evidence Check", figure_text)
-                self.assertIn(figure_preface, figure_text)
+                expected = figure_preface + "".join(section(heading) for heading in figure_titles
+                                                   if heading in REVIEW_FIGURE_HEADINGS)
+                self.assertEqual(figure_text, expected)
+                self.assertIn("每一条核心结论能否在图或表中找到证据", figure_text)
+                self.assertIn("只在确有证据缺口且能取得真实来源时补图", figure_text)
                 self.assertIn(publication, figure_text)
                 self.assertNotIn(mechanism, figure_text)
                 self.assertNotIn(MECHANISM_QA, {row["path"] for row in rows})
@@ -224,7 +229,9 @@ class P3BWritingRoleTests(unittest.TestCase):
                 self.assertEqual(selected_figure["selectors"],
                                  {"headings": REVIEW_FIGURE_HEADINGS + [MECHANISM_HEADING]})
                 mechanism_text = self.consume_stage_source(plan, stage, FIGURE, MECHANISM_REVIEW)
-                self.assertIn(figure_preface, mechanism_text)
+                all_headings = [*REVIEW_FIGURE_HEADINGS, MECHANISM_HEADING]
+                self.assertEqual(mechanism_text, figure_preface + "".join(
+                    section(heading) for heading in figure_titles if heading in all_headings))
                 self.assertIn(publication, mechanism_text)
                 self.assertIn(mechanism, mechanism_text)
                 qa = self.consume_stage_source(plan, stage, MECHANISM_QA, MECHANISM_REVIEW)
@@ -240,7 +247,7 @@ class P3BWritingRoleTests(unittest.TestCase):
                 })
                 self.assertIn("paper_skeleton:", self.selected_source_text(rows, manifest))
         pdf_text = self.selected_source_text(final, pdf_rules)
-        self.assertIn("按实际页序检查当前 PDF 的全部页面", pdf_text)
+        self.assertIn("从第一页看到最后一页", pdf_text)
         self.assertIn("rendered_page_surface", pdf_text)
         final_stage = next(row for row in self.runtime_contract["template_first_progressive_authoring"]["stages"]
                            if row["id"] == "final_review_and_delivery")
@@ -287,7 +294,7 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn("以下内容均逐字保留，包括显示格式与既定位置", self.cleanup)
         self.assertIn("四类公式 `final_model_relation`、`key_bridge_relation`、`supporting_derivation`、`routine_algebra` 同样保留", self.cleanup)
         self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
-        self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
+        self.assertIn("只写一问时，读取该问及其真实上游", self.protocol)
 
     def test_fw08_mcm_and_docx_consume_their_actual_carriers(self):
         mcm = self.resolver.resolve_runtime("latex", competition="MCM")
@@ -301,17 +308,16 @@ class P3BWritingRoleTests(unittest.TestCase):
         self.assertIn(full, docx["load_order"])
 
     def test_fw09_final_review_may_batch_but_must_cover_every_active_scope(self):
-        self.assertIn("可按 physical file / question / check family 分批读取", self.review)
-        self.assertIn("coverage ledger", self.review)
-        self.assertIn("不得抽样几个章节就宣称全文通过", self.review)
+        self.assertIn("记录已检查的文件、小问、主要结论、页码和必需检查", self.review)
+        self.assertIn("可分次核对，合起来覆盖完整稿件", self.review)
         stages = [s["id"] for s in self.runtime_contract["template_first_progressive_authoring"]["stages"]]
         self.assertLess(stages.index("draft_semantic_review"), stages.index("ai_cleanup"))
         self.assertLess(stages.index("ai_cleanup"), stages.index("final_review_and_delivery"))
 
     def test_local_scope_expands_only_for_real_dependencies_or_full_review(self):
-        self.assertIn("若只写单问，不需要为了“完整感”重新加载无关问题", self.protocol)
+        self.assertIn("只写一问时，读取该问及其真实上游", self.protocol)
         self.assertIn("局部修改默认只读当前目标 fragment 与直接依赖", self.cleanup)
-        self.assertIn("只有跨问依赖、Title/Abstract、assembled seam、真实 Terminology/Numeric/Claim 冲突或 final review 需要时才扩大范围", self.cleanup)
+        self.assertIn("跨问依赖、摘要或标题、装配后的衔接、术语数值或主张冲突、终审需要时，再扩大范围", self.cleanup)
 
     def test_cleanup_and_review_are_consumers_not_second_math_authorities(self):
         for text in (self.cleanup, self.review):

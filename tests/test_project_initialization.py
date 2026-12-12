@@ -98,6 +98,7 @@ class ProjectInitializationTests(unittest.TestCase):
                 state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
                 framework = framework_path.read_text(encoding="utf-8")
                 self.assertEqual(state["project"]["state_generation"], 1)
+                self.assertEqual(state["project"]["evidence_format"], "2.0.0")
                 self.assertEqual(state["requirements"]["total"], count)
                 self.assertEqual(state["requirements"]["pending"], [f"Q{i}" for i in range(1, count + 1)])
                 self.assertEqual(state["requirements"]["completed"], [])
@@ -203,7 +204,7 @@ class ProjectInitializationTests(unittest.TestCase):
                 self.assertFalse((root / "模型论文框架.md").exists())
 
     def test_existing_partial_and_historical_projects_require_explicit_recovery(self):
-        for kind in ("state_only", "framework_only", "historical_solver", "journal"):
+        for kind in ("state_only", "framework_only", "historical_solver", "historical_results", "journal"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = put_spec(root, specification())
@@ -215,6 +216,8 @@ class ProjectInitializationTests(unittest.TestCase):
                     (root / "模型论文框架.md").write_text("old framework")
                 if kind == "historical_solver":
                     (root / "问题一求解").mkdir()
+                if kind == "historical_results":
+                    (root / "结果数据表").mkdir()
                 if kind == "journal":
                     path = root / TX.JOURNAL_RELATIVE_PATH
                     path.parent.mkdir()
@@ -279,6 +282,92 @@ class ProjectInitializationTests(unittest.TestCase):
                 self.assertTrue((root / "模型论文框架.md").is_file())
                 self.assertFalse((root / TX.JOURNAL_RELATIVE_PATH).exists())
                 self.assertEqual(INITIALIZE.initialize_project(root, source)["status"], "already_initialized")
+
+    def test_initialization_recovery_preserves_third_party_changes_at_all_three_points(self):
+        from tests.test_current_project_writes import tree_bytes
+
+        for stage in ("after_journal_prepared", "after_replace:模型论文框架.md",
+                      "after_replace:state/project_state.yaml"):
+            for target in ("framework", "current_state", "retired_state", "staged_state"):
+                with self.subTest(stage=stage, target=target), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    source = put_spec(root, specification(1))
+
+                    def interrupt(step):
+                        if step == stage:
+                            raise RuntimeError("prepared initialization")
+
+                    with self.assertRaisesRegex(RuntimeError, "prepared initialization"):
+                        INITIALIZE.initialize_project(root, source, write=True, failure_hook=interrupt)
+                    journal = yaml.safe_load((root / TX.JOURNAL_RELATIVE_PATH).read_bytes())
+                    state_entry = journal["entries"][1]
+                    if target == "framework":
+                        changed = root / TX.FRAMEWORK_RELATIVE_PATH
+                        changed.write_text("third-party framework\n", encoding="utf-8")
+                    elif target == "staged_state":
+                        changed = root / state_entry["staged"]
+                        changed.write_text("project:\n  evidence_format: 1.0.0\n", encoding="utf-8")
+                    else:
+                        changed = root / TX.STATE_RELATIVE_PATH
+                        marker = "2.0.0" if target == "current_state" else "1.0.0"
+                        changed.write_text(f"project:\n  evidence_format: {marker}\n  state_generation: 7\n", encoding="utf-8")
+                    (root / TX.LOCK_RELATIVE_PATH).unlink()
+                    before = tree_bytes(root)
+                    with self.assertRaises(TX.ProjectTransactionError):
+                        TX.recover_project_transaction(root)
+                    self.assertEqual(tree_bytes(root), before)
+
+    def test_initialization_recovery_checks_raw_staged_state_after_framework_publish(self):
+        from tests.test_current_project_writes import tree_bytes
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = put_spec(root, specification(1))
+
+            def interrupt(step):
+                if step == "after_replace:模型论文框架.md":
+                    raise RuntimeError("framework published")
+
+            with self.assertRaisesRegex(RuntimeError, "framework published"):
+                INITIALIZE.initialize_project(root, source, write=True, failure_hook=interrupt)
+            self.assertTrue((root / TX.FRAMEWORK_RELATIVE_PATH).is_file())
+            self.assertFalse((root / TX.STATE_RELATIVE_PATH).exists())
+            journal_path = root / TX.JOURNAL_RELATIVE_PATH
+            journal = yaml.safe_load(journal_path.read_bytes())
+            entry = next(item for item in journal["entries"] if item["path"] == TX.STATE_RELATIVE_PATH)
+            staged = root / entry["staged"]
+            staged.write_bytes(staged.read_bytes() + b"\nsubproblems: {}\n")
+            entry["new_sha256"] = TX.sha256_file(staged)
+            journal_path.write_text(yaml.safe_dump(journal, allow_unicode=True), encoding="utf-8")
+            (root / TX.LOCK_RELATIVE_PATH).unlink()
+            before = tree_bytes(root)
+            with self.assertRaisesRegex(TX.ProjectFormatError, "subproblems.*duplicate"):
+                TX.recover_project_transaction(root)
+            self.assertEqual(tree_bytes(root), before)
+
+    def test_existing_old_or_conflicting_state_is_not_reinitialized(self):
+        from tests.test_current_project_writes import tree_bytes
+
+        for marker in (None, "1.0.0", "9.0.0", "duplicate"):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = put_spec(root, specification(1))
+                INITIALIZE.initialize_project(root, source, write=True)
+                path = root / TX.STATE_RELATIVE_PATH
+                state = yaml.safe_load(path.read_bytes())
+                if marker is None:
+                    del state["project"]["evidence_format"]
+                else:
+                    state["project"]["evidence_format"] = marker
+                text = yaml.safe_dump(state, allow_unicode=True, sort_keys=False)
+                if marker == "duplicate":
+                    text = text.replace("evidence_format: duplicate", "evidence_format: 1.0.0\n  evidence_format: 2.0.0")
+                path.write_text(text, encoding="utf-8")
+                (root / TX.LOCK_RELATIVE_PATH).unlink()
+                before = tree_bytes(root)
+                with self.assertRaises(TX.ProjectFormatError):
+                    INITIALIZE.initialize_project(root, source, write=True)
+                self.assertEqual(tree_bytes(root), before)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ class ReviewReceiptSchemaTests(unittest.TestCase):
 
     def test_closed_optional_record(self):
         Draft202012Validator.check_schema(self.schema)
-        self.assertEqual(self.schema["version"], "8.16.0")
+        self.assertEqual(self.schema["version"], "9.0.0")
         self.assertFalse(list(self.validator.iter_errors(self.example)))
         self.assertFalse(list(self.validator.iter_errors(self.candidate())))
         empty = self.candidate()

@@ -2,6 +2,7 @@
 """Runtime context hydration and assurance helpers for the HSK resolver."""
 from __future__ import annotations
 
+import paper_policy as PAPER
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -23,10 +24,11 @@ import analysis_prerequisites as ANALYSIS_PREREQUISITES
 import analysis_comparison_gate as COMPARISON
 import conformance_gate as CONFORMANCE
 import execution_provenance as EXECUTION_PROVENANCE
+from execution_protocol import current_project
 import stage_code as STAGE_CODE
 import state_transitions as STATE_TRANSITIONS
 from project_transaction import JOURNAL_RELATIVE_PATH, STATE_RELATIVE_PATH, ProjectTransactionError, state_generation
-from resolve_workflow import matched_inference_keywords, workflow_request_scope
+from workflow_plan import matched_inference_keywords, workflow_request_scope
 
 FRAMEWORK_RELATIVE_PATH = "模型论文框架.md"
 QUALIFIED_ARTIFACT_ALIASES = {
@@ -48,18 +50,6 @@ STRUCTURED_IDENTITY_FIELDS = {
     "approved_semantic_identity_hash",
     "semantic_text_hash",
 }
-STRUCTURED_REJECTION_POLICY = ("1.4.0", "enforce_latex_text_and_figure_chain")
-SELECTED_PAPER_CLAIM_POLICY = ("1.5.0", "enforce_selected_paper_claim_chain")
-STRUCTURED_REJECTION_POLICIES = {
-    STRUCTURED_REJECTION_POLICY,
-    SELECTED_PAPER_CLAIM_POLICY,
-}
-LEGACY_CLAIM_CONSUMPTION_POLICIES = {
-    ("1.0.0", "observe"),
-    ("1.1.0", "propagate"),
-    ("1.2.0", "enforce_latex_text"),
-    ("1.3.0", "enforce_latex_text_and_figure_chain"),
-}
 STRUCTURED_DISPOSITION_FIELDS = {
     "id", "method_or_source", "target_claim", "disposition", "impact_scope",
     "return_stage", "key_finding", "required_action", "paper_or_figure_anchor", "status",
@@ -71,7 +61,7 @@ def _unique(items: Iterable[str | None]) -> list[str]:
 
 
 def _structured_disposition_issue(row: dict[str, Any]) -> str | None:
-    """Validate the runtime-relevant exact-1.4 shape for current modify/reject rows."""
+    """Validate the current modify/reject fields and required return stage."""
     required = {
         "id", "method_or_source", "target_claim", "disposition",
         "impact_scope", "key_finding", "required_action",
@@ -130,62 +120,25 @@ def _exact_structured_policy_issues(policy: dict[str, Any]) -> list[str]:
     return issues
 
 
-def _dependency_shape_issue(subproblems: Any) -> str | None:
-    """Reject dependency shapes the compatibility parser would otherwise skip."""
-    if not isinstance(subproblems, dict):
-        return "subproblems must be a mapping"
-    for question, entry in subproblems.items():
-        if not isinstance(entry, dict) or "depends_on" not in entry:
-            continue
-        dependencies = entry.get("depends_on")
-        if not isinstance(dependencies, list):
-            return f"{question}.depends_on must be a list"
-        for index, dependency in enumerate(dependencies):
-            if isinstance(dependency, str):
-                if re.fullmatch(r"Q[1-9][0-9]*", dependency) is None:
-                    return f"{question}.depends_on[{index}] must name Q1, Q2, ..."
-                continue
-            if not isinstance(dependency, dict):
-                return f"{question}.depends_on[{index}] must be a string or mapping"
-            unknown = sorted(repr(key) for key in set(dependency) - {"question", "kind", "note"})
-            if unknown:
-                return f"{question}.depends_on[{index}] has unknown fields {unknown}"
-            source = dependency.get("question")
-            if (not isinstance(source, str)
-                    or re.fullmatch(r"Q[1-9][0-9]*", source) is None):
-                return f"{question}.depends_on[{index}].question must match Q1, Q2, ..."
-            if "kind" in dependency and not isinstance(dependency.get("kind"), str):
-                return f"{question}.depends_on[{index}].kind must be a string"
-            if "note" in dependency and not isinstance(dependency.get("note"), str):
-                return f"{question}.depends_on[{index}].note must be a string"
-    return None
-
-
 def _current_structured_rejections(
     state: dict[str, Any], questions: Iterable[str],
 ) -> dict[str, dict[str, Any]]:
-    """Return fail-closed runtime effects for current structured B2 policies."""
+    """Apply current rejection effects to model and result qualification."""
     framework = state.get("paper_framework")
     policy_present = isinstance(framework, dict) and "claim_consumption_policy" in framework
     policy = framework.get("claim_consumption_policy") if policy_present else None
-    pair = (
-        (policy.get("protocol_version"), policy.get("mode"))
-        if isinstance(policy, dict) else None
-    )
-    active = pair in STRUCTURED_REJECTION_POLICIES
+    active = PAPER.current_project(state) or PAPER.current_policy(policy)
     policy_error = None
     if "paper_framework" in state and not isinstance(framework, dict):
         policy_error = "paper_framework is malformed"
     elif policy_present and not isinstance(policy, dict):
         policy_error = "paper_framework.claim_consumption_policy is malformed"
-    elif policy_present and pair not in (LEGACY_CLAIM_CONSUMPTION_POLICIES
-                                         | STRUCTURED_REJECTION_POLICIES):
-        policy_error = f"claim-consumption policy pair is unsupported or incomplete: {pair!r}"
-    elif active:
+    elif issue := PAPER.current_issue(state):
+        policy_error = issue
+    elif active and policy_present:
         policy_issues = _exact_structured_policy_issues(policy)
         if policy_issues:
-            label = "1.4" if pair == STRUCTURED_REJECTION_POLICY else "1.5"
-            policy_error = f"exact B2 {label} claim-consumption policy is malformed: " + "; ".join(policy_issues)
+            policy_error = "current claim-consumption policy is malformed: " + "; ".join(policy_issues)
     requested = [str(question) for question in questions]
     results: dict[str, dict[str, Any]] = {}
     subproblems = state.get("subproblems", {})
@@ -234,7 +187,7 @@ def _current_structured_rejections(
                             if isinstance(entry, dict) and COMPARISON.present(entry)} if isinstance(subproblems, dict) else set()
     if not active and not comparison_questions:
         return results
-    b2_label = ("1.4" if pair == STRUCTURED_REJECTION_POLICY else "1.5") if active else "analysis-comparison 1.0"
+    b2_label = "2.0" if active else "analysis-comparison 1.0"
 
     for question in sorted(known_questions):
         result = result_for(question)
@@ -326,12 +279,6 @@ def _current_structured_rejections(
                 result["model_reasons"].append(reason)
                 emit_event(question, "model_validity_rejected")
     by_source: dict[str, list[dict[str, Any]]] = {}
-    dependency_issue = _dependency_shape_issue(subproblems)
-    if dependency_issue:
-        reason = f"project dependency declarations are malformed under B2 {b2_label}: {dependency_issue}"
-        for question in sorted(known_questions):
-            block_invalid(question, reason)
-        return results
     try:
         dependency_rows = STATE_TRANSITIONS.dependency_edges(subproblems)
     except (TypeError, ValueError) as exc:
@@ -403,23 +350,21 @@ class ProjectStateShapeError(ProjectStateReadError):
         super().__init__("invalid_project_state", detail)
 
 
-def validate_consumed_state_shapes(state: Mapping[str, Any]) -> None:
+def validate_consumed_state_shapes(state: Mapping[str, Any], *, project_root: Path | None = None) -> None:
+    try:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=project_root)
+    except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+        raise ProjectStateShapeError(exc.field or "State", str(exc)) from exc
     preprocessing = state.get("preprocessing")
     if preprocessing is not None and not isinstance(preprocessing, Mapping):
         raise ProjectStateShapeError("preprocessing", "preprocessing must be a mapping")
-    subproblems = state.get("subproblems")
-    if not isinstance(subproblems, Mapping):
-        return  # Existing root-shape validation owns this boundary.
+    subproblems = state.get("subproblems", {})
     for question, entry in subproblems.items():
         scope = f"subproblems.{question}"
         if not isinstance(entry, Mapping):
             raise ProjectStateShapeError(scope, f"{scope} must be a mapping")
         if entry.get("stale_layers") is not None and not isinstance(entry["stale_layers"], list):
             raise ProjectStateShapeError(f"{scope}.stale_layers", f"{scope}.stale_layers must be a list")
-        try:
-            ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope=scope)
-        except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
-            raise ProjectStateShapeError(exc.field or scope, str(exc)) from exc
 
 
 def _read_state_bytes(root: Path) -> bytes | None:
@@ -470,7 +415,11 @@ class ProjectStateSnapshot:
         if self.raw is None:
             return {}
         try:
-            state = safe_yaml.safe_load(self.raw.decode("utf-8"))
+            text = self.raw.decode("utf-8")
+            ARTIFACT_IDENTITY.validate_state_mapping_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+            state = safe_yaml.safe_load(text)
+        except ARTIFACT_IDENTITY.ArtifactIdentityError as exc:
+            raise ProjectStateShapeError(exc.field or "State", str(exc)) from exc
         except (UnicodeError, yaml.YAMLError) as exc:
             raise ProjectStateReadError("invalid_project_state", "state must be valid UTF-8 YAML") from exc
         state = {} if state is None else state
@@ -484,7 +433,7 @@ class ProjectStateSnapshot:
             state_generation(state)
         except ProjectTransactionError as exc:
             raise ProjectStateReadError("invalid_project_state", str(exc)) from exc
-        validate_consumed_state_shapes(state)
+        validate_consumed_state_shapes(state, project_root=self.root)
         return state
 
     def assert_current(self, project_root: str | Path | None = None) -> None:
@@ -690,7 +639,7 @@ def _classification_for_scope(
             )
             continue
         structures = tuple(sorted(set(raw_structures)))
-        capabilities = item.get("capabilities", {}) or classification.get("capabilities", {}) or {}
+        capabilities = item.get("capabilities", {}) or {}
         if not isinstance(capabilities, dict):
             ambiguities.append(f"subproblem {question} capabilities must be a mapping")
             continue
@@ -759,13 +708,12 @@ def _semantic_lock_evidence(
         )
         expected_hash = approved_hash if _is_sha256(approved_hash) else None
     else:
-        identity_mode = "legacy_text_hash"
+        identity_mode = "missing"
         schema_version = None
-        current_hash = item.get("semantic_hash")
-        approved_hash = item.get("approved_semantic_hash")
+        current_hash = None
         structured_state_complete = False
-        state_identity_current = _is_sha256(current_hash) and _is_sha256(approved_hash) and approved_hash == current_hash
-        expected_hash = approved_hash if _is_sha256(approved_hash) else None
+        state_identity_current = False
+        expected_hash = None
 
     actual_hash: str | None = None
     framework_mode: str | None = None
@@ -775,8 +723,6 @@ def _semantic_lock_evidence(
         if framework_mode == "semantic_identity_v1":
             value = current_semantics.get("semantic_identity_hash")
             framework_schema_version = current_semantics.get("semantic_identity_schema_version")
-        elif framework_mode == "legacy_text_hash":
-            value = current_semantics.get("semantic_text_hash")
         else:
             value = None
         actual_hash = value if isinstance(value, str) else None
@@ -790,6 +736,9 @@ def _semantic_lock_evidence(
     elif framework_mode == "malformed":
         status = "malformed"
         reason = str(current_semantics.get("error") or "current semantic evidence is malformed")
+    elif framework_mode == "missing":
+        status = "missing"
+        reason = "current framework has no SIB; establish a structured semantic identity before model approval"
     elif structured_state:
         if not approval_current:
             status = "unapproved"
@@ -813,22 +762,9 @@ def _semantic_lock_evidence(
             status = "verified"
             reason = "current framework SIB, current state, validated state and explicit approval share one semantic identity"
     else:
-        if framework_mode == "semantic_identity_v1":
-            status = "legacy_review_required"
-            reason = "current framework has a SIB but project state has not established structured validation and approval binding"
-            schema_version = framework_schema_version
-        elif not approval_current:
-            status = "unapproved"
-            reason = "legacy approval provenance is missing or not current; a current SIB must be established before new task-code delivery"
-        elif not state_identity_current:
-            status = "stale"
-            reason = "legacy semantic_hash approval provenance is internally stale or malformed"
-        elif actual_hash != current_hash:
-            status = "stale"
-            reason = "current framework legacy semantic hash does not match project-state provenance"
-        else:
-            status = "legacy_review_required"
-            reason = "legacy semantic_hash provenance matches the current framework but is read-only compatibility; migrate to a validated and explicitly approved SIB before new task-code delivery"
+        status = "missing"
+        reason = "project state has not established current SIB validation and explicit approval binding"
+        schema_version = framework_schema_version
 
     return {
         "artifact": "locked_model_spec",
@@ -908,10 +844,9 @@ def _expected_hash(item: dict[str, Any], layer: str) -> str | None:
     try:
         validated = ARTIFACT_IDENTITY.normalize_artifact_hashes(
             item.get("validated_artifact_hashes"),
-            legacy_primary_fallback=item.get("validated_model_hash"),
         )
         current = ARTIFACT_IDENTITY.normalize_artifact_hashes(
-            item.get("artifact_hashes"), legacy_primary_fallback=item.get("model_hash")
+            item.get("artifact_hashes")
         )
     except ARTIFACT_IDENTITY.ArtifactIdentityError:
         return None
@@ -972,6 +907,9 @@ def hydrate_project_context(
     evidence: list[dict[str, Any]] = []
     verified: set[str] = set()
     conflicts: list[str] = list(backend_policy["issues"])
+    project_format_current = current_project(state)
+    if not project_format_current:
+        conflicts.append("当前产物资格要求 State.project.evidence_format=2.0.0")
     comparison_read_set = {"project": {}, "skill": {}}
     conflicts.extend(
         issue
@@ -1018,7 +956,8 @@ def hydrate_project_context(
     if semantic_rows and all(item["status"] == "verified" for item in semantic_rows):
         verified.add("locked_model_spec")
 
-    preprocessing_status = preprocessing.get("status") == "accepted"
+    preprocessing_status = (project_format_current and preprocessing.get("status") == "accepted"
+                            and preprocessing.get("quality_status") == "passed")
     pre = _file_evidence(
         root,
         artifact="preprocessing_workbook",
@@ -1029,10 +968,15 @@ def hydrate_project_context(
         accepted_reason=(
             "project-level preprocessing workbook is accepted"
             if preprocessing_status
-            else "project-level preprocessing workbook is not accepted"
+            else "project-level preprocessing requires the current project format and accepted/passed results"
         ),
     )
     if preprocessing.get("decision") == "project_level" or preprocessing.get("workbook"):
+        if pre["status"] == "verified":
+            receipt_issues = EXECUTION_PROVENANCE.current_workbook_receipt_issues(
+                root, state, preprocessing.get("workbook"), "preprocessing")
+            if receipt_issues:
+                pre.update(status="not_accepted", reason="; ".join(receipt_issues))
         evidence.append(pre)
         if pre["status"] == "verified":
             verified.update({"preprocessing_workbook", "accepted_preprocessing_workbook"})
@@ -1046,7 +990,7 @@ def hydrate_project_context(
         selections = item.get("solver_execution", {})
         if not isinstance(selections, dict):
             selections = {}
-        conflicts.extend(ARTIFACT_IDENTITY.entry_alias_issues(item, scope=q))
+        conflicts.extend(ARTIFACT_IDENTITY.entry_issues(item, scope=q))
         stale = set(ARTIFACT_IDENTITY.normalize_stale_layers(item.get("stale_layers")))
         primary_provenance_drift = (
             read_only_result_consumption
@@ -1121,6 +1065,11 @@ def hydrate_project_context(
                 else "result-analysis execution or stability status is not accepted"
             ),
         )
+        if analysis_row["status"] == "verified":
+            receipt_issues = EXECUTION_PROVENANCE.current_workbook_receipt_issues(
+                root, state, item.get("result_analysis_workbook"), "analysis")
+            if receipt_issues:
+                analysis_row.update(status="not_accepted", reason="; ".join(receipt_issues))
         if analysis_row["status"] == "verified" and (
             project_backend is not None or item.get("result_analysis_code") or selections.get("analysis")
         ):
@@ -1169,10 +1118,10 @@ def hydrate_project_context(
 
         requirement_reason = str(item.get("result_analysis_requirement_reason") or "").strip()
         not_required = item.get("result_analysis_status") == "not_required"
-        analysis_hash_layers = ("analysis_code", "result_analysis_workbook", "robustness_workbook")
+        analysis_hash_layers = ("analysis_code", "result_analysis_workbook")
         analysis_identity = (
             any(item.get(field) for field in (
-                "result_analysis_code", "analysis_code_sha256", "result_analysis_workbook", "robustness_workbook",
+                "result_analysis_code", "analysis_code_sha256", "result_analysis_workbook",
             ))
             or bool(selections.get("analysis"))
             or item.get("analysis_execution_status") not in (None, "pending")

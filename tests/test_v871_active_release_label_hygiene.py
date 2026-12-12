@@ -22,8 +22,8 @@ class TestV871ActiveReleaseLabelHygiene(unittest.TestCase):
 
     def test_unverified_edition_does_not_assert_ai_use(self):
         with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp) / "draft"
-            result = instantiate(project, competition="电工杯", edition="2026")
+            project = Path(temp).resolve() / "draft"
+            result = instantiate(project, competition="电工杯", edition="2026", template_smoke=True)
             main = Path(result["main"])
             files, issues = discover_tex_graph(main)
             self.assertEqual(issues, [])

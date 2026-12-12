@@ -23,7 +23,7 @@ SCRIPT_PATH = Path(__file__).resolve()
 D1_SCRIPT_PATH = ROOT / "scripts/case_memory.py"
 HELPER_PATH = ROOT / "scripts/safe_yaml.py"
 PROTOCOL_VERSION = "1.0.0"
-SUPPORTED_CONTRACT_SHA256 = "f5156422cba89433934515693cba3de6d7047eca3252d9659b8388d10ca8c615"
+SUPPORTED_CONTRACT_SHA256 = "b696d5ab3423ad778957ef1b8b100541e8e16decb55702bceef2a1acd805ef08"
 HARD_LIMITS = {"file_bytes": 262144, "total_bytes": 2097152, "depth": 32,
                "nodes": 32768, "string_chars": 8192, "query_bytes": 16384,
                "report_bytes": 16384, "evaluation_bytes": 65536, "top_k": 5, "features": 64, "queries": 32}

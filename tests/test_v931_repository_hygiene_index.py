@@ -84,8 +84,7 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
         for relative in migration_records:
             self.assertIn(f"`{relative}`", migration)
             self.assertNotIn(f"`{relative}`", active)
-        self.assertIn("`docs/v8_writing_migration.md`（正式读取：全文）", migration)
-        self.assertIn("`docs/semantic_state_runtime_refactor_plan.md`（正式读取：选段）", migration)
+        self.assertNotIn("（正式读取", migration)
 
         for relative in historical_records:
             self.assertIn(f"`{relative}`", historical)
@@ -122,9 +121,9 @@ class RepositoryHygieneIndexV931Tests(unittest.TestCase):
     def test_index_intro_does_not_promote_maintenance_or_history_to_runtime_authority(self):
         module = load_generate_indexes()
         index = module.generated_payloads()[module.SKILL_INDEX]
-        self.assertIn("测试与仓库维护单列", index)
-        self.assertIn("core/rule_corpus_sources.yaml", index)
-        self.assertIn("MANIFEST", index)
+        intro = index.split("## ", 1)[0]
+        self.assertIn("[公共读本](core/full_reading/README.md)", intro)
+        self.assertIn("core/rule_corpus_sources.yaml", intro)
 
 
 if __name__ == "__main__":

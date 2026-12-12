@@ -14,12 +14,12 @@ def read(relative: str) -> str:
 class ActiveAuthorityHygieneTests(unittest.TestCase):
     def test_paper_writing_protocol_title_is_release_neutral(self):
         first_line = read("modules/05_writing/paper_writing_protocol.md").splitlines()[0]
-        self.assertEqual(first_line, "# Module 05A：Paper Writing Protocol")
+        self.assertEqual(first_line, "# 论文写作")
         self.assertIsNone(re.search(r"v\d+\.\d+\.\d+", first_line, re.I))
 
     def test_docx_module_has_distinct_optional_branch_label(self):
         first_line = read("modules/05_writing/docx.md").splitlines()[0]
-        self.assertEqual(first_line, "# Module 05E：可选 DOCX 审阅分支")
+        self.assertEqual(first_line, "# Module 05E：Word 审阅与排版")
 
     def test_artifact_packs_route_body_authority_to_protocol(self):
         for relative in ("packs/artifact/docx.md", "packs/artifact/latex.md"):
@@ -29,8 +29,8 @@ class ActiveAuthorityHygieneTests(unittest.TestCase):
                 self.assertNotIn("正文结构与表达服从 `modules/05_writing/latex.md`", text)
         docx = read("packs/artifact/docx.md")
         self.assertIn("modules/05_writing/latex.md", docx)
-        self.assertIn("载体 Adapter", docx)
-        self.assertIn("只负责 LaTeX 载体", read("packs/artifact/latex.md"))
+        self.assertIn("modules/05_writing/docx.md", docx)
+        self.assertIn("modules/05_writing/latex.md", read("packs/artifact/latex.md"))
 
     def test_readme_authority_map_matches_template_first_architecture(self):
         text = read("README.md")
@@ -42,12 +42,15 @@ class ActiveAuthorityHygieneTests(unittest.TestCase):
         readme = read("templates/matlab/README.md")
         authority = read("modules/04_figure_evidence.md")
         mechanism = read("templates/matlab/draw_mechanism_structure.m")
-        self.assertIn("完整 Publication Rendering Grammar", readme)
-        self.assertIn("机理/推导图先读完整 A 类", readme)
-        self.assertIn("没有蓝红优先或强制中高饱和要求", authority)
-        self.assertIn("monochrome-first（黑白线稿优先）", authority)
-        self.assertIn("黑色或深灰轮廓/箭头/文字", authority)
-        self.assertIn("转灰度或黑白打印后仍能无损辨识", authority)
+        self.assertIn("modules/04_figure_evidence.md#绘制机理和推导图", readme)
+        self.assertIn("figure/chart_selection.md#按证据选图", readme)
+        drawing = authority.split("## 绘制机理和推导图", 1)[1].split("\n## ", 1)[0]
+        for cue in ("形状", "线型", "黑白线稿", "灰阶下也须可辨"):
+            self.assertIn(cue, drawing)
+        colors = read("templates/figure/chart_selection.md").split("## 配色与线型", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("同一对象", colors)
+        self.assertIn("灰度", colors)
+        self.assertNotIn("competition_high_contrast", colors)
         for grayscale_token in ("[0.15,0.15,0.15]", "[0.95,0.95,0.95]", "[0.1,0.1,0.1]"):
             self.assertIn(grayscale_token, mechanism)
         for forbidden in ("#1478FF", "#F04444", "#16B364", "#F79009", "#7A5AF8"):

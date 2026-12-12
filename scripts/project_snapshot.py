@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 import artifact_fingerprint as ARTIFACT_FINGERPRINT
+import artifact_identity as ARTIFACT_IDENTITY
 import stage_code as STAGE_CODE
 import execution_provenance as EXECUTION_PROVENANCE
 import analysis_comparison_gate as COMPARISON
 from analysis_prerequisites import accepted_analysis_workbook_matches
 import plot_backend as PLOT_BACKEND
-from stage_inputs import observe_inputs
+from stage_inputs import auxiliary_identity_issues, observe_inputs
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
@@ -135,17 +136,11 @@ def _classification(entry: Mapping[str, Any]):
     classification = entry.get("classification") or {}
     objective = classification.get("objective")
     structures = tuple(classification.get("structures", []) or [])
-    old = entry.get("problem_types") or {}
-    labels = [old.get("primary"), *(old.get("secondary", []) or [])]
-    problem_types = tuple(dict.fromkeys(str(item) for item in labels if item))
     capabilities = entry.get("capabilities")
-    return objective, structures, problem_types, capabilities if isinstance(capabilities, Mapping) else None
+    return objective, structures, capabilities if isinstance(capabilities, Mapping) else None
 
 def _question_dir(root: Path, chinese_name: str) -> Path:
-    current = root / f"{chinese_name}求解"
-    if current.is_dir():
-        return current
-    return root / "结果数据表" / chinese_name
+    return root / f"{chinese_name}求解"
 
 def _question_names(root: Path, state: Mapping[str, Any]) -> list[str]:
     names = {chinese_question_name(str(key)) for key in (state.get("subproblems") or {})}
@@ -154,32 +149,7 @@ def _question_names(root: Path, state: Mapping[str, Any]) -> list[str]:
         for path in root.glob("问题*求解")
         if path.is_dir() and QUESTION_RE.fullmatch(path.name.removesuffix("求解"))
     )
-    result_root = root / "结果数据表"
-    if result_root.is_dir():
-        names.update(
-            path.name for path in result_root.iterdir()
-            if path.is_dir() and QUESTION_RE.fullmatch(path.name)
-        )
     return sorted(names, key=lambda value: question_number(value) or 999)
-
-def _stage_code_paths(root: Path, chinese_name: str) -> tuple[Path | None, Path | None, bool]:
-    current_dir = root / f"{chinese_name}求解"
-    primary = current_dir / f"{chinese_name}求解.py"
-    analysis = current_dir / f"{chinese_name}结果深化分析.py"
-    if primary.is_file() or analysis.is_file():
-        legacy_single = primary.is_file() and not analysis.is_file()
-        return primary if primary.is_file() else None, analysis if analysis.is_file() else None, legacy_single
-    legacy_primary = root / f"{chinese_name}求解.py"
-    legacy_analysis = root / f"{chinese_name}结果深化分析.py"
-    return (
-        legacy_primary if legacy_primary.is_file() else None,
-        legacy_analysis if legacy_analysis.is_file() else None,
-        legacy_primary.is_file() and not legacy_analysis.is_file(),
-    )
-
-def _python_files(root: Path, chinese_name: str) -> list[Path]:
-    primary, analysis, _ = _stage_code_paths(root, chinese_name)
-    return [path for path in (primary, analysis) if path is not None]
 
 
 def _solver_observations(
@@ -284,13 +254,6 @@ def _solver_observations(
                 issues.append(f"{stage}: {exc}")
     return observed, paths, issues
 
-def _analysis_path(result_dir: Path, chinese_name: str) -> tuple[Path, bool]:
-    current = result_dir / f"{chinese_name}结果深化分析.xlsx"
-    if current.is_file():
-        return current, False
-    legacy = result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx"
-    return (legacy, True) if legacy.is_file() else (current, False)
-
 def _figure_files(result_dir: Path) -> list[Path]:
     directories = [result_dir, result_dir / "图表"]
     return sorted(
@@ -337,15 +300,16 @@ def _declared_paths(cell: str) -> list[str]:
 
 
 def scoped_figure_files(
-    root: Path, script: Path, entry: Mapping[str, Any] | None = None,
+    root: Path, script: Path | None, entry: Mapping[str, Any] | None = None,
 ) -> tuple[list[Path], list[str]]:
-    """Combine legacy local figures with exact current framework/export bindings.
+    """Combine selected-script exports with exact current framework bindings.
 
     Framework paths are project-relative; literal MATLAB exports are script-relative.
     Figure IDs in the question's existing map can bind non-MATLAB/shared figures too.
     This discovers evidence; it does not grant approval or update validated hashes.
     """
-    root, script = root.resolve(), script.resolve()
+    root = root.resolve()
+    script = script.resolve() if script is not None else None
     issues: list[str] = []
     figures: set[Path] = set()
 
@@ -367,12 +331,13 @@ def scoped_figure_files(
         except ValueError as exc:
             issues.append(str(exc))
 
-    if not script.is_relative_to(root):
-        return [], ["图表映射脚本越出项目根目录"]
-    for path in _figure_files(script.parent):
-        add(str(path), root)
-    for raw in _parse_plot(script)[2]:
-        add(raw, script.parent)
+    if script is not None:
+        if not script.is_relative_to(root):
+            return [], ["图表映射脚本越出项目根目录"]
+        for path in _figure_files(script.parent):
+            add(str(path), root)
+        for raw in _parse_plot(script)[2]:
+            add(raw, script.parent)
     framework = root / "模型论文框架.md"
     text = ARTIFACT_FINGERPRINT.framework_section_text(framework, "## 图表证据链") or ""
     question_text = ARTIFACT_FINGERPRINT.framework_section_text(
@@ -395,22 +360,22 @@ def scoped_figure_files(
     return sorted(figures, key=lambda path: path.as_posix()), sorted(set(issues))
 
 
-def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
+def _snapshot_ordinary_plan(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any], source: bytes,
                             schema: Mapping[str, Any]) -> list[dict[str, Any]] | None:
     """Recover commitments for a candidate workbook without granting it accepted status."""
     if entry.get("result_analysis_status") == "not_required" or entry.get("analysis_execution_status") not in {
         "code_delivered", "awaiting_user_execution", "workbook_received", "accepted", "rejected", "redo_required",
     }:
         return None
-    from execution_protocol import ORDINARY_ROWS, ORDINARY_VERSION
+    from execution_protocol import ORDINARY_ROWS
     from validate_user_execution import configuration_map, delivered_stage_config, ordinary_experiment_issues
 
     methods = entry.get("analysis_methods") or ()
     active = WORKBOOK_VALIDATION.required_ordinary_sheets(schema["result_analysis_workbook"], methods)
-    config, source_issues = delivered_stage_config(root, {}, entry, "analysis")
+    config, source_issues = delivered_stage_config(root, state, entry, "analysis")
     receipt, receipt_issues = configuration_map(source)
     if not (active
-            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS, ORDINARY_VERSION))):
+            or any(field in obj for obj in (config or {}, receipt) for field in (ORDINARY_ROWS,))):
         return None
 
     issues = source_issues + receipt_issues + ordinary_experiment_issues(
@@ -426,20 +391,26 @@ def _snapshot_ordinary_plan(root: Path, entry: Mapping[str, Any], source: bytes,
 
 
 def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: Mapping[str, Any], *,
-                       project_root: Path | None = None) -> list[str]:
-    objective, structures, problem_types, capabilities = _classification(entry)
+                       project_root: Path | None = None,
+                       state: Mapping[str, Any] | None = None) -> list[str]:
+    objective, structures, capabilities = _classification(entry)
     try:
         source: Path | bytes = path
         ordinary_experiments = None
+        state_snapshot = None
         require_ordinary_method_coverage = True
         if kind == "result_analysis" and project_root is not None:
             source = path.read_bytes()
             require_ordinary_method_coverage = not accepted_analysis_workbook_matches(
                 project_root, entry, path, workbook_sha256=hashlib.sha256(source).hexdigest())
             if require_ordinary_method_coverage:
-                ordinary_experiments = _snapshot_ordinary_plan(project_root, entry, source, schema)
+                if state is None:
+                    from runtime_assurance import ProjectStateSnapshot
+                    state_snapshot = ProjectStateSnapshot.capture(project_root)
+                    state = state_snapshot.payload()
+                ordinary_experiments = _snapshot_ordinary_plan(project_root, state, entry, source, schema)
         WORKBOOK_VALIDATION.validate_workbook_file(
-            source, kind, schema=schema, problem_types=problem_types,
+            source, kind, schema=schema,
             capabilities=capabilities, objective=objective, structures=structures,
             require_quality_passed=True,
             analysis_methods=entry.get("analysis_methods", ()),
@@ -447,6 +418,8 @@ def _validate_workbook(path: Path, kind: str, schema: Mapping[str, Any], entry: 
             require_ordinary_method_coverage=require_ordinary_method_coverage,
             ordinary_experiments=ordinary_experiments,
         )
+        if state_snapshot is not None:
+            state_snapshot.assert_current()
     except Exception as exc:  # noqa: BLE001
         return [f"{path.name}: {exc}"]
     return []
@@ -602,7 +575,9 @@ def python_figure_forbidden_calls(script: Path) -> list[str]:
     return sorted(matches)
 
 
-def _parse_plot(script: Path) -> tuple[bool, list[str], list[str]]:
+def _parse_plot(script: Path | None) -> tuple[bool, list[str], list[str]]:
+    if script is None:
+        return False, [], []
     return _parse_python_plot(script) if script.suffix.lower() == ".py" else _parse_matlab(script)
 
 
@@ -619,6 +594,9 @@ def _snapshot_question(
 ) -> dict[str, Any]:
     root = root.resolve()
     key = question_key(chinese_name)
+    ARTIFACT_IDENTITY.validate_identity_container_shapes(entry, scope=key, project_root=root)
+    if state is not None:
+        ARTIFACT_IDENTITY.validate_project_artifact_names(state, project_root=root)
     result_dir = _question_dir(root, chinese_name)
     expected_solution = result_dir / f"{chinese_name}求解结果.xlsx"
     expected_analysis = result_dir / f"{chinese_name}结果深化分析.xlsx"
@@ -641,10 +619,9 @@ def _snapshot_question(
 
         solution = registered_workbook("solution_workbook", expected_solution)
         analysis_workbook = registered_workbook("result_analysis_workbook", expected_analysis)
-        legacy_analysis_workbook = False
     else:
         solution = expected_solution
-        analysis_workbook, legacy_analysis_workbook = _analysis_path(result_dir, chinese_name)
+        analysis_workbook = expected_analysis
     provenance_warnings: list[str] = []
     read_only_candidate = (
         current_state
@@ -693,16 +670,17 @@ def _snapshot_question(
     for stage, record in implementations.items():
         provenance_warnings.extend(f"{stage}: {item}" for item in record.get("provenance_warnings", []))
     primary_code, analysis_code = code_paths["primary"], code_paths["analysis"]
-    legacy_single_code = bool(primary_code and primary_code.suffix == ".py" and not analysis_code)
     number = question_number(chinese_name)
+    plot = plot_field = None
+    plot_backend_issue = None
     try:
-        plot_ref = PLOT_BACKEND.resolve_question_script(root, state or {}, key, chinese_name, number or 0)
-        plot = plot_ref.path
-        plot_field = plot_ref.hash_field
-        plot_backend_issue = None
+        plotting = PLOT_BACKEND.inspect_plotting(state or {})
+        if plotting["issues"]:
+            raise PLOT_BACKEND.PlotBackendError("; ".join(plotting["issues"]))
+        if plotting["kind"] == "selected":
+            plot_ref = PLOT_BACKEND.resolve_question_script(root, state, key, chinese_name, number or 0)
+            plot, plot_field = plot_ref.path, plot_ref.hash_field
     except PLOT_BACKEND.PlotBackendError as exc:
-        plot = result_dir / (f"q{number}_plot.m" if number else "q_plot.m")
-        plot_field = "matlab_script"
         plot_backend_issue = str(exc)
     figures, figure_issues = scoped_figure_files(root, plot, entry)
     if plot_backend_issue:
@@ -724,21 +702,23 @@ def _snapshot_question(
         if code is None or (stage == "analysis" and analysis_not_required):
             continue
         if not STAGE_CODE.requires_bundle_binding(root, entry, stage, project_backend=project_backend):
-            continue  # Historical 1.0 observations retain the global data policy.
+            continue
         if stage == "primary":
             data_hash = None  # Invalid modern inputs must not fall back to raw scans.
         try:
             _, config = STAGE_CODE.parse_stage_config(code)
             observation = observe_inputs(root, config, state or {})
+            selection = (entry.get("solver_execution") or {}).get(stage) or {}
+            observation["issues"].extend(auxiliary_identity_issues(observation, selection))
             implementations.setdefault(stage, {})["inputs"] = observation
             input_issues.extend(f"{stage}: {issue}" for issue in observation["issues"])
             if stage == "primary":
-                data_hash = observation["data_sha256"]
+                data_hash = observation.get("semantic_data_sha256", observation["data_sha256"])
                 if current_state and entry.get("primary_execution_status") == "accepted" and stage not in provenance_stages:
                     workbook_issues.extend(EXECUTION_PROVENANCE.approved_primary_quality_issues(
                         root, state or {}, entry, config, workbook=solution,
                     ))
-            elif str(config.get("data_sha256", "")).lower() != str(entry.get("data_hash", "")).lower():
+            elif str(observation.get("semantic_data_sha256", config.get("data_sha256", ""))).lower() != str(entry.get("data_hash", "")).lower():
                 input_issues.append("analysis data_sha256必须继承主结果data_hash，不得覆盖主数据身份")
         except (ValueError, OSError, TypeError) as exc:
             if stage in provenance_stages:
@@ -844,16 +824,11 @@ def _snapshot_question(
     if require_analysis and not (analysis_workbook and analysis_workbook.is_file()):
         issues.append("缺少标准结果深化分析工作簿")
     if require_analysis_code and analysis_code is None:
-        if delivery_scope is None and legacy_single_code and not entry.get("analysis_code_sha256"):
-            warnings.append("检测到v6.6.x单脚本项目；只读兼容，重新深化分析时应迁移为独立结果深化分析脚本")
-        else:
-            issues.append("缺少标准结果深化分析脚本")
+        issues.append("缺少标准结果深化分析脚本")
     if solution and solution.is_file():
         issues.extend(_validate_workbook(solution, "solution", schema, entry))
     if analysis_workbook and analysis_workbook.is_file():
-        issues.extend(_validate_workbook(analysis_workbook, "result_analysis", schema, entry, project_root=root))
-        if legacy_analysis_workbook:
-            warnings.append("使用旧敏感性与鲁棒性工作簿名；新交付应迁移为结果深化分析工作簿")
+        issues.extend(_validate_workbook(analysis_workbook, "result_analysis", schema, entry, project_root=root, state=state))
 
     quality_exists = bool(solution and _has_sheets(solution, {"主结果质量门"}))
     analysis_report_exists = analysis_not_required or bool(analysis_workbook and _has_sheets(
@@ -865,13 +840,15 @@ def _snapshot_question(
         issues.append("结果深化分析工作簿缺少分析设计或结论稳定性汇总")
 
     plot_has_title, workbook_refs, exports = _parse_plot(plot)
-    if formal_figures and plot_field == "plot_script" and plot.is_file():
+    if formal_figures and plot_field == "plot_script" and plot is not None and plot.is_file():
         forbidden = python_figure_forbidden_calls(plot)
         if forbidden:
             issues.append("Python正式Figure源码不得重算模型、清洗证据或写回工作簿: "
                           + ", ".join(forbidden))
     if delivery_scope == "figures":
-        if not plot.is_file():
+        if plot is None:
+            issues.append("数值图表交付前须显式选择项目绘图后端")
+        elif not plot.is_file():
             issues.append("图表交付缺少Python脚本" if plot_field == "plot_script" else "图表交付缺少MATLAB脚本")
         else:
             if plot_has_title:
@@ -880,7 +857,6 @@ def _snapshot_question(
             standard = {
                 f"{chinese_name}求解结果.xlsx",
                 f"{chinese_name}结果深化分析.xlsx",
-                f"{chinese_name}敏感性与鲁棒性结果.xlsx",
             }
             referenced = {Path(item).name for item in workbook_refs}
             if plot_field == "plot_script":
@@ -905,10 +881,11 @@ def _snapshot_question(
         "analysis_code": sha256_file(analysis_code) if analysis_code else None,
         "solution_workbook": sha256_file(solution) if solution and solution.is_file() else None,
         "result_analysis_workbook": sha256_file(analysis_workbook) if analysis_workbook and analysis_workbook.is_file() else None,
-        plot_field: sha256_file(plot) if plot.is_file() else None,
         "figure_bundle": combined_hash(figures, root),
         "framework": framework_section_hash(framework, str(entry.get("framework_section", ""))),
     }
+    if plot is not None and plot.is_file():
+        hashes[plot_field] = sha256_file(plot)
     hashes = {name: value for name, value in hashes.items() if value}
     return {
         "key": key,
@@ -921,18 +898,19 @@ def _snapshot_question(
         "solver_execution_observed": implementations,
         "project_backend": project_backend,
         "historical_workbooks": [path.relative_to(root).as_posix() for path in (
-            expected_solution, expected_analysis, result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx"
+            expected_solution, expected_analysis, result_dir / f"{chinese_name}敏感性与鲁棒性结果.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}求解结果.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}结果深化分析.xlsx",
+            root / "结果数据表" / chinese_name / f"{chinese_name}敏感性与鲁棒性结果.xlsx",
         ) if path.is_file() and path not in (solution, analysis_workbook)],
-        "legacy_single_code": legacy_single_code,
         "solution_workbook": solution.relative_to(root).as_posix() if solution and solution.is_file() else None,
         "result_analysis_workbook": analysis_workbook.relative_to(root).as_posix() if analysis_workbook and analysis_workbook.is_file() else None,
-        "legacy_analysis_workbook": legacy_analysis_workbook,
         "result_quality_report": quality_exists,
         "result_analysis_report": analysis_report_exists,
         "matlab_script": plot.relative_to(root).as_posix()
-            if plot_field == "matlab_script" and plot.is_file() else None,
+            if plot_field == "matlab_script" and plot is not None and plot.is_file() else None,
         "plot_script": plot.relative_to(root).as_posix()
-            if plot_field == "plot_script" and plot.is_file() else None,
+            if plot_field == "plot_script" and plot is not None and plot.is_file() else None,
         "matlab_has_title": plot_has_title if plot_field == "matlab_script" else False,
         "plot_has_title": plot_has_title,
         "workbook_references": workbook_refs,

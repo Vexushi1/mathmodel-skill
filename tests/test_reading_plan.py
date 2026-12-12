@@ -179,7 +179,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
         self.assertNotIn("Q3独有正文", selected)
         for request, options in (
             ("请对论文全文进行终审。", {}),
-            ("继续。", {"candidate_startup_event": "formal_context_lost", "source_commit": self.commit}),
+            ("继续。", {"startup_event": "formal_context_lost", "source_commit": self.commit}),
         ):
             plan = self.resolve("review", request, question="Q2", **options)
             self.assertEqual(plan["reading_plan"]["framework_read"]["scope"], "full")
@@ -252,7 +252,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
     def test_split_figures_read_each_question_and_its_dependencies(self):
         questions = self.state["subproblems"]
         questions["Q1"]["depends_on"] = []
-        questions["Q2"]["depends_on"] = ["Q4"]
+        questions["Q2"]["depends_on"] = [{"question": "Q4", "kind": "data"}]
         questions["Q4"] = {"depends_on": []}
         text = self.framework.read_text(encoding="utf-8").replace(
             "## 图表证据链", "### Q4：数据来源\n依赖问的数据定义。\n\n## 图表证据链")
@@ -287,14 +287,22 @@ class FrameworkReadScopeTests(unittest.TestCase):
         self.assertNotIn("Q2独有依赖正文", selected)
         self.assertNotIn("Q3独有正文", selected)
 
-    def test_legacy_dependency_names_navigate_without_verifying_upstream(self):
-        self.state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
+    def test_typed_dependency_navigates_without_verifying_upstream(self):
+        self.state["subproblems"]["Q1"]["depends_on"] = [{"question": "Q2", "kind": "model"}]
         self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
         plan = self.resolve("review", "只评阅问题一。")
         selected = self.consume(plan)
         self.assertIn("Q2独有依赖正文", selected)
         self.assertNotIn("Q3独有正文", selected)
         self.assertNotIn("framework_read", plan["assurance"])
+
+    def test_untyped_dependency_is_rejected_before_navigation(self):
+        self.state["subproblems"]["Q1"]["depends_on"] = ["Q2"]
+        self.state_path.write_text(yaml.safe_dump(self.state, allow_unicode=True), encoding="utf-8")
+        before = self.state_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, r"Q1\.depends_on\[0\]"):
+            self.resolve("review", "只评阅问题一。")
+        self.assertEqual(self.state_path.read_bytes(), before)
 
     def test_missing_shared_headings_do_not_expand_to_all_questions(self):
         self.framework.write_text("# 项目\n### Q1：一\n局部正文\n### Q2：二\n其他问正文\n", encoding="utf-8")
@@ -326,7 +334,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
             ("figures", "只改现有图的配色与线宽，保持数据和坐标口径不变。", None, "figure_style"),
         ):
             with self.subTest(intent=intent, startup=startup):
-                options = {"candidate_startup_event": startup, "source_commit": self.commit} if startup else {}
+                options = {"startup_event": startup, "source_commit": self.commit} if startup else {}
                 plan = self.resolve(intent, request, **options)
                 reading = plan["reading_plan"]
                 self.assertEqual(reading["framework_read"]["status"], "planned")
@@ -355,7 +363,7 @@ class FrameworkReadScopeTests(unittest.TestCase):
     def test_recovery_needs_current_framework_and_rejects_changed_source(self):
         for startup, event in (("cross_chat_formal_resume", "cross_chat_handoff"),
                                ("formal_context_lost", "long_context_recovery")):
-            plan = self.resolve("review", "继续。", question=None, candidate_startup_event=startup,
+            plan = self.resolve("review", "继续。", question=None, startup_event=startup,
                                 source_commit=self.commit)
             self.assertEqual(plan["reading_plan"]["framework_read"]["event"], event)
             self.assertEqual(self.consume(plan).encode("utf-8"), self.framework.read_bytes())
@@ -676,7 +684,7 @@ class ReadingPlanTests(unittest.TestCase):
                     raise AssertionError("Resolver wrote to synthetic project")
                 cls.plans[identifier] = plan
 
-    def consume_rule_source(self, plan, path, surface="read_now", condition=None):
+    def consume_rule_source(self, plan, path, surface="read_now", condition=None, heading=None):
         commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
         raw = (ROOT / path).read_bytes()
         self.assertEqual(raw, subprocess.check_output(["git", "-C", str(ROOT), "show", f"{commit}:{path}"]))
@@ -686,9 +694,15 @@ class ReadingPlanTests(unittest.TestCase):
         row = matching[0]
         self.assertEqual(row["resolution"], "exact")
         self.assertIsNone(row["fallback_reason"])
-        first = read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, chunk_lines=2048)
+        first = read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, heading=heading, chunk_lines=2048)
+        required_ranges = row["ranges"]
+        planned_bytes = row["planned_bytes"]
+        if heading is not None:
+            self.assertEqual(first["selected_heading"], heading)
+            required_ranges = first["required_ranges"]
+            planned_bytes = first["planned_bytes"]
         parts = [first] + [
-            read_stage.extract(plan, ROOT, commit, surface, path, condition=condition,
+            read_stage.extract(plan, ROOT, commit, surface, path, condition=condition, heading=heading,
                                chunk_lines=2048, chunk_index=index)
             for index in range(1, first["chunk_count"])
         ]
@@ -699,14 +713,14 @@ class ReadingPlanTests(unittest.TestCase):
             self.assertEqual(part["resolution"], "exact")
             self.assertIsNone(part["fallback_reason"])
             self.assertEqual(part["gate_status"], "not_executed_by_reader")
-            self.assertEqual(part["required_ranges"], row["ranges"])
+            self.assertEqual(part["required_ranges"], required_ranges)
         coverage = READING.validate_chunk_coverage(
-            row["ranges"], [part["returned_chunk"] for part in parts], expected_source=raw,
+            required_ranges, [part["returned_chunk"] for part in parts], expected_source=raw,
         )
         self.assertTrue(coverage["complete"], coverage)
         self.assertEqual(coverage["byte_verification"], "verified")
         selected = "".join(part["returned_chunk"]["text"] for part in parts)
-        self.assertEqual(len(selected.encode("utf-8")), row["planned_bytes"])
+        self.assertEqual(len(selected.encode("utf-8")), planned_bytes)
         return selected
 
     def test_verified_facts_and_style_are_narrow(self):
@@ -723,6 +737,19 @@ class ReadingPlanTests(unittest.TestCase):
                      "style_data_change", "style_figure_drift", "style_no_approval", "mixed"):
             with self.subTest(case=case):
                 self.assertEqual(self.plans[case]["reading_plan"]["profile"], "full")
+
+    def check_matlab_style_section(self, plan):
+        catalogue = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
+        self.assertIn("## MATLAB 配色与排版参数", catalogue)
+        self.assertNotIn("```matlab", catalogue)
+        heading = "## MATLAB 配色与排版参数"
+        selected = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API, heading)
+        raw = (ROOT / MATLAB_README).read_text(encoding="utf-8")
+        intro = raw[:raw.index("\n## ") + 1]
+        start = raw.index(heading + "\n")
+        end = raw.index("\n## ", start) + 1
+        self.assertEqual(selected, intro + raw[start:end])
+        return len(selected.encode("utf-8"))
 
     def test_mixed_style_and_new_figure_reads_both_actual_authorities(self):
         request = "只修改现有图的配色，另外补充一张新图，保持数据和坐标口径不变。"
@@ -745,8 +772,8 @@ class ReadingPlanTests(unittest.TestCase):
             "".join(source_lines[start - 1:end])
             for start, end in figures[0]["ranges"]
         )
-        self.assertIn("视觉修改与语义修改分流", selected)
-        self.assertIn("Scientific Figure Synthesis Gate", selected)
+        self.assertIn("只改样式时保留原模型与数据绑定", selected)
+        self.assertIn("## 选择图型和版式", selected)
         paths = {row["path"] for row in reading["read_now"]}
         self.assertIn("templates/figure/result_figure_contract.md", paths)
         self.assertIn("templates/figure/result_figure_qa.md", paths)
@@ -760,12 +787,11 @@ class ReadingPlanTests(unittest.TestCase):
         matlab = [row for row in reading["conditional"] if row["path"] == MATLAB_README]
         self.assertEqual(len(matlab), 1)
         self.assertEqual(matlab[0]["when"], MATLAB_PLOT_API)
-        self.assertEqual(matlab[0]["selectors"], {})
-        matlab_text = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
-        self.assertEqual(matlab_text.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+        self.assertEqual(matlab[0]["selectors"], {"section_index": True})
+        section_bytes = self.check_matlab_style_section(plan)
         print(json.dumps({"matlab_api_consumption": [{
             "case": "style_and_design", "condition": MATLAB_PLOT_API,
-            "source_sha256": matlab[0]["sha256"], "actual_bytes": len(matlab_text.encode("utf-8")),
+            "source_sha256": matlab[0]["sha256"], "actual_bytes": section_bytes,
             "complete": True, "whole_file_fallback": False,
         }]}, ensure_ascii=False, separators=(",", ":")))
         self.assertEqual(
@@ -912,6 +938,40 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertEqual(returned["chunk_count"], 1)
         self.assertEqual(returned["returned_chunk"]["text"].encode("utf-8"), raw)
 
+    def test_python_time_series_uses_only_its_backend_and_relevant_manual_sections(self):
+        chart = "templates/figure/chart_selection.md"
+        enhancement = "templates/figure/figure_enhancement_patterns.md"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            build_project(ROOT, project, "current")
+            state_path = project / "state/project_state.yaml"
+            state = yaml.safe_load(state_path.read_text(encoding="utf-8"))
+            state["plotting"] = {"backend": "python", "selection_reason": "时间序列图采用 Matplotlib"}
+            for question in state["subproblems"].values():
+                question.pop("matlab_script", None)
+                for field in ("artifact_hashes", "validated_artifact_hashes"):
+                    question.get(field, {}).pop("matlab_script", None)
+            state_path.write_text(yaml.safe_dump(state, allow_unicode=True), encoding="utf-8")
+            plan = resolve_runtime("figures", competition="CUMCM", request="补一张时间序列图并局部放大",
+                                   project_root=project, question="Q1")
+            reading = plan["reading_plan"]
+            paths = {row["path"] for surface in ("read_now", "conditional") for row in reading[surface]}
+            self.assertNotIn(MATLAB_README, paths)
+            self.assertIn("templates/plot/python/README.md", paths)
+            selected = [self.consume_rule_source(plan, chart)]
+            sections = (
+                (chart, "candidate_visual_structure_is_being_selected", "## 时间与状态轨迹"),
+                (enhancement, "selected_enhancement_requires_an_implementation_pattern", "## 局部放大"),
+            )
+            for path, condition, heading in sections:
+                selected.append(self.consume_rule_source(plan, path, "conditional", condition))
+                body = self.consume_rule_source(plan, path, "conditional", condition, heading)
+                self.assertIn(heading, body)
+                self.assertNotIn("## 三维视图", body)
+                self.assertNotIn("## 空间与网络", body)
+                selected.append(body)
+            self.assertLessEqual(sum(len(text.encode("utf-8")) for text in selected), 6000)
+
     def test_new_figure_keeps_selection_and_enhancement_available(self):
         reading = self.plans["new_field"]["reading_plan"]
         paths = {r["path"] for r in reading["read_now"]}
@@ -927,16 +987,15 @@ class ReadingPlanTests(unittest.TestCase):
                 rows = [row for row in selected["conditional"] if row["path"] == MATLAB_README]
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["when"], MATLAB_PLOT_API)
-                self.assertEqual(rows[0]["selectors"], {})
+                self.assertEqual(rows[0]["selectors"], {"section_index": True})
                 unresolved, symbolic = read_stage.select_sources(plan, ROOT, "conditional")
                 self.assertEqual(unresolved, [])
                 self.assertEqual(symbolic[0]["status"], "unresolved_condition")
                 # Explicit condition selection proves source consumption, not automatic eligibility.
-                consumed = self.consume_rule_source(plan, MATLAB_README, "conditional", MATLAB_PLOT_API)
-                self.assertEqual(consumed.encode("utf-8"), (ROOT / MATLAB_README).read_bytes())
+                section_bytes = self.check_matlab_style_section(plan)
                 measurements.append({
                     "case": case, "condition": MATLAB_PLOT_API, "source_sha256": rows[0]["sha256"],
-                    "actual_bytes": len(consumed.encode("utf-8")), "complete": True, "whole_file_fallback": False,
+                    "actual_bytes": section_bytes, "complete": True, "whole_file_fallback": False,
                 })
         print(json.dumps({"matlab_api_consumption": measurements}, ensure_ascii=False, separators=(",", ":")))
 
@@ -949,10 +1008,10 @@ class ReadingPlanTests(unittest.TestCase):
         digest = hashlib.sha256(raw).hexdigest()
         lines = raw.decode("utf-8").splitlines(keepends=True)
         titles = [line.rstrip("\r\n") for line in lines]
-        section_heading, next_heading = "## 13. 图结果叙事", "## 14. 摘要"
+        section_heading, next_heading = "## 让图表参与论证", "## 统一术语并规范引用和行文"
         self.assertEqual(titles.count(section_heading), 1)
         self.assertEqual(titles.count(next_heading), 1)
-        section13 = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
+        figure_section = "".join(lines[titles.index(section_heading):titles.index(next_heading)])
         preface = "".join(lines[:next(i for i, line in enumerate(lines) if line.startswith("## "))])
         figure_raw = (ROOT / FIGURE).read_bytes()
         figure_lines = figure_raw.decode("utf-8").splitlines(keepends=True)
@@ -998,11 +1057,10 @@ class ReadingPlanTests(unittest.TestCase):
 
         def assert_complete_protocol(selected):
             self.assertIn(preface, selected)
-            self.assertIn(section13, selected)
+            self.assertIn(figure_section, selected)
             for rule in (
-                "非 CUMCM 不强套本节列举的 CUMCM 字面标题",
-                "Word 按实际标题、题注或交叉引用核对",
-                "不得改 accepted workbook 数值", "不得改百分比/百分点、单位、排序规则和 Numeric Profile 精度",
+                "活动模板确定一级标题", "Word 查标题、题注与交叉引用",
+                "按原精度判断", "百分点",
             ):
                 self.assertIn(rule, selected)
 
@@ -1050,7 +1108,7 @@ class ReadingPlanTests(unittest.TestCase):
                                     for row in conditional))
                 self.assertTrue(any(row["path"] == "modules/05_writing/paper_writing_protocol.md"
                                     and row["when"] == "current_shared_modular_latex_review"
-                                    and row["selectors"] == {"headings": ["## 5A. Cross-File Chapter Handoff"]}
+                                    and row["selectors"] == {"headings": ["### 核对装配后的章节交接"]}
                                     for row in conditional))
                 self.assertFalse(any(row["when"] == "current_cumcm_review" for row in conditional))
                 self.assertEqual(reading["machine_dependencies"], plan["assurance"]["dependency_closure"])
@@ -1060,8 +1118,8 @@ class ReadingPlanTests(unittest.TestCase):
                 self.assertEqual(tool_names, gate_names)
                 selected = consume(plan)
                 assert_complete_protocol(selected)
-                actual_section13 = selected[selected.index(section_heading):selected.index(next_heading)]
-                self.assertEqual(actual_section13, section13)
+                actual_figure_section = selected[selected.index(section_heading):selected.index(next_heading)]
+                self.assertEqual(actual_figure_section, figure_section)
                 figure_row = next(row for row in reading["read_now"] if row["path"] == FIGURE)
                 self.assertEqual(figure_row["selectors"], {"headings": REVIEW_FIGURE_HEADINGS})
                 self.assertIsNone(figure_row["when"])
@@ -1084,7 +1142,7 @@ class ReadingPlanTests(unittest.TestCase):
                     "case": case_id, "competition": competition,
                     "carrier": "Word" if case_id == "word_readonly" else "review",
                     "actual_protocol_bytes": len(selected.encode("utf-8")),
-                    "actual_section13_bytes": len(actual_section13.encode("utf-8")),
+                    "actual_figure_section_bytes": len(actual_figure_section.encode("utf-8")),
                     "actual_figure_bytes": len(figure_text.encode("utf-8")),
                     "actual_publication_bytes": len(publication.encode("utf-8")),
                     "explicit_mechanism_condition_bytes": len((mechanism_text + qa).encode("utf-8")),
@@ -1098,14 +1156,14 @@ class ReadingPlanTests(unittest.TestCase):
         declared = next(row for row in profile["read_now"] if row["path"] == PROTOCOL)
         declared["headings"].remove(section_heading)
         profile["conditional"].insert(1, {
-            "path": PROTOCOL, "headings": ["### 13.0 CUMCM 图表的正文落点：先论证职责，后图型"],
+            "path": PROTOCOL, "headings": [section_heading],
             "when": "current_cumcm_review",
         })
         legacy = deepcopy(plan)
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_bytes())
         legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
         selected = consume(legacy)
-        self.assertIn("## 12. 跨问递进", selected)
+        self.assertIn("### 连接段落与各问", selected)
         self.assertTrue(any(row["when"] == "current_cumcm_review"
                             for row in legacy["reading_plan"]["conditional"]))
         with self.assertRaises(AssertionError):
@@ -1114,7 +1172,7 @@ class ReadingPlanTests(unittest.TestCase):
         figure_declared["headings"].remove(PUBLICATION_HEADING)
         legacy["reading_plan"] = READING.build_reading_plan(ROOT, legacy, router, manifest)
         old_figure = self.consume_rule_source(legacy, FIGURE)
-        self.assertIn("## 图题、配色与风格", old_figure)
+        self.assertIn("## 将批准图片写入论文", old_figure)
         self.assertNotIn(publication, old_figure)
         print(json.dumps({"review_protocol_consumption": measurements, "source_commit": commit,
                           "source_sha256": digest, "figure_source_sha256": hashlib.sha256(figure_raw).hexdigest(),

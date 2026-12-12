@@ -1,6 +1,5 @@
-contract_version: 1.0.0
-introduced_in_skill_version: 7.14.0
-skill_compatibility: '>=7.14.0,<12.0.0'
+contract_version: 2.0.0
+skill_compatibility: '>=12.0.0,<13.0.0'
 purpose: >-
   Define the single field-level authority for intrinsic numerical validity of one
   primary computation before its solution workbook may be accepted.
@@ -9,10 +8,9 @@ authority_boundary:
   owns:
   - primary_quality_scope
   - capability_to_primary_protocol
-  - strict_v714_quality_trace
+  - quality_trace
   - deterministic_evidence_recheck
   - threshold_provenance_requirement
-  - legacy_primary_quality_read_compatibility
   delegates:
     capability_definition: core/task_taxonomy.yaml
     workbook_sheet_and_column_schema: core/workbook_schema.yaml
@@ -89,17 +87,12 @@ approved_primary_quality_binding:
   - Every listed item is mandatory. Supply the same Verification IDs, metric, relation, threshold, source tag, unit and evidence sheet. Every numeric threshold has an explicit unit (use 1 for a dimensionless number); Boolean items require true with no unit.
   - Compare declared criteria with the approved values before using the existing numerical evidence rechecks. Do not use tolerance to relax a frozen threshold. Keep the existing distinction between independently recomputed evidence and summary-only checks.
   - Code delivery and receipt bind the approved digest with the original project transaction. A changed criterion, unit or evidence location is a semantic edit that requires a new review and approval. Reordering and edits to explanatory prose retain the identity.
-  - Existing receipts without a bound specification retain their historical quality semantics. Restoring them does not synthesize an approved threshold. The new reader requires the bound specification and matching receipt identity for a current opted-in result.
+  - An approved specification requires the matching digest and every approved criterion in the returned workbook.
 
-strict_v714_trace:
-  activation:
-    any:
-    - receipt binds current primary_quality_protocol_version from already delivered primary code
-    - 主结果质量门 contains a Verification ID other than an absent cell, an empty cell, or whitespace-only text
-  force_strict_when_delivered_protocol_bound: true
-  legacy_when_absent_only_without_current_protocol_binding: true
+quality_trace:
+  required_for: every_primary_workbook
   quality_gate_sheet: 主结果质量门
-  required_columns_when_active:
+  required_columns:
   - Verification ID
   - 检查项
   - 是否通过
@@ -112,9 +105,9 @@ strict_v714_trace:
   allowed_relations: ['<=', '>=', 'abs<=', '==', bool_true]
   rules:
   - Verification ID must be unique and match primary_quality_specification.id_pattern.
-  - Strict mode requires at least one substantive verification row.
+  - A primary workbook requires at least one substantive verification row.
   - Evidence sheet must exist and contain at least one substantive data row.
-  - Threshold source must be one canonical tag declared by primary_quality_specification.threshold_sources for every strict v7.14 verification row.
+  - Threshold source must be one canonical tag declared by primary_quality_specification.threshold_sources for every verification row.
   - Machine-verifiable relations are recomputed by the validator; the workbook Boolean is not trusted by itself.
   - A strict verification row whose recomputed criterion is false is blocking even when the workbook Boolean consistently reports false.
   - Every active capability protocol with an evidence sheet must be covered by at least one strict quality-gate row referencing that sheet.
@@ -184,7 +177,7 @@ recheck_modes:
       to both residual and tolerance. Convert into the criterion unit before taking its maximum.
       Identical explicit custom units are comparable. Different units require a common registered
       dimension and exact conversion. A declared or approved unit requires an explicit row unit.
-      An unbound older trace with neither unit retains its original numerical check only.
+      A criterion and its evidence may both omit units when no approved unit is declared.
     computed_metric: max_abs_value
     quality_actual_must_match_computed: true
     failed_row_blocks_acceptance: true
@@ -226,15 +219,6 @@ numeric_consistency:
   - For strict max-violation/max-residual/marked-relative-change protocols, quality-gate 实际值 must numerically match the recomputed evidence metric within comparison tolerance.
   - Every recomputed evidence metric must independently satisfy the quality-gate relation and threshold; comparison tolerance must never turn a failed recomputed criterion into a pass.
   - '`time_limit` or `max_iter` text in 运行配置 must never be interpreted by infrastructure as converged or globally optimal without separate admissibility evidence.'
-
-legacy_compatibility:
-  v7_13_workbook_without_verification_id: readable
-  legacy_boolean_gate_semantics: preserved_for_read
-  strict_recheck_required_when_v714_trace_present: true
-  migration: >-
-    Historical accepted workbooks are not batch-migrated. When an old project re-enters
-    current primary solving, that question should emit the v7.14 strict trace. Result
-    analysis remains post-acceptance and is not pulled into migration.
 
 implementation:
   validator: scripts/validate_numerical_evidence.py

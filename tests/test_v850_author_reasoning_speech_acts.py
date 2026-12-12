@@ -17,7 +17,7 @@ CONTRACT = ROOT / "core/writing_reasoning_contract.yaml"
 EXAMPLES = ROOT / "modules/05_writing/references/model_solution_reasoning_examples.md"
 CLEANUP = ROOT / "modules/05_writing/ai_cleanup.md"
 FIXTURE = ROOT / "tests/fixtures/writing_reasoning_voice_cases.yaml"
-AUTHORITY = "modules/05_writing/paper_writing_protocol.md#7.3-作者视角与建模解释"
+AUTHORITY = "modules/05_writing/paper_writing_protocol.md#统一术语并规范引用和行文"
 
 
 def read(path):
@@ -35,11 +35,10 @@ class AuthorReasoningContractTests(unittest.TestCase):
         cls.trace = cls.reasoning["prose_style"]["human_reasoning_trace"]
 
     def test_schema_and_single_prose_authority(self):
-        self.assertEqual(self.reasoning["schema_version"], "1.11.0")
+        self.assertEqual(self.reasoning["schema_version"], "2.0.0")
         self.assertEqual(self.trace["prose_authority"], AUTHORITY)
-        self.assertIn("### 7.3 作者视角与建模解释", self.protocol)
-        self.assertIn("[Paper Writing Protocol](../paper_writing_protocol.md)", self.examples)
-        self.assertIn("作者表达按 Paper Writing Protocol §7.3", self.examples)
+        self.assertEqual(self.protocol.splitlines().count("## 统一术语并规范引用和行文"), 1)
+        self.assertIn("../paper_writing_protocol.md#统一术语并规范引用和行文", self.examples)
 
     def test_speech_act_taxonomy_is_complete_without_pronoun_quota(self):
         expected = {
@@ -75,9 +74,8 @@ class AuthorReasoningContractTests(unittest.TestCase):
     def test_author_expression_uses_general_paragraph_necessity(self):
         self.assertNotIn("necessity_tests", self.trace)
         self.assertNotIn("necessity_rule", self.trace)
-        section = self.protocol.split("### 7.3 作者视角与建模解释", 1)[1].split("## 8.", 1)[0]
-        self.assertIn("论文中可以使用“我们”，也可以使用“本文”，根据语境自然选择，不限制使用比例。", section)
-        for phrase in ("Author Reasoning Speech Acts", "Question Closure", "不判断作者身份"):
+        section = self.protocol.split("## 统一术语并规范引用和行文\n", 1)[1].split("\n## ", 1)[0]
+        for phrase in ("对象或变量作主语", "我们", "本文", "推导或已有检验回答", "哪一步尚待验证"):
             self.assertIn(phrase, section)
         for removed in ("Reasoning Necessity", "Problem-Specificity"):
             self.assertNotIn(removed, section)
@@ -85,20 +83,15 @@ class AuthorReasoningContractTests(unittest.TestCase):
 
     def test_cleanup_and_review_consume_authority_and_explicitly_reject_voice_scoring(self):
         for text in (self.cleanup, self.review):
-            self.assertIn("paper_writing_protocol.md#7.3-作者视角与建模解释", text)
-            # These strings are present only to make the prohibited diagnostics explicit;
-            # their presence is not an implementation of a score.
-            self.assertIn("first_person_ratio", text)
-            self.assertIn("human_like_score", text)
-            self.assertIn("AI_like_score", text)
-            self.assertIn("不得", text)
+            self.assertIn("paper_writing_protocol.md#统一术语并规范引用和行文", text)
+        self.assertIn("词频和句长不能用来判作者身份或语义正确性", self.cleanup)
+        self.assertIn("不按第一人称比例、连接词或所谓 AI 风格评分", self.review)
         self.assertIn("Keep / Compress / Re-subject / Delete", self.cleanup)
         # General paragraph necessity remains; no first-person-specific test.
         self.assertNotIn("Problem-Specificity", self.protocol)
-        self.assertIn("Paragraph Necessity、Model Rationale 与 Detail Allocation", self.cleanup)
+        self.assertIn("模型选择、机制和解释只用现有证据", self.cleanup)
         self.assertNotIn("Problem-Specificity", self.cleanup)
-        for phrase in ("Author Reasoning Semantic Review", "Question Closure"):
-            self.assertIn(phrase, self.review)
+        self.assertIn("用证据的对象、样本、算法和适用范围审查结论", self.review)
 
     def test_machine_boundary_denies_pronoun_or_authorship_inference(self):
         boundary = set(self.reasoning["machine_audit_boundary"]["must_not_claim"])
@@ -108,13 +101,8 @@ class AuthorReasoningContractTests(unittest.TestCase):
         self.assertIn("problem_specificity_from_object_name_overlap_only", boundary)
 
     def test_examples_include_positive_negative_and_no_change_cases(self):
-        for phrase in (
-            "数学事实不必降级成“我们认为”",
-            "自然发问必须闭合",
-            "从图像产生想法但不制造因果",
-            "启发式结果的作者判断不能越过证据",
-            "“不改”也是合法结果",
-        ):
+        for phrase in ("严格递增", "若只做了启发式筛选", "相应的界或证明", "因果解释", "原句已准确时直接保留",
+                       "只有单次结果时", "平均绝对误差为 $1$", "最大绝对误差为 $3$"):
             self.assertIn(phrase, self.examples)
 
 

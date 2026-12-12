@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-import test_user_execution_contract as execution_fixtures
+from tests import test_user_execution_contract as execution_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,7 +41,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_code_delivery_updates_only_target_question(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             code = fixture.make_project(root)
             state = self.read_state(root)
@@ -57,7 +57,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_analysis_change_invalidates_only_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             fixture.accept_primary(root, primary)
@@ -68,7 +68,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             CODE.update_state(root, cfg, analysis)
             workbook = fixture.make_analysis_workbook(root, analysis)
             state = self.read_state(root)
-            self.assertEqual(execution_fixtures.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             self.write_state(root, state)
             fixture.write_code(analysis, fixture.config("analysis", "问题一结果深化分析.xlsx"), marker=1)
             issues, cfg = CODE.validate_script(root, analysis, "analysis")
@@ -82,7 +82,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
 
     def test_primary_change_invalidates_primary_and_analysis_chain(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             fixture = execution_fixtures.UserExecutionContractTests()
             primary = fixture.make_project(root)
             state = self.read_state(root)
@@ -96,7 +96,7 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             CODE.update_state(root, cfg, analysis)
             workbook = fixture.make_analysis_workbook(root, analysis)
             state = self.read_state(root)
-            self.assertEqual(execution_fixtures.RECEIPT.validate_one(root, workbook, state, True), [])
+            self.assertEqual(fixture.accept_workbook(root, workbook, state), [])
             state["project"]["current_phase"] = "solve_validate"
             self.write_state(root, state)
             fixture.write_code(primary, fixture.config("primary", "问题一求解结果.xlsx"), marker=1)
@@ -111,31 +111,33 @@ class V700TwoStageExecutionTests(unittest.TestCase):
             self.assertIn("result_analysis_workbook", entry["stale_layers"])
             self.assertNotIn("primary_execution_status", updated["subproblems"]["Q2"])
 
-    def test_output_contract_uses_two_stage_python_files(self):
+    def test_output_contract_uses_two_stage_selected_backend_files(self):
         contract = yaml.safe_load((ROOT / "core/output_contract.yaml").read_text(encoding="utf-8"))
         per_question = contract["per_question"]
         self.assertEqual(
-            per_question["python_scripts"],
-            {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+            per_question["solver_scripts"],
+            {
+                "python": {"primary": "问题{中文序号}求解.py", "result_analysis": "问题{中文序号}结果深化分析.py"},
+                "matlab": {"primary": "q{阿拉伯序号}_solver.m", "result_analysis": "q{阿拉伯序号}_analysis.m"},
+            },
         )
-        self.assertEqual(len(per_question["base_default_files"]), 3)
-        self.assertEqual(len(per_question["analysis_required_additional_files"]), 2)
-        self.assertIn("问题{中文序号}结果深化分析.py", per_question["analysis_required_additional_files"])
+        self.assertEqual(per_question["conditional_workbooks"]["result_analysis"]["path"],
+                         "问题{中文序号}结果深化分析.xlsx")
+        self.assertIn("不生成03B代码或工作簿", per_question["stage_policy"]["not_required"])
         self.assertNotIn("single_python_update_policy", per_question)
 
     def test_user_execution_contract_preserves_two_stage_scripts_and_conditional_preprocessing(self):
         contract = yaml.safe_load((ROOT / "core/user_execution_contract.yaml").read_text(encoding="utf-8"))
         self.assertEqual(
-            contract["code_delivery"]["stage_scripts"],
-            {
-                "primary": "问题X求解/问题X求解.py",
-                "analysis": "问题X求解/问题X结果深化分析.py",
-            },
+            contract["code_delivery"]["stage_scripts_authority"],
+            "core/output_contract.yaml#per_question.solver_scripts",
         )
+        self.assertNotIn("stage_scripts", contract["code_delivery"])
         self.assertEqual(
-            contract["code_delivery"]["preprocessing_script"],
-            "数据预处理/数据预处理.py",
+            contract["code_delivery"]["preprocessing_authority"],
+            "core/output_contract.yaml#global_preprocessing",
         )
+        self.assertNotIn("preprocessing_script", contract["code_delivery"])
         self.assertEqual(
             contract["code_delivery"]["stage_activation"]["preprocessing"],
             "preprocessing_decision == project_level",

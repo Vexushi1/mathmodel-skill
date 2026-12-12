@@ -7,6 +7,7 @@ supplied host observation is useful for finding contradictions, not a trust root
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import json
@@ -216,26 +217,35 @@ def _shape_issues(block: Any, schema: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def authority_paths(contract, gate, paper_format=None):
+    spec = contract["gate_authorities"][gate]
+    paths = list(contract["required_authority_paths"])
+    if spec.get("paper"):
+        shared = contract["paper_authorities"]
+        paths.extend(shared["required_paths"])
+        if paper_format == "latex":
+            paths.extend(shared["latex_required_paths"])
+    paths.extend(spec.get("required_paths", []))
+    return paths
+
+
 def _gate_authority_issues(
     record: Mapping[str, Any], state: Mapping[str, Any], contract: Mapping[str, Any],
     skill_read_set: dict[str, str | None],
 ) -> list[str]:
     issues: list[str] = []
     gate = record["gate"]
-    authority_paths = {row["path"] for row in record["snapshot"]["authorities"]}
+    declared_authorities = {row["path"] for row in record["snapshot"]["authorities"]}
     spec = (contract.get("gate_authorities") or {}).get(gate, {})
     if not isinstance(spec, Mapping):
         raise ReceiptInspectionError(f"invalid gate authority contract for {gate}")
-    required = [SCHEMA, CONTRACT]
-    required.extend(spec.get("required_paths") or [])
     source = _selected_paper_source(state)
-    if source is not None and source[0] == "latex":
-        required.extend(spec.get("latex_required_paths") or [])
+    required = authority_paths(contract, gate, source[0] if source else None)
     for path in required:
-        if path not in authority_paths:
+        if path not in declared_authorities:
             issues.append(f"required review Authority omitted: {path}")
     version_path = spec.get("version_source")
-    if version_path and version_path in authority_paths:
+    if version_path and version_path in declared_authorities:
         try:
             raw = _observe_bytes(ROOT, version_path, skill_read_set)
             current = safe_yaml.safe_load(raw.decode("utf-8")) or {}
@@ -268,22 +278,7 @@ def _review_payload(record: Mapping[str, Any]) -> str:
     })
 
 
-def _selected_paper_source(state: Mapping[str, Any]) -> tuple[str, str] | None:
-    framework = state.get("paper_framework") or {}
-    policy = framework.get("claim_consumption_policy") or {} if isinstance(framework, Mapping) else {}
-    if not isinstance(policy, Mapping) or (policy.get("protocol_version"), policy.get("mode")) != (
-        "1.5.0", "enforce_selected_paper_claim_chain",
-    ):
-        return None
-    source = policy.get("paper_source")
-    if not isinstance(source, Mapping):
-        return None
-    paper_format, entrypoint = source.get("format"), source.get("entrypoint")
-    if paper_format == "latex" and isinstance(entrypoint, str) and re.fullmatch(r"final_latex/[^/]+\.tex", entrypoint):
-        return paper_format, entrypoint
-    if paper_format == "docx" and isinstance(entrypoint, str) and re.fullmatch(r"draft_docx/[^/]+\.docx", entrypoint):
-        return paper_format, entrypoint
-    return None
+_selected_paper_source = PAPER.selected_paper_source
 
 
 def _latex_closure_issues(

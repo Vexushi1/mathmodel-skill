@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from execution_protocol import (
-    PQS_DIGEST_FIELD, PQS_PROTOCOL_VERSION, PQS_RECEIPT_VERSION,
+    current_project, PQS_DIGEST_FIELD,
     primary_quality_config_issues, primary_quality_receipt_issues,
 )
 from primary_quality_specification import SPECIFICATION_KEY, specification_sha256
@@ -17,12 +17,7 @@ FRAMEWORK_PATH = "模型论文框架.md"
 
 
 def binding_present(config: Mapping[str, Any]) -> bool:
-    return (
-        PQS_DIGEST_FIELD in config
-        or config.get("primary_quality_protocol_version") == PQS_PROTOCOL_VERSION
-        or config.get("run_receipt_protocol_version") == PQS_RECEIPT_VERSION
-        or config.get("run_receipt_version") == PQS_RECEIPT_VERSION
-    )
+    return PQS_DIGEST_FIELD in config
 
 
 def inspect_gate(
@@ -45,7 +40,8 @@ def inspect_gate(
         identity = semantics.get("identity")
         specification = primary_quality_specification(identity) if identity is not None else None
     except (OSError, ValueError, RuntimeError) as exc:
-        if required or SPECIFICATION_KEY in section:
+        approved = ((state.get("subproblems") or {}).get(question) or {}).get("approved_semantic_identity_hash")
+        if required or SPECIFICATION_KEY in section or (current_project(state) and approved):
             return None, [f"{question} PQS: current approved framework cannot be read: {exc}"], observed
         return None, [], observed
 
@@ -57,9 +53,10 @@ def inspect_gate(
     if specification is None:
         if required:
             return None, [f"{question} PQS: current framework does not contain an approved specification"], observed
-        if (enforce_current_sib and approved_hash
-                and semantics["semantic_identity_hash"] != approved_hash):
-            return None, [f"{question} PQS: current framework SIB differs from the approved identity"], observed
+        if enforce_current_sib and approved_hash:
+            if semantics["semantic_identity_hash"] != approved_hash:
+                return None, [f"{question} PQS: current framework SIB differs from the approved identity"], observed
+            observed["project"][FRAMEWORK_PATH] = hashlib.sha256(raw).hexdigest()
         return None, [], observed
 
     from runtime_assurance import _semantic_lock_evidence

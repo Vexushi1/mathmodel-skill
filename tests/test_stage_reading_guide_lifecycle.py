@@ -66,8 +66,6 @@ class LifecycleNavigationTests(unittest.TestCase):
             GENERATOR, ROOT=self.root, BOOTSTRAP=self.root / "core/bootstrap.yaml",
             SKILL_INDEX=self.root / "SKILL_FILE_INDEX.md",
             TEMPLATE_INDEX=self.root / "TEMPLATE_INDEX.md",
-            LEGACY_SKILL_INDEX=self.root / "HSK_SKILL_FILE_INDEX_V622.md",
-            LEGACY_TEMPLATE_INDEX=self.root / "HSK_TEMPLATE_INDEX_V622.md",
             MANIFEST=self.root / "MANIFEST.sha256",
             STAGE_GUIDE=self.root / "core/stage_reading_guide.md",
         )
@@ -82,28 +80,48 @@ class LifecycleNavigationTests(unittest.TestCase):
         original = GENERATOR.stage_reading_guide_text()
         self.router["routing"]["later_route"] = {
             "load": ["modules/later.md"], "boundary_roles": ["later_role"],
-            "conditional_stage": {
-                "when": "fixture_decision == shared", "module": "shared_preprocessing",
-                "insert_before": "modules/later.md", "pause_state": "awaiting_shared_fixture",
-            },
             "load_classified_task_packs": True,
             "load_competition_pack": True,
         }
         self.router["runtime_segments"]["later_boundary"] = {
             "role": "later_role", "canonical_route": "later_route",
             "stage_module": "later_module", "stop_before_module": "final_stage",
+            "preprocessing_decision": "project_level", "pause_state": "awaiting_shared_fixture",
         }
         self.write_sources()
         updated = GENERATOR.stage_reading_guide_text()
         self.assertNotIn("#routing.later_route", original)
         self.assertIn("core/workflow_router.yaml#routing.later_route", updated)
         self.assertIn("core/workflow_router.yaml#runtime_segments.later_boundary", updated)
-        self.assertIn("fixture_decision == shared", updated)
+        self.assertIn("preprocessing_decision=`project_level`", updated)
         self.assertIn("awaiting_shared_fixture", updated)
         self.assertIn("load_classified_task_packs=`true`", updated)
         self.assertIn("load_competition_pack=`true`", updated)
         # Raw resources stay in the original route, not a duplicated read-set.
-        self.assertNotIn("modules/later.md", updated.replace("insert_before=`modules/later.md`", ""))
+        self.assertNotIn("modules/later.md", updated)
+
+    def test_preprocessing_pointer_requires_its_exact_decision_without_resolving_code_gates(self):
+        self.router["runtime_segments"]["preprocessing"] = {
+            "preprocessing_decision": "project_level", "canonical_route": "data_preprocessing",
+            "stage_module": "data_preprocessing", "delivery_scope": "code",
+        }
+        self.write_sources()
+        guide = GENERATOR.stage_reading_guide_text()
+        self.assertIn("#runtime_segments.preprocessing", guide)
+        self.assertIn("preprocessing_decision=`project_level`", guide)
+        self.assertNotIn("execution_contract", self.router)
+        self.assertNotIn("data_preprocessing", self.router["routing"])
+        for invalid in (None, "", "not_needed", "question_local", " project_level", True,
+                        ["project_level"], {"value": "project_level"}):
+            with self.subTest(invalid=invalid):
+                self.router["runtime_segments"]["preprocessing"]["preprocessing_decision"] = invalid
+                self.write_sources()
+                with self.assertRaisesRegex(ValueError, r"runtime_segments\.preprocessing\.preprocessing_decision"):
+                    GENERATOR.stage_reading_guide_text()
+        self.router["runtime_segments"]["preprocessing"].pop("preprocessing_decision")
+        self.write_sources()
+        with self.assertRaisesRegex(ValueError, r"runtime_segments\.preprocessing\.preprocessing_decision"):
+            GENERATOR.stage_reading_guide_text()
 
     def test_recovery_changes_follow_the_current_memory_authority(self):
         first = GENERATOR.stage_reading_guide_text()
@@ -236,7 +254,7 @@ class LifecycleNavigationTests(unittest.TestCase):
             ("routing", {"invalid_route": None}),
             ("runtime_segments", {"invalid_boundary": []}),
             ("routing", {"invalid_route": {"load": "not a resource list"}}),
-            ("routing", {"invalid_route": {"conditional_stage": {"when": "missing target"}}}),
+            ("runtime_segments", {"invalid_boundary": {"preprocessing_decision": "unknown"}}),
             ("routing", {"invalid_route": {"pause_for_user_execution": "approved"}}),
             ("runtime_segments", {"invalid_boundary": {"satisfied_when": ["accepted"]}}),
             ("runtime_segments", {"invalid_boundary": {"satisfied_when": {"all_groups": ["bad group"]}}}),

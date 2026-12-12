@@ -8,6 +8,7 @@ verified competition allowlists for official submissions.
 """
 from __future__ import annotations
 
+import paper_policy as PAPER
 import argparse
 import hashlib
 import json
@@ -22,7 +23,8 @@ import yaml
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 if str(SKILL_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(SKILL_ROOT / "scripts"))
-from submission_requirements import current_analysis_artifacts, expand_required_allowlist, reproducibility_requirements
+from submission_requirements import (current_analysis_artifacts, expand_required_allowlist, reproducibility_requirements,
+                                     package_role_inputs, private_package_path)
 from safe_yaml import safe_load
 
 COMPETITION_PROFILES = SKILL_ROOT / "config" / "competition_profiles.yaml"
@@ -74,15 +76,9 @@ def expand_allowlist(root: Path, patterns: Iterable[str]) -> set[str]:
 
 def _current_compiled_pdf(root: Path, state: Mapping[str, Any]) -> Path:
     artifacts = state.get("artifacts") or {}
-    framework = state.get("paper_framework")
-    policy = framework.get("claim_consumption_policy") if isinstance(framework, Mapping) else None
-    pair = ((policy.get("protocol_version"), policy.get("mode"))
-            if isinstance(policy, Mapping) else None)
-    source = policy.get("paper_source") if isinstance(policy, Mapping) else None
-    if (pair == ("1.5.0", "enforce_selected_paper_claim_chain")
-            and isinstance(source, Mapping) and source.get("format") == "latex"
-            and isinstance(source.get("entrypoint"), str)):
-        return (root / source["entrypoint"]).with_suffix(".pdf")
+    source = PAPER.selected_paper_source(state)
+    if source and source[0] == "latex":
+        return (root / source[1]).with_suffix(".pdf")
     declared = artifacts.get("compiled_pdf")
     if declared:
         return root / str(declared)
@@ -212,29 +208,10 @@ def validate_package(
         return finish({'status': 'failed', 'kind': None,
                        'issues': [*issues, '无法读取当前项目State: ' + str(exc)], 'warnings': []})
 
-    # A direct invocation must replay the opt-in B2 gate and the formal proof
-    # chain; a matching ZIP/PDF hash alone cannot certify changed claim sources.
-    from claim_consumption import formal_figure_gate, formal_text_gate
+    from claim_consumption import formal_paper_gate
 
-    framework = state.get('paper_framework') if isinstance(state, Mapping) else None
-    policy = framework.get('claim_consumption_policy') if isinstance(framework, Mapping) else None
-    pair = ((policy.get('protocol_version'), policy.get('mode'))
-            if isinstance(policy, Mapping) else None)
-    selected_policy = pair == ('1.5.0', 'enforce_selected_paper_claim_chain')
-    paper_source = policy.get('paper_source') if isinstance(policy, Mapping) else None
-    carrier_format = (paper_source.get('format')
-                      if selected_policy and isinstance(paper_source, Mapping) else 'latex')
-    figure_policy = isinstance(policy, Mapping) and (
-        policy.get('protocol_version') in {'1.3.0', '1.4.0'}
-        or policy.get('mode') == 'enforce_latex_text_and_figure_chain'
-        or (selected_policy and carrier_format == 'latex')
-    )
-    if selected_policy:
-        from claim_consumption import formal_paper_gate
-        claim_gate = formal_paper_gate(root)
-    else:
-        claim_gate = formal_figure_gate(root) if figure_policy else formal_text_gate(root)
-    gate_label = '选定论文链' if selected_policy else 'Figure链' if figure_policy else '文本'
+    claim_gate = formal_paper_gate(root)
+    carrier_format = claim_gate.get('carrier_format')
     gate_sources = claim_gate['observed_sources']
     if gate_sources['project'].get('state/project_state.yaml') != state_hash:
         issues.append('项目State首读与B2门读集不一致')
@@ -251,28 +228,30 @@ def validate_package(
         if review_gate['status'] == 'failed':
             issues.extend('C2 final review receipt: ' + str(item)
                           for item in (review_gate['issues'] or [review_gate['status']]))
-    if claim_gate['status'] == 'failed':
-        issues.append(f'B2正式{gate_label}门未通过: ' + '; '.join(claim_gate['issues'][:8]))
-    elif claim_gate['status'] == 'passed' and selected_policy and carrier_format == 'docx':
+    if claim_gate['status'] != 'passed':
+        issues.append('正式论文消费检查未通过: ' + '; '.join(claim_gate['issues'][:8]))
+    elif carrier_format == 'docx':
         issues.append(
-            'B2 1.5.0选定DOCX载体缺少可验证的DOCX到正式PDF编译证明；submission失败关闭'
+            '选定DOCX载体缺少可验证的DOCX到正式PDF编译证明'
         )
-    elif claim_gate['status'] == 'passed':
+    elif carrier_format != 'latex':
+        issues.append('当前论文消费检查缺少选定载体')
+    else:
         from latex_delivery import recorded_input_snapshot, source_bundle_snapshot, verify_compile_report
 
         try:
-            if selected_policy:
-                latex_main = (root / str(paper_source['entrypoint'])).resolve()
-            else:
-                latex_main = (root / 'final_latex/main.tex').resolve()
+            paper_source = PAPER.selected_paper_source(state)
+            if paper_source is None or paper_source[0] != 'latex':
+                raise ValueError('当前State缺少有效的选定LaTeX入口')
+            latex_main = (root / paper_source[1]).resolve()
             latex_root = latex_main.parent
-            snapshot_options = ({
+            snapshot_options = {
                 'project_root': root,
                 'allowed_external_graphics': {
                     row['image_token']: root / row['image_path']
                     for row in claim_gate['figure_graphic_bindings']
                 },
-            } if figure_policy else {})
+            }
             skill_profile = 'core/compile_profiles.yaml'
             profile_bytes = observe_file(SKILL_ROOT / skill_profile)
             profile_before = sha256_bytes(profile_bytes) if profile_bytes is not None else None
@@ -280,11 +259,11 @@ def validate_package(
                 issues.append('B2读集与编译profile版本冲突')
             compile_path = latex_root / 'compile_report.yaml'
             if not compile_path.is_file():
-                issues.append('B2正式文本门要求当前compile_report.yaml证明')
+                issues.append('正式交付缺少当前compile_report.yaml')
             else:
                 compile_report = load_yaml(compile_path, observe=observe)
                 if not isinstance(compile_report, Mapping):
-                    raise ValueError('B2正式文本门的compile_report.yaml结构无效')
+                    raise ValueError('compile_report.yaml结构无效')
                 bound_audit = Path(str(compile_report.get('latex_audit_report') or 'latex_audit_report.yaml'))
                 observe_file(bound_audit if bound_audit.is_absolute() else latex_root / bound_audit)
                 for field in ('source_files', 'actual_input_files'):
@@ -293,7 +272,7 @@ def validate_package(
                         raise ValueError('compile_report.' + field + '必须是列表')
                     for entry in entries:
                         if isinstance(entry, Mapping) and isinstance(entry.get('path'), str):
-                            observe_file((root if figure_policy else latex_root) / entry['path'])
+                            observe_file(root / entry['path'])
                 for field, fallback in (('recorder', latex_main.with_suffix('.fls').name),
                                         ('log', latex_main.with_suffix('.log').name)):
                     observe_file(latex_root / str(compile_report.get(field) or fallback))
@@ -309,7 +288,7 @@ def validate_package(
                     issues.append('B2证明输入在提交包验证期间变化')
                 for field in (source_snapshot['source_files'], input_snapshot['actual_input_files']):
                     for entry in field:
-                        observe_file((root if figure_policy else latex_root) / entry['path'])
+                        observe_file(root / entry['path'])
                 if source_bundle_snapshot(latex_main, **snapshot_options) != source_snapshot:
                     issues.append('B2 LaTeX source bundle在提交包验证期间变化')
                 recorder_path = latex_root / input_snapshot['recorder']
@@ -403,6 +382,18 @@ def validate_package(
                     issues.append(f"提交包文件不是当前项目版本: {relative}")
 
         archived_payload = set(names) - {MANIFEST_NAME}
+        if "state/.project_transaction.yaml" in archived_payload or any(private_package_path(name) for name in archived_payload):
+            issues.append("提交包夹带候选、事务文件或本地路径映射")
+        current_format = (state.get("project") or {}).get("evidence_format") == "2.0.0"
+        if current_format:
+            try:
+                roles, _, restricted = package_role_inputs(root, state, observe=observe)
+                if archived_payload & restricted:
+                    issues.append("ZIP 含未获分发许可的输入")
+                if kind == "reproducibility" and manifest.get("input_roles") != roles:
+                    issues.append("复现包输入角色与已核实的来源不符")
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                issues.append(str(exc))
         if archived_payload != set(declared_paths):
             undeclared = sorted(archived_payload - set(declared_paths))
             missing = sorted(set(declared_paths) - archived_payload)
@@ -495,6 +486,8 @@ def validate_package(
                 issues.extend(selection_issues)
                 for relative in sorted(archived_payload & excluded):
                     issues.append(f"复现包夹带当前State未启用的03B旧产物: {relative}")
+                if current_format and archived_payload - required:
+                    issues.append("复现包含未登记文件：" + "，".join(sorted(archived_payload - required)))
                 for relative in sorted(required - archived_payload):
                     issues.append(f"完整复现包缺少当前必需文件: {relative}")
             except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, yaml.YAMLError) as exc:

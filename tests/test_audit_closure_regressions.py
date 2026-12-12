@@ -1,7 +1,7 @@
 """AUD-01/03/04/05 regressions on actual repository entrypoints.
 
-All numerical files below are explicitly synthetic test fixtures. These tests do
-not execute a user model or infer mathematical validity from an artifact hash.
+Numerical fixtures run the scalar test model through current delivery and acceptance.
+Native MATLAB execution is covered by the backend smoke job.
 """
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ import runtime_assurance as assurance
 import validate_model_approval as approval
 import validate_semantic_governance as governance
 from resolve_runtime import resolve_runtime
-from resolve_workflow import resolve_workflow
 from tests.test_solver_backend_downstream_identity import project_fixture
 from tests import test_v900_semantic_identity_binding as semantic_fixtures
 
@@ -31,15 +30,15 @@ def project_bytes(root):
 
 
 class CurrentInputQualificationTests(unittest.TestCase):
-    def test_unchanged_primary_and_both_backends_are_current(self):
-        for backend in ("python", "matlab"):
+    def test_executed_primary_is_current(self):
+        for backend in ("python",):
             with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 state = project_fixture(root, (backend,))
                 self.assertEqual(prerequisites.primary_issues(root, state, state["subproblems"]["Q1"], require_project_policy=True), [])
 
     def test_unsynced_raw_input_change_or_deletion_is_rejected(self):
-        for backend in ("python", "matlab"):
+        for backend in ("python",):
             for operation in ("change", "delete"):
                 with self.subTest(backend=backend, operation=operation), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
@@ -115,7 +114,7 @@ class SemanticRevisionTypeTests(unittest.TestCase):
 
 class AssuredEntryAndDelegationTests(unittest.TestCase):
     def test_omitted_numerical_backend_is_auto_not_python_projection(self):
-        args = dict(primary="mechanism", competition="CUMCM")
+        args = dict(objective="explanation", structures=["physical_mechanism"], competition="CUMCM")
         omitted = resolve_runtime("full_solution", **args)
         explicit = resolve_runtime("full_solution", solver_backend="auto", **args)
         self.assertIn("solver_backend", omitted)
@@ -124,11 +123,17 @@ class AssuredEntryAndDelegationTests(unittest.TestCase):
         self.assertFalse(omitted["solver_backend"]["selection_complete"])
         self.assertEqual(omitted["terminal_outputs"], explicit["terminal_outputs"])
 
-    def test_legacy_resolver_projection_is_retained(self):
-        plan = resolve_workflow("code_and_solution", primary="mechanism",
-                                available_artifacts=["locked_model_spec"], preprocessing_decision="not_needed")
-        self.assertNotIn("solver_backend", plan)
-        self.assertIn("python_code", plan["terminal_outputs"])
+    def test_current_code_delivery_uses_neutral_stage_roles(self):
+        plan = resolve_runtime("code_and_solution", objective="explanation", structures=["physical_mechanism"],
+                               available_artifacts=["locked_model_spec"], preprocessing_decision="not_needed")
+        self.assertIsNone(plan["solver_backend"]["resolved"])
+        self.assertIn("primary_code", plan["terminal_outputs"])
+        self.assertNotIn("python_code", plan["terminal_outputs"])
+        self.assertEqual([gate["name"] for gate in plan["pre_delivery_gates"]],
+                         ["semantic_governance", "model_approval", "code_delivery"])
+        gate = next(gate for gate in plan["pre_delivery_gates"] if gate["name"] == "code_delivery")
+        self.assertIn("stage_code", gate["inputs"])
+        self.assertNotIn("stage_python_code", gate["inputs"])
 
     def test_pure_non_numerical_route_does_not_force_backend_templates(self):
         plan = resolve_runtime("latex", competition="CUMCM")

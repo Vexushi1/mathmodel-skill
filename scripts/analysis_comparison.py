@@ -420,9 +420,11 @@ def inspect_plan(entry: Mapping[str, Any], *, question: str, specs, config=None,
         result["required_ids"] = [row["id"] for row in plan["checks"] if row["requirement"] == "required"]
         if result["required_ids"] and entry.get("result_analysis_status") == "not_required":
             raise ComparisonError("required comparison conflicts with Analysis Necessity Gate=not_required")
+        from execution_protocol import current_config
+        governed = current_config(config or {})
         for record in (config, receipt):
             if record is not None:
-                if record.get(PROTOCOL_FIELD) != VERSION or record.get(PLAN_FIELD) != result["plan_sha256"]:
+                if (not governed and record.get(PROTOCOL_FIELD) != VERSION) or record.get(PLAN_FIELD) != result["plan_sha256"]:
                     raise ComparisonError("comparison protocol/frozen plan digest is missing, changed or unsupported")
                 if record.get("stage") not in (None, "analysis"):
                     raise ComparisonError("comparison protocol is analysis-only")

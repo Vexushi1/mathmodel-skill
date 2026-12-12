@@ -1,6 +1,5 @@
 version: 1.1.0
 status: active_opt_in_structural_gate
-introduced_in_skill_version: 10.2.0
 purpose: Bind declared model-to-source coverage to a current SIB and one selected source bundle without executing user code or granting acceptance.
 authority:
   record_shape: core/project_state.schema.yaml#/$defs/implementation_conformance_record
