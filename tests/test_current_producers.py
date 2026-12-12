@@ -85,6 +85,7 @@ class CurrentProducerTests(unittest.TestCase):
             book = openpyxl.Workbook()
             book.active.title = "模型输入"
             book.active.append(["coefficient", "right_hand_side"])
+            book.active["C1"].number_format = "0.00"
             book.active.append([2, 6])
             book.save(raw)
             book.close()

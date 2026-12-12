@@ -166,12 +166,25 @@ def _open_rows(raw, spec, resources):
 
 def _columns(rows, formulas, spec):
     header = next(rows, ())
-    if not header or len(header) > MAX_SHEET_COLUMNS or any(not isinstance(s, str) or not s for s in header):
+    if not header or len(header) > MAX_SHEET_COLUMNS:
         raise ValueError("the first row must contain field names")
-    if len(set(header)) != len(header):
-        raise ValueError("input contains duplicate field names")
-    names = [f["name"] for f in spec.get("fields", [])] or list(header)
-    positions = [header.index(name) for name in names]
+    names = [f["name"] for f in spec.get("fields", [])]
+    selected = set(names) if spec["format"] == "xlsx" else set()
+    columns = {}
+    for index, name in enumerate(header):
+        if selected and name not in selected:
+            continue
+        if not isinstance(name, str) or not name:
+            raise ValueError("the first row must contain field names")
+        if name in columns:
+            raise ValueError("input contains duplicate field names")
+        columns[name] = index
+    if not names:
+        names = list(header)
+    missing = [name for name in names if name not in columns]
+    if missing:
+        raise ValueError(f"missing input fields: {missing}")
+    positions = [columns[name] for name in names]
     if formulas is not None:
         cells = next(formulas)
         if any(cells[p].data_type in ("e", "f") for p in positions):
@@ -193,6 +206,15 @@ def _table_row(row, cells, positions, fields, fmt):
     return values, formula
 
 
+def _checked_width(width, row_size, index, selected_xlsx):
+    # Formatting outside the selected fields can extend an XLSX row.
+    if selected_xlsx:
+        width = max(width, row_size)
+    if row_size > width or width > MAX_SHEET_COLUMNS or index * width > MAX_CELLS:
+        raise ValueError("input exceeds the read budget or header width")
+    return width
+
+
 def _read_rows(rows, formulas, header, names, positions, spec):
     keys = [names.index(name) for name in spec.get("keys", [])]
     interval = spec.get("rows")
@@ -201,11 +223,12 @@ def _read_rows(rows, formulas, header, names, positions, spec):
     fields, fmt = spec.get("fields"), spec["format"]
     stable = bool(fields) and not spec.get("format_sensitive", False)
     values_digest = sha256()
+    width = len(header)
+    selected_xlsx = bool(fields) and fmt == "xlsx"
     for index, row in enumerate(rows, 2):
         if index > last:
             break
-        if index * len(header) > MAX_CELLS or len(row) > len(header):
-            raise ValueError("input exceeds the read budget or header width")
+        width = _checked_width(width, len(row), index, selected_xlsx)
         cells = next(formulas) if formulas is not None else None
         if index < first:
             continue
