@@ -218,7 +218,7 @@ def compare_current(before, after, reference_root, source_root):
     # Pin the full current State schema, including typed dependencies and current SIB fields.
     approved_schema_change = schema_changed and (yaml_identity(reference_schema), yaml_identity(current_schema)) == (
         "99d37e308a45000eed9850cc600529d5ee39308383f239217e36d36e0af61c33",  # v11.4 reference, State 8.16.0
-        "b1dede50a7e98ae1e797da70b1b9481e5baa728a54a0c530b7cd7f6ab9424e01",  # State 9.0.0 with per-question comparison commitments
+        "002ae08b2c170fb8de018faa52a92a333afc7924df030aa77dfdbb0b8451f70e",  # State 9.0.0 with comparison commitments and paired claim impact fields
     )
     results = []
     coverage_cache = {}
@@ -290,7 +290,7 @@ def compare_current(before, after, reference_root, source_root):
         "baseline_commit": before["source_commit"], "candidate_commit": after["source_commit"],
         "driver_sha256": expected_driver, "cases_sha256": expected_corpus,
         "state_schema_semantics_changed": schema_changed,
-        "approved_state_schema_change": "9.0.0 current receipts, typed dependencies, SIB, paper/artifact fields and per-question comparison commitments" if approved_schema_change else None,
+        "approved_state_schema_change": "9.0.0 current receipts, typed dependencies, SIB, paper/artifact fields and per-question comparison commitments with claim impacts" if approved_schema_change else None,
         "cases": results,
     }
 

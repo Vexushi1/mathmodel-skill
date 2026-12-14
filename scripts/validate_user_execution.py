@@ -35,12 +35,14 @@ from execution_protocol import (
     CURRENT_RECEIPT_VERSION, current_config, current_project, current_format_issues, role_receipt_issues,
     is_source_receipt, FALSE_FLAGS,
     comparison_receipt_issues, primary_quality_receipt_issues, ordinary_protocol_issues, ORDINARY_ROWS,
+    requires_frozen_impacts,
 )
 from execution_scale import inspect_scale_plan, scale_evidence_issues, scale_receipt_issues
 from stage_inputs import (
     InputUnavailableError, accepted_receipt_observation, input_files, declared_role_paths, observe_inputs,
 )
 from artifact_fingerprint import sha256_file
+from execution_provenance import ordinary_action
 
 VALID_DECISIONS = {"not_needed", "question_local", "project_level"}
 CONFIG_NAMES = RUN_CONFIG_PARSER.CONFIG_NAMES
@@ -473,7 +475,11 @@ def quality_passed(workbook: Path | bytes) -> tuple[bool, list[str]]:
     return _boolean_gate(workbook, "主结果质量门", "是否通过")
 
 
-def analysis_passed(workbook: Path | bytes, *, comparison_methods=(), ordinary_experiments=None) -> tuple[bool, str, list[str]]:
+def analysis_passed(
+    workbook: Path | bytes, *, comparison_methods=(), ordinary_experiments=None,
+    entry=None, ordinary_actions=None, ordinary_events=None, previously_accepted=False,
+) -> tuple[bool, str, list[str]]:
+    """Separate completed observations, auxiliary revisions and invalidated answers."""
     book = openpyxl.load_workbook(io.BytesIO(workbook) if isinstance(workbook, bytes) else workbook,
                                  read_only=True, data_only=True)
     try:
@@ -487,46 +493,62 @@ def analysis_passed(workbook: Path | bytes, *, comparison_methods=(), ordinary_e
         headers = [str(item) if item is not None else "" for item in rows[0]]
         if "是否保持" not in headers:
             return False, "failed", ["结论稳定性汇总缺少是否保持列"]
-        index = headers.index("是否保持")
-        method_index = headers.index("分析方法") if "分析方法" in headers else None
-        id_column = headers.index("检验ID") if "检验ID" in headers else None
-        disposition_column = headers.index("主张处置") if "主张处置" in headers else None
         registered = ordinary_experiments if isinstance(ordinary_experiments, list) else ()
         by_id = {item["id"]: item for item in registered
                  if isinstance(item, Mapping) and isinstance(item.get("id"), str)}
         required_claims = {item["claim"] for item in by_id.values()
                            if item.get("required", True) and isinstance(item.get("claim"), str)}
         has_summary_rows = False
-        unstable = False
-        for row_number, row in enumerate(rows[1:], start=2):
-            if not any(value is not None and str(value).strip() for value in row):
+        events = set()
+        actions = []
+        for row_number, values in enumerate(rows[1:], start=2):
+            if not any(value is not None and str(value).strip() for value in values):
                 continue
-            if method_index is not None and len(row) > method_index and row[method_index] in comparison_methods:
+            row = dict(zip(headers, values))
+            if row.get("分析方法") in comparison_methods:
                 has_summary_rows = True  # The dedicated comparison gate adjudicates its own conclusions.
                 continue
-            if ordinary_experiments is not None:
-                identifier = row[id_column] if id_column is not None else None
-                experiment = by_id.get(identifier)
-                if experiment is None:
+            experiment = by_id.get(row.get("检验ID"))
+            if ordinary_experiments is not None and experiment is None:
+                continue
+            verdict = as_bool(row.get("是否保持"))
+            disposition = row.get("主张处置")
+            scope = (experiment or {}).get("impact_scope")
+            if experiment and not experiment.get("required", True):
+                # An exploratory attempt cannot stand in for a required observation.
+                claim = experiment.get("claim")
+                if (disposition not in ("modify", "reject") or verdict is not False
+                        or (not scope and (not isinstance(claim, str) or claim not in required_claims))):
                     continue
-                if not experiment.get("required", True):
-                    # Optional evidence can refute the same frozen claim, but cannot
-                    # stand in for a required result or overturn a different claim.
-                    claim = experiment.get("claim")
-                    disposition = row[disposition_column] if disposition_column is not None else None
-                    if (isinstance(claim, str) and claim in required_claims
-                            and disposition in ("modify", "reject") and as_bool(row[index]) is False):
-                        unstable = True
-                    continue
-            has_summary_rows = True
-            verdict = as_bool(row[index] if len(row) > index else None)
+            else:
+                has_summary_rows = True
             if verdict is None:
                 return False, "failed", [f"结论稳定性汇总第{row_number}行的是否保持必须为明确布尔值"]
-            unstable = unstable or verdict is False
+            if scope and (scope != row.get("影响范围") or row.get("核心结论") != experiment.get("claim")
+                          or disposition not in (("support",) if verdict else ("modify", "reject"))):
+                return False, "failed", [f"结论稳定性汇总第{row_number}行的主张处置与预登记或实测不符"]
+            if verdict:
+                continue
+            if scope == "auxiliary_wording":
+                action = ordinary_action(row, entry or {}, statuses=("current", "resolved") if previously_accepted else ("current",))
+                if action is None:
+                    return False, "failed", [f"{row.get('检验ID')} 缺少与附加主张一致的证据处置记录"]
+                if action.get("status", "current") == "current":
+                    actions.append(action)
+                continue
+            if scope and disposition != "reject":
+                return False, "failed", [f"结论稳定性汇总第{row_number}行须明确撤回受影响的核心主张"]
+            events.add({"project_data": "analysis_preprocessing_rejected",
+                        "model_validity": "model_validity_rejected",
+                        "core_answer": "core_answer_rejected"}.get(scope, "analysis_conclusion_rejected"))
         if not has_summary_rows:
             return False, "failed", ["结论稳定性汇总无实质数据"]
-        if unstable:
+        if events:
+            if ordinary_events is not None:
+                ordinary_events.update(events)
             return False, "redo_required", ["存在核心结论未保持"]
+        if ordinary_actions is not None:
+            ordinary_actions.extend(actions)
         return True, "passed", []
     finally:
         book.close()
@@ -575,7 +597,7 @@ def validate_execution_evidence(
     return issues
 
 
-def ordinary_experiment_issues(delivered, analysis_methods, schema, *, require_current, receipt=None):
+def ordinary_experiment_issues(delivered, analysis_methods, schema, *, require_current, receipt=None, state=None):
     """Check a source-bound declaration against the selected question's registered ordinary methods."""
     config = delivered or {}
     methods = analysis_methods if isinstance(analysis_methods, (list, tuple)) else ()
@@ -587,6 +609,18 @@ def ordinary_experiment_issues(delivered, analysis_methods, schema, *, require_c
         issues.extend(WORKBOOK_VALIDATION.ordinary_experiment_plan_issues(
             config[ORDINARY_ROWS], schema=schema, analysis_methods=methods if require_current else (),
         ))
+        if not issues:
+            question = question_key(str(config.get("problem_name", "")))
+            for experiment in config[ORDINARY_ROWS]:
+                # The shared declaration validator rejects partial groups. New projects also require the group itself.
+                if requires_frozen_impacts(state) and "impact_scope" not in experiment:
+                    issues.append(f"{experiment['id']}: 运行前须冻结 criterion、evaluation_scope、requirement_ref、expected_rows 和 impact_scope")
+                if "impact_scope" in experiment and not experiment["requirement_ref"].startswith(question + "-REQ-"):
+                    issues.append(f"{experiment['id']}: requirement_ref与当前小问不符")
+                if experiment.get("impact_scope") == "project_data" and not any(
+                        isinstance(role, Mapping) and role.get("kind") == "preprocessing_workbook"
+                        for role in (config.get("input_roles") or [])):
+                    issues.append(f"{experiment['id']}: project_data须绑定实际读取的共享预处理工作簿")
     return issues
 
 
@@ -594,7 +628,7 @@ def _workbook_schema_issues(captured_workbook: bytes, entry: Mapping[str, Any], 
                             observed: dict[str, Any], *,
                             require_ordinary_method_coverage: bool,
                             ordinary_coverage_only: bool = False, delivered=None, receipt=None,
-                            source_unavailable: bool = False) -> tuple[list[str], bool]:
+                            source_unavailable: bool = False, state=None) -> tuple[list[str], bool]:
     """Check captured workbook bytes without requiring execution prerequisites."""
     schema_path = Path(SCRIPT_DIR).parent / "core/workbook_schema.yaml"
     schema_bytes = schema_path.read_bytes()
@@ -610,7 +644,7 @@ def _workbook_schema_issues(captured_workbook: bytes, entry: Mapping[str, Any], 
         if not source_unavailable:
             binding_issues = ordinary_experiment_issues(
                 delivered, entry.get("analysis_methods") if stage == "analysis" else (), schema,
-                require_current=stage == "analysis" and require_ordinary_method_coverage, receipt=receipt,
+                require_current=stage == "analysis" and require_ordinary_method_coverage, receipt=receipt, state=state,
             )
         if ordinary_coverage_only:
             WORKBOOK_VALIDATION.validate_ordinary_method_coverage(
@@ -657,7 +691,7 @@ def _incomplete_workbook_issues(
     captured_workbook: bytes, state: dict[str, Any], key: str, stage: str,
     config: dict[str, Any], observed: dict[str, Any], delivered: dict[str, Any] | None,
     *, require_ordinary_method_coverage: bool,
-) -> tuple[list[str], bool, list[str]]:
+) -> tuple[list[str], set[str], list[str]]:
     """Separate candidate counterexamples from unverified State context diagnostics."""
     entry = {} if stage == "preprocessing" else (state.get("subproblems") or {}).get(key, {})
     issues = configuration_map(captured_workbook)[1]
@@ -674,7 +708,7 @@ def _incomplete_workbook_issues(
                   if issue not in unverified_prerequisites)
     if delivered is not None:
         issues.extend(validate_run_receipt_binding(config, delivered))
-    negative_analysis = False
+    negative_events = set()
     context_diagnostics: list[str] = []
     if stage == "preprocessing":
         issues.extend(preprocessing_passed(captured_workbook)[1])
@@ -682,7 +716,7 @@ def _incomplete_workbook_issues(
         schema_issues, context_valid = _workbook_schema_issues(
             captured_workbook, entry, stage, observed,
             require_ordinary_method_coverage=require_ordinary_method_coverage, delivered=delivered, receipt=config,
-            source_unavailable=delivered is None,
+            source_unavailable=delivered is None, state=state,
         )
         if context_valid:
             issues.extend(schema_issues)
@@ -702,15 +736,19 @@ def _incomplete_workbook_issues(
             if delivered is None:
                 # The source alone distinguishes a failed optional trial from a rejected core claim.
                 context_diagnostics.append("普通深化实验缺少可读取的已交付源码，无法判定主张处置")
-                return list(dict.fromkeys(issues)), False, context_diagnostics
+                return list(dict.fromkeys(issues)), set(), context_diagnostics
             _, result_status, analysis_issues = analysis_passed(
-                captured_workbook, ordinary_experiments=(delivered or {}).get(ORDINARY_ROWS), comparison_methods=(
+                captured_workbook, entry=entry, ordinary_events=negative_events, previously_accepted=True,
+                ordinary_experiments=(delivered or {}).get(ORDINARY_ROWS), comparison_methods=(
                     {"model_comparison", "algorithm_comparison", "多模型检验", "同模型多算法检验"}
                     if COMPARISON.present(entry) else ()))
-            negative_analysis = result_status == "redo_required" and context_valid and not issues
-            if result_status == "failed" or negative_analysis:
+            if not context_valid or issues or (
+                    "analysis_preprocessing_rejected" in negative_events
+                    and (state.get("preprocessing") or {}).get("decision") != "project_level"):
+                negative_events.clear()
+            if result_status == "failed" or negative_events:
                 issues.extend(analysis_issues)
-    return list(dict.fromkeys(issues)), negative_analysis, context_diagnostics
+    return list(dict.fromkeys(issues)), negative_events, context_diagnostics
 
 
 def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, receipt: Mapping[str, Any]) -> dict[str, Any]:
@@ -846,6 +884,22 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
     return result
 
 
+def _invalidate_preprocessing(state, contract):
+    preprocessing = state.setdefault("preprocessing", {})
+    preprocessing["status"] = "stale"
+    preprocessing["quality_status"] = "pending"
+    for question in state.get("subproblems") or {}:
+        STATE_TRANSITIONS.apply_transition(state, event="data_changed", source_question=question, contract=contract)
+
+
+def _apply_analysis_events(state, key, events, contract):
+    if "analysis_preprocessing_rejected" in events:
+        _invalidate_preprocessing(state, contract)
+    # In incomplete contexts, generic workbook drift must not overwrite an established rewind.
+    for event in sorted(events, key=lambda name: (name.endswith("_rejected"), name)):
+        STATE_TRANSITIONS.apply_transition(state, event=event, source_question=key, contract=contract)
+
+
 def _preserve_observed_drift(root: Path, state: dict[str, Any], key: str, stage: str,
                              workbook: Path, workbook_hash: str, context: dict[str, Any]) -> None:
     """Invalidate only demonstrated changes while an incomplete receipt stays pending."""
@@ -868,15 +922,10 @@ def _preserve_observed_drift(root: Path, state: dict[str, Any], key: str, stage:
     contract = yaml.safe_load(raw)
     events = set(context["events"])
     if "preprocessing_changed" in events:
-        preprocessing = state.setdefault("preprocessing", {})
-        preprocessing["status"] = "stale"
-        preprocessing["quality_status"] = "pending"
-        for question in state.get("subproblems") or {}:
-            STATE_TRANSITIONS.apply_transition(state, event="data_changed", source_question=question, contract=contract)
+        _invalidate_preprocessing(state, contract)
         events.remove("preprocessing_changed")
     if key in (state.get("subproblems") or {}):
-        for event in sorted(events):
-            STATE_TRANSITIONS.apply_transition(state, event=event, source_question=key, contract=contract)
+        _apply_analysis_events(state, key, events, contract)
 
 
 def _workbook_path(root: Path, workbook: Path) -> Path:
@@ -1011,7 +1060,7 @@ def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool
         except (FileNotFoundError, PermissionError) as exc:
             delivered = None
             issues.append(f"已交付源码读取未完成: {exc}")
-        local_issues, negative_analysis, context_diagnostics = _incomplete_workbook_issues(
+        local_issues, negative_events, context_diagnostics = _incomplete_workbook_issues(
             captured_workbook, inspected_state, key, stage, config, workbook_observed, delivered,
             require_ordinary_method_coverage=require_ordinary_method_coverage,
         )
@@ -1023,8 +1072,8 @@ def _validate_one(root: Path, workbook: Path, state: dict[str, Any], write: bool
             # historical hashes; no qualification is acquired in this branch.
             context["events"].add("preprocessing_changed" if stage == "preprocessing" else
                                   "analysis_workbook_changed" if stage == "analysis" else "solution_workbook_changed")
-            if negative_analysis and _uses_structured_rejection_policy(state):
-                context["events"].add("analysis_conclusion_rejected")
+            if _uses_structured_rejection_policy(state):
+                context["events"].update(negative_events)
         if conformance_read_set is not None:
             CONFORMANCE.merge_read_sets(conformance_read_set, workbook_observed)
         issues.extend(f"验收资料不完整，未写入结果失败: {item}" for item in context["unavailable"])
@@ -1130,7 +1179,7 @@ def _validate_captured_receipt(
         schema_issues, context_valid = _workbook_schema_issues(
             captured_workbook, entry, stage, workbook_observed,
             require_ordinary_method_coverage=require_ordinary_method_coverage,
-            ordinary_coverage_only=not full_schema_required, delivered=delivered, receipt=config,
+            ordinary_coverage_only=not full_schema_required, delivered=delivered, receipt=config, state=state,
         )
         issues.extend(schema_issues)
         if not context_valid:
@@ -1287,8 +1336,19 @@ def _validate_captured_receipt(
             comparison_methods = {"model_comparison", "algorithm_comparison", "多模型检验", "同模型多算法检验"}
             if not comparison["issues"]:
                 core_rejections = COMPARISON.rejection_events(entry)
+        ordinary_events, ordinary_actions = set(), []
         passed, result_status, analysis_issues = analysis_passed(
-            captured_workbook, comparison_methods=comparison_methods, ordinary_experiments=(delivered or {}).get(ORDINARY_ROWS))
+            captured_workbook, comparison_methods=comparison_methods, ordinary_experiments=(delivered or {}).get(ORDINARY_ROWS),
+            entry=entry, ordinary_events=ordinary_events, ordinary_actions=ordinary_actions,
+            previously_accepted=same_accepted_workbook)
+        if ("analysis_preprocessing_rejected" in ordinary_events
+                and (state.get("preprocessing") or {}).get("decision") != "project_level"):
+            issues.append("project_data 只适用于项目级预处理")
+        if comparison["enabled"] or ordinary_actions:
+            closure = COMPARISON.action_fragment_closure(
+                state, entry, additional_actions=ordinary_actions, question=key if ordinary_actions else None)
+            if ordinary_actions:
+                issues.extend(closure["issues"])
         if result_status == "redo_required":
             negative_analysis_issues = analysis_issues
         else:
@@ -1338,8 +1398,7 @@ def _validate_captured_receipt(
                         "validated", "written", "completed"
                     } else "analyzed"
                 )
-                if comparison["enabled"]:
-                    closure = COMPARISON.action_fragment_closure(state, entry)
+                if comparison["enabled"] or ordinary_actions:
                     STATE_TRANSITIONS.mark_claim_fragments_stale(state, key, closure["fragment_ids"])
                 if modern:
                     selection = entry["solver_execution"][stage]
@@ -1350,17 +1409,15 @@ def _validate_captured_receipt(
                         entry["solver_execution"][stage][CONFORMANCE.ACCEPTANCE] = CONFORMANCE.acceptance_binding(
                             conformance["delivery_candidate"], workbook_hash)
             elif result_status == "redo_required":
-                if core_rejections or _uses_structured_rejection_policy(state):
+                if core_rejections or ordinary_events - {"analysis_conclusion_rejected"} or _uses_structured_rejection_policy(state):
                     contract_path = Path(SCRIPT_DIR).parent / "core/state_transition_contract.yaml"
                     raw_contract = contract_path.read_bytes()
                     if conformance_read_set is not None:
                         CONFORMANCE.merge_read_sets(conformance_read_set, {"skill": {
                             "core/state_transition_contract.yaml": hashlib.sha256(raw_contract).hexdigest()}})
                     contract = yaml.safe_load(raw_contract)
-                    events = {row["event"] for row in core_rejections} or {"analysis_conclusion_rejected"}
-                    for event in sorted(events):
-                        STATE_TRANSITIONS.apply_transition(
-                            state, event=event, source_question=key, contract=contract)
+                    events = {row["event"] for row in core_rejections} | ordinary_events
+                    _apply_analysis_events(state, key, events, contract)
                     if candidate_rejections is not None:
                         candidate_rejections.extend(negative_analysis_issues)
                         candidate_rejections.extend(

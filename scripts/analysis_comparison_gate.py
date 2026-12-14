@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import re
 import sys
 import zipfile
 import xml.etree.ElementTree as ET
@@ -23,7 +24,7 @@ import model_code_conformance as BOUNDED
 import run_config_parser
 import stage_code
 import state_transitions
-from execution_protocol import COMPARISON_FIELDS, comparison_config_issues, comparison_receipt_issues
+from execution_protocol import COMPARISON_FIELDS, comparison_config_issues, comparison_receipt_issues, requires_frozen_impacts
 from stage_inputs import input_files
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -208,6 +209,17 @@ def candidate_preflight(raw: bytes, observed: dict) -> None:
     Workbook(raw, safe_yaml.safe_load(rules_raw))
 
 
+def plan_impact_issues(state, entry) -> list[str]:
+    """The project policy determines whether the otherwise compatible pair is mandatory."""
+    registry = entry.get("analysis_comparison")
+    checks = registry.get("checks") if isinstance(registry, Mapping) else None
+    if not requires_frozen_impacts(state) or not isinstance(checks, list):
+        return []
+    return [f"{row.get('id')}: 对照运行前须冻结 impact_scope 和 requirement_ref"
+            for row in checks if isinstance(row, Mapping) and row.get("requirement") != "retired"
+            and not {"impact_scope", "requirement_ref"}.issubset(row)]
+
+
 def required_ids(entry: Mapping[str, Any]) -> list[str]:
     record = entry.get("analysis_comparison")
     checks = record.get("checks", []) if isinstance(record, Mapping) else []
@@ -251,10 +263,18 @@ def current_actions(entry: Mapping[str, Any]) -> list[dict]:
                  or (row.get("disposition") == "reject" and row.get("impact_scope") == "auxiliary_wording"))]
 
 
-def action_fragment_closure(state: Mapping[str, Any], entry: Mapping[str, Any]) -> dict:
+def _in_scope(row, question):
+    if not isinstance(row, Mapping) or row.get("status") == "not_applicable":
+        return False
+    scope = row.get("scope")
+    return not question or scope == question or not re.fullmatch(r"Q[1-9][0-9]*", str(scope))
+
+
+def action_fragment_closure(state: Mapping[str, Any], entry: Mapping[str, Any], *,
+                            additional_actions=(), question=None) -> dict:
     """Locate existing claim dependencies or exact anchors, without inventing a B1 claim."""
     result = {"fragment_ids": [], "unbound_ids": [], "issues": []}
-    actions = current_actions(entry)
+    actions = [*current_actions(entry), *additional_actions]
     fragments = (state.get("paper_framework") or {}).get("paper_fragments", [])
     if not actions:
         return result
@@ -263,12 +283,13 @@ def action_fragment_closure(state: Mapping[str, Any], entry: Mapping[str, Any]) 
         return result
     try:
         claim_ids, anchors = set(), set()
+        relevant = [row for row in fragments if _in_scope(row, question)]
         for action in actions:
             target = action.get("target_claim")
-            claim_match = [row for row in fragments if isinstance(row, Mapping)
-                           and isinstance(row.get("depends_on"), list) and f"claim:{target}" in row["depends_on"]]
+            claim_match = [row for row in relevant if isinstance(row.get("depends_on"), list)
+                           and f"claim:{target}" in row["depends_on"]]
             anchor = action.get("paper_or_figure_anchor")
-            anchor_matches = [row["id"] for row in fragments if isinstance(row, Mapping) and anchor
+            anchor_matches = [row["id"] for row in relevant if anchor
                               and (anchor == row.get("id") or anchor == row.get("anchor")
                                    or anchor == f"{row.get('source_file')}:{row.get('anchor')}")]
             if claim_match:
@@ -277,6 +298,9 @@ def action_fragment_closure(state: Mapping[str, Any], entry: Mapping[str, Any]) 
                 anchors.add(anchor_matches[0])
             else:
                 result["unbound_ids"].append(action["id"])
+        unresolved = set(result["unbound_ids"]).intersection(row["id"] for row in additional_actions)
+        if relevant and unresolved:
+            result["issues"].append("已有论文片段，须为以下实验处置绑定本问主张或唯一图文锚点: " + ", ".join(sorted(unresolved)))
         result["fragment_ids"] = state_transitions.claim_fragment_stale_closure(
             fragments, claim_ids, fragment_ids=anchors)
     except (ValueError, TypeError, KeyError) as exc:
@@ -401,6 +425,7 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, *, boundar
             result["issues"].extend(comparison_config_issues(delivered, required=True))
             plan_result = COMPARISON.inspect_plan(entry, question=question, specs=framework.decode("utf-8"),
                                                    config=delivered, receipt=receipt)
+        plan_result["issues"].extend(plan_impact_issues(captured_state, captured_entry))
         if not plan_result["enabled"]:
             plan_result["issues"].append("comparison activation is missing its complete registry/method/protocol binding")
         result.update({key: value for key, value in plan_result.items() if key not in {"issues", "enabled"}})

@@ -211,10 +211,10 @@ result_analysis_workbook:
       required_columns: [项目, 值]
     分析设计:
       required_columns: [风险来源, 分析问题, 方法, 指标, 通过标准]
-      optional_columns: [输入, 论文作用, 选择理由, 检验ID, 评价协议ID, 判据ID]
+      optional_columns: [输入, 论文作用, 选择理由, 检验ID, 评价协议ID, 判据ID, 适用范围, 必答项]
     结论稳定性汇总:
       required_columns: [核心结论, 分析方法, 稳定范围, 是否保持]
-      optional_columns: [失效边界, 证据工作表, 论文位置, 说明, 检验ID, 证据处置ID]
+      optional_columns: [失效边界, 证据工作表, 论文位置, 说明, 检验ID, 证据处置ID, 主张处置, 影响范围]
   required_any_sheets:
   - 参数敏感性
   - 阈值与失效边界
@@ -231,6 +231,11 @@ result_analysis_workbook:
     source: 已交付且源码身份匹配的分析 RUN_CONFIG.ordinary_experiments
     declaration_fields: [id, method, target, claim]
     optional_declaration_fields: [required]
+    impact_declaration:
+      fields_together: [criterion, evaluation_scope, requirement_ref, impact_scope, expected_rows]
+      design_binding: {通过标准: criterion, 适用范围: evaluation_scope, 必答项: requirement_ref}
+      observation_binding: 凡形成处置的实验，逐 ID 完成 expected_rows 行有效观测。
+      summary_binding: 影响范围与 impact_scope 相同。支持记 true，修订或撤回记 false。附加主张失效时以证据处置ID关联图文动作。
     design_fields: [检验ID, 方法, 分析问题]
     observation_fields: [检验ID, 观测状态]
     summary_fields: [检验ID, 分析方法, 核心结论, 证据工作表, 是否保持, 主张处置]

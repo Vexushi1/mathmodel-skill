@@ -150,7 +150,9 @@ def activate_comparison(root, state, backend, payload=PAYLOAD):
                 for reference in ("candidate", "reported_baseline", "reported_difference"):
                     record[reference]["selector"]["row_key"]["记录键"] = record["id"]
                 evidence_refs.append(record)
-        registry["checks"].append({key: deepcopy(scoped[key]) for key in ("id", "kind", "baseline_ref", "candidate_refs", "question", "target_claim")} | {
+        impact = ({"impact_scope": "auxiliary_wording", "requirement_ref": "Q1-REQ-01"}
+                  if state["project"].get("comparison_policy") == "one_per_question" else {})
+        registry["checks"].append({key: deepcopy(scoped[key]) for key in ("id", "kind", "baseline_ref", "candidate_refs", "question", "target_claim")} | impact | {
             "requirement": "required", "requirement_source": "fixture:declared-two-comparison-contract", "criterion": {
                 "id": criterion_id,
                 "relation": "abs_ge" if model else "abs_le", "threshold": "1.0" if model else "0.0000000001", "unit": "dimensionless",

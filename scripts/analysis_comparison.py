@@ -33,6 +33,7 @@ REGISTRY_FIELDS = {
 CHECK_FIELDS = {
     "id", "kind", "requirement", "requirement_source", "question", "target_claim",
     "baseline_ref", "candidate_refs", "criterion", "evidence_refs", "disposition_ref", "retirement",
+    "impact_scope", "requirement_ref",
 }
 SELECTOR_FIELDS = {
     "sheet", "header_row", "row_key", "expected_cardinality", "value_type",
@@ -295,14 +296,23 @@ def canonical_plan(plan: Mapping[str, Any], *, question: str, baseline_identity=
     if not checks:
         raise ComparisonError("comparison registry must declare at least one check")
     normalized = []
+    claim_impacts = {}
     for identifier, check in checks.items():
-        _mapping(check, CHECK_FIELDS - {"disposition_ref", "retirement"}, CHECK_FIELDS, label=identifier)
+        optional = {"disposition_ref", "retirement", "impact_scope", "requirement_ref"}
+        _mapping(check, CHECK_FIELDS - optional, CHECK_FIELDS, label=identifier)
         if not re.fullmatch(r"CMP-" + re.escape(question) + r"-[0-9]{2,}", identifier):
             raise ComparisonError("comparison check ID must be question-scoped CMP-Qn-nn")
         if check["kind"] not in KINDS or check["requirement"] not in {"required", "exploratory", "retired"}:
             raise ComparisonError("unknown comparison type/requirement")
         for field in ("requirement_source", "question", "target_claim", "baseline_ref"):
             _text(check[field], "comparison " + field)
+        impact = (check.get("impact_scope"), check.get("requirement_ref"))
+        if "impact_scope" in check or "requirement_ref" in check:
+            if (impact[0] not in ("core_answer", "model_validity", "auxiliary_wording")
+                    or not re.fullmatch(re.escape(question) + r"-REQ-[0-9]{2,}", str(impact[1]))):
+                raise ComparisonError(f"{identifier}: freeze impact_scope and a question-scoped requirement_ref together")
+        if check["requirement"] != "retired" and claim_impacts.setdefault(check["target_claim"], impact) != impact:
+            raise ComparisonError(f"{identifier}: inconsistent impact for the same comparison claim")
         _strings(check["candidate_refs"], "candidate_refs")
         criterion = _mapping(check["criterion"], {"id", "relation", "threshold", "unit", "source"}, {"id", "relation", "threshold", "unit", "source", "arithmetic_tolerance"}, label="comparison criterion")
         if criterion["relation"] not in {"le", "ge", "abs_le", "abs_ge"}:
@@ -886,6 +896,11 @@ def inspect_evidence(plan: Mapping[str, Any], *, primary_bytes: bytes, analysis_
                         impact = disposition.get("impact_scope")
                         if impact not in {"auxiliary_wording", "core_answer", "model_validity"}:
                             raise ComparisonError("negative comparison requires explicit impact_scope")
+                        if "impact_scope" in check:
+                            if impact != check["impact_scope"]:
+                                raise ComparisonError("comparison impact differs from the frozen plan")
+                            if disposition["disposition"] == "modify" and impact != "auxiliary_wording":
+                                raise ComparisonError("failed core comparison requires rejection, not a wording change")
                         stage = disposition.get("return_stage")
                         event = None
                         if disposition["disposition"] == "reject" and impact != "auxiliary_wording":

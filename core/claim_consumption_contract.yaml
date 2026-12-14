@@ -163,7 +163,7 @@ result_semantics:
   execution_authorized: false
 rules:
 - 正式交付使用 formal_paper_gate，按 State 的 paper_source 读取论文；只读观测使用 claim_consumption_audit。
-- 当前 modify/reject 记录 impact_scope。核心答案被否定时回到 solve_validate，模型成立条件被否定时回到 model_design；辅助措辞修改不改阶段。
+- 当前 modify/reject 记录 impact_scope。核心答案被否定回 solve_validate，模型成立条件被否定回 model_design。普通实验附加主张按检验ID和证据处置ID定位，更新相关图文并标记 resolved 后再引用。
 - 在同一项目事务中更新拒绝处置、失效片段、生命周期、next_gate 和下游依赖，沿用原批准记录。
 - 校验主张 ID、引用、问题范围和依赖环。缺少片段定位记为覆盖缺口，交付前补齐。
 - 同次读取实际 B1 工作簿和论文，核对数值、单位、精度与证据状态。

@@ -1067,7 +1067,7 @@ def hydrate_project_context(
         )
         if analysis_row["status"] == "verified":
             receipt_issues = EXECUTION_PROVENANCE.current_workbook_receipt_issues(
-                root, state, item.get("result_analysis_workbook"), "analysis")
+                root, state, item.get("result_analysis_workbook"), "analysis", analysis_entry=item)
             if receipt_issues:
                 analysis_row.update(status="not_accepted", reason="; ".join(receipt_issues))
         if analysis_row["status"] == "verified" and (

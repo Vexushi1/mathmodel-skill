@@ -469,7 +469,8 @@ def validate_script(
 
         entry = state.get("subproblems", {}).get(_question_key(problem), {})
         issues.extend(ordinary_experiment_issues(
-            config, entry.get("analysis_methods"), load_yaml(SKILL_ROOT / "core/workbook_schema.yaml"), require_current=True,
+            config, entry.get("analysis_methods"), load_yaml(SKILL_ROOT / "core/workbook_schema.yaml"),
+            require_current=True, state=state,
         ))
     if stage == "primary":
         specification, quality_issues, _ = PRIMARY_QUALITY.inspect_gate(
@@ -897,7 +898,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             raise ValueError("调用参数中的普通深化实验声明与已交付源码不一致")
         schema_bytes = (SKILL_ROOT / "core/workbook_schema.yaml").read_bytes()
         plan_issues = ordinary_experiment_issues(
-            declared, entry.get("analysis_methods"), yaml.safe_load(schema_bytes), require_current=True,
+            declared, entry.get("analysis_methods"), yaml.safe_load(schema_bytes), require_current=True, state=state,
         )
         if plan_issues:
             raise ValueError("; ".join(plan_issues))
