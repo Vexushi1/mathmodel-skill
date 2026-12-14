@@ -25,7 +25,7 @@ class InitialModelingCoreV930Tests(unittest.TestCase):
     def test_comparators_answer_a_specific_question(self):
         text = read("modules/02_model_design.md")
         selection = text.split("## 选定主模型和对照", 1)[1].split("## 选择求解方法和数值后端", 1)[0]
-        for criterion in ("零个或多个", "可检验的比较问题", "评价口径", "增加的信息", "证据"):
+        for criterion in ("每问默认另选一个结构不同", "确无公平对照才取零", "题目指定的比较全部完成", "可检验的比较问题", "评价口径", "增加的信息", "证据"):
             self.assertIn(criterion, selection)
 
     def test_main_model_preserves_required_precision_and_outputs(self):

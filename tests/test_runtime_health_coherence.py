@@ -101,7 +101,7 @@ class RuntimeHealthCoherenceTests(unittest.TestCase):
             "问题对象/定义/状态/决策/基准初始化",
             "Condition → Consequence",
             "exact / proven_sufficient / heuristic 结构化简",
-            "最小充分主模型 + Comparison Envelope（0..N）",
+            "主模型 + 结构对照（默认一个）",
             "preprocessing_decision",
             "proposed_model_spec",
             "Model Reviewer",

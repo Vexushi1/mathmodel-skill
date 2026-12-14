@@ -46,10 +46,12 @@ class FrameworkProjectMemoryContractTests(unittest.TestCase):
             "**深化证据处置**",
             "### 正文章节与交付映射",
             "**Condition → Consequence / Reduction Summary**",
-            "**Minimal Sufficiency**",
-            "**Comparator Envelope（按需）**",
+            "**主模型与备选路线**",
+            "#### 03B比较计划与证据",
+            "- 结构对照：待定",
+            "0｜试过的方案｜原因｜替代检验",
             "若继续简化首先损失的必要信息",
-            "comparison question",
+            "能检验的问题",
             "图表证据链",
         ):
             self.assertIn(token, template)

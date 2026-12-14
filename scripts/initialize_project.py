@@ -19,6 +19,7 @@ from typing import Any, Mapping
 
 import yaml
 
+import analysis_comparison as COMPARISON
 import instantiate_model_paper_framework as FRAMEWORK_TEMPLATE
 import project_transaction as TX
 import validate_model_paper_framework as FRAMEWORK_VALIDATOR
@@ -254,6 +255,11 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
                            proposed.get("complexity_sanity_note"),
                            f"{name}.complexity_sanity_note",
                        ))
+        if "required_model_comparators" in entry:
+            minimum = entry["required_model_comparators"]
+            if type(minimum) is not int or not 0 <= minimum <= 127:
+                raise InitializationError(f"{name}: required_model_comparators must be an integer from 0 to 127")
+            sub["required_model_comparators"] = minimum
         subproblems[name] = sub
         kinds = ", ".join(d["kind"] for d in dependencies) if dependencies else "independent"
         upstream = ", ".join(d["question"] for d in dependencies) if dependencies else "无"
@@ -261,7 +267,8 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
 
     sections = dict(parts.sections)
     sections["各问模型与结果"] = intro + "".join(section_texts)
-    initial_framework = FRAMEWORK_TEMPLATE._assemble(parts.header, parts.order, sections)
+    header = parts.header.rstrip() + "\n" + COMPARISON.DESIGN_HEADER + "\n\n"
+    initial_framework = FRAMEWORK_TEMPLATE._assemble(header, parts.order, sections)
     replacements = {
         "__PROJECT__": title,
         "__COMPETITION_AND_PROBLEM__": f"{competition} {problem}",
@@ -280,6 +287,7 @@ def build_candidates(spec: Mapping[str, Any], *, mode: str = "compact") -> tuple
     project_entry = {
         "competition": competition, "problem": problem, "evidence_format": "2.0.0",
         "current_phase": "model_design", "state_generation": 0,
+        "comparison_policy": COMPARISON.DESIGN_POLICY,
     }
     objectives = sorted({str(entry["classification"].get("objective", ""))
                          for _, entry in questions})

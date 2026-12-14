@@ -45,6 +45,7 @@ AUTHORIZATION_FIELDS = (
     "semantic_identity_hash", "validated_semantic_identity_hash", "approved_semantic_identity_hash", "semantic_text_hash",
     "model_challenge_status", "human_model_approval_status",
     "problem_contract_status", "semantic_closure_status", "complexity_sanity_status",
+    "comparison_commitment", "required_model_comparators",
     "analysis_comparison", "analysis_methods", "result_analysis_requirement_reason", "analysis_evidence_dispositions",
     "implementation_conformance_policy", "implementation_conformance", "depends_on",
 )
@@ -59,6 +60,7 @@ def authorization_context(state: Mapping[str, Any], question: str) -> dict:
     if not isinstance(entry, Mapping):
         raise ValueError("comparison authorization question must be a mapping")
     result = {"question": {field: entry[field] for field in AUTHORIZATION_FIELDS if field in entry}}
+    result["comparison_policy"] = (state.get("project") or {}).get("comparison_policy")
     for field in ("execution", "review_receipt_policy", "review_receipts"):
         if field in state:
             result[field] = state[field]
@@ -293,12 +295,19 @@ def inspect_gate(root: Path, state: Mapping[str, Any], question: str, *, boundar
     try:
         if not result["enabled"]:
             framework_path = root / "模型论文框架.md"
-            if framework_path.is_file():
-                raw = framework_path.read_bytes()
-                marker = f"HSK_ANALYSIS_COMPARISON_BEGIN {question}".encode("utf-8")
-                if marker in raw:
-                    result["enabled"] = True
-                    BOUNDED._read(root, "模型论文框架.md", 2 * 1024 * 1024, observed["project"])
+            raw = framework_path.read_bytes() if framework_path.is_file() else b""
+            marker = f"HSK_ANALYSIS_COMPARISON_BEGIN {question}".encode("utf-8")
+            # Check the original question even if every comparison marker was omitted.
+            if (marker in raw or COMPARISON.design_active(state, entry)
+                    or COMPARISON.DESIGN_HEADER.encode("utf-8") in raw):
+                result["enabled"] = True
+                raw = BOUNDED._read(root, "模型论文框架.md", 2 * 1024 * 1024, observed["project"])
+                issues = COMPARISON.decision_issues(
+                    state, question, raw.decode("utf-8"), require_plan=boundary != "plan")
+                if issues:
+                    result["issues"] = result["plan_issues"] = issues
+                    return result
+                result["enabled"] = marker in raw
         if not result["enabled"] and config is None and boundary not in {"plan", "accepted_result"} and entry.get("result_analysis_code"):
             try:
                 _, probe = stage_code.parse_stage_config(stage_code._relative_path(root, entry["result_analysis_code"]))

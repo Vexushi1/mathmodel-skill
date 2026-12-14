@@ -237,21 +237,15 @@
 |---|---|---|---|---|
 | R1 |  |  | exact / proven_sufficient / heuristic / not_applicable |  |
 
-**Minimal Sufficiency**
+**主模型与备选路线**
 
-- 当前最小充分主模型：
-- 为什么已经充分：
+- 主模型及选用依据：
 - 若继续简化首先损失的必要信息：
-- 未进入主模型的机制/自由度及理由：
+- 未进入主模型的机制及理由：
 
-**Comparator Envelope（按需）**
-
-- 状态：`not_applicable / active`
-- comparator 数量：`0..N`
-
-| Comparator | role | comparison question | 相对主模型的额外/删减结构 | evidence target | 当前状态 |
-|---|---|---|---|---|---|
-|  | simple_baseline / high_fidelity / advanced_method / ablation / alternative_structure / bound / independent_solver / stress_model |  |  |  | proposed / planned / evidenced / rejected / not_applicable |
+| 路线 | 结构差异 | 能检验的问题 | 数据与计算代价 | 误差与取舍 |
+|---|---|---|---|---|
+|  |  |  |  |  |
 
 **数据与局部处理**
 
@@ -330,7 +324,7 @@ $$
 - 代码实现锚点：
 - 初始化/随机种子与容差（引用参数登记；无 Trace 时补充终止条件）：
 - 主求解质量标准及预设阈值（PQS）：启用批准绑定时填 SIB 的 `extensions.primary_quality_specification`。
-- 03B accepted 后才执行的候选深化风险：
+- 主结果验收后需检验的关键判断：
 
 **本问 Algorithm Trace（按需）**
 
@@ -405,7 +399,9 @@ $$
 
 #### 03B比较计划与证据
 
-有比较时按 `modules/03_result_analysis.md` 填写本问记录。
+- 结构对照：待定
+
+每项一行，填“检验ID｜主模型ID｜对照ID（逗号分隔）｜共同评价”。确无公平对照时填“0｜试过的方案｜原因｜替代检验”。主表通过后按 `modules/03_result_analysis.md` 落实检验。
 
 - 比较范围、共同评价与判据：
 - 两次审查、用户批准原话及来源：

@@ -1464,6 +1464,7 @@ properties:
     properties:
       competition: {type: string, minLength: 1}
       evidence_format: {const: 2.0.0}
+      comparison_policy: {const: one_per_question}
       problem: {type: string, minLength: 1}
       current_phase:
         type: string
@@ -1702,6 +1703,14 @@ properties:
           description: v7.7+深化证据对具体主张的 support/modify/reject 处置；旧项目可缺失。
           type: array
           items: {$ref: '#/$defs/analysis_evidence_entry'}
+        required_model_comparators: {type: integer, minimum: 0, maximum: 127}
+        comparison_commitment:
+          type: object
+          additionalProperties: false
+          required: [decision_sha256]
+          properties:
+            decision_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+            approval_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
         analysis_comparison: {$ref: '#/$defs/analysis_comparison'}
         evidence:
           type: array

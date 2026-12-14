@@ -10,6 +10,7 @@ import conformance_gate as CONFORMANCE
 from execution_provenance import approved_primary_quality_issues, current_workbook_receipt_issues
 import stage_code as STAGE_CODE
 import analysis_comparison_gate as COMPARISON
+from analysis_comparison import design_active
 from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, observe_inputs
 from execution_protocol import current_format_issues, current_project
 
@@ -162,7 +163,7 @@ def analysis_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, An
         return list(dict.fromkeys([*issues, *policy_issues]))
     if data_hash is not None and str(data_hash).lower() != str(entry.get("data_hash", "")).lower():
         issues.append("analysis data_sha256必须继承当前主结果data_hash，不得覆盖主结果数据身份")
-    if COMPARISON.present(entry):
+    if COMPARISON.present(entry) or design_active(state, entry):
         try:
             question = CONFORMANCE.question_for(state, entry)
             comparison = COMPARISON.inspect_gate(root, state, question, boundary="plan")

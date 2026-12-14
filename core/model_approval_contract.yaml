@@ -73,17 +73,17 @@ model_challenge:
       omissions, aggregate answers substituted for per-object answers, missing peak
       times and incompatible granularity, without adopting the first pass's checklist.
     route_selection_fit: >-
-      Compatibility check id. Interpret it as whether the current selected model is the
-      minimal-sufficient main model after Condition -> Consequence and justified reduction,
-      not as a requirement to choose between a fixed classic Route A and advanced Route B.
+      Compare two substantive routes after Condition -> Consequence and justified reduction.
+      Select by required answers, identifiability, fidelity, explainability, verification and cost.
+      Prefer the simpler route when key performance is equivalent.
     structure_before_algorithm: >-
       Require problem conditions, definitions, invariants and task-specific structure to be
       converted into mathematical consequences before solver selection. Exact/proven-sufficient
       reduction should be used before escalating generic algorithm complexity.
     simpler_baseline_may_be_sufficient: >-
-      Adversarial minimal-sufficiency check: if a simpler model can still answer the full prompt
-      with required mechanisms, constraints, precision and outputs, the current main model needs
-      repair or explicit justification. A simple baseline may also remain only as a comparator.
+      Challenge both underfitting and unnecessary complexity. Test for missing mechanisms,
+      unused constraints, weak baselines, leakage and unidentifiable structure. Ask which
+      answer would change if the extra mechanism were removed.
     literature_method_transfer_when_used: >-
       If the current proposed model consumes outside research, independently verify
       the original paper's object, assumptions, variables, constraints, data needs
@@ -157,13 +157,14 @@ human_approval:
       Brief, not a separate backend approval. Pure language implementation changes
       preserve mathematical approval; changes to algorithm semantics do not.
     structural_simplification: >-
-      Record the current reduction provenance and the minimal-sufficiency rationale, including
-      what necessary information would be lost by any further simplification.
+      Explain the reduction and information preserved, why the main model fits better,
+      and what necessary information would be lost by further simplification.
     solver_or_algorithm: >-
       Record the structure-matched solver chosen only after the current main-model structure is closed.
     rejected_route_reason: >-
-      Compatibility field; it may be not_applicable. When alternatives or comparators exist, use it
-      for why an alternative was rejected or why a comparator did not become the current main model.
+      Compare the two routes and justify the selected structural comparator, common task,
+      data, metric and direction. If no fair comparator exists, document the alternatives
+      tried, the obstacle and the independent check used instead.
   identity_mode_selection:
     principle: current_structured_identity
     missing_identity: establish_the_current_SIB_before_explicit_machine_validation
@@ -197,14 +198,44 @@ human_approval:
     to the validated identity. Validation records the saved approval for that model.
 
 analysis_comparison_approval:
-  activation: selected_model_or_algorithm_comparison
+  activation: per_question_design_or_selected_model_or_algorithm_comparison
   same_gate: model_approval
   scope_authority: modules/03_result_analysis.md
   ordinary_workflow: >-
-    Check the actual primary workbook under core/user_execution_contract.yaml#result_handoff.
-    Save the comparison models/algorithms, common evaluation scope, independent reviews
-    and explicit user approval in the existing framework comparison section. Freeze the
-    concrete checks before code delivery and continue within that approved scope.
+    At design, record one structural decision per question after the result summary.
+    Present model definitions, common evaluation conditions, metric and direction for
+    independent reviews and explicit user approval. Save them once in the framework.
+    A primary-only approval leaves comparison pending. Re-review only the changed scope.
+    Check the primary workbook under core/user_execution_contract.yaml#result_handoff
+    before freezing the concrete checks and delivering comparison code.
+  design_decision:
+    new_project: project.comparison_policy=one_per_question
+    framework_header: '- 对照规则：逐问登记'
+    section: '#### 03B比较计划与证据'
+    pending: '- 结构对照：待定'
+    selected_example: '- 结构对照：CMP-Q1-01｜MODEL-Q1-01｜MODEL-Q1-02,MODEL-Q1-03｜同一起报时刻和留出段，平均绝对误差越低越好'
+    zero_example: '- 结构对照：0｜尝试分段拟合｜题目按唯一原始定义找全部峰时，拟合改变对象｜排序复核枚举结果'
+    minimum: >-
+      Record problem-mandated additional model count in subproblems.Qn.required_model_comparators.
+      Bind each specified model by ID in its own question. Use one line per required check.
+      A zero decision waives only structural comparison when no fair alternative exists.
+    machine_binding: >-
+      In scripts/analysis_comparison.py call comparison_commitment(framework, question, entry)
+      for the approved main model and save its result in subproblems.Qn.comparison_commitment.
+      Include scope=authored_scope and approval=approval_binding once that comparison is
+      explicitly approved. These are the existing comparison definitions and signed-off
+      scope with both reviews. This records fingerprints, never creates approval.
+      At 03B reuse the approved scope after the result summary in the framework marker
+      and approval_binding in analysis_comparison. Set analysis_methods to include
+      model_comparison and bind each selected row to a required model_comparison check
+      with the same ID, baseline_ref and candidate_refs. Commitments survive omission
+      of checks, methods or markers. A pending decision cannot qualify for approval.
+    binding_example: |
+      # scope and approval come from the existing review record.
+      from analysis_comparison import comparison_commitment
+      entry = state["subproblems"][question]
+      entry["comparison_commitment"] = comparison_commitment(
+          framework, question, entry, scope=scope, approval=approval)
   primary_identity: unchanged_user_approved_model
   mathematical_projection:
     purpose: declared_model_comparison_only_not_a_new_global_identity
@@ -215,6 +246,9 @@ analysis_comparison_approval:
     removal_requires: explicit_pure_algorithm_keys_and_scope_bound_two_pass_boundary_review
     comparison_partition: identical_pure_algorithm_key_sets_for_compared_model_specs
     nonremovable_examples: [domain_reduction, discretization_approximation, exact_predicate, event_topology, update_rule, stop_rule, original_model_reevaluation]
+    counting_rule: >-
+      For one_per_question projects, ignore object labels, symbols, parameter values and
+      scalar implementation keys when counting structures, even if the reviewed key list is empty.
     qualification_boundary: string_or_hash_equality_does_not_prove_mathematical_equivalence_or_independence
   independent_review:
     roles: [positive_fitness_review, adversarial_model_challenge]
@@ -229,6 +263,7 @@ analysis_comparison_approval:
     no_synthesized_approval: true
   concrete_plan:
     create_after: primary_workbook_checked_under_result_handoff
+    one_per_question_checks_require: {primary_execution_status: accepted, result_quality_status: passed}
     criteria_and_selectors_frozen_before_analysis_delivery: true
     must_stay_within_approved_scope: true
   machine_validation:

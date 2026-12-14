@@ -58,8 +58,8 @@ artifact_catalog:
   data_schema: 字段、单位、粒度、键和数据质量口径
   preprocessing_decision: 数据审计后的not_needed/question_local/project_level判定及下游raw/preprocessed事实源
   risks: 审题、数据、模型和交付风险
-  route_comparison: 兼容产物键；记录每问最小充分主模型与0..N信息型comparator的选择和比较
-  selected_models: 每问当前选定的最小充分主模型
+  route_comparison: 每问主模型与结构对照，默认一个对照，取零记录原因和替代检验
+  selected_models: 每问按题意、解释力和精度选定的主模型
   proposed_model_spec: 完成语义闭环与Complexity Sanity、待双审和用户批准的候选模型
   model_challenge: Model Reviewer与Devil's Advocate独立双审结论、required actions和residual warnings；随框架保存
   model_approval_brief: 当前模型与semantic revision的批准摘要；内容按core/model_approval_contract.yaml#human_approval随框架保存
