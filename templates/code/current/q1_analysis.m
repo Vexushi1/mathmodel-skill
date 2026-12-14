@@ -81,9 +81,9 @@ for k = 1:numel(plans)
     end
     disposition = 'reject';
     if supported, disposition = 'support'; end
-    actionId = '';
+    actionId = "";
     if ~supported && strcmp(experiment.impact_scope,'auxiliary_wording')
-        actionId = sprintf('E%d',k);
+        actionId = "E" + string(k);
     end
     design(end+1,:) = {'系数变化',experiment.target,'参数敏感性',metric,standard,experiment.id, ...
         experiment.evaluation_scope,experiment.requirement_ref}; %#ok<AGROW>
