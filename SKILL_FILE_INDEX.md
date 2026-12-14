@@ -517,10 +517,12 @@
 - `tests/test_project_solver_backend_select.py`
 - `tests/test_project_state_read_snapshot.py`
 - `tests/test_project_transaction_read_set.py`
+- `tests/test_prose_boundaries.py`
 - `tests/test_python_execution_reference_closure.py`
 - `tests/test_python_matlab_ownership.py`
 - `tests/test_python_reference_followup.py`
 - `tests/test_question_dependency_gate.py`
+- `tests/test_question_prose_edges.py`
 - `tests/test_question_runtime_integration.py`
 - `tests/test_question_scheduler.py`
 - `tests/test_question_scoped_semantic_governance.py`
