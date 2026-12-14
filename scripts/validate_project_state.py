@@ -974,6 +974,14 @@ def validate_state_payload(
     structured_rejection = PAPER.current_project(payload) or PAPER.current_policy(policy)
     structured_scopes: dict[str, set[str]] = {}
     structured_return_active = False
+    design_text = framework_text_override
+    if design_text is None and framework_path.is_file():
+        design_text = framework_path.read_text(encoding="utf-8")
+    if "comparison_policy" in project:
+        for name in completed | pending:
+            if (re.fullmatch(r"Q[1-9][0-9]*", str(name)) and name not in payload.get("subproblems", {})
+                    and (scoped is None or name in scoped)):
+                issues.append(f"{name}: missing subproblem for comparison decision")
     comparison_questions = {
         str(name) for name, entry in (payload.get("subproblems", {}) or {}).items()
         if isinstance(entry, Mapping) and COMPARISON_GATE.present(entry)
@@ -1041,12 +1049,11 @@ def validate_state_payload(
                 name, state, scopes=structured_scopes.get(str(name), set()),
                 contract=transition_contract,
             ))
+        issues.extend(COMPARISON.decision_issues(payload, name, design_text or ""))
         if str(name) in comparison_questions:
             try:
-                comparison_text = (framework_text_override if framework_text_override is not None
-                                   else framework_path.read_text(encoding="utf-8"))
                 comparison_result = COMPARISON.inspect_plan(
-                    state, question=str(name), specs=comparison_text)
+                    state, question=str(name), specs=design_text or "")
                 issues.extend(f"{name}: {item}" for item in comparison_result["issues"])
                 if analysis_status == "passed" and state.get("analysis_execution_status") in {"accepted", "awaiting_user_execution"}:
                     if allow_read_only_source_drift:

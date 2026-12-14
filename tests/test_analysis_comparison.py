@@ -218,6 +218,7 @@ class AnalysisComparisonTests(unittest.TestCase):
         result = self.evidence()
         self.assertEqual(result["issues"], [])
         self.assertEqual(result["covered_ids"], ["CMP-Q1-01", "CMP-Q1-02"])
+        self.assertEqual(result["covered_model_comparators"], 1)
         self.assertEqual(result["computed_metrics"][0]["value"], "-5")
 
     def test_registered_required_model_cannot_be_replaced_by_sensitivity(self):
@@ -269,6 +270,7 @@ class AnalysisComparisonTests(unittest.TestCase):
                                             dispositions=entry["analysis_evidence_dispositions"], comparison_rules=self.rules)
         self.assertEqual(result["issues"], [])
         self.assertEqual(result["covered_ids"], ["CMP-Q1-01", "CMP-Q1-02", "CMP-Q1-03"])
+        self.assertEqual(result["covered_model_comparators"], 1)
         self.assertTrue(self.evidence(mutation=lambda sheets: sheets["多模型检验"].append(list(sheets["多模型检验"][1])))["issues"])
 
     def test_retired_registered_history_is_preserved_but_unknown_rows_are_not_laundered(self):
@@ -281,6 +283,7 @@ class AnalysisComparisonTests(unittest.TestCase):
         result = self.evidence()
         self.assertEqual(result["issues"], [])
         self.assertEqual(result["covered_ids"], ["CMP-Q1-02"])
+        self.assertEqual(result["covered_model_comparators"], 0)
         self.assertEqual(self.entry, before)
         def extra_history(sheets):
             row = list(sheets["多模型检验"][1])

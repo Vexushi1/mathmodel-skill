@@ -560,6 +560,7 @@
 - `tests/test_stage_reading_guide_lifecycle.py`
 - `tests/test_stage_reading_lifecycle.py`
 - `tests/test_starter_templates.py`
+- `tests/test_structural_comparison_decision.py`
 - `tests/test_structure.py`
 - `tests/test_submission_current_artifacts.py`
 - `tests/test_submission_package_read_set.py`

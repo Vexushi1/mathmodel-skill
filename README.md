@@ -10,7 +10,7 @@ v12.0.0 按启动、阶段和专项组织规则，公共业务原文集中通读
 
 - 字段与证据边界：core/literature_research_contract.yaml；方法说明：packs/artifact/literature_research.md。
 - 对已有外部研究 JSON 显式选择 literature_evidence_audit，使用 python scripts/literature_evidence.py validate --report <research.json>；该命令离线只读，校验报告结构。
-- 新模型设计路线在当前问题已完成冻结且外部来源确有价值时执行 Research Brief → 实际检索 → E0–E3 核验 → 逐问方法迁移性审查 → 独立最小充分模型选择；单纯审题、锁模后的例行求解与论文编辑不自动重开搜索。
+- 新模型设计路线在当前问题已完成冻结且外部来源确有价值时执行 Research Brief → 实际检索 → E0–E3 核验 → 逐问方法迁移性审查 → 独立选定主模型和结构对照。单纯审题、锁模后的例行求解与论文编辑不自动重开搜索。
 
 ## P3 学术元数据检索（需明确授权）
 

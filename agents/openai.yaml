@@ -1,6 +1,6 @@
 interface:
   display_name: "HSK 数学建模 Skill"
-  short_description: "按题目条件简化模型，只保留解题所需的变量和约束，按模型结构选求解方法"
+  short_description: "按题目条件简化模型，核对必要变量和约束，选主模型与结构对照，按模型结构选求解方法"
   default_prompt: >-
     Use $mathmodel-skill at the project pin. Read core/bootstrap.yaml#startup_contract and core/hsk_core_policy.md.
     For formal modeling, read every volume in core/full_reading/README.md and audit the problem. See PROJECT_INSTRUCTIONS.md#web-app-start.

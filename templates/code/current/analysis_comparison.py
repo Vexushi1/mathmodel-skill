@@ -44,6 +44,7 @@ def primary_tables(config, payload):
             for i, (scenario, value) in enumerate(zip(payload["scenarios"], predictions))]
     rows.extend([[f"coefficient-{i}", "coefficient", float(value), "dimensionless", f"coefficient-{i}", "coefficient"]
                  for i, value in enumerate(coefficients)])
+    errors = np.polynomial.polynomial.polyval(payload["train_t"], coefficients) - payload["train_y"]
     passed = residual <= config["tolerance"]
     return {
         "核心指标": [["指标", "数值"], ["留出预测", predictions[holdout]], ["正规方程残差", residual]],
@@ -51,6 +52,7 @@ def primary_tables(config, payload):
         "主结果质量门": [["Verification ID", "检查项", "是否通过", "证据", "判定关系", "阈值或容差", "实际值", "证据工作表", "阈值来源"],
                         ["PQ-Q1-01", "最小二乘正规方程残差", passed, "从完整训练设计矩阵重算", "abs<=", config["tolerance"], residual, "均衡残差", "solver_tolerance"]],
         "均衡残差": [["主体或均衡", "残差", "容差", "是否满足"], ["X.T*(X*c-y)=0", residual, config["tolerance"], passed]],
+        "误差指标": [["指标", "数值", "数据划分", "样本数"], ["RMSE", float(np.sqrt(np.mean(errors**2))), "训练集", len(errors)]],
         "状态明细": [["记录键", "状态", "数值", "单位", "实例或场景", "指标"], *rows],
     }
 

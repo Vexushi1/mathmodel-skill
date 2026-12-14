@@ -16,7 +16,7 @@ from typing import Any, Mapping
 import yaml
 from claim_values import EvidenceError, converted, derive, number, unit_info
 from primary_quality_specification import SPECIFICATION_KEY
-from semantic_identity import canonical_semantic_identity, semantic_identity_hash
+from semantic_identity import FENCE_RE, canonical_semantic_identity, question_sections, semantic_identity_hash
 
 VERSION = "1.0.0"
 KINDS = {"model_comparison": "多模型检验", "algorithm_comparison": "同模型多算法检验"}
@@ -389,6 +389,191 @@ def approval_issues(binding, scope_hash) -> list[str]:
         return [str(exc)]
 
 
+DESIGN_POLICY = "one_per_question"
+DESIGN_HEADER = "- 对照规则：逐问登记"
+
+
+def design_active(state, entry, framework=""):
+    project = state.get("project") or {}
+    return ("comparison_policy" in project or "comparison_commitment" in entry
+            or "required_model_comparators" in entry or DESIGN_HEADER in framework)
+
+
+def _decision_rows(framework, question):
+    """Read only the human decision, outside code fences and outside the model SIB."""
+    section = question_sections(framework).get(question, "")
+    fence = None
+    rows = []
+    seen_summary = collecting = False
+    for line in section.splitlines()[1:]:
+        marker = FENCE_RE.fullmatch(line)
+        if fence:
+            if (marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence)
+                    and not marker[2].strip()):
+                fence = None
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        if re.match(r"^#{1,3}[ \t]", line):
+            break
+        if line.startswith("#### "):
+            seen_summary |= line.rstrip() == "#### 结果摘要"
+            collecting = seen_summary and line.rstrip() == "#### 03B比较计划与证据"
+        if collecting and line.startswith("- 结构对照："):
+            rows.append(line.removeprefix("- 结构对照：").strip())
+    if rows == ["待定"]:
+        return None
+    if not rows or len(rows) > 128:
+        raise ComparisonError("expected 1–128 结构对照 decisions after 结果摘要")
+    decisions = {}
+    for row in rows:
+        cells = [part.strip() for part in _text(row, "结构对照").split("｜")]
+        if len(cells) != 4 or any(cell in {"", "待定", "待补", "无", "…", "...", "-", "0"} for cell in cells[1:]):
+            raise ComparisonError("incomplete 结构对照 decision or zero-comparator reason")
+        identifier, baseline, candidates, evaluation = cells
+        if identifier == "0" and len(rows) == 1:
+            if (baseline == "试过的方案" or evaluation == "替代检验" or
+                    candidates.rstrip("。") in {"原因", "计算失败", "对照胜出", "结果不占优",
+                                             "题目未要求", "题面未要求", "题面未要求额外比较"}):
+                raise ComparisonError("zero needs an actual obstacle to a fair comparison")
+            return {"0": cells[1:]}
+        if not re.fullmatch(r"CMP-" + re.escape(question) + r"-[0-9]{2,}", identifier) or identifier in decisions:
+            raise ComparisonError("duplicate or invalid 结构对照 check ID")
+        refs = _strings([v.strip() for v in re.split("[,，、]", candidates)], "comparator IDs")
+        if baseline in refs:
+            raise ComparisonError("primary model cannot count as its own comparator")
+        decisions[identifier] = {"baseline_ref": baseline, "candidate_refs": sorted(refs), "evaluation": evaluation}
+    return decisions
+
+
+def _decision_digest(question, entry, rows):
+    baseline = entry.get("semantic_identity_hash")
+    if not isinstance(baseline, str) or not SHA.fullmatch(baseline):
+        raise ComparisonError("结构对照 requires a current primary identity")
+    minimum = entry.get("required_model_comparators", 0)
+    if type(minimum) is not int or not 0 <= minimum <= 127:
+        raise ComparisonError("invalid required_model_comparators")
+    refs = set() if "0" in rows else {ref for row in rows.values() for ref in row["candidate_refs"]}
+    if len(refs) < minimum:
+        raise ComparisonError("结构对照 does not meet the problem's required comparator count")
+    return _hash([question, baseline, minimum, rows])
+
+
+def _structure_keys(scope):
+    """Count mathematical differences independently of the reviewed implementation-key list."""
+    keys = {}
+    for model in scope["models"]:
+        identity = model["identity"]
+        algorithm = identity["algorithm_semantics"]
+        # An omitted pure_algorithm_keys declaration cannot promote a solver switch.
+        pure = [key for key in PURE_ALGORITHM_KEYS if isinstance(algorithm.get(key), str)]
+        structure = mathematical_projection(identity, pure)
+        structure.pop("research_object", None)
+        for row in structure["parameters"]:
+            row.pop("value", None)
+        for field in ("parameters", "variables"):
+            for row in structure[field]:
+                row.pop("symbol", None)
+        keys[model["id"]] = _hash(structure)
+    return keys
+
+
+def _require_distinct_structures(scope):
+    keys = _structure_keys(scope)
+    seen = {}
+    for item in scope["questions"]:
+        if item["kind"] != "model_comparison":
+            continue
+        for ref in item["candidate_refs"]:
+            key = keys[ref]
+            if key == keys[item["baseline_ref"]]:
+                raise ComparisonError(f"{item['id']}: {ref} has the same mathematical structure as the primary")
+            if seen.setdefault(key, ref) != ref:
+                raise ComparisonError(f"{item['id']}: renamed identical structures cannot count as distinct candidates")
+
+
+def _coverage(rows, records, *, planned=False):
+    indexed = _index(records, "comparison check")
+    for identifier, row in rows.items():
+        item = indexed.get(identifier)
+        if (not item or item["kind"] != "model_comparison" or item["baseline_ref"] != row["baseline_ref"]
+                or sorted(item["candidate_refs"]) != row["candidate_refs"]
+                or (planned and item["requirement"] != "required")):
+            raise ComparisonError(f"{identifier}: required structural comparison or candidate missing or changed")
+
+
+def comparison_commitment(framework, question, entry, *, scope=None, approval=None):
+    """Fingerprint authored records only. Never creates an approval or concrete checks."""
+    rows = _decision_rows(framework, question)
+    if rows is None:
+        raise ComparisonError("resolve 结构对照 before binding")
+    result = {"decision_sha256": _decision_digest(question, entry, rows)}
+    if scope is not None or approval is not None:
+        if "0" in rows:
+            raise ComparisonError("zero cannot bind a structural comparison approval")
+        canonical = canonical_scope(scope, question=question)
+        if canonical["baseline_semantic_identity_hash"] != entry["semantic_identity_hash"]:
+            raise ComparisonError("comparison design differs from current primary")
+        _require_distinct_structures(canonical)
+        _coverage(rows, canonical["questions"])
+        issues = approval_issues(approval, _hash(canonical))
+        if issues:
+            raise ComparisonError("; ".join(issues))
+        result["approval_sha256"] = _hash(approval)
+    return result
+
+
+def decision_issues(state, question, framework, *, require_plan=False, primary_only=False):
+    """Check commitments even when an entire comparison declaration was omitted."""
+    entry = state["subproblems"][question]
+    if not design_active(state, entry, framework):
+        return []
+    try:
+        if (state.get("project") or {}).get("comparison_policy") != DESIGN_POLICY:
+            raise ComparisonError("missing or invalid project.comparison_policy")
+        rows = _decision_rows(framework, question)
+        commitment = entry.get("comparison_commitment")
+        registry = entry.get("analysis_comparison")
+        due = not primary_only and (
+            require_plan or enabled(entry) or entry.get("result_analysis_status") in {"passed", "not_required"}
+            or entry.get("analysis_execution_status") not in {None, "pending"}
+            or entry.get("status") in {"analyzed", "validated", "written", "completed"}
+            or entry.get("result_analysis_code") or entry.get("result_analysis_workbook")
+            or (entry.get("analysis_methods") and entry.get("result_analysis_requirement_reason")))
+        if not (primary_only or due) and entry.get("human_model_approval_status") != "approved":
+            return []
+        if rows is None:
+            raise ComparisonError("结构对照 still pending at approval or analysis")
+        _mapping(commitment, {"decision_sha256"}, {"decision_sha256", "approval_sha256"}, "comparison_commitment")
+        if _decision_digest(question, entry, rows) != commitment["decision_sha256"]:
+            raise ComparisonError("结构对照 differs from the decision at model approval")
+        if primary_only:
+            return []
+        if isinstance(registry, Mapping) and registry.get("checks") and (
+                entry.get("primary_execution_status") != "accepted"
+                or entry.get("result_quality_status") != "passed"):
+            raise ComparisonError("concrete comparison checks require accepted primary execution and passed primary quality")
+        if "0" in rows:
+            if ("approval_sha256" in commitment or any(
+                    check["kind"] == "model_comparison" and check["requirement"] == "required"
+                    for check in (registry or {}).get("checks", []))):
+                raise ComparisonError("zero cannot waive an approved model comparison")
+            return []
+        if not due:
+            return []
+        if entry.get("result_analysis_status") == "not_required":
+            raise ComparisonError("not_required cannot waive the committed structural comparison")
+        if "model_comparison" not in entry.get("analysis_methods", []):
+            raise ComparisonError("analysis_methods must include model_comparison")
+        if not isinstance(registry, Mapping) or _hash(registry["approval_binding"]) != commitment.get("approval_sha256"):
+            raise ComparisonError("comparison scope approval pending or changed since the design decision")
+        _coverage(rows, registry["checks"], planned=True)
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        return [f"{question}: {exc}"]
+    return []
+
+
 def inspect_plan(entry: Mapping[str, Any], *, question: str, specs, config=None, receipt=None) -> dict:
     result = {"enabled": enabled(entry, config, receipt), "issues": [], "plan": None,
               "plan_sha256": None, "scope_sha256": None, "required_ids": []}
@@ -397,6 +582,8 @@ def inspect_plan(entry: Mapping[str, Any], *, question: str, specs, config=None,
     try:
         parsed = extract_specs(specs, question) if isinstance(specs, str) else specs
         scope = canonical_scope(parsed, question=question)
+        if "comparison_commitment" in entry:
+            _require_distinct_structures(scope)
         digest = scope_sha256(scope)
         result["scope_sha256"] = digest
         baseline = entry.get("semantic_identity_hash")
@@ -588,6 +775,7 @@ def inspect_evidence(plan: Mapping[str, Any], *, primary_bytes: bytes, analysis_
 
     result = {"issues": [], "covered_ids": [], "uncovered_required_ids": [], "computed_metrics": [],
               "criterion_results": [], "disposition_impacts": []}
+    result["covered_model_comparators"] = 0
     if not isinstance(comparison_rules, Mapping) or "limits" not in comparison_rules or "units" not in comparison_rules:
         result["issues"].append("captured bounded claim-evidence limits/units Authority is required")
         return result
@@ -716,6 +904,13 @@ def inspect_evidence(plan: Mapping[str, Any], *, primary_bytes: bytes, analysis_
                 result["covered_ids"].append(identifier)
         required = {check["id"] for check in canonical["checks"] if check["requirement"] == "required"}
         result["uncovered_required_ids"] = sorted(required - set(result["covered_ids"]))
+        keys = _structure_keys(scope)
+        result["covered_model_comparators"] = len({
+            keys[record["candidate_ref"]] for check in canonical["checks"]
+            if check["kind"] == "model_comparison" and check["id"] in result["covered_ids"]
+            for record in check["evidence_refs"]
+            if keys[record["candidate_ref"]] != keys[check["baseline_ref"]]
+        })
         if result["uncovered_required_ids"]:
             result["issues"].append("uncovered required comparisons: " + ", ".join(result["uncovered_required_ids"]))
     except (ComparisonError, EvidenceError, ValueError, TypeError, KeyError, OSError) as exc:

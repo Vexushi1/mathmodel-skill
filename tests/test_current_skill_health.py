@@ -28,19 +28,19 @@ class CurrentSkillHealthTests(unittest.TestCase):
         description = str(plugin.get("description", ""))
         for token in (
             "condition-driven structural reduction",
-            "minimal-sufficient main-model",
+            "problem-driven model selection and structural comparisons",
             "structure-matched solver",
         ):
             self.assertIn(token, description)
 
         short = str((plugin.get("interface") or {}).get("shortDescription", ""))
-        for token in ("条件驱动结构化简", "最小充分主模型", "结构匹配求解"):
+        for token in ("条件驱动结构化简", "主模型与结构对照", "结构匹配求解"):
             self.assertIn(token, short)
 
         agent = yaml.safe_load((ROOT / "agents/openai.yaml").read_text(encoding="utf-8")) or {}
         interface = agent.get("interface") or {}
         agent_short = str(interface.get("short_description", ""))
-        for meaning in ("按题目条件简化模型", "只保留解题所需的变量和约束", "按模型结构选求解方法"):
+        for meaning in ("按题目条件简化模型", "核对必要变量和约束", "选主模型与结构对照", "按模型结构选求解方法"):
             self.assertIn(meaning, agent_short)
         prompt = str(interface.get("default_prompt", ""))
         self.assertIn("core/bootstrap.yaml#startup_contract", prompt)

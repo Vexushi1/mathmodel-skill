@@ -18,7 +18,6 @@ from semantic_identity import (
     dependency_alignment_issues,
     framework_semantic_evidence,
     past_approval_conflict,
-    read_framework_semantic_evidence,
     semantic_revision_issues,
     validated_semantic_changes,
 )
@@ -183,15 +182,18 @@ def validate_comparison_approval(
     A recorded scope verdict is not a numerical acceptance or a replacement for
     the current primary lock. Opt-in C review qualification remains separately owned.
     """
-    from analysis_comparison import enabled, inspect_plan, scope_sha256
+    from analysis_comparison import decision_issues, design_active, enabled, inspect_plan, scope_sha256
 
-    if not enabled(entry):
+    if not enabled(entry) and not design_active(state, entry):
         return []
     errors = validate_question(question, dict(entry))
     try:
         # Extracted comparison specs contain no primary SIB or upstream sections.
         framework = (specs if isinstance(specs, str)
                      else (Path(project_root) / "模型论文框架.md").read_text(encoding="utf-8"))
+        errors.extend(decision_issues(state, question, framework, require_plan=True))
+        if not enabled(entry):
+            return errors
         inspections, framework_error = framework_semantic_evidence(framework)
         if framework_error:
             errors.append(framework_error)
@@ -288,8 +290,18 @@ def validate_state(
     state_path = Path(path).resolve()
     if root is None and state_path.name == "project_state.yaml" and state_path.parent.name == "state":
         root = state_path.parent.parent
+    from analysis_comparison import decision_issues, design_active
+    if root is None and any(design_active(state, subproblems.get(q, {})) for q in questions_to_validate
+                            if isinstance(subproblems.get(q), Mapping)):
+        errors.append("structural comparison approval requires the project framework")
     if root is not None:
-        inspections, framework_error = read_framework_semantic_evidence(root / "模型论文框架.md")
+        framework_path = root / "模型论文框架.md"
+        framework = framework_path.read_text(encoding="utf-8") if framework_path.is_file() else ""
+        inspections, framework_error = (framework_semantic_evidence(framework) if framework
+                                        else ({}, "current model framework is missing"))
+        for question in questions_to_validate:
+            if isinstance(subproblems.get(question), Mapping):
+                errors.extend(decision_issues(state, question, framework, primary_only=True))
         blockers = pending_semantic_approval_issues(subproblems, inspections)
         for question in questions_to_validate:
             issues = blockers.get(question, [])
