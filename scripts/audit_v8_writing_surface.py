@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Conservative v8 surface audit for paper prose.
-
-This complements, rather than replaces, audit_paper_prose.py. It only locates v8-specific
-surface risks introduced by the Template-First writing refactor and never infers mathematical
-correctness, model validity, solver optimality, causal validity, or evidence sufficiency.
-"""
+"""Locate manuscript passages that merit a closer reading."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +14,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 PATTERN_PATH = ROOT / "config" / "prose_audit_patterns.yaml"
 QUESTION_SECTION_RE = re.compile(r"\\section\{(问题[一二三四五六七八九十百0-9]+模型建立及求解)\}")
-SUBSECTION_RE = re.compile(r"\\subsection\{([^{}]+)\}")
+CHAPTER_BOUNDARY = re.compile(
+    r"\\(?:section\b|appendix\b|bibliography\b|printbibliography\b|begin\s*\{(?:thebibliography|appendices)\})"
+)
+SUBSECTION_RE = re.compile(r"\\subsection\*?\s*\{([^{}]+)\}")
 
 
 @dataclass(frozen=True)
@@ -60,17 +58,17 @@ def strip_comments_and_blocks(text: str) -> str:
 def plain_paragraphs(text: str) -> list[str]:
     prose = strip_comments_and_blocks(text)
     prose = re.sub(r"\\(?:section|subsection|subsubsection|paragraph)\*?\{[^{}]*\}", "\n\n", prose)
+    prose = re.sub(r"(?<!\\)\\item(?![A-Za-z@])(?:\s*\[[^]\n]*\])?", "\n\n", prose)
     prose = re.sub(r"\\(?:label|ref|eqref|cite|citep|citet|parencite|textcite)\*?(?:\[[^\]]*\])?\{[^{}]*\}", " ", prose)
     prose = re.sub(r"\\[A-Za-z@]+\*?(?:\[[^\]]*\])?", " ", prose)
     return [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", prose) if p.strip()]
 
 
 def question_sections(text: str) -> list[tuple[str, str]]:
-    matches = list(QUESTION_SECTION_RE.finditer(text))
     sections = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        sections.append((match.group(1), text[match.end():end]))
+    for match in QUESTION_SECTION_RE.finditer(text):
+        end = CHAPTER_BOUNDARY.search(text, match.end())
+        sections.append((match.group(1), text[match.end():end.start() if end else None]))
     return sections
 
 
@@ -83,12 +81,28 @@ def subsection_blocks(text: str) -> list[tuple[str, str]]:
     return blocks
 
 
+def _term_present(term: str, prose: str) -> bool:
+    if not term.isascii():
+        return term in prose
+    token = rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])"
+    if term not in {"support", "modify", "reject", "accepted", "stale"}:
+        return bool(re.search(token, prose))
+    # A bare state in Chinese text, a table cell or a status assignment is actionable.
+    for match in re.finditer(token, prose):
+        left, right = prose[max(0, match.start()-48):match.start()], prose[match.end():match.end()+48]
+        if re.search(r"(?i)(?:status|state|disposition|claim|状态|处置|判定|记录|标记|结论)\s*(?:为|是|[:：=])?\s*$", left):
+            return True
+        if not (re.search(r"[a-zA-Z][ \t-]+$", left) or re.match(r"[ \t-]+[a-zA-Z]", right)):
+            return True
+    return False
+
+
 def audit_workflow_vocabulary(text: str, policy: dict) -> list[Finding]:
     settings = policy.get("workflow_vocabulary", {}) or {}
     prose = strip_comments_and_blocks(text)
     findings = []
     for term in settings.get("terms", []):
-        if term and term in prose:
+        if term and _term_present(term, prose):
             findings.append(Finding(
                 settings.get("severity", "warning"),
                 "workflow_vocabulary_leak",
@@ -136,19 +150,27 @@ def audit_concept_chains(text: str, policy: dict) -> list[Finding]:
 def audit_result_validation_bridge(text: str, policy: dict) -> list[Finding]:
     settings = policy.get("narrative_jump", {}) or {}
     findings = []
-    result_match = re.search(r"\\subsection\{[^{}]*(?:求解结果|结果分析|主要结果)[^{}]*\}", text)
-    validation_match = re.search(r"\\subsection\{[^{}]*(?:敏感性|鲁棒性|稳定性|验证|检验)[^{}]*\}", text)
-    if not result_match or not validation_match or validation_match.start() <= result_match.end():
-        return findings
-    gap = text[result_match.end():validation_match.start()]
-    bridge_hints = re.compile(r"仍|影响|扰动|风险|稳定|可靠|边界|敏感|验证|检验|一致性|误差|不确定")
-    if len(re.sub(r"\\[^\n]+", "", gap).strip()) < 40 or not bridge_hints.search(gap):
-        findings.append(Finding(
-            settings.get("severity", "review_required"),
-            "result_validation_bridge_risk",
-            "主结果后进入独立验证段，但邻近文本未明显说明待检验风险；请人工确认 Result → Validation bridge 是否闭合。",
-            re.sub(r"\s+", " ", gap)[:180],
-        ))
+    bridge = re.compile(
+        r"影响|扰动|风险|稳定|可靠|边界|灵敏|敏感|验证|检验|一致性|误差|不确定|"
+        r"是否|能否|何时|多大|何种条件|多少|[?？]|还能|仍能|会否"
+    )
+    prose = strip_comments_and_blocks(text)
+    for heading, body in question_sections(prose) or [("", prose)]:
+        result = None
+        for title, content in subsection_blocks(body):
+            if re.search("敏感性|灵敏度|鲁棒性|稳定性|验证|检验", title):
+                if result is not None:
+                    gap = " ".join(plain_paragraphs(result))
+                    if not bridge.search(gap):
+                        findings.append(Finding(
+                            settings.get("severity", "review_required"),
+                            "result_validation_bridge_risk",
+                            "请核对结果段是否指出下一节要检验的具体问题。",
+                            f"{heading}/{title}: {gap[:180]}",
+                        ))
+                result = None
+            elif re.search("求解结果|结果分析|主要结果|计算结果", title):
+                result = content
     return findings
 
 
@@ -158,12 +180,12 @@ def audit_question_stage_order(text: str, policy: dict) -> list[Finding]:
     rank = {role: index for index, role in enumerate(ordered_roles)}
     markers = settings.get("markers", {}) or {}
     findings = []
-    for heading, body in question_sections(text):
+    for heading, body in question_sections(strip_comments_and_blocks(text)):
         observed = []
         for title, _ in subsection_blocks(body):
             role = None
             # Validation titles often contain the word “result”, so classify the more specific role first.
-            for candidate in ("validate", "solve", "model", "result"):
+            for candidate in ("validate", "result", "solve", "model"):
                 if any(str(marker) in title for marker in markers.get(candidate, [])):
                     role = candidate
                     break
@@ -189,15 +211,17 @@ def audit_solver_entry(text: str, policy: dict) -> list[Finding]:
     algorithm_markers = [str(item) for item in settings.get("algorithm_markers", [])]
     structure_hints = [str(item) for item in settings.get("structure_hints", [])]
     findings = []
-    for heading, body in question_sections(text):
+    roles = policy.get("question_stage_order", {}).get("markers", {})
+    other_markers = [item for role in ("result", "validate") for item in roles.get(role, [])]
+    for heading, body in question_sections(strip_comments_and_blocks(text)):
         for title, content in subsection_blocks(body):
-            if not any(marker in title for marker in subsection_markers):
+            if any(marker in title for marker in other_markers) or not any(marker in title for marker in subsection_markers):
                 continue
             paragraphs = plain_paragraphs(content)
             if not paragraphs:
                 continue
             first = paragraphs[0]
-            direct_algorithm_opening = any(marker.lower() in first.lower() for marker in algorithm_markers)
+            direct_algorithm_opening = any(_term_present(marker.lower(), first.lower()) for marker in algorithm_markers)
             direct_algorithm_opening = direct_algorithm_opening or bool(
                 re.match(r"^(?:本文|本问|该模型|我们)?(?:采用|使用|选用).{0,24}(?:算法|求解器|法)", first)
             )

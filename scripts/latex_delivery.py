@@ -663,6 +663,7 @@ def inspect_log(log_path: Path) -> dict[str, Any]:
             "unresolved_references": 0,
             "unresolved_citations": 0,
             "overfull_boxes": 0,
+            "overfull_details": [],
         }
     text = log_path.read_text(encoding="utf-8", errors="ignore")
     ref_count = len(re.findall(r"LaTeX Warning: Reference .*? undefined", text))
@@ -672,13 +673,30 @@ def inspect_log(log_path: Path) -> dict[str, Any]:
     if cite_count == 0 and "There were undefined citations." in text:
         cite_count = 1
     fatal = len(re.findall(r"(?:LaTeX Error|Undefined control sequence|Fatal error occurred)", text))
-    overfull = len(re.findall(r"Overfull \\[hv]box", text))
+    fatal += len(re.findall(
+        r"(?m)^(?:!\s*|[^\n]+:\d+:\s*)(?:Extra alignment tab has been changed|Misplaced alignment tab character)",
+        text,
+    ))
+    details = []
+    for match in re.finditer(r"Overfull \\([hv])box([^\n]*)", text):
+        message = match[2]
+        excess = re.search(r"\((\d+(?:\.\d+)?)pt too (?:wide|high)\)", message)
+        location = re.search(r"at lines? (\d+)(?:--(\d+))?", message)
+        prefix = text[text.rfind("\n", 0, match.start())+1:match.start()]
+        source = re.search(r"(.+\.tex):(\d+):\s*$", prefix)
+        details.append({
+            "axis": match[1], "log": log_path.name,
+            "source": source[1] if source else None,
+            "excess_pt": float(excess[1]) if excess else None,
+            "lines": [int(n) for n in location.groups() if n] if location else ([int(source[2])] if source else []),
+        })
     return {
         "log_present": True,
         "fatal_errors": fatal,
         "unresolved_references": ref_count,
         "unresolved_citations": cite_count,
-        "overfull_boxes": overfull,
+        "overfull_boxes": len(details),
+        "overfull_details": details,
     }
 
 
