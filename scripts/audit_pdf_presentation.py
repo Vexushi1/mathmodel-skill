@@ -14,8 +14,9 @@ from pathlib import Path, PurePosixPath
 from xml.parsers.expat import ExpatError
 
 import yaml
-from pypdf import PdfReader
+from pypdf import PdfReader, Transformation
 from pypdf.errors import PyPdfError
+from pypdf.generic import ContentStream
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
@@ -50,6 +51,42 @@ def _painted(page):
     return content is not None and any(op in PAINT for _, op in content.operations)
 
 
+def _image_bounds(page, check):
+    """Resolve each Do in the resource scope of its own content stream."""
+    def compose(values, parent):
+        return Transformation(tuple(map(float, values))).transform(parent)
+
+    def visit(content, resources, matrix, parents):
+        stack = []
+        objects = resources.get_object().get("/XObject") if resources else None
+        for args, op in content.operations:
+            if op == b"q":
+                stack.append(matrix)
+            elif op == b"Q":
+                matrix = stack.pop()
+            elif op == b"cm":
+                matrix = compose(args, matrix)
+            elif op in (b"Do", b"INLINE IMAGE"):
+                if op == b"Do":
+                    obj = objects.get_object()[args[0]]
+                    if obj.get("/Subtype") == "/Form":
+                        if id(obj) in parents:
+                            raise ValueError("循环嵌套的 PDF 表单")
+                        local = obj.get("/Resources", resources)
+                        transform = compose(obj.get("/Matrix", (1, 0, 0, 1, 0, 0)), matrix)
+                        visit(ContentStream(obj, page.pdf), local, transform, parents | {id(obj)})
+                        continue
+                    if obj.get("/Subtype") != "/Image":
+                        continue
+                for x in (0, 1):
+                    for y in (0, 1):
+                        check(x, y, matrix.ctm)
+
+    content = page.get_contents()
+    if content is not None:
+        visit(content, page.get("/Resources"), Transformation(), set())
+
+
 def _read_page(page, flag):
     left, bottom, right, top = map(float, page.cropbox)
     media = tuple(map(float, page.mediabox))
@@ -69,17 +106,11 @@ def _read_page(page, flag):
         if text.strip():
             check(tm[4], tm[5], cm)
 
-    def image_position(op, args, cm, tm):
-        if op != b"Do":
-            return
-        resources = page.get("/Resources") or {}
-        images = resources.get_object().get("/XObject") if resources else None
-        if images and images.get_object()[args[0]].get("/Subtype") == "/Image":
-            for x in (0, 1):
-                for y in (0, 1):
-                    check(x, y, cm)
-
-    text = page.extract_text(visitor_text=text_position, visitor_operand_before=image_position)
+    text = page.extract_text(visitor_text=text_position)
+    try:
+        _image_bounds(page, check)
+    except READ_ERRORS:
+        flag("image_unreadable", "无法核对图片边界，需查看原页")
     if outside:
         flag("outside_crop", "核对超出裁切框的文字起点或图片边界")
     if not text.strip() or _compact(text).isdigit():

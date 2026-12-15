@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import yaml
 from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -139,6 +139,30 @@ class PdfPresentationTests(unittest.TestCase):
                          {"keywords", "identity_text", "identity_metadata", "author_metadata"})
         self.assertNotIn("实验学校", str(result))
         self.assertNotIn("page_review", result)
+
+    def test_nested_figure_uses_its_own_image_and_accumulated_transforms(self):
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=800, height=500)
+        image = stream(b"\x01")
+        image.update(entries(Type="XObject", Subtype="Image", Width=NumberObject(1), Height=NumberObject(1),
+                             ColorSpace="DeviceGray", BitsPerComponent=NumberObject(8)))
+
+        def form(data, children, offset):
+            obj = stream(data)
+            obj.update(entries(Type="XObject", Subtype="Form", Resources=entries(XObject=children),
+                               BBox=ArrayObject(map(NumberObject, [0, 0, 200, 100])),
+                               Matrix=ArrayObject(map(NumberObject, [1, 0, 0, 1, offset, 0]))))
+            return writer._add_object(obj)
+
+        inner = form(b"q 20 0 0 20 10 0 cm /Im Do Q", entries(Im=writer._add_object(image)), 5)
+        outer = form(b"q 2 0 0 1 0 0 cm /Im Do Q", entries(Im=inner), 20)
+        page[NameObject("/Resources")] = entries(XObject=entries(Fig=outer))
+        # Right edge is x + 20 + 2 * (5 + 10 + 20), not the form's bounding box.
+        for x, expected in ((710, {"graphical_page"}), (717, {"outside_crop", "graphical_page"})):
+            page[NameObject("/Contents")] = stream(f"q 1 0 0 1 {x} 0 cm /Fig Do Q".encode())
+            with self.pdf.open("wb") as file:
+                writer.write(file)
+            self.assertEqual(self.codes(), expected)
 
     def test_graphics_blank_and_outside_coordinates(self):
         self.pdf.write_bytes(paper(None, b"q 20 0 0 20 8 40 cm /Im Do Q",
