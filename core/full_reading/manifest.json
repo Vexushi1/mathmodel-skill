@@ -29,13 +29,13 @@
     },
     {
       "path": "core/full_reading/volumes/005.md",
-      "bytes": 11848,
-      "sha256": "9e22a590aa5a59a687f68d9c4a7185b0e25b53bfd1ccb91bba2791210f27b578"
+      "bytes": 12091,
+      "sha256": "95d7c364de59997c5c10487b1b40ec0587f1d674b748288ac29a54d8d928944a"
     },
     {
       "path": "core/full_reading/volumes/006.md",
-      "bytes": 12267,
-      "sha256": "d97f1cb5cd314948759ab428b2b0661492de0777e4d9695b7f7d26b00f66ce0c"
+      "bytes": 11166,
+      "sha256": "c03b7a24bc2fdbdf7922990201d6d2eb078f4a9515eb615c9e4d2b6f8271d5d8"
     },
     {
       "path": "core/full_reading/volumes/007.md",
@@ -250,9 +250,9 @@
       "path": "modules/05_writing/paper_writing_protocol.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 24970,
-      "sha256": "a4e9e2c768fe9f2188d78b69504a145725b5694d3fc1f6ee35b45ce46aa5be33",
-      "git_blob_sha1": "862815a2eede4908a521df227f46ae27f5c7ef1c",
+      "bytes": 24112,
+      "sha256": "3e99ebc1eec992bb2eff2b1f8fdd157c359b9bcafda908316afd98153e082c09",
+      "git_blob_sha1": "5ad5943761ad0fb4043c9ac160c8f09961b9d96f",
       "parts": [
         {
           "volume": "core/full_reading/volumes/004.md",
@@ -267,22 +267,22 @@
         {
           "volume": "core/full_reading/volumes/005.md",
           "start": 1140,
-          "end": 12846,
+          "end": 13089,
           "line_start": 11,
-          "line_end": 94,
+          "line_end": 96,
           "volume_start": 142,
-          "volume_end": 11848,
-          "sha256": "a4f30c4f5299402017c94326d473795fc6eacdf94baf5a7add22c66a7826062f"
+          "volume_end": 12091,
+          "sha256": "199a2c3c49d10c7e385cf6a31bc9e97cd522188f43feb99969f89f0288cb0d52"
         },
         {
           "volume": "core/full_reading/volumes/006.md",
-          "start": 12846,
-          "end": 24970,
-          "line_start": 95,
+          "start": 13089,
+          "end": 24112,
+          "line_start": 97,
           "line_end": 159,
           "volume_start": 143,
-          "volume_end": 12267,
-          "sha256": "fc4186fff1a75ebd5f6b84959e8562cc461a8bd75168289c75aab411c05f4efc"
+          "volume_end": 11166,
+          "sha256": "2f795539e58bc885bd5eb309c4c160ba6971bf2e18d37616d05481faa1561b01"
         }
       ]
     },
