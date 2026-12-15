@@ -10,7 +10,8 @@ import conformance_gate as CONFORMANCE
 from execution_provenance import approved_primary_quality_issues, current_workbook_receipt_issues
 import stage_code as STAGE_CODE
 import analysis_comparison_gate as COMPARISON
-from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, observe_inputs
+from analysis_comparison import design_active
+from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, independent_primary, observe_inputs
 from execution_protocol import current_format_issues, current_project
 
 
@@ -136,7 +137,7 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
     if entry.get("validated_data_hash") and entry.get("data_hash") != entry["validated_data_hash"]:
         issues.append("当前data_hash与已验收主结果数据不一致")
     preprocessing = state.get("preprocessing") or {}
-    if preprocessing.get("decision") == "project_level":
+    if preprocessing.get("decision") == "project_level" and not independent_primary(entry, state):
         if preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed":
             issues.append("project_level预处理必须current且accepted/passed")
         digest = preprocessing.get("workbook_sha256")
@@ -162,7 +163,7 @@ def analysis_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, An
         return list(dict.fromkeys([*issues, *policy_issues]))
     if data_hash is not None and str(data_hash).lower() != str(entry.get("data_hash", "")).lower():
         issues.append("analysis data_sha256必须继承当前主结果data_hash，不得覆盖主结果数据身份")
-    if COMPARISON.present(entry):
+    if COMPARISON.present(entry) or design_active(state, entry):
         try:
             question = CONFORMANCE.question_for(state, entry)
             comparison = COMPARISON.inspect_gate(root, state, question, boundary="plan")

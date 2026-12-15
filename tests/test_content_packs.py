@@ -28,22 +28,22 @@ class TestContentPacks(unittest.TestCase):
                 for output in outputs:
                     self.assertIn(output, text)
 
-    def test_route_comparison_template_uses_minimal_main_model_and_optional_comparators(self):
+    def test_route_comparison_template_requires_routes_and_a_structural_comparator_by_default(self):
         text = (ROOT / "templates/problem/model_route_compare.md").read_text(encoding="utf-8")
-        self.assertIn("每问选一个最小充分主模型", text)
-        self.assertIn("实际计算的对照可有 0 至多项", text)
+        self.assertIn("选定主模型后，默认另选一个结构对照", text)
+        self.assertIn("取零原因和替代检验", text)
         self.assertIn("main_model", text)
         self.assertIn("回答的具体问题", text)
-        self.assertIn("要求两条路线时", text)
+        self.assertIn("每问比较两条路线", text)
         self.assertIn("求解代价、误差来源和推荐理由", text)
         self.assertNotIn("高级创新/融合", text)
         self.assertNotIn("推荐等级", text)
 
         manifest = yaml.safe_load((ROOT / "core/module_manifest.yaml").read_text(encoding="utf-8"))
         catalog = manifest["artifact_catalog"]
-        self.assertIn("最小充分主模型", catalog["route_comparison"])
-        self.assertIn("0..N", catalog["route_comparison"])
-        self.assertIn("最小充分主模型", catalog["selected_models"])
+        self.assertIn("主模型与结构对照", catalog["route_comparison"])
+        self.assertIn("默认一个对照", catalog["route_comparison"])
+        self.assertIn("按题意、解释力和精度选定的主模型", catalog["selected_models"])
 
     def test_advanced_method_gate_is_separate_from_classifier_labels(self):
         gate = (ROOT / "packs/task/advanced_method_gate.md").read_text(encoding="utf-8")

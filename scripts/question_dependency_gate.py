@@ -89,13 +89,15 @@ def _capture_edge_sources(
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
         prep = state.get("preprocessing") or {}
-        if isinstance(prep, Mapping) and prep.get("decision") == "project_level":
+        if (isinstance(prep, Mapping) and prep.get("decision") == "project_level"
+                and not STAGE_INPUTS.independent_primary(entry, state)):
             workbook = prep.get("workbook")
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
     elif kind == "data":
         prep = state.get("preprocessing") or {}
-        if isinstance(prep, Mapping) and prep.get("decision") == "project_level":
+        if (isinstance(prep, Mapping) and prep.get("decision") == "project_level"
+                and not STAGE_INPUTS.independent_primary(entry, state)):
             workbook = prep.get("workbook")
             if isinstance(workbook, str) and workbook.strip():
                 _capture_path(root, workbook, observed)
@@ -110,9 +112,12 @@ def _role_data_edge(root, state, upstream, config, observed):
         CONFORMANCE.merge_read_sets(observed, downstream["observed_sources"])
         if downstream["issues"]:
             return ", ".join(downstream["issues"])
-        if (state.get("preprocessing") or {}).get("decision") == "project_level":
-            return None  # observe_role_inputs bound the single accepted workbook's bytes.
         entry = state["subproblems"][upstream]
+        prep = state.get("preprocessing") or {}
+        if prep.get("decision") == "project_level" and not STAGE_INPUTS.independent_primary(entry, state):
+            if STAGE_INPUTS.raw_base(downstream["trusted_members"]):
+                return "downstream raw inputs cannot replace the shared workbook"
+            return None  # observe_role_inputs bound the single accepted workbook's bytes.
         primary = ((entry.get("solver_execution") or {}).get("primary") or {})
         members = primary.get("input_members")
         accepted = STAGE_INPUTS.reobserve_accepted_roles(root, members, state, stage="primary")
@@ -281,6 +286,7 @@ def inspect(
                     format_issues = current_format_issues(config)
                     reason = "; ".join(format_issues) if format_issues else _role_data_edge(root, state, upstream, config, observed)
                     if (preprocessing.get("decision") == "project_level"
+                            and not STAGE_INPUTS.independent_primary(entries[upstream], state)
                             and "preprocessing_workbook" not in source(upstream)["verified_artifacts"]):
                         reason = "shared project preprocessing workbook is not accepted/current"
             checked.append({"question": target, "upstream": upstream, "kind": kind,

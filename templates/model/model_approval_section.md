@@ -36,16 +36,16 @@
 | 项目 | 当前待批准口径 |
 |---|---|
 | 研究对象 |  |
-| selected model（当前最小充分主模型） |  |
+| selected model（本问主模型） |  |
 | 核心变量 |  |
 | objective |  |
 | 关键约束 |  |
 | 必答量及关键计算条件 |  |
 | preprocessing_decision |  |
-| 结构化简 / Reduction Provenance / 最小充分性 |  |
+| 结构化简 / Reduction Provenance / 保留的必要关系 |  |
 | 求解器/算法 |  |
 | algorithm presentation | `not_needed / stepwise / pseudocode` |
-| Comparator Envelope / 未采用 alternative 或未主模型化理由 | `not_applicable` /  |
+| 结构对照、共同条件、评价指标与方向 | 检验编号、批准范围或取零理由与替代检验 |
 | residual warnings |  |
 | 下一阶段实现范围 | 已选后端、具体求解器、选择理由、所需依赖及未核验条件 |
 

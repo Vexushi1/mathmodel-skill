@@ -1,8 +1,8 @@
-# mathmodel-skill v12.0.0
+# mathmodel-skill v12.1.0
 
 网页或 App 可以从这里直接复制[数学建模项目指令](PROJECT_INSTRUCTIONS.md#web-app-start)。
 
-v12.0.0 按启动、阶段和专项组织规则，公共业务原文集中通读，机器合同随实际动作读取。当前入口、产物和项目格式统一使用现行协议。版本变化见 [Changelog](CHANGELOG.md#1200)，旧项目升级见 [v12 迁移说明](docs/v12_0_0_migration.md)。
+逐问答全题目要求，用对照量化改进，用检验找出答案改变的条件。第二章末用技术路线图串起各问，各问结果首句给出答案。版本变化见 [Changelog](CHANGELOG.md#1210)，旧项目升级见 [v12 迁移说明](docs/v12_0_0_migration.md)。
 
 新项目按固定提交的启动合同工作。使用[公共分卷](core/full_reading/README.md)的版本，正式建模先读各卷，咨询和局部改图按需读取。工作顺序见[最短启动](#最短启动)。
 
@@ -10,7 +10,7 @@ v12.0.0 按启动、阶段和专项组织规则，公共业务原文集中通读
 
 - 字段与证据边界：core/literature_research_contract.yaml；方法说明：packs/artifact/literature_research.md。
 - 对已有外部研究 JSON 显式选择 literature_evidence_audit，使用 python scripts/literature_evidence.py validate --report <research.json>；该命令离线只读，校验报告结构。
-- 新模型设计路线在当前问题已完成冻结且外部来源确有价值时执行 Research Brief → 实际检索 → E0–E3 核验 → 逐问方法迁移性审查 → 独立最小充分模型选择；单纯审题、锁模后的例行求解与论文编辑不自动重开搜索。
+- 新模型设计路线在当前问题已完成冻结且外部来源确有价值时执行 Research Brief → 实际检索 → E0–E3 核验 → 逐问方法迁移性审查 → 独立选定主模型和结构对照。单纯审题、锁模后的例行求解与论文编辑不自动重开搜索。
 
 ## P3 学术元数据检索（需明确授权）
 

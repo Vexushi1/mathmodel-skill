@@ -1,4 +1,4 @@
-version: 12.0.0
+version: 12.1.0
 role: >-
   普通论文写作的按需加载映射：模板、项目事实、证据及 writing_reasoning_contract 中声明的语义能力。
 
@@ -383,7 +383,7 @@ template_first_progressive_authoring:
         - current_classification_and_cross_question_dependencies
       write_now:
         - templates/latex/cumcm/hsk/sections/02_problem_analysis.tex
-      gate: 形成对象/条件 → 困难 → 数学抓手 → 建模转化 → 准备建立的结构 → 跨问关系的连续论证，不得写成散乱清单或软件流水线。问题分析采用纯文本，不出现数学公式或数学表达式。
+      gate: 每问用自然语言串联困难、思路、方法和产出。按 05A 核对章末全题技术路线图、图题和位置。正文与图中均不写公式。
     - id: assumptions_symbols_and_preparation
       read_now:
         - modules/05_writing/paper_writing_protocol.md#模型假设与符号说明
@@ -504,7 +504,7 @@ template_first_progressive_authoring:
           read:
             - modules/05_writing/references/model_construction_solution_rationale_examples.md
           required_outcome: 只提取“gap—结构—适用边界—solver/参数—导航”的功能，不复制示例标题、算法、对象或数值作为当前项目事实。
-      gate: 当前问题已通过 capability preflight，并完成模型建立理由/适用边界 → 模型闭合 → solver 前提与适配 → 求解结果 → 真实验证/边界 → 直接回答的局部闭环；按 “让图表参与论证” 核对拟入文图表去向并回填实际引用，待办不得冒充完成；简单题可合并标题并省略已明确裁决为不适用的功能，但不得因未读取而删掉必要功能。
+      gate: 通过 capability preflight 后逐问核对建模依据与边界、模型闭合、求解依据和步骤、直接答案及适用检验。按“让图表参与论证”回填实际引用。简单题可合并标题，复杂题按求解步骤分节。
     - id: evaluation_references_conclusion_appendix
       read_now:
         - templates/latex/cumcm/hsk/template_manifest.yaml#paper_skeleton
@@ -516,7 +516,7 @@ template_first_progressive_authoring:
         - templates/latex/cumcm/hsk/sections/10_ai_tool_statement.tex when verified_2026_cumcm
         - templates/latex/cumcm/hsk/references.bib
         - templates/latex/cumcm/hsk/appendices/appendices.tex when verified_2026_cumcm_or_other_required_material
-      gate: 评价不替代验证，结论不新增主张，外部事实有真实 citation key，正文论证主体未被移入附录。
+      gate: 评价有证据，推广有可复核条件，结论不新增主张。外部事实有真实 citation key，关键推导留在正文。
     - id: abstract_title_and_keywords
       read_now:
         - modules/05_writing/paper_writing_protocol.md#撰写固定格式摘要
@@ -524,7 +524,7 @@ template_first_progressive_authoring:
       write_now:
         - templates/latex/cumcm/hsk/frontmatter/abstract.tex
         - current_template_metadata_title_and_keywords
-      gate: 摘要按 “撰写固定格式摘要” 撰写，逐问闭合任务—模型—目标/条件—方法—结果—真实检验—结论，标题和关键词均有正文及结果证据，不虚构敏感性或鲁棒性。
+      gate: 按“撰写固定格式摘要”核对逐问任务、模型、条件、方法与答案，再核对照或检验。标题、摘要与关键词同页。
     - id: draft_semantic_review
       read_now:
         - core/writing_reasoning_contract.yaml

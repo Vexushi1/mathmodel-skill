@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import closing, nullcontext
 import math
+import re
 import io
 from numbers import Real
 from pathlib import Path
@@ -143,15 +144,10 @@ def read_workbook_tables(
 def _required_sheet_schemas(
     schema: Mapping[str, Any], kind: str,
 ) -> tuple[set[str], dict[str, Mapping[str, Any]]]:
-    if kind == "solution":
-        section = schema["solution_workbook"]
-        required = dict(section.get("common_required_sheets", {}))
-        all_schemas = {**required, **dict(section.get("common_recommended_sheets", {}))}
-        return set(required), all_schemas
-    section = schema["result_analysis_workbook"]
+    section = schema[f"{kind}_workbook"]
+    optional = "common_recommended_sheets" if kind == "solution" else "sheet_schemas"
     required = dict(section.get("common_required_sheets", {}))
-    all_schemas = {**required, **dict(section.get("sheet_schemas", {}))}
-    return set(required), all_schemas
+    return set(required), {**required, **dict(section.get(optional, {}))}
 
 
 def _conditional_required_sheets(
@@ -403,6 +399,26 @@ def _substantive(value: Any) -> bool:
     return not isinstance(value, Real) or math.isfinite(value)
 
 
+def _check_declaration(row, label, frozen, claim_impacts, issues):
+    fields = ["id", "method", "target", "claim"]
+    if frozen.intersection(row):
+        fields.extend(("criterion", "evaluation_scope"))
+        if row.get("impact_scope") not in ("auxiliary_wording", "core_answer", "model_validity", "project_data"):
+            issues.append(f"{label}: impact_scope须明确主张失效的影响")
+        if not re.fullmatch(r"Q[1-9][0-9]*-REQ-[0-9]{2,}", str(row.get("requirement_ref", ""))):
+            issues.append(f"{label}: requirement_ref须标明相关必答项")
+        if type(row.get("expected_rows")) is not int or row["expected_rows"] < 1:
+            issues.append(f"{label}: expected_rows须为正整数")
+    claim = row.get("claim")
+    impact = (row.get("impact_scope"), row.get("requirement_ref"))
+    if isinstance(claim, str) and claim_impacts.setdefault(claim, impact) != impact:
+        issues.append(f"{label}: 同一主张的影响范围和必答项必须一致")
+    for field in fields:
+        value = row.get(field)
+        if not isinstance(value, str) or value != value.strip() or not _substantive(value):
+            issues.append(f"{label}: {field}须为实质文本")
+
+
 def ordinary_experiment_plan_issues(rows: Any, *, schema: Mapping[str, Any],
                                     analysis_methods: Sequence[str] = ()) -> list[str]:
     """Validate a static source declaration without inspecting returned workbook content."""
@@ -413,17 +429,16 @@ def ordinary_experiment_plan_issues(rows: Any, *, schema: Mapping[str, Any],
         return ["ordinary_experiments必须为非空列表"]
     mapping = section["ordinary_method_sheets"]
     issues, ids, registered, required = [], set(), set(), set()
+    frozen = {"impact_scope", "criterion", "evaluation_scope", "requirement_ref", "expected_rows"}
+    claim_impacts = {}
     for index, row in enumerate(rows, 1):
         if not isinstance(row, Mapping):
             issues.append(f"ordinary_experiments第{index}项必须为mapping")
             continue
         label = str(row.get("id") or f"第{index}项")
-        if set(row) - {"id", "method", "target", "claim", "required"}:
+        if set(row) - {"id", "method", "target", "claim", "required"} - frozen:
             issues.append(f"{label}: 未知普通实验字段")
-        for field in ("id", "method", "target", "claim"):
-            value = row.get(field)
-            if not isinstance(value, str) or value != value.strip() or not _substantive(value):
-                issues.append(f"{label}: {field}须为实质文本")
+        _check_declaration(row, label, frozen, claim_impacts, issues)
         flag = row.get("required", True)
         if not isinstance(flag, bool):
             issues.append(f"{label}: required须为布尔值")
@@ -511,6 +526,15 @@ def _registered_claim_issues(
         issues.append("缺少有效主张处置或是否保持")
     elif (disposition == "support" and not retained) or (disposition == "reject" and retained):
         issues.append("主张处置与是否保持矛盾")
+    if "impact_scope" in experiment:
+        scope = experiment["impact_scope"]
+        if claim.get("影响范围") != scope:
+            issues.append("影响范围与预登记不符")
+        if disposition == "modify" and (retained or scope != "auxiliary_wording"):
+            issues.append("modify仅用于未保持的附加主张")
+        if scope == "auxiliary_wording" and not retained:
+            if not re.fullmatch(r"E[1-9][0-9]*", str(claim.get("证据处置ID", ""))):
+                issues.append("修订或撤回附加主张须关联证据处置ID")
     return issues
 
 
@@ -536,6 +560,8 @@ def _registered_experiment_issues(tables: Mapping[str, pd.DataFrame], section: M
         issues.append("completed行缺少实质观测")
     # An optional failed/exploratory attempt carries no scientific verdict.
     if not experiment.get("required", True) and not any(_substantive(row.get("主张处置")) for row in claims):
+        if "impact_scope" in experiment and observed:
+            issues.append("已完成的探索观测须处置预登记主张")
         return issues
     design_columns = sheet_schemas["分析设计"]["required_columns"]
     if (len(designs) != 1 or mapping.get(designs[0].get("方法")) != sheet
@@ -544,6 +570,12 @@ def _registered_experiment_issues(tables: Mapping[str, pd.DataFrame], section: M
         issues.append("缺少与预登记方法和目标一致的唯一设计")
     if not any(observed):
         issues.append(f"缺少{sheet}的completed实质观测")
+    if "impact_scope" in experiment:
+        if len(designs) == 1 and any(designs[0].get(col) != experiment[field] for col, field in (
+                ("通过标准", "criterion"), ("适用范围", "evaluation_scope"), ("必答项", "requirement_ref"))):
+            issues.append("通过标准、适用范围或必答项与预登记不符")
+        if len(observed) != experiment["expected_rows"] or len(details) != len(observed):
+            issues.append("预登记观测未全部完成或行数不符")
     issues.extend(_registered_claim_issues(claims, experiment, section, sheet))
     return issues
 
@@ -630,13 +662,9 @@ def _check_analysis_sheet_names(
 
 
 def validate_tables(
-    tables: Mapping[str, Any],
-    workbook_kind: str,
-    *,
-    schema: Mapping[str, Any],
+    tables: Mapping[str, Any], workbook_kind: str, *, schema: Mapping[str, Any],
     capabilities: Mapping[str, bool] | None = None,
-    objective: str | None = None,
-    structures: Sequence[str] = (),
+    objective: str | None = None, structures: Sequence[str] = (),
     name_normalizer: Callable[[str], str] | None = None,
     require_quality_passed: bool = True,
     **analysis_options: Any,
@@ -710,13 +738,9 @@ def validate_ordinary_method_coverage(
 
 
 def validate_workbook_file(
-    path: Path | bytes,
-    workbook_kind: str,
-    *,
-    schema: Mapping[str, Any],
+    path: Path | bytes, workbook_kind: str, *, schema: Mapping[str, Any],
     capabilities: Mapping[str, bool] | None = None,
-    objective: str | None = None,
-    structures: Sequence[str] = (),
+    objective: str | None = None, structures: Sequence[str] = (),
     require_quality_passed: bool = True,
     analysis_methods: Sequence[str] = (),
     comparison_plan: Mapping[str, Any] | None = None,
@@ -729,8 +753,7 @@ def validate_workbook_file(
             raise FileNotFoundError(path)
     return validate_tables(
         read_workbook_tables(path, allow_empty=ordinary_experiments is not None), workbook_kind, schema=schema,
-        capabilities=capabilities,
-        objective=objective, structures=structures,
+        capabilities=capabilities, objective=objective, structures=structures,
         require_quality_passed=require_quality_passed,
         analysis_methods=analysis_methods, comparison_plan=comparison_plan,
         ordinary_experiments=ordinary_experiments,
@@ -739,26 +762,19 @@ def validate_workbook_file(
 
 
 def validate_pair(
-    solution_path: Path | None,
-    result_analysis_path: Path | None,
-    *,
-    schema: Mapping[str, Any],
-    require_solution: bool,
-    require_result_analysis: bool = False,
+    solution_path: Path | None, result_analysis_path: Path | None, *, schema: Mapping[str, Any],
+    require_solution: bool, require_result_analysis: bool = False,
     capabilities: Mapping[str, bool] | None = None,
-    objective: str | None = None,
-    structures: Sequence[str] = (),
+    objective: str | None = None, structures: Sequence[str] = (),
     require_quality_passed: bool = True,
 ) -> list[str]:
     issues: list[str] = []
-    if require_solution and (solution_path is None or not Path(solution_path).is_file()):
-        issues.append("缺少标准求解结果工作簿")
-    if require_result_analysis and (
-        result_analysis_path is None or not Path(result_analysis_path).is_file()
-    ):
-        issues.append("缺少标准结果深化分析工作簿")
-    for path, kind in ((solution_path, "solution"), (result_analysis_path, "result_analysis")):
+    for path, kind, required, label in (
+            (solution_path, "solution", require_solution, "求解结果"),
+            (result_analysis_path, "result_analysis", require_result_analysis, "结果深化分析")):
         if path is None or not Path(path).is_file():
+            if required:
+                issues.append(f"缺少标准{label}工作簿")
             continue
         try:
             validate_workbook_file(

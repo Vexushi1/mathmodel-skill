@@ -428,6 +428,15 @@ def remap_writing_reads(reads, groups):
     return result
 
 
+WRITING_GATES = {
+    QUESTION_STAGE: ("通过 capability preflight 后逐问核对建模依据与边界、模型闭合、求解依据和步骤、直接答案及适用检验。"
+                     "按“让图表参与论证”回填实际引用。简单题可合并标题，复杂题按求解步骤分节。"),
+    "evaluation_references_conclusion_appendix": "评价有证据，推广有可复核条件，结论不新增主张。外部事实有真实 citation key，关键推导留在正文。",
+    "abstract_title_and_keywords": "按“撰写固定格式摘要”核对逐问任务、模型、条件、方法与答案，再核对照或检验。标题、摘要与关键词同页。",
+    "problem_analysis": "每问用自然语言串联困难、思路、方法和产出。按 05A 核对章末全题技术路线图、图题和位置。正文与图中均不写公式。",
+}
+
+
 def expected_review_sequence(stages):
     """Apply the declared question and Figure changes to a verified stage sequence."""
     expected = deepcopy(stages)
@@ -464,10 +473,10 @@ def expected_review_sequence(stages):
             preflight = stage["before_write_preflight"]
             preflight["read_now"] = remap_writing_reads(preflight["read_now"], [["让图表参与论证"]])
             preflight["gate"] = preflight["gate"].replace("Protocol §13.0", "“让图表参与论证”")
-        if "gate" in stage:
-            for old, new in (("Protocol §6.3", "“模型假设与符号说明”"), ("Protocol §13.0", "“让图表参与论证”"),
-                             ("Protocol §14", "“撰写固定格式摘要”")):
-                stage["gate"] = stage["gate"].replace(old, new)
+        if stage["id"] in WRITING_GATES:
+            stage["gate"] = WRITING_GATES[stage["id"]]
+        elif "gate" in stage:
+            stage["gate"] = stage["gate"].replace("Protocol §6.3", "“模型假设与符号说明”")
     required = {"draft_semantic_review", "final_review_and_delivery"}
     found = [stage["id"] for stage in expected if stage["id"] in required]
     if len(found) != len(required) or set(found) != required:

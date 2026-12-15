@@ -974,6 +974,14 @@ def validate_state_payload(
     structured_rejection = PAPER.current_project(payload) or PAPER.current_policy(policy)
     structured_scopes: dict[str, set[str]] = {}
     structured_return_active = False
+    design_text = framework_text_override
+    if design_text is None and framework_path.is_file():
+        design_text = framework_path.read_text(encoding="utf-8")
+    if "comparison_policy" in project:
+        for name in completed | pending:
+            if (re.fullmatch(r"Q[1-9][0-9]*", str(name)) and name not in payload.get("subproblems", {})
+                    and (scoped is None or name in scoped)):
+                issues.append(f"{name}: missing subproblem for comparison decision")
     comparison_questions = {
         str(name) for name, entry in (payload.get("subproblems", {}) or {}).items()
         if isinstance(entry, Mapping) and COMPARISON_GATE.present(entry)
@@ -1041,12 +1049,11 @@ def validate_state_payload(
                 name, state, scopes=structured_scopes.get(str(name), set()),
                 contract=transition_contract,
             ))
+        issues.extend(COMPARISON.decision_issues(payload, name, design_text or ""))
         if str(name) in comparison_questions:
             try:
-                comparison_text = (framework_text_override if framework_text_override is not None
-                                   else framework_path.read_text(encoding="utf-8"))
                 comparison_result = COMPARISON.inspect_plan(
-                    state, question=str(name), specs=comparison_text)
+                    state, question=str(name), specs=design_text or "")
                 issues.extend(f"{name}: {item}" for item in comparison_result["issues"])
                 if analysis_status == "passed" and state.get("analysis_execution_status") in {"accepted", "awaiting_user_execution"}:
                     if allow_read_only_source_drift:
@@ -1058,6 +1065,7 @@ def validate_state_payload(
                     issues.extend(f"{name}: {item}" for item in current_comparison["issues"])
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 issues.append(f"{name}: comparison validation unavailable: {exc}")
+            issues.extend(f"{name}: {item}" for item in COMPARISON_GATE.plan_impact_issues(payload, state))
         from conformance_gate import stored_issues
         issues.extend(stored_issues(state, str(name)))
         solver_execution = state.get("solver_execution") or {}
@@ -1124,8 +1132,17 @@ def validate_state_payload(
         if analysis_status == "redo_required":
             if state.get("artifacts_stale") is not True:
                 issues.append(f"{name}.artifacts_stale must be true when result_analysis_status is redo_required")
-            if not structured_return_active and phase not in {"model_design", "solve_validate"}:
-                issues.append(f"{name} redo_required must return project.current_phase to model_design or solve_validate")
+            preprocessing = payload.get("preprocessing") or {}
+            shared_data_repair = (phase == "data_preprocessing" and isinstance(preprocessing, Mapping)
+                                  and isinstance(payload.get("next_gate"), Mapping)
+                                  and isinstance(state.get("stale_layers"), list)
+                                  and preprocessing.get("decision") == "project_level"
+                                  and preprocessing.get("status") in ("stale", "awaiting_user_preprocessing")
+                                  and preprocessing.get("quality_status") == "pending"
+                                  and payload["next_gate"].get("module") == phase
+                                  and "data" in state["stale_layers"])
+            if not structured_return_active and phase not in {"model_design", "solve_validate"} and not shared_data_repair:
+                issues.append(f"{name} redo_required must return project.current_phase to model_design or solve_validate or repair shared data")
         if state.get("artifacts_stale") is True:
             any_subproblem_stale = True
             if summary_status == "current":

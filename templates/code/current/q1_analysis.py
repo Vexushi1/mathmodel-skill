@@ -27,11 +27,21 @@ RUN_CONFIG = {'stage': 'analysis',
  'ordinary_experiments': [{'id': 'SENS-Q1-SIGN',
                            'method': 'parameter_sensitivity',
                            'target': '系数扰动后解是否始终为正',
-                           'claim': '声明的系数范围内解保持正值'},
+                           'claim': '声明的系数范围内解保持正值',
+                           'impact_scope': 'core_answer',
+                           'criterion': '基准及全部场景的解均为正',
+                           'evaluation_scope': '全部声明的系数场景及基准',
+                           'requirement_ref': 'Q1-REQ-01',
+                           'expected_rows': 3},
                           {'id': 'SENS-Q1-CHANGE',
                            'method': 'parameter_sensitivity',
                            'target': '系数扰动是否改变已验收解',
-                           'claim': '至少一个声明场景的解偏离基准超过容差'}],
+                           'claim': '至少一个声明场景的解偏离基准超过容差',
+                           'impact_scope': 'core_answer',
+                           'criterion': '至少一个场景 |x-x0| > RUN_CONFIG.tolerance',
+                           'evaluation_scope': '全部声明的系数场景及基准',
+                           'requirement_ref': 'Q1-REQ-02',
+                           'expected_rows': 3}],
  'input_roles': [{'role': 'model', 'kind': 'raw', 'format': 'bytes'}]}
 
 
@@ -77,23 +87,26 @@ def analysis_tables(config, coefficient, baseline, grid, values):
     delta = [number(abs(value - baseline)) for value in values]
     checks = {
         "SENS-Q1-SIGN": ("x", "基准及全部场景的解均为正", values, baseline > 0 and all(value > 0 for value in values)),
-        "SENS-Q1-CHANGE": ("|x-x0|", f"至少一个场景 |x-x0| > {tolerance:.17g}", delta, max(delta) > tolerance),
+        "SENS-Q1-CHANGE": ("|x-x0|", "至少一个场景 |x-x0| > RUN_CONFIG.tolerance", delta, max(delta) > tolerance),
     }
     plans = config["ordinary_experiments"]
     if len(plans) != len(checks) or {plan["id"] for plan in plans} != set(checks):
         raise ValueError("Experiment declarations must match the implemented parameter checks")
-    design = [["风险来源", "分析问题", "方法", "指标", "通过标准", "检验ID"]]
+    design = [["风险来源", "分析问题", "方法", "指标", "通过标准", "检验ID", "适用范围", "必答项"]]
     detail = [["参数", "基准值", "变化值", "结果指标", "检验ID", "观测状态"]]
-    summary = [["核心结论", "分析方法", "稳定范围", "是否保持", "检验ID", "证据工作表", "主张处置"]]
+    summary = [["核心结论", "分析方法", "稳定范围", "是否保持", "检验ID", "证据工作表", "主张处置", "影响范围", "证据处置ID"]]
     domain = f"a in [{min(grid):.17g}, {max(grid):.17g}]"
-    for plan in plans:
+    for position, plan in enumerate(plans, 1):
         test_id = plan["id"]
         if plan["method"] != "parameter_sensitivity":
             raise ValueError("The experiment must name the implemented parameter sensitivity method")
         metric, criterion, observations, kept = checks[test_id]
-        design.append(["系数变化", plan["target"], "参数敏感性", metric, criterion, test_id])
+        design.append(["系数变化", plan["target"], "参数敏感性", metric, criterion, test_id,
+                       plan["evaluation_scope"], plan["requirement_ref"]])
         detail.extend(["a", coefficient, a, value, test_id, "completed"] for a, value in zip(grid, observations))
-        summary.append([plan["claim"], "参数敏感性", domain, kept, test_id, "参数敏感性", "support" if kept else "reject"])
+        action_id = f"E{position}" if not kept and plan["impact_scope"] == "auxiliary_wording" else ""
+        summary.append([plan["claim"], "参数敏感性", domain, kept, test_id, "参数敏感性", "support" if kept else "reject",
+                        plan["impact_scope"], action_id])
     return {"分析设计": design, "参数敏感性": detail, "结论稳定性汇总": summary}
 
 

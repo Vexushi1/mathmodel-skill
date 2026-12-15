@@ -79,6 +79,8 @@ class CurrentReceiptTests(unittest.TestCase):
                 rows = dict(book["运行配置"].values)
                 self.assertEqual(rows["run_id"], candidate.parent.name)
                 self.assertEqual(book["模型输入"]["C2"].value, 1.25)
+                for sheet in ("预处理参数", "预处理方法证据"):
+                    self.assertEqual(book[sheet]["A2"].value, "克转千克")
                 row = next(row for row in book["运行配置"] if row[0].value == "input_members")
                 row[1].value = "[]"
                 book.save(candidate)

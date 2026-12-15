@@ -7,13 +7,13 @@
 将下面一段保存为项目指令，或随题目发送。
 
 ```text
-使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用固定提交和启动约定。新项目把选定版本解析为完整 commit；未选版本时用 v12.0.0。先读该提交的 SKILL.md、core/bootstrap.yaml 和全局规则。
+使用 https://github.com/Vexushi1/mathmodel-skill。已有项目沿用固定提交和启动约定。新项目把选定版本解析为完整 commit；未选版本时用 v12.1.0。先读该提交的 SKILL.md、core/bootstrap.yaml 和全局规则。
 固定提交提供 core/full_reading/README.md 时，正式建模即使只做一问，也按目录读齐公共分卷，再直接审题。字段咨询、维护或局部改图只读所需原文，转为正式建模时补齐公共分卷。旧版本按其原启动合同工作。
 换阶段、小问、章节、新图或范围时，先读适用的完整条款和当前证据。跨会话恢复正式任务、只剩摘要或范围不清时，重读公共分卷和完整《模型论文框架.md》。从框架恢复模型与明确批准，从已核对工作簿取数。
 助手交付经静态检查的代码，用户运行数值计算。模型双审、人工批准和返回结果验收按对应合同执行。
 ```
 
-从 [v12.0.0 Release](https://github.com/Vexushi1/mathmodel-skill/releases/tag/v12.0.0) 取得已验收的完整提交，核对标签解析结果，把版本、40 位 `source_commit` 和启动约定记入本项目指令。旧项目显式升级和回滚按 [v12 迁移说明](docs/v12_0_0_migration.md) 进行。
+在[提交记录](https://github.com/Vexushi1/mathmodel-skill/commits/main/)中选择已通过完整验收的目标版本，核对该提交的 core/bootstrap.yaml，把版本、40 位 `source_commit` 和启动约定记入本项目指令。旧项目显式升级和回滚按 [v12 迁移说明](docs/v12_0_0_migration.md) 进行。
 
 ## 启动与恢复
 
@@ -28,7 +28,7 @@
 - Problem Contract 冻结后形成 `proposed_model_spec`，完成独立 Model Reviewer 与 Devil's Advocate，在 `awaiting_model_approval` 等待明确批准；保存当前 `locked_model_spec` 及批准依据后交付代码。同一模型沿用有效批准。
 - 全项目统一 Python/MATLAB 数值后端；项目级预处理使用 Python，`question_local` 变换随本问主求解执行。用户按 full-fidelity 运行题目数值代码；助手生成、静态检查并验收产物。
 - 文件布局按 `core/output_contract.yaml`。Python 主入口为 `问题X求解.py`，需要深化时追加 `问题X结果深化分析.py`；MATLAB 使用对应 `.m` 入口。工作簿、绘图入口和辅助源码按当前阶段合同交付。
-- 主结果按 `core/numerical_verification_contract.yaml` 验收后，判断 Analysis Necessity Gate：`required` 进入 `modules/03_result_analysis.md`，`not_required` 记录理由并继续。
+- 主结果按 `core/numerical_verification_contract.yaml` 验收后，核已批对照、参数影响和不利情景。Analysis Necessity Gate 有待办记 `required`，按 `modules/03_result_analysis.md` 完成检验。答案齐全、适用检验均有证据且重要风险已解决时，按 `not_required` 记录理由。
 - Python/MATLAB 绘图入口按 `modules/04_figure_evidence.md` 读取已核对的实际工作簿；消费 03B 结果时加入对应深化工作簿。
 
 ## 写作与交付

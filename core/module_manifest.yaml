@@ -1,4 +1,4 @@
-version: 12.0.0
+version: 12.1.0
 routing_authority: core/workflow_router.yaml
 contracts:
   bootstrap: core/bootstrap.yaml
@@ -58,8 +58,8 @@ artifact_catalog:
   data_schema: 字段、单位、粒度、键和数据质量口径
   preprocessing_decision: 数据审计后的not_needed/question_local/project_level判定及下游raw/preprocessed事实源
   risks: 审题、数据、模型和交付风险
-  route_comparison: 兼容产物键；记录每问最小充分主模型与0..N信息型comparator的选择和比较
-  selected_models: 每问当前选定的最小充分主模型
+  route_comparison: 每问主模型与结构对照，默认一个对照，取零记录原因和替代检验
+  selected_models: 每问按题意、解释力和精度选定的主模型
   proposed_model_spec: 完成语义闭环与Complexity Sanity、待双审和用户批准的候选模型
   model_challenge: Model Reviewer与Devil's Advocate独立双审结论、required actions和residual warnings；随框架保存
   model_approval_brief: 当前模型与semantic revision的批准摘要；内容按core/model_approval_contract.yaml#human_approval随框架保存
@@ -100,7 +100,7 @@ artifact_catalog:
   result_quality_report: 当前locked model与数值方法下本次主计算的精度、收敛、可行性、残差等内在有效性报告
   solved_results: 已通过主结果质量门与适用主数值证据复核的结果
   constraint_checks: 约束、残差、守恒、离散或收敛等主计算内在正确性检查
-  result_analysis_plan: 主工作簿accepted后，Gate=required时基于真实主结果风险建立的深化分析计划
+  result_analysis_plan: 主工作簿accepted后，Gate=required时落实题面任务、已批对照、参数影响、不利情景与主结果风险的检验计划
   result_analysis_workbook: Gate=required时用户返回并验收的深化工作簿，含参数/场景/算法/seed/阈值/对象等细粒度证据
   result_analysis_report: required分支为真实深化报告及target claim的support/modify/reject处置；not_required分支为State中的非空result_analysis_requirement_reason
   validated_results: 各作用域小问均有accepted主结果，并有accepted且passed的深化结果或附非空理由的not_required；后者不支持新增鲁棒性/稳定性主张

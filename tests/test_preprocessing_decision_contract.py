@@ -77,6 +77,17 @@ class TestPreprocessingDecisionContract(unittest.TestCase):
         self.assertIn("predictive_imputation", boundaries)
         self.assertIn("人工掩蔽", boundaries["model_based_imputation"])
 
+    def test_missing_records_preserve_observation_flags_and_forecast_cutoff(self):
+        policy = self.contract["missing_data_policy"]
+        flags = policy["record_flags"]
+        self.assertTrue({"obs", "valid", "hide", "filled", "use"} <= flags.keys())
+        self.assertIn("保留原 obs 和 valid", flags["hide"])
+        methods = policy["method_boundaries"]
+        self.assertIn("未来观测", methods["predictive_imputation"])
+        self.assertIn("首次实测", methods["events"])
+        self.assertIn("有效面积", methods["spatial"])
+        self.assertIn("独立段", "".join(policy["validation"]))
+
     def test_predictive_imputation_is_not_the_task_prediction_model(self):
         boundary = self.contract["prediction_boundary"]
         self.assertIn("只有前者可能属于预处理", boundary["principle"])

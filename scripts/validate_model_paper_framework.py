@@ -1034,6 +1034,7 @@ def validate_framework_text(
             issues.append(f"{name}.proposition_refs contain unknown IDs: {unknown_refs}")
         if scoped is not None and name not in scoped:
             continue
+        issues.extend(COMPARISON.decision_issues(state, name, text))
         if COMPARISON.enabled(subproblem):
             try:
                 comparison_result = COMPARISON.inspect_plan(

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from drawio_case import base_spec
+from drawio_case import base_spec, roadmap_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -49,7 +49,7 @@ class MechanismSpecTests(unittest.TestCase):
     def test_all_supported_diagram_types_are_expressible(self):
         for diagram_type in sorted(GENERATOR.DIAGRAM_TYPES):
             with self.subTest(diagram_type=diagram_type):
-                payload = base_spec()
+                payload = roadmap_spec() if diagram_type == "solution_roadmap" else base_spec()
                 payload["diagram_type"] = diagram_type
                 self.assertTrue(GENERATOR.generate_drawio(payload).startswith(b"<?xml"))
 

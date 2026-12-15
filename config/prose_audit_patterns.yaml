@@ -1,4 +1,4 @@
-version: 12.0.0
+version: 12.1.0
 purpose: >-
   定位工作流术语泄漏、装饰性引号和概念连接符链；输出边界见 machine_boundary。
 
@@ -47,7 +47,7 @@ narrative_jump:
   patterns:
     - result_to_validation_without_risk_bridge
   rule: >-
-    机器只能定位“主结果后紧接敏感性/鲁棒性等验证标题且邻近缺少风险说明”的可疑位置，不能据此断言逻辑错误。
+    机器只能定位各问结果与检验之间可能缺少衔接的位置，结合本问判断。
 
 question_stage_order:
   severity: review_required
@@ -55,8 +55,8 @@ question_stage_order:
   markers:
     model: [模型建立, 模型构建, 模型的建立]
     solve: [模型求解, 数值求解, 优化求解, 求解方法]
-    result: [求解结果, 计算结果, 主要结果]
-    validate: [结果的分析与验证, 结果分析与验证, 敏感性分析, 鲁棒性分析, 模型检验, 结果验证]
+    result: [求解结果, 计算结果, 主要结果, 结果分析]
+    validate: [结果的分析与验证, 结果分析与验证, 敏感性分析, 灵敏度分析, 鲁棒性分析, 模型检验, 结果验证]
   rule: >-
     只在标题明确暴露两个及以上功能角色且次序倒置时提示；专业化标题无法可靠语义映射时不机械判缺失，交给人工闭环审查。
 

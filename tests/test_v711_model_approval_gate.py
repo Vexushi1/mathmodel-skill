@@ -44,21 +44,21 @@ class ModelApprovalContractTests(unittest.TestCase):
         self.assertEqual(contract["lock_semantics"]["before_approval"], "proposed_model_spec")
         self.assertEqual(contract["lock_semantics"]["after_approval"], "locked_model_spec")
 
-    def test_contract_interprets_legacy_route_fields_with_v930_minimal_sufficient_semantics(self):
+    def test_contract_reviews_both_model_depth_and_unnecessary_complexity(self):
         contract = yaml.safe_load((ROOT / "core" / "model_approval_contract.yaml").read_text(encoding="utf-8"))
         semantics = contract["model_challenge"]["check_semantics"]
-        self.assertIn("minimal-sufficient main model", semantics["route_selection_fit"])
+        self.assertIn("two substantive routes", semantics["route_selection_fit"])
         self.assertIn("Condition -> Consequence", semantics["route_selection_fit"])
         self.assertIn("before solver selection", semantics["structure_before_algorithm"])
-        self.assertIn("minimal-sufficiency check", semantics["simpler_baseline_may_be_sufficient"])
+        self.assertIn("underfitting and unnecessary complexity", semantics["simpler_baseline_may_be_sufficient"])
 
         fields = contract["human_approval"]["approval_brief_fields"]
         self.assertIn("structural_simplification", fields)
         self.assertIn("rejected_route_reason", fields)
         field_semantics = contract["human_approval"]["approval_brief_field_semantics"]
-        self.assertIn("minimal-sufficiency rationale", field_semantics["structural_simplification"])
-        self.assertIn("may be not_applicable", field_semantics["rejected_route_reason"])
-        self.assertIn("When alternatives or comparators exist", field_semantics["rejected_route_reason"])
+        self.assertIn("information preserved", field_semantics["structural_simplification"])
+        self.assertIn("selected structural comparator", field_semantics["rejected_route_reason"])
+        self.assertIn("If no fair comparator exists", field_semantics["rejected_route_reason"])
 
     def test_both_passes_cover_each_required_answer_from_independent_directions(self):
         contract = yaml.safe_load((ROOT / "core/model_approval_contract.yaml").read_text(encoding="utf-8"))

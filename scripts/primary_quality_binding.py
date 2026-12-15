@@ -35,7 +35,8 @@ def inspect_gate(
         if not path.resolve().is_relative_to(root):
             raise ValueError("model framework path escapes project root")
         raw = path.read_bytes()
-        section = question_sections(raw.decode("utf-8")).get(question, "")
+        framework = raw.decode("utf-8")
+        section = question_sections(framework).get(question, "")
         semantics = inspect_question_semantics(section, question)
         identity = semantics.get("identity")
         specification = primary_quality_specification(identity) if identity is not None else None
@@ -50,6 +51,15 @@ def inspect_gate(
         approved_hash = entry.get("approved_semantic_identity_hash")
     else:
         approved_hash = None
+    if enforce_current_sib and isinstance(entry, Mapping):
+        from analysis_comparison import decision_issues, design_active
+        if design_active(state, entry, framework):
+            # Check only the original decision. A new comparison approval cannot revoke a valid primary.
+            from validate_model_approval import validate_question
+            issues = validate_question(question, dict(entry))
+            issues.extend(decision_issues(state, question, framework, primary_only=True))
+            if issues:
+                return None, issues, observed
     if specification is None:
         if required:
             return None, [f"{question} PQS: current framework does not contain an approved specification"], observed

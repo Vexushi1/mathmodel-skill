@@ -2,7 +2,7 @@
 
 先读 `modules/03_result_analysis.md`。工作表及字段读取 `core/workbook_schema.yaml#result_analysis_workbook`，结果交接读取 `core/user_execution_contract.yaml#result_handoff`。
 
-本表用于 Analysis Necessity Gate=`required`。判为 `not_required` 时，在现有框架和状态中记录理由后继续，结论保持在主结果已支持的范围；新增稳定性主张时重新判断。
+主解通过后逐项复核必答项、已批对照、参数影响和压力情景。Analysis Necessity Gate=`required` 时用本表。答案齐全、适用检验均有证据、无重要风险和待办时才记 `not_required`，写明理由和证据位置。
 
 ## 1. 进入条件
 
@@ -13,7 +13,7 @@
 ## 2. 逐项计划
 
 - [ ] 从题意、风险、真实主结果和论文主张确定分析问题，选择可解释的参数、场景、算法、结构或分组对照，运行前冻结指标与判据。
-- [ ] 普通检验按 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 逐 ID 登记目标与主张，区分必需项和探索项。
+- [ ] 普通检验按 `core/user_execution_contract.yaml#ordinary_analysis_experiments` 逐 ID 登记目标、主张、范围、判据、观测行数、关联必答项和失效影响，区分必需项和探索项。
 - [ ] 多模型或同模型多算法比较按 Module 03B 核对已审查和批准的对象范围、共同评价、判据及预期证据位置。
 - [ ] 在原框架登记论文作用和图表需求，交付本问独立深化入口，由用户完整运行。
 
@@ -31,8 +31,8 @@
 每项证据核对具体目标主张、`support / modify / reject`、关键发现、后续动作和图文位置：
 
 - [ ] `support`：在实际检验范围内使用结论。
-- [ ] `modify`：更新区间、阈值、排序、边界或措辞；相关图文在更新前保持 stale。
-- [ ] `reject`：删除或重写被否决的附加主张；否决核心答案、模型有效性或关键可行性时，设置 `result_analysis_status: redo_required`，按 [03B 的结论处置规则](../../modules/03_result_analysis.md#按证据保留修改或退回结论) 回退相应阶段。
+- [ ] `modify` 保留附加主张的真实否定结果，标出转折点和两侧方案，关联证据处置 ID，更新相关图文后标记 resolved。
+- [ ] `reject` 撤回被否决的优势并说明对照何时更好，题目要求择优时重查选型。核心答案、关键可行性或模型依据被否决时，设置 `result_analysis_status: redo_required`，按 [03B 的结论处置规则](../../modules/03_result_analysis.md#按证据保留修改或退回结论) 回退。
 - [ ] 回退只标记真实依赖的下游 stale；修正后重新完成所需计算、验收、分析及图文更新，正式框架使用当前结论。
 - [ ] 探索项对同一必需主张给出有效否定时，按该主张的影响处理；技术失败与有效否定分别记录。
 

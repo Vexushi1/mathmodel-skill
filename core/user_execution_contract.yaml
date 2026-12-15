@@ -7,7 +7,7 @@ result_handoff:
   read: 打开本问实际返回的工作簿，按工作表、精确字段、记录键和单位读取答案及底层证据。
   check: 对照当前模型、输入和Primary Quality Specification核对结果、约束、残差及适用数值证据；有缺项或错误时定位到受影响的计算。
   record: 在模型论文框架的本问结果摘要记录文件、表、字段、记录键、单位和可支持的结论；保留尚待处理的具体问题。
-  continue: 核对后的主结果进入Analysis Necessity Gate；required时完成相应分析，not_required时记录理由；图文从各自真实来源取数。
+  continue: 主结果通过后核对已批准的对照、参数影响与不利情景，按Analysis Necessity Gate落实检验。图文从各自真实来源取数。
   replacement: 工作簿内容或上游模型、数据变化时，重新核对受影响的结果、图文和后问依赖。
   machine_validation: 显式工具按code_delivery、returned_workbook和execution_states执行机器资格检查并记录accepted、verified与验证哈希；比赛接续使用上述实物记录。
 solver_backends:
@@ -140,7 +140,7 @@ code_delivery:
     xlsx_sheet: 显式指定真实工作表名。
     distribution: distributable 声明分发许可，acquisition 记录取得方式。
     binding: 按角色、读取范围、字段类型、单位和行键声明输入；文件位置由运行环境绑定，不写入 RUN_CONFIG。
-    project_level: 基础输入为唯一已验收的 preprocessing_workbook；其他项目使用 raw。
+    project_level: 依赖公共数据的小问只读已验收的 preprocessing_workbook。独立问用 raw，核对实读身份，排除公共簿和已覆盖源。其余项目用 raw。
     actual_identity: RUN_RECEIPT 记录逐角色实读成员和聚合摘要，交付配置不预填数据摘要。
   auxiliary_inputs:
     scope: primary_or_analysis_with_project_level_preprocessing
@@ -252,7 +252,7 @@ three_stage_policy:
     input_by_decision:
       not_needed: 原始数据
       question_local: 原始数据 + 本问语义中已定义的局部变换
-      project_level: 已验收数据预处理结果.xlsx
+      project_level: 按 code_delivery.input_roles 区分公共簿与独立原始输入。
     primary_quality_boundary: 参数敏感性、压力场景、替代算法/结构、多seed/多初值结论稳定性、异质性、误差分解和广义外样本稳定性不属于本阶段
   analysis:
     activation: 主工作簿按result_handoff核对后执行Analysis Necessity Gate；仅Gate=required时激活
@@ -284,7 +284,7 @@ execution_states:
   - redo_required
   rules:
   - preprocessing_decision=not_needed或question_local时，preprocessing为not_applicable或不生成该阶段，primary可继续。
-  - preprocessing_decision=project_level时，preprocessing=accepted且预处理质量门通过后才能进入primary。
+  - project_level 下，使用公共簿的小问在 preprocessing=accepted 且质量检查通过后进入 primary。
   - 代码交付不得把小问status提升为solved或analyzed。
   - primary_execution_status=accepted且主结果质量门及适用主数值证据复核通过后，status才可进入solved。
   - 主工作簿accepted后执行Analysis Necessity Gate；Gate=required才交付Output Authority对应后端的analysis入口并推进analysis_execution_status。
@@ -294,7 +294,7 @@ execution_states:
 analysis_necessity_state_mapping:
   authority: modules/03_result_analysis.md
   new_state_enum: false
-  not_required: result_analysis_status=not_required且result_analysis_requirement_reason非空；交付或回执不能覆盖该决定。
+  not_required: 答案齐全、适用检验均有证据、重要风险解决且无待办时，result_analysis_status=not_required，写明result_analysis_requirement_reason。交付或回执不能覆盖该决定。
   required_plan: result_analysis_status不是not_required，且当前result_analysis_requirement_reason与analysis_methods非空；pending不代表激活。
   receipt_activation: required计划还需明确的analysis_execution_status（code_delivered/awaiting_user_execution/workbook_received/accepted/rejected/redo_required）和当前绑定的analysis代码；仅有文件不足。
   primary_prerequisites: 按result_handoff核对主结果；显式CLI另查accepted、quality passed、项目内路径、实际/验收哈希、相关数值stale及适用project_level预处理。
@@ -311,7 +311,16 @@ ordinary_analysis_experiments:
     method: 工作簿 Schema 登记的普通方法或别名
     target: 该项分析要回答的具体问题
     claim: 根据返回证据予以支持、修改或否决的具体主张
-    required: 布尔值，省略时为 true；false 登记探索项
+    required: 布尔值，省略时为 true，false 登记探索项
+    criterion: 通过标准，阈值可引用已冻结的数值配置
+    evaluation_scope: 检验覆盖的条件和对象
+    requirement_ref: 关联的本问必答项 Qn-REQ-xx
+    expected_rows: 本实验应完成的观测行数，正整数
+    impact_scope: 附加主张 auxiliary_wording、核心答案 core_answer、模型依据 model_validity 或项目级公共数据 project_data
+  impact_binding: >-
+    新计划成组冻结以上判据、范围、必答项、行数及影响。同一主张含探索项使用同一必答项和影响。
+    附加主张 modify/reject 以证据处置ID关联本问 analysis_evidence_dispositions，method_or_source 填检验ID，target_claim 填原主张，
+    写明发现、图文动作及影响。新处置记 current，更新图文后记 resolved。未声明影响的必需主张按核心答案验收。
   binding: >-
     两种后端均从已交付入口的静态RUN_CONFIG读取计划，绑定入口SHA、源码bundle与回执版本。
     每个已选普通方法须列入计划；设计或明细被删除时，仍逐ID报告缺项。
@@ -327,6 +336,8 @@ analysis_comparison:
   plan_freeze: >-
     Bind current question, approved primary identity, approved comparison scope and canonical
     pre-execution checks/criteria/selectors to delivered RUN_CONFIG and the matching RUN_RECEIPT digest.
+    For new checks freeze impact_scope (auxiliary_wording, core_answer or model_validity) and the
+    question's requirement_ref together. An exploratory test of the same claim inherits both.
     Exclude outcomes, dispositions, action status, actual workbook hashes and source bundle digest.
   qualification: >-
     Each required check needs current comparable source evidence and a valid disposition.
@@ -444,7 +455,7 @@ returned_workbook:
   - >-
     独立分析交付或验收前，读齐本合同analysis_necessity_state_mapping、ordinary_analysis_experiments、execution_states及 modules/03_result_analysis.md 的处置原文；选用专用比较时补齐analysis_comparison。
     深化工作簿仅在Analysis Necessity Gate=required时生成，在主工作簿accepted后验收。检查分析设计、结论稳定性汇总及每个必需实验的真实证据；敏感性、压力场景、替代方法/结构、多seed/初值和异质性证据由深化提供。
-    普通必需实验的“是否保持”为false时进入redo_required；独立探索项只影响自己的附加claim，若其运行前冻结的claim与必需项相同且有效否证，也触发回退。
+    普通实验按预登记判定。False 可修订或撤回附加主张，技术通过后按处置更新图文。核心答案、模型依据或项目级数据被否定时记 redo_required，分别回 solve_validate、model_design 或 data_preprocessing。探索项有效否定同一主张时按该主张处理。
     专用比较的modify或附加claim reject可完成检验，正式消费前仍须闭合正文动作；核心答案/模型有效性reject进入redo_required，分别回退solve_validate/model_design，保留相关stale并暂停validated_results。
     上述否证回退以整份证据通过技术、结构与身份检查为前提；缺项按rejected/failed处理，不据此声称工具已写入核心回退。accepted不代表所有claim获support。
   - 插值、填补、预测修复、滤波、异常处理等实质操作的验证须与预处理质量门一致，并保留可绘图、可复核的底层证据。

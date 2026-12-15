@@ -106,19 +106,23 @@ def comparison_scope(identity, backend):
             "questions": questions}
 
 
+def synthetic_approval(scope_hash):
+    reviews = [{"review_id": f"synthetic-scope-{i}", "role": role, "scope_sha256": scope_hash, "verdict": "passed", "method": "separate_pass",
+                "conclusion": "Synthetic fixture declaration only; mathematical differences and shared data are explicit.", "blocking_items": [], "unresolved_items": []}
+               for i, role in enumerate(("positive_fitness_review", "adversarial_model_challenge"), 1)]
+    return {"status": "approved", "owner": "user",
+            "statement": "Repository synthetic approval fixture, not a real user project's approval.",
+            "source_ref": "fixture:analysis-comparison", "approved_scope_sha256": scope_hash, "reviews": reviews}
+
+
 def activate_comparison(root, state, backend, payload=PAYLOAD):
     root = Path(root).resolve()
     holdout = payload["scenarios"].index("holdout")
     entry = state["subproblems"]["Q1"]
     specs = comparison_scope(model_identity(), backend)
     scope_hash = comparison.scope_sha256(specs)
-    reviews = [{"review_id": f"synthetic-scope-{i}", "role": role, "scope_sha256": scope_hash, "verdict": "passed", "method": "separate_pass",
-                "conclusion": "Synthetic fixture declaration only; mathematical differences and shared data are explicit.", "blocking_items": [], "unresolved_items": []}
-               for i, role in enumerate(("positive_fitness_review", "adversarial_model_challenge"), 1)]
     registry = {"protocol_version": "1.0.0", "scope_ref": "Q1", "scope_sha256": scope_hash,
-                "baseline_semantic_identity_hash": entry["semantic_identity_hash"], "approval_binding": {"status": "approved", "owner": "user",
-                    "statement": "Repository synthetic approval fixture, not a real user project's approval.", "source_ref": "fixture:analysis-comparison",
-                    "approved_scope_sha256": scope_hash, "reviews": reviews}, "checks": []}
+                "baseline_semantic_identity_hash": entry["semantic_identity_hash"], "approval_binding": synthetic_approval(scope_hash), "checks": []}
     for scoped in specs["questions"]:
         model = scoped["kind"] == "model_comparison"
         sheet = "多模型检验" if model else "同模型多算法检验"
@@ -146,14 +150,24 @@ def activate_comparison(root, state, backend, payload=PAYLOAD):
                 for reference in ("candidate", "reported_baseline", "reported_difference"):
                     record[reference]["selector"]["row_key"]["记录键"] = record["id"]
                 evidence_refs.append(record)
-        registry["checks"].append({key: deepcopy(scoped[key]) for key in ("id", "kind", "baseline_ref", "candidate_refs", "question", "target_claim")} | {
+        impact = ({"impact_scope": "auxiliary_wording", "requirement_ref": "Q1-REQ-01"}
+                  if state["project"].get("comparison_policy") == "one_per_question" else {})
+        registry["checks"].append({key: deepcopy(scoped[key]) for key in ("id", "kind", "baseline_ref", "candidate_refs", "question", "target_claim")} | impact | {
             "requirement": "required", "requirement_source": "fixture:declared-two-comparison-contract", "criterion": {
                 "id": criterion_id,
                 "relation": "abs_ge" if model else "abs_le", "threshold": "1.0" if model else "0.0000000001", "unit": "dimensionless",
                 "source": "Predeclared synthetic case criterion", "arithmetic_tolerance": "0.000000000001"}, "evidence_refs": evidence_refs})
     entry.update(analysis_methods=["多模型检验", "同模型多算法检验"], result_analysis_requirement_reason="Check declared model and algorithm dependency in an isolated fixture",
                  result_analysis_status="pending", analysis_comparison=registry)
-    (root / "模型论文框架.md").write_text(framework(model_identity(), specs), encoding="utf-8")
+    text = framework(model_identity(), specs)
+    if "comparison_commitment" in entry:
+        entry["analysis_methods"] = ["model_comparison", "algorithm_comparison"]
+        heading = "#### 03B比较计划与证据\n"
+        block = text.split(heading, 1)[1]
+        text = (root / "模型论文框架.md").read_text(encoding="utf-8")
+        text = text.replace(heading, heading + block, 1)
+        state["paper_framework"]["sha256"] = semantic_identity.sha256_text(text)
+    (root / "模型论文框架.md").write_text(text, encoding="utf-8")
     save_state(root, state)
     report = comparison.inspect_plan(entry, question="Q1", specs=specs)
     assert report["issues"] == [], report
@@ -211,10 +225,10 @@ def execute_stage(root, backend, code, stage, matlab_command, *, expected_error=
     return executed.returncode
 
 
-def run_valid_case(root, backend, matlab_command, payload):
+def run_valid_case(root, backend, matlab_command, payload, *, initialized=None):
     root = Path(root).resolve()
     holdout = payload["scenarios"].index("holdout")
-    state = prepare_project(root, backend, payload)
+    state = initialized if initialized is not None else prepare_project(root, backend, payload)
     outcomes, primary_bytes, plan_hash = [], None, None
     for stage in ("primary", "analysis"):
         if stage == "analysis":

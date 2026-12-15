@@ -836,6 +836,9 @@ def _scope(plan: dict[str, Any], request: str, policy: dict[str, Any],
             and backend.get("resolved") == "python" and backend.get("stage") == "primary" and not backend.get("conflicts")
             and _question_request(plan, request, signals.get("primary_code_only", ""))):
         return "approved_python_primary", "candidate", []
+    negated = (figure_policy or {}).get("negated_output")
+    if intent == "figures" and negated:
+        request = re.sub(negated, "", request, flags=re.IGNORECASE)
     clean = changing_scope(request, signals)
     semantic_risk = bool(re.search(signals["semantic_risk"], clean))
     if intent == "framework_sync":

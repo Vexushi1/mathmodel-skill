@@ -1,6 +1,6 @@
 # HSK Active Skill File Index
 
-当前 Skill 版本：12.0.0
+当前 Skill 版本：12.1.0
 
 正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。
 
@@ -141,6 +141,7 @@
 - `scripts/artifact_identity.py`
 - `scripts/audit_latex_project.py`
 - `scripts/audit_paper_prose.py`
+- `scripts/audit_pdf_presentation.py`
 - `scripts/audit_v8_writing_surface.py`
 - `scripts/case_memory.py`
 - `scripts/case_memory_retrieve.py`
@@ -494,6 +495,7 @@
 - `tests/test_module06_preservation.py`
 - `tests/test_numerical_source_retirement.py`
 - `tests/test_optimization_baseline.py`
+- `tests/test_ordinary_impact.py`
 - `tests/test_p3a_core_policy.py`
 - `tests/test_p3b_writing_roles.py`
 - `tests/test_p4_compact_framework.py`
@@ -505,6 +507,7 @@
 - `tests/test_p8_infrastructure_measurement.py`
 - `tests/test_p8c_run_config_parser.py`
 - `tests/test_p9_release_closeout.py`
+- `tests/test_pdf_presentation.py`
 - `tests/test_preprocessing_decision_contract.py`
 - `tests/test_project_backend_history_schema.py`
 - `tests/test_project_backend_migrate.py`
@@ -517,10 +520,12 @@
 - `tests/test_project_solver_backend_select.py`
 - `tests/test_project_state_read_snapshot.py`
 - `tests/test_project_transaction_read_set.py`
+- `tests/test_prose_boundaries.py`
 - `tests/test_python_execution_reference_closure.py`
 - `tests/test_python_matlab_ownership.py`
 - `tests/test_python_reference_followup.py`
 - `tests/test_question_dependency_gate.py`
+- `tests/test_question_prose_edges.py`
 - `tests/test_question_runtime_integration.py`
 - `tests/test_question_scheduler.py`
 - `tests/test_question_scoped_semantic_governance.py`
@@ -545,6 +550,7 @@
 - `tests/test_safe_yaml.py`
 - `tests/test_schemas.py`
 - `tests/test_shared_latex_template.py`
+- `tests/test_solution_roadmap.py`
 - `tests/test_solver_backend_contract_alignment.py`
 - `tests/test_solver_backend_downstream_identity.py`
 - `tests/test_solver_backend_end_to_end.py`
@@ -558,6 +564,7 @@
 - `tests/test_stage_reading_guide_lifecycle.py`
 - `tests/test_stage_reading_lifecycle.py`
 - `tests/test_starter_templates.py`
+- `tests/test_structural_comparison_decision.py`
 - `tests/test_structure.py`
 - `tests/test_submission_current_artifacts.py`
 - `tests/test_submission_package_read_set.py`

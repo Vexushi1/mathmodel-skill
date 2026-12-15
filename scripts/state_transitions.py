@@ -580,6 +580,27 @@ def apply_transition(
     }
 
 
+def apply_preprocessing_change(state, contract, reason):
+    """Invalidate direct workbook readers and follow their typed downstream edges."""
+    from stage_inputs import independent_primary
+
+    reports = []
+    affected = set()
+    for key, entry in (state.get("subproblems") or {}).items():
+        if independent_primary(entry, state):
+            continue
+        report = apply_transition(state, event="preprocessing_changed", source_question=key, contract=contract)
+        direct = report["transitions"][0]
+        direct.update(source="project.preprocessing", dependency_kind="data", reason=reason)
+        if "proposition_refs" in entry:
+            entry.pop("proposition_refs")
+            direct["status_updates"]["proposition_refs"] = None
+        reports.append(report)
+        affected.update(report["affected_questions"])
+    mark_paper_fragments_stale(state.get("paper_framework") or {}, affected)
+    return reports
+
+
 def merge_transition_reports(reports: list[Mapping[str, Any]]) -> dict[str, Any]:
     """Combine multiple source-event reports without losing per-edge provenance."""
     affected: set[str] = set()

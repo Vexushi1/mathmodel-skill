@@ -379,7 +379,7 @@ def _snapshot_ordinary_plan(root: Path, state: Mapping[str, Any], entry: Mapping
         return None
 
     issues = source_issues + receipt_issues + ordinary_experiment_issues(
-        config, methods, schema, require_current=True, receipt=receipt)
+        config, methods, schema, require_current=True, receipt=receipt, state=state)
     selection = (entry.get("solver_execution") or {}).get("analysis") or {}
     for field, recorded in (("code_sha256", entry.get("analysis_code_sha256")),
                             ("code_bundle_sha256", selection.get("bundle_sha256"))):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import runpy
 import unittest
 from pathlib import Path
 
@@ -38,7 +39,11 @@ class ModelDesignCapabilityPreservationV931Tests(unittest.TestCase):
         self.assertIn("mechanism_contracts", manifest["modules"]["model_design"]["outputs"])
 
     def test_size_and_review_stop_at_an_explicit_user_decision(self):
-        self.assertLessEqual(len(self.design.encode("utf-8")), 20_000)
+        limits = runpy.run_path(str(ROOT / ".github/maintenance/v12_reading_baseline.py"))["WHOLE_FILE_LIMITS"]
+        self.assertIn(MODEL, limits)
+        for path, limit in limits.items():
+            with self.subTest(path=path):
+                self.assertLessEqual((ROOT / path).stat().st_size, limit)
         review = self.design.split("## 独立审查和用户批准", 1)[1].split(FRAMEWORK, 1)[0]
         for criterion in ("阻断项清零", "待复核项均有处置", "用户原话", "批准的修订"):
             self.assertIn(criterion, review)
