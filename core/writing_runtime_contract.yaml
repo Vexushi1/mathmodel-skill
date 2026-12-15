@@ -383,7 +383,7 @@ template_first_progressive_authoring:
         - current_classification_and_cross_question_dependencies
       write_now:
         - templates/latex/cumcm/hsk/sections/02_problem_analysis.tex
-      gate: 形成对象/条件 → 困难 → 数学抓手 → 建模转化 → 准备建立的结构 → 跨问关系的连续论证，不得写成散乱清单或软件流水线。问题分析采用纯文本，不出现数学公式或数学表达式。
+      gate: 每问用自然语言串联困难、思路、方法和产出。按 05A 核对章末全题技术路线图、图题和位置。正文与图中均不写公式。
     - id: assumptions_symbols_and_preparation
       read_now:
         - modules/05_writing/paper_writing_protocol.md#模型假设与符号说明

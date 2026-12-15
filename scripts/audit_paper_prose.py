@@ -268,6 +268,56 @@ def _audit_float_caption_positions(main: str) -> list[Finding]:
     return findings
 
 
+ROADMAP_MARKER = re.compile(r"全题(?:技术|建模|求解)?路线|技术路线图|各问(?:的)?(?:关系|联系|衔接)图|(?:^|[^a-z])roadmap(?![a-z])", re.I)
+GRAPHIC = re.compile(r"\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}")
+
+
+def _audit_problem_analysis(main: str) -> list[Finding]:
+    """Only a full multi-question CUMCM paper defaults to a roadmap."""
+    section = re.search(r"\\section\{问题分析\}", main)
+    if not section:
+        return []
+    analysis = _section_content(main, "问题分析") or ""
+    findings = []
+    math_start = re.compile(
+        r"\\(?:\[|\(|ensuremath\b|begin\s*\{(?:math|displaymath|equation|align|alignat|flalign|gather|multline|eqnarray)\*?\})|\$"
+    )
+    # Exclude graphic sizing, filenames and reference keys from plain-text tests.
+    visible = GRAPHIC.sub("", analysis)
+    visible = re.sub(r"\\(?:label|(?:auto|c|C|eq)?ref|cite[pt]?)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{[^{}]*\}", "", visible)
+    if (any(_active_command(analysis, m.start()) for m in math_start.finditer(analysis))
+            or re.search(r"[=＝<>≤≥≈≠]|[A-Za-z][_^]\{?[A-Za-z0-9]", visible)):
+        findings.append(Finding("review_required", "formula_in_problem_analysis", "问题分析和图题用自然语言说明方法与产出。"))
+
+    figures = [m for m in FIGURE_ENV_RE.finditer(main) if _active_command(main, m.start())]
+    roadmaps = [m for m in figures if ROADMAP_MARKER.search(m[1])]
+    if not roadmaps:
+        if len(QUESTION_SECTION_RE.findall(main)) > 1:
+            findings.append(Finding("review_required", "solution_roadmap_missing", "请核对问题分析末尾的全题技术路线图。"))
+        return findings
+
+    figure = roadmaps[0]
+    graphic = GRAPHIC.search(figure[1])
+    if len(roadmaps) > 1 or (graphic and sum(
+        graphic[1] in GRAPHIC.findall(m[1]) for m in figures
+    ) > 1):
+        findings.append(Finding("review_required", "solution_roadmap_duplicate", "全题技术路线图只保留一张。"))
+    headings = list(SUBSECTION_RE.finditer(analysis))
+    start = section.end() + (headings[-1].end() if headings else 0)
+    end = section.end() + len(analysis)
+    tail = re.sub(r"\\(?:FloatBarrier|clearpage|newpage|pagebreak)\b", "", main[figure.end():end])
+    if figure.start() < start or figure.end() > end or tail.strip():
+        findings.append(Finding("review_required", "solution_roadmap_position", "全题技术路线图放在末问分析后、模型假设前。"))
+    else:
+        labels = LABEL_COMMAND.findall(figure[1])
+        refs = _key_positions(main[start:figure.start()], REFERENCE_COMMAND)
+        if not any(key in refs for key in labels):
+            findings.append(Finding("review_required", "solution_roadmap_intro", "末问分析后用一句话引出全题图并引用图号。"))
+    if not graphic or not re.search(r"\\caption\s*(?:\[[^\]]*\]\s*)?\{\s*[^}\s]", figure[1]):
+        findings.append(Finding("review_required", "solution_roadmap_incomplete", "核对全题图的导出件和图题。"))
+    return findings
+
+
 def _keyword_text(body: str) -> str | None:
     for match in KEYWORD_COMMAND_RE.finditer(body):
         if _active_command(body, match.start()):
@@ -649,14 +699,7 @@ def audit_text(text: str, *, template_manifest: Path | None = None) -> list[Find
             if len(bg_paragraphs) >= 2 and re.search(r"全文|后文|章节|依次|本文结构|文章结构", bg_paragraphs[1]):
                 findings.append(Finding("warning", "background_management_paragraph", "问题背景后段出现较多文章结构管理信息；请确认该段仍在收束研究对象。", bg_paragraphs[1][:120]))
 
-    analysis = _section_content(active_main, "问题分析")
-    math_start = re.compile(
-        r"\\(?:\[|\(|ensuremath\b|begin\s*\{(?:math|displaymath|equation|align|alignat|flalign|gather|multline|eqnarray)\*?\})|\$"
-    )
-    if analysis is not None and any(
-        _active_command(analysis, match.start()) for match in math_start.finditer(analysis)
-    ):
-        findings.append(Finding("review_required", "formula_in_problem_analysis", "问题分析采用纯文本，不出现数学公式或数学表达式。"))
+    findings.extend(_audit_problem_analysis(active_main))
 
     question_count = 0
     for heading, content in _question_sections(active_main):
@@ -723,20 +766,24 @@ def audit_file(
 ) -> list[Finding]:
     text = path.read_text(encoding="utf-8-sig", errors="strict")
     findings = audit_text(text)
-    # Reuse the project audit's actual include graph and template selection for
-    # L02 only; the remaining standalone prose diagnostics keep their scope.
     from audit_latex_project import _adopted_template_manifest, discover_tex_graph, flatten_tex
 
     main_file = path.resolve()
     files, graph_findings = discover_tex_graph(main_file)
     template_manifest = _adopted_template_manifest(main_file, files)
-    if template_manifest is not None:
-        if any(item.severity == "blocking" for item in graph_findings):
+    if any(item.severity == "blocking" for item in graph_findings):
+        if template_manifest is not None:
             findings.extend(graph_findings)
-        else:
-            assembled = flatten_tex(main_file, files)
-            main = _main_text_before_appendix(_document_body(assembled))
+    elif template_manifest is not None or len(files) > 1:
+        assembled = flatten_tex(main_file, files)
+        main = _main_text_before_appendix(_document_body(assembled))
+        if template_manifest is not None:
             findings.extend(_audit_cumcm_template_structure(main))
+        if len(files) > 1:
+            # A figure or chapter in a separate file is only visible in the assembled paper.
+            findings = [f for f in findings if f.code != "formula_in_problem_analysis"
+                        and not f.code.startswith("solution_roadmap_")]
+            findings.extend(_audit_problem_analysis(_mask_nonprose(main)[0]))
 
     bib_text = None
     if bib_path is not None:

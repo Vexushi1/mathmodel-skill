@@ -516,7 +516,7 @@ matlab_figure_contract:
   default_output: 每问按plotting.backend交付同目录qX_plot.py或qX_plot.m；project_level另交付数据预处理/data_process.py或data_process.m；图窗由用户人工检查和按需导出
 mechanism_drawio_contract:
   authority: modules/04_figure_evidence.md#绘制机理和推导图
-  activation: 用户明确需要draw.io/可编辑机理图，且后端选择门确认属于非数据驱动题目专属关系图
+  activation: 正式论文的全题技术路线图，或用户明确要求的可编辑机理图。图中数值编码按结果图核验。
   spec_template: templates/figure/mechanism_drawio_spec.yaml
   implementation_reference: templates/figure/mechanism_drawio_patterns.md
   generator: scripts/generate_mechanism_drawio.py

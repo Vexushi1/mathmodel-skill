@@ -202,6 +202,34 @@ def _preview_format_is_valid(path: Path, data: bytes) -> bool:
     return False
 
 
+def _roadmap_findings(root: ET.Element, cells: Mapping[str, ET.Element], spec: Mapping[str, Any]) -> list[Finding]:
+    """Check edited XML against the model bindings even when its file hash was refreshed."""
+    findings = []
+    diagram = root.find("./diagram")
+    if diagram is None or diagram.get("hskSpecSha256") != canonical_spec_sha256(spec):
+        findings.append(Finding("blocking", "roadmap_model_binding", "路线图源文件未绑定当前规格"))
+    expected = {"0", "1"}
+    for section, kind in (("groups", "group"), ("nodes", "node"), ("edges", "edge")):
+        for item in spec[section]:
+            item_id = item["id"]
+            expected.add(item_id)
+            cell = cells.get(item_id)
+            if cell is None:
+                continue  # Generic spec_cell_missing check.
+            if (cell.get("value", "") != item["label"] or cell.get("hskKind") != kind
+                    or cell.get("hskQuestion") != item.get("question_id")
+                    or cell.get("hskDependencyKind") != item.get("dependency_kind")
+                    or cell.get("edge" if kind == "edge" else "vertex") != "1"):
+                findings.append(Finding("blocking", "roadmap_cell_mismatch", "路线图内容与规格不符", item_id))
+            if "dependency_kind" in item:
+                style = _style_map(cell.get("style", ""))
+                if style.get("startArrow") != "none" or style.get("endArrow", "none") == "none":
+                    findings.append(Finding("blocking", "roadmap_arrow", "跨问箭头须指向下游", item_id))
+    for item_id in sorted(set(cells) - expected):
+        findings.append(Finding("blocking", "roadmap_extra_cell", "路线图包含未登记的图元", item_id))
+    return findings
+
+
 def validate_drawio_bytes(
     xml_bytes: bytes,
     *,
@@ -326,6 +354,8 @@ def validate_drawio_bytes(
                 for key, attribute in (("source", "source"), ("target", "target"), ("direction", "hskDirection"), ("relation_type", "hskRelationType")):
                     if cell.attrib.get(attribute) != edge[key]:
                         findings.append(Finding("blocking", "spec_structure_mismatch", f"draw.io {attribute} differs from the spec", edge["id"]))
+            if normalized_spec["diagram_type"] == "solution_roadmap":
+                findings.extend(_roadmap_findings(root, cell_map, normalized_spec))
             artifact = normalized_spec["artifact"]
             declared_drawio = artifact.get("drawio_sha256")
             actual_drawio = hashlib.sha256(xml_bytes).hexdigest()

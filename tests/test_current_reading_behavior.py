@@ -986,7 +986,7 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
         }
         for mirror in ("writing_runtime", "runtime_plan.writing_runtime", "delegated_writing_sequence"):
             for mode in ("extra", "duplicate", "missing", "order", "preload", "stage",
-                         "publication", "mechanism_condition", "mechanism_source", "run_now",
+                         "publication", "mechanism_condition", "mechanism_source", "run_now", "roadmap_gate",
                          "entry_semantics", "condition_order", "condition_missing", "condition_extra", *question_mutations):
                 with self.subTest(mirror=mirror, mode=mode):
                     candidate = deepcopy(reference)
@@ -1007,6 +1007,9 @@ class CurrentReadingBehaviorTests(unittest.TestCase):
                         current["resource_order_semantics"] = "unregistered"
                     elif mode == "preload":
                         current["full_reasoning_authority_preloaded"] = True
+                    elif mode == "roadmap_gate":
+                        stage = next(s for s in current["authoring_sequence"] if s["id"] == "problem_analysis")
+                        stage["gate"] = "只核对问题分析文字。"
                     elif mode == "stage":
                         current["authoring_sequence"][0]["read_now"].append("unregistered_source")
                     elif mode.startswith("condition_") or mode in question_mutations:

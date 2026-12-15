@@ -1243,6 +1243,52 @@ def _mechanism_exports_in_validated_bundle(
     return candidates if bundle == expected else set()
 
 
+def _approved_roadmap_issues(root, snapshot, output_contract, observed):
+    """For whole-project figure deliveries, inspect only sources with an approved export."""
+    issues = []
+    approved = (snapshot.payload().get("artifacts") or {}).get("approved_figures") or []
+    stems = {Path(path).stem for path in approved if isinstance(path, str) and Path(path).parent == Path("figures")}
+    for stem in sorted(stems):
+        relative = f"figures/source/{stem}.mechanism.yaml"
+        path = PROJECT_TX._guarded_path(root, relative)
+        _capture_sync_source(root, observed, path)
+        if observed[relative] is None:
+            continue
+        try:
+            raw = path.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != observed[relative]:
+                raise PROJECT_TX.ReadSetConflictError(f"路线图规格在核对期间已变更: {relative}")
+            spec = yaml.safe_load(raw)
+            if not isinstance(spec, Mapping) or spec.get("diagram_type") != "solution_roadmap":
+                continue
+            check = inspect_mechanism_delivery(
+                root, snapshot, output_contract, write_requested=False, mechanism_spec=relative,
+            )
+            CONFORMANCE.merge_read_sets({"project": observed}, {"project": check["observed_sources"]})
+            issues.extend(check["issues"])
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            issues.append(f"{relative}: {exc}")
+    return issues
+
+
+def _check_roadmap(spec: Mapping[str, Any], state: Mapping[str, Any]) -> None:
+    """Compare the exported graph with the actual question IDs, model versions and typed transfers."""
+    entries = state.get("subproblems") or {}
+    models = spec["question_models"]
+    expected = {(edge["source"], edge["target"], edge["kind"])
+                for edge in STATE_TRANSITIONS.dependency_edges(entries)}
+    if set(entries) != set(models):
+        raise ValueError(f"路线图题号有变，须复核全图: {sorted(set(entries) ^ set(models))}")
+    for question, model in models.items():
+        if any(entries[question].get(key) != value for key, value in model.items()):
+            raise ValueError(f"{question}: 路线图所用模型已变化，须复核全图")
+    owners = {node["id"]: node["question_id"] for node in spec["nodes"]}
+    shown = {(owners[edge["source"]], owners[edge["target"]], edge["dependency_kind"])
+             for edge in spec["edges"] if "dependency_kind" in edge}
+    if shown != expected:
+        raise ValueError(f"路线图跨问依赖不符，缺少 {sorted(expected - shown)}，多出 {sorted(shown - expected)}")
+
+
 def inspect_mechanism_delivery(
     root: Path, snapshot, output_contract, *, write_requested: bool, mechanism_spec: str | None = None,
     mechanism_question: str | None = None,
@@ -1295,8 +1341,17 @@ def inspect_mechanism_delivery(
             question = spec["question_id"]
             if mechanism_question is not None and question != mechanism_question:
                 raise ValueError(f"机理图 Spec 声明 {question}，本次交付要求 {mechanism_question}")
-            hydration = RUNTIME_ASSURANCE.hydrate_project_context(root, question, state_snapshot=snapshot)
+            roadmap = spec["diagram_type"] == "solution_roadmap"
+            if roadmap:
+                _check_roadmap(spec, state)
+            hydration = RUNTIME_ASSURANCE.hydrate_project_context(
+                root, None if roadmap else question, state_snapshot=snapshot,
+            )
             if "locked_model_spec" not in hydration["verified_artifacts"]:
+                if roadmap:
+                    pending = [item["scope"] for item in hydration["artifact_evidence"]
+                               if item["artifact"] == "locked_model_spec" and item["status"] != "verified"]
+                    raise ValueError(f"路线图须复核尚未获批或已失效的模型: {pending}")
                 raise ValueError(f"{question}: mechanism要求current已批准模型身份")
             artifact = spec["artifact"]
             if artifact["spec_source"] != relative:
@@ -1834,6 +1889,12 @@ def synchronize(
     formal_compile_read_set: dict[str, str | None] | None = None
     formal_compile_paths: set[Path] | None = None
     figure_graphics: dict[str, Path] | None = None
+    if scope == "figures" and not scoped and state_present:
+        observed = {}
+        issues.extend(_approved_roadmap_issues(root, state_snapshot, output_contract, observed))
+        CONFORMANCE.merge_read_sets(conformance_read_set, {"project": observed})
+        if sync_read_set is not None:
+            CONFORMANCE.merge_read_sets({"project": sync_read_set}, {"project": observed})
     if claim_paper_gate_requested:
         import claim_consumption as CLAIM_CONSUMPTION
 
