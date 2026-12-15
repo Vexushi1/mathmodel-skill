@@ -32,7 +32,7 @@ from execution_protocol import (
     primary_quality_config_issues, ordinary_protocol_issues, ORDINARY_ROWS,
 )
 from execution_scale import adaptive_plan_issues, inspect_scale_plan
-from stage_inputs import InputUnavailableError, input_files, observe_inputs
+from stage_inputs import InputUnavailableError, input_files, observe_inputs, raw_base
 import matlab_code_checks as MATLAB_CHECKS  # noqa: E402
 STATE_TRANSITION_CONTRACT = yaml.safe_load(
     (SKILL_ROOT / "core" / "state_transition_contract.yaml").read_text(encoding="utf-8")
@@ -279,7 +279,7 @@ def literal_data_reader_paths(text: str) -> list[str]:
 
 
 def _decision_gate_issues(project_root: Path, stage: str, paths: list[str], code_text: str,
-                          backend: str, preprocessed: bool, state: Mapping[str, Any]) -> list[str]:
+                          backend: str, preprocessed: bool, state: Mapping[str, Any], *, independent=False) -> list[str]:
     preprocessing = state.get("preprocessing")
     if not isinstance(preprocessing, Mapping):
         return ["项目状态缺少有效 preprocessing.decision"]
@@ -291,21 +291,24 @@ def _decision_gate_issues(project_root: Path, stage: str, paths: list[str], code
     if decision != "project_level":
         return ["preprocessing_workbook 角色只适用于 project_level"] if preprocessed else []
     issues = []
-    if preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed":
-        issues.append("project_level 项目须先验收数据预处理结果.xlsx")
     covered = preprocessing.get("covered_raw_sources") or []
     if not covered:
         issues.append("project_level 缺少 covered_raw_sources")
     workbook = preprocessing.get("workbook") or "数据预处理/数据预处理结果.xlsx"
-    if not preprocessed or paths != [workbook]:
-        issues.append("基础输入必须是唯一已验收的 preprocessing_workbook 角色")
-    try:
-        accepted, = input_files(project_root, [workbook])
-        expected = str(preprocessing.get("workbook_sha256", "")).lower()
-        if accepted.suffix.lower() != ".xlsx" or not is_sha256(expected) or sha256(accepted) != expected:
-            issues.append("已验收预处理工作簿当前文件 SHA-256 不一致")
-    except (OSError, ValueError) as exc:
-        issues.append(f"预处理工作簿无法核验: {exc}")
+    if independent:
+        covered = [*covered, workbook]
+    else:
+        if preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed":
+            issues.append("project_level 项目须先验收数据预处理结果.xlsx")
+        if not preprocessed or paths != [workbook]:
+            issues.append("基础输入必须是唯一已验收的 preprocessing_workbook 角色")
+        try:
+            accepted, = input_files(project_root, [workbook])
+            expected = str(preprocessing.get("workbook_sha256", "")).lower()
+            if accepted.suffix.lower() != ".xlsx" or not is_sha256(expected) or sha256(accepted) != expected:
+                issues.append("已验收预处理工作簿当前文件 SHA-256 不一致")
+        except (OSError, ValueError) as exc:
+            issues.append(f"预处理工作簿无法核验: {exc}")
     for item in paths:
         if any(_path_matches(item, source) for source in covered):
             issues.append(f"下游输入不得重读已覆盖原始数据源: {item}")
@@ -321,7 +324,8 @@ def _input_decision_issues(root, stage, config, observation, text, backend, stat
     roles = config.get("input_roles") or []
     preprocessed = any(isinstance(role, Mapping) and role.get("kind") == "preprocessing_workbook" for role in roles)
     paths = [m["path"] for m in observation.get("trusted_members", []) if m["kind"] != "auxiliary"]
-    return _decision_gate_issues(root, stage, paths, text, backend, preprocessed, state)
+    independent = raw_base(observation.get("trusted_members")) and not observation.get("issues")
+    return _decision_gate_issues(root, stage, paths, text, backend, preprocessed, state, independent=independent)
 
 
 def _native_delivery_analysis(
@@ -694,31 +698,7 @@ def _invalidate_preprocessing(state: dict, reason: str) -> list[dict]:
     preprocessing.update(status="awaiting_user_preprocessing", quality_status="pending")
     state.setdefault("data", {})["active_source_mode"] = "raw"
     state.setdefault("project", {})["current_phase"] = "data_preprocessing"
-    transition_reports = []
-    for key, entry in (state.get("subproblems") or {}).items():
-        if not isinstance(entry, dict):
-            continue
-        local = STATE_TRANSITIONS.apply_local_event(
-            entry, "data_changed", STATE_TRANSITION_CONTRACT
-        )
-        transition_reports.append({
-            "event": "data_changed",
-            "source": "project.preprocessing",
-            "affected_questions": [str(key)],
-            "dependency_cycles": [],
-            "transitions": [{
-                "question": str(key),
-                "scope": "own",
-                "source": "project.preprocessing",
-                "dependency_kind": "data",
-                "profile": local["profile"],
-                "stale_layers": local["stale_layers"],
-                "status_updates": local["status_updates"],
-                "emitted_impacts": local["emitted_impacts"],
-                "reason": reason,
-            }],
-        })
-    return transition_reports
+    return STATE_TRANSITIONS.apply_preprocessing_change(state, STATE_TRANSITION_CONTRACT, reason)
 
 
 def _invalidate_changed_preprocessing_workbook(root: Path) -> list[dict]:

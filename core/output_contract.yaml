@@ -382,7 +382,7 @@ project_sync:
     global_framework: paper_framework.sha256记录完整模型论文框架文件哈希
     preprocessing_decision: 项目级预处理判定本身属于数据/模型语义层
     preprocessing_code: 仅project_level时绑定依赖共享数据下游
-    preprocessing_workbook: project_level下游基础角色使用已验预处理簿；其文件SHA是成员身份，阶段数据摘要仍按角色聚合，同时保留论文和图表底层数据。
+    preprocessing_workbook: 读公共簿的小问按文件 SHA 绑定已验收的工作簿。阶段数据摘要按角色聚合。
     preprocessing_matlab_script: data_process.m只影响预处理图表与论文证据层，不改变已验收数值数据事实源
     subproblem_framework: subproblem.artifact_hashes.framework记录framework_section对应章节哈希
     primary_code: subproblem.primary_code_sha256记录已交付主求解脚本哈希
@@ -394,7 +394,7 @@ project_sync:
       authority: core/user_execution_contract.yaml#code_delivery.input_roles
       observer: scripts/stage_inputs.py
       declaration: RUN_CONFIG.input_roles声明角色、kind和读取规则（format、fields、keys等），不预填数据摘要。文件按角色从data.sources定位，预处理簿从preprocessing记录定位。
-      base_roles: 预处理仅用raw；not_needed/question_local的基础角色用raw；project_level下游基础角色使用唯一已验且质量通过的preprocessing_workbook。
+      base_roles: 预处理只读 raw。各问按 code_delivery.input_roles 选择已验公共簿或独立原始数据。
       byte_identity: 按声明顺序聚合角色名和各成员的实际文件SHA；路径和文件名只用于定位。
       semantic_identity: 按相同顺序绑定角色、kind和read_policy；可信表取规范值摘要，其余取字节摘要。预处理簿始终绑定已验文件字节。
       primary: 当前主入口的基础角色语义摘要写入artifact_hashes.data；交付身份记data_hash，验收身份记validated_data_hash和validated_artifact_hashes.data。

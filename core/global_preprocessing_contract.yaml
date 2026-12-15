@@ -1,12 +1,12 @@
 version: 1.3.0
 skill_compatibility: '>=12.0.0,<13.0.0'
-purpose: 规定跨赛题通用的数据质量审计、预处理必要性判定、项目级统一预处理、论文数学证据、Python/MATLAB预处理图证据与下游读取边界。任何数据题都先判断原始数据能否正确、充分且无信息泄漏地支撑当前模型；只有真实数据问题或模型输入要求提供证据时才修改数据。共享数据、特定题型或某一次赛题经验都不能单独触发清洗、插值、预测填补、滤波或统一工作簿。
+purpose: 按各问的输入和验证要求核对数据。明确谁用原始值、谁用公共工作簿、怎样检验处理效果。
 
 decision_gate:
   required_for_any_data_project: true
   decision_values: [not_needed, question_local, project_level]
   level_values: [none, structural, transformative]
-  principle: 数据审计默认执行；数据修改按证据执行；方法按数据结构和模型需求选择；项目级统一预处理按必要性启用。
+  principle: 先核对数据，按模型需要决定处理范围。
   required_fields:
   - decision
   - level
@@ -59,10 +59,8 @@ judgment_framework:
   - 通过掩蔽验证、留出验证、残差、边界检查、物理约束或处理前后对照验证处理是否合理
   - 再锁定not_needed、question_local或project_level及operations
   general_rules:
-  - 若问题不影响当前模型或模型可原生处理，可以保持原样并记录原因。
-  - 没有数据问题时不得为“完整流程”添加无效清洗步骤。
+  - 原数据可直接入模，或模型能处理现有缺口时，保留原状并记录依据。
   - 任何方法都由数据结构、题意机制和模型需求共同决定，不从某一赛题的固定操作模板迁移到其他题目。
-  - 数据预处理的目标是得到可信且与题意一致的模型输入，不是让曲线更平滑、指标更好看或结果更接近预期答案。
 
 activation:
   audit_required_when:
@@ -85,7 +83,7 @@ workflow_position:
   decision_before: proposed_model_spec_and_model_challenge
   project_level_stage_after: human_model_approval
   before: solve_validate
-  rationale: 模型设计先审计数据并比较模型路线/输入需求，再锁定preprocessing_decision；该判定进入当前模型语义并先于proposed_model_spec与Model Challenge。只有decision=project_level且当前模型已通过Human Model Approval后才执行数据预处理模块，否则进入主求解前的数据源分流。
+  rationale: 比较模型路线后锁定处理范围和操作，随模型一起双审并报用户批准。
 
 project_directory:
   create_only_when: preprocessing_decision.decision == project_level
@@ -96,23 +94,29 @@ project_directory:
 missing_data_policy:
   principle: 先识别缺失模式和变量语义，再决定保持缺失、删除、插值、统计填补、模型化填补或预测填补；不存在“有缺失就插值”的默认规则。
   audit_before_method:
-  - 缺失比例及其在字段、时间、空间、类别和关键样本中的分布
-  - 缺失是孤立点、连续短缺口、长缺口、边界缺失还是整列/整组缺失
-  - 变量是连续量、离散量、类别、ID、状态、计数还是物理场
-  - 缺失是否可能与目标、时间、空间位置、设备状态或实验条件相关
-  - 删除、插值或预测填补是否会改变样本代表性、物理守恒或分布结构
+  - 按字段、对象、时空位置和工况查缺口长度与分布，核对变量类型和缺失原因。
+  - 评估删除或填补对样本代表性、物理守恒、峰值及首次事件的影响。题目要求估计的量留给求解。
+  record_flags:
+    key: 按同一记录键和字段保存来源及用途。实测零、无效观测、缺报分开记。
+    obs: 原始观测存在。
+    valid: 实测通过质量检查。
+    hide: 验证时人为遮蔽。先遮再构造特征，保留原 obs 和 valid。
+    filled: 当前工作值来自估计。
+    use: 当前任务可用。实测评分只用合格标签，单列实测覆盖率和补后可用率。
   method_boundaries:
-    keep_missing: 模型原生支持缺失且补值缺乏可靠依据时，可以保持缺失并在模型与验证中显式处理。
-    deletion: 只有缺失样本可被合理舍弃且不会造成明显选择偏差、破坏关键覆盖或违反题目完整性要求时才允许删除。
-    interpolation: 仅适合具有明确局部连续性或平滑机制的连续变量；必须检查缺口长度、边界位置和采样间隔。类别、ID、标签、事件状态及无连续机制的变量不得数值插值。
-    statistical_imputation: 均值、中位数、分组统计等只在分布假设和用途允许时使用，并检查方差收缩、相关结构破坏和偏差。
-    model_based_imputation: 只有其他变量或历史结构对缺失量具有可验证解释力时使用，模型必须只利用可获得信息并通过人工掩蔽或留出样本评估填补误差。
-    predictive_imputation: 预测填补只用于恢复作为后续模型输入而确实需要的缺测量；必须报告验证误差或不确定性，禁止用未来信息或目标标签造成泄漏。
+    keep_missing: 长缺口、首尾缺测、重启、突变和阈值附近保留缺测标记。模型要求稠密输入时另验估计方法。
+    deletion: 舍弃样本前核对选择偏差、关键覆盖和题目完整性。
+    interpolation: 同设备同工况的连续量，内部短缺口两端实测有效且局部平滑，可按实际时间线性插值。类别、ID、标签和事件状态保留原义。
+    statistical_imputation: 用训练折拟合静态特征的填补和标准化参数，核查方差收缩、相关变化和偏差。
+    model_based_imputation: 有其他变量或历史结构可解释缺测时，用人工掩蔽或留出样本验证模型。
+    predictive_imputation: 实时预测只用起报时已知的信息。改变未来观测，核对已发出的预测输入保持不变。缺失标签退出对应评分。
+    events: 判断首次达标时分列首次实测和估计时刻。缺口内只能定位区间时报告区间。
+    discrete: 有持续规则才沿用上一档。日志完整且确认无事件才填零。累计量先查复位，再核事件总量。
+    spatial: 区分区域外和区域内缺测。分块留出验证空间恢复，核对有效面积与统计分母。
   validation:
-  - 对插值或填补方法优先进行人工掩蔽已知值后的恢复误差检验
-  - 对时序数据使用符合时间顺序的验证，不得随机打乱后借用未来数据证明填补有效
-  - 对空间或网络数据采用符合其邻接/距离结构的留出验证
-  - 若多种合理处理方式会显著改变最终结论，应进入敏感性或鲁棒性分析，而不是把其中一种当唯一事实
+  - 用完整片段遮蔽单点和连续区间，按两端时间跨度分组。开发段选方法和最大跨度，独立段核恢复误差、峰值和事件偏移。
+  - 时序按先后留出，网络按关联结构留出。若处理选择改变结论，比较各方案并检验适用范围。
+  example: 第 0、5 分钟为 20、25 ℃。跨度经验证后，离线可估第 2 分钟为 22 ℃。当时实时预测看不到第 5 分钟，该估计也不计为实测。
 
 prediction_boundary:
   principle: 区分“为了修复模型输入而估计缺测值”和“题目要求预测未知结果”。只有前者可能属于预处理，后者属于核心建模与求解。
@@ -158,7 +162,7 @@ method_selection:
 
 paper_evidence_contract:
   activation: preprocessing_decision.decision in [question_local, project_level] and preprocessing_decision.operations is not empty
-  principle: 只要实际数据变换参与后续模型，论文不得用“完成清洗/插值/标准化”等一句话带过；必须形成问题证据、数学方法、参数依据、验证证据、处理前后证据和模型影响的闭环。
+  principle: 论文说明实际数据问题、处理方法和依据，用处理前后对比与验证结果交代对答案的影响。
   depth_by_operation:
     structural:
       examples: [单位换算, 坐标修正, 类型修正, 编码统一, 主键对齐, 确定性时间对齐]
@@ -183,7 +187,7 @@ paper_evidence_contract:
   - 合理性验证：理论条件、物理约束、人工掩蔽、留出验证、残差、频谱、分布或处理前后对照中至少一种与方法匹配的证据
   - 处理误差、信息损失、适用范围或潜在偏差
   - 处理后数据如何进入后续模型的变量/公式/代码接口
-  - 至少一张真正支撑处理必要性或有效性的预处理图；不得用装饰性图替代证据
+  - 项目级处理至少用一张预处理图说明问题或处理效果。局部处理按论证需要配图。
   formal_proof_boundary: 只有存在可证明的等价性、守恒性、单调性、误差界或可行性保持命题时才写形式证明；经验型清洗不得编造数学证明，应使用可复验的统计/物理验证。
   question_local_location: 写入对应小问的数据处理或模型输入构造段，并由该问选定qX_plot.py或qX_plot.m承接必要图证据。
   project_level_location: 论文设置实质“数据预处理”章节或节，集中写公共方法、公式、验证和data_process图证据，后续各问引用该统一数据口径，不重复全文推导。
@@ -227,7 +231,7 @@ source_policy:
       independent_raw_sources_allowed: true
       independent_input_identity_authority: core/user_execution_contract.yaml#code_delivery.auxiliary_inputs
       downstream_raw_read_forbidden: true
-      rule: 统一工作簿通过质量门后，state.preprocessing.covered_raw_sources中列出的原始源由统一工作簿替代，依赖该公共口径的主求解、深化分析和选定Python/MATLAB数据型绘图流程不得再次直接读取这些源；未列入covered_raw_sources的独立辅助附件可按题意继续读取。如需改变覆盖范围或公共口径必须回退本阶段并传播stale。
+      rule: 依赖公共处理的问从已验工作簿读取被替代的数据。独立问可直接读取已核实、未被覆盖的原始附件。改变覆盖范围或口径时按实际依赖重验。
 
 preprocessing_script:
   filename: 数据预处理.py
@@ -251,7 +255,7 @@ preprocessing_script:
 
 workbook:
   filename: 数据预处理结果.xlsx
-  role: decision=project_level时的全项目统一数值数据入口，同时保存论文公式参数、方法验证和选定data_process.py或data_process.m绘图所需底层证据
+  role: 公共处理的数据入口，保存方法参数、验证结果和绘图所需的底层记录。
   common_required_sheets:
     运行配置:
       required_columns: [项目, 值]
@@ -313,7 +317,7 @@ downstream_contract:
   source_selection:
     not_needed: 原始数据 + 已验收标准结果工作簿
     question_local: 原始数据 + 本问数学层定义的局部变换 + 已验收标准结果工作簿
-    project_level: 数据预处理/数据预处理结果.xlsx + 已验收标准结果工作簿
+    project_level: 公共部分用数据预处理/数据预处理结果.xlsx，独立部分用未覆盖的原始附件，按需读取已验收结果。
   rules:
   - 下游必须先读取preprocessing_decision，再决定原始数据或统一工作簿作为事实源。
   - 只有decision=project_level时才禁止下游直接读取共享原始数据。

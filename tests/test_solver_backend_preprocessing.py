@@ -222,6 +222,120 @@ class SolverBackendPreprocessingTests(unittest.TestCase):
             code.write_text(text.replace(marker, marker + "\n" + extra, 1), encoding="utf-8", newline="\n")
         return code, config
 
+    def mixed_consumers(self):
+        self.accept_preprocessing()
+        self.state["execution"] = {"solver_backend": "python", "solver_backend_selection_reason": "Scalar fixture"}
+        raw = self.root / "independent.json"
+        raw.write_text('{"coefficient":2,"right_hand_side":18}', encoding="utf-8")
+        self.state["data"]["sources"].append({"name": "model", "path": raw.name, "role": "raw"})
+        for key in ("Q2", "Q3"):
+            self.state["subproblems"][key] = deepcopy(self.state["subproblems"]["Q1"])
+        self.save_state()
+        for index, label in enumerate("一二三", 1):
+            name = "问题" + label
+            role = MODEL_ROLE if index < 3 else {"role": "model", "kind": "raw", "format": "bytes"}
+            code, _, _ = instantiate_stage(self.root, ROOT / "templates/code/current/q1_solver.py",
+                f"{name}求解/{name}求解.py", updates={"problem_name": name, "input_roles": [role],
+                                                     "expected_workbook": f"{name}求解/{name}求解结果.xlsx"})
+            if index > 1:
+                source = code.read_text(encoding="utf-8").replace("PQ-Q1-", f"PQ-Q{index}-")
+                code.write_text(source, encoding="utf-8", newline="\n")
+            deliver_stage(self.root, code)
+            candidate = run_python_stage(self.root, code, {"model": self.official if index < 3 else raw})
+            issues, _, self.state = promote_stage(self.root, candidate)
+            self.assertEqual(issues, [])
+        return deepcopy(self.state["subproblems"]["Q3"])
+
+    def check_scoped_repair(self, independent):
+        state = load_state(self.root)
+        for key in ("Q1", "Q2"):
+            entry = state["subproblems"][key]
+            self.assertEqual(entry["status"], "designed")
+            self.assertEqual(entry["primary_execution_status"], "pending")
+            self.assertIn("data", entry["stale_layers"])
+            self.assertIn("solution_workbook", entry["stale_layers"])
+        self.assertEqual(state["subproblems"]["Q3"], independent)
+        self.assertEqual(CODE.ANALYSIS_PREREQUISITES.primary_issues(self.root, state, independent), [])
+        self.assertEqual(RECEIPT.validate_one(self.root, self.root / independent["solution_workbook"], state, False), [])
+
+    def test_shared_source_change_keeps_independent_primary(self):
+        independent = self.mixed_consumers()
+        self.pre_code.write_bytes(self.pre_code.read_bytes() + b"\n# corrected common step\n")
+        deliver_stage(self.root, self.pre_code)
+        self.check_scoped_repair(independent)
+
+    def test_shared_candidate_change_and_replay_respect_input_roles(self):
+        independent = self.mixed_consumers()
+        self.state["project"]["current_phase"] = "result_analysis"
+        self.save_state()
+        original, = (self.root / "_candidates").glob("*/数据预处理结果.xlsx")
+        before = (self.root / "state/project_state.yaml").read_bytes()
+        self.assertEqual(promote_stage(self.root, original)[0], [])
+        self.assertEqual((self.root / "state/project_state.yaml").read_bytes(), before)
+        self.preprocessing_workbook()
+        self.assertEqual(self.accept_candidate(), [])
+        self.check_scoped_repair(independent)
+
+    def test_shared_rejection_cannot_be_closed_by_replaying_an_old_candidate(self):
+        self.accept_preprocessing()
+        original, = (self.root / "_candidates").glob("*/数据预处理结果.xlsx")
+        self.state["project"]["current_phase"] = "result_analysis"
+        RECEIPT._apply_analysis_events(self.state, "Q1", {"analysis_preprocessing_rejected"},
+                                       CODE.STATE_TRANSITION_CONTRACT)
+        self.save_state()
+        self.preprocessing_workbook()
+        for candidate in (original, self.pre_workbook):
+            self.assertTrue(promote_stage(self.root, candidate)[0])
+            self.assertEqual(load_state(self.root), self.state)
+        deliver_stage(self.root, self.pre_code)
+        waiting = load_state(self.root)
+        self.assertTrue(promote_stage(self.root, original)[0])
+        self.assertEqual(load_state(self.root), waiting)
+
+    def test_shared_rejection_follows_typed_edges_and_preserves_unrelated_answers(self):
+        independent = self.mixed_consumers()
+        entry = self.state["subproblems"]["Q3"]
+        _, config = CODE.STAGE_CODE.parse_stage_config(self.root / entry["code"])
+        entry["depends_on"] = [{"question": "Q1", "kind": "data"}]
+        self.save_state()
+        edge = CODE.QUESTION_DEPENDENCIES.inspect(self.root, "Q3", config=config)
+        self.assertTrue(any("downstream raw inputs" in message for message in edge["issues"]), edge)
+        for kind in ("model", "result"):
+            state = deepcopy(self.state)
+            q3 = state["subproblems"]["Q3"]
+            q3["depends_on"] = [{"question": "Q2", "kind": kind}]
+            RECEIPT._apply_analysis_events(state, "Q1", {"analysis_preprocessing_rejected"},
+                                           CODE.STATE_TRANSITION_CONTRACT)
+            self.assertEqual(state["subproblems"]["Q1"]["result_analysis_status"], "redo_required")
+            self.assertIn("data", state["subproblems"]["Q2"]["stale_layers"])
+            if kind == "model":
+                self.assertEqual(q3, dict(independent, depends_on=q3["depends_on"]))
+            else:
+                self.assertIn("solution_workbook", q3["stale_layers"])
+                self.assertNotIn("data", q3["stale_layers"])
+
+        for field in ("input_members", "data_hash"):
+            state = deepcopy(self.state)
+            q3 = state["subproblems"]["Q3"]
+            q3["depends_on"] = []
+            if field == "input_members":
+                q3["solver_execution"]["primary"].pop(field)
+            else:
+                q3[field] = "0" * 64
+            RECEIPT._invalidate_preprocessing(state, CODE.STATE_TRANSITION_CONTRACT)
+            self.assertIn("data", q3["stale_layers"])
+
+    def test_independent_roles_cannot_relabel_a_shared_source_or_its_copy(self):
+        self.accept_preprocessing()
+        independent = self.root / "independent.csv"
+        self.state["data"]["sources"].append({"name": "model", "path": independent.name, "role": "raw"})
+        code, _ = self.primary_code("python", roles=[{"role": "model", "kind": "raw", "format": "bytes"}])
+        for content in (self.official.read_bytes(), self.bindings["samples"].read_bytes(),
+                        self.bindings["samples"].read_bytes().replace(b"2,6,", b"2.0,6.0,")):
+            independent.write_bytes(content)
+            issues, _ = CODE.validate_script(self.root, code, "primary")
+            self.assertTrue(any("covered preprocessing source" in item for item in issues), issues)
+
     def test_accepted_preprocessing_bytes_feed_a_real_current_solve(self):
         digest = self.accept_preprocessing()
         preprocessing = deepcopy(self.state["preprocessing"])

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import csv
 import sys
 import importlib.util
 from typing import Any, Mapping
@@ -105,14 +106,14 @@ def captured_input_paths(root: Path, config: Mapping[str, Any], state: Mapping[s
     return input_files(root, declared_role_paths(root, config, state))
 
 
-def _covered_identities(root: Path, state: Mapping[str, Any]) -> tuple[set, dict, set]:
+def _covered_identities(state: Mapping[str, Any]) -> tuple[set, dict, set]:
     prep = state.get("preprocessing") or {}
     members = prep.get("input_members")
     if not isinstance(members, list) or not members or not all(
         isinstance(m, Mapping) and m.get("kind") == "raw" and m.get("byte_sha256")
         and isinstance(m.get("path"), str) and m.get("role") for m in members
     ):
-        raise ValueError("independent auxiliary inputs need verified preprocessing source identities")
+        raise ValueError("independent inputs need verified preprocessing source identities")
     byte_ids = {m["byte_sha256"] for m in members}
     table_ids = {m["canonical_value_sha256"]: m["read_policy"] for m in members if m.get("canonical_value_sha256")}
     paths = {m["path"] for m in members}
@@ -125,16 +126,23 @@ def _covered_identities(root: Path, state: Mapping[str, Any]) -> tuple[set, dict
     if (not isinstance(covered, list) or not covered or not all(isinstance(path, str) for path in covered)
             or not set(covered).issubset(paths)):
         raise ValueError("covered_raw_sources must name verified preprocessing source identities")
+    paths.add(prep.get("workbook") or "数据预处理/数据预处理结果.xlsx")
+    if prep.get("workbook_sha256"):
+        byte_ids.add(prep["workbook_sha256"])
     return byte_ids, table_ids, paths
 
 
-def _repeats_source(root, snapshot, member, covered):
+def _covered_member(member, covered):
     byte_ids, table_ids, paths = covered
+    return (any(member["path"].casefold() == path.casefold() for path in paths)
+            or member["byte_sha256"] in byte_ids or member.get("canonical_value_sha256") in table_ids)
+
+
+def _repeats_source(root, snapshot, member, covered):
+    _, table_ids, paths = covered
     candidate = root / member["path"]
-    if any(member["path"].casefold() == path.casefold()
-           or ((root / path).is_file() and candidate.samefile(root / path)) for path in paths):
-        return True
-    if member["byte_sha256"] in byte_ids or member.get("canonical_value_sha256") in table_ids:
+    if _covered_member(member, covered) or any(
+            (root / path).is_file() and candidate.samefile(root / path) for path in paths):
         return True
     raw = snapshot.raw[member["role"]]
     for expected, policy in table_ids.items():
@@ -142,11 +150,36 @@ def _repeats_source(root, snapshot, member, covered):
             continue
         try:
             _, table = _reader.read_table(raw, policy)
-        except (ValueError, UnicodeError, OSError):
+        except (ValueError, OSError, csv.Error):
             continue
         if table.get("canonical_value_sha256") == expected:
             return True
     return False
+
+
+def raw_base(roles) -> bool:
+    return (isinstance(roles, list)
+            and all(isinstance(m, Mapping) and m.get("kind") in ("raw", "auxiliary") for m in roles)
+            and any(m["kind"] == "raw" for m in roles))
+
+
+def independent_primary(entry: Mapping[str, Any], state: Mapping[str, Any]) -> bool:
+    """Only a bound raw receipt establishes independence from the shared workbook."""
+    if not isinstance(entry, Mapping) or not isinstance(state, Mapping):
+        return False
+    execution = entry.get("solver_execution")
+    primary = execution.get("primary") if isinstance(execution, Mapping) else None
+    members = primary.get("input_members") if isinstance(primary, Mapping) else None
+    if not raw_base(members):
+        return False
+    try:
+        covered = _covered_identities(state)
+        if any(_covered_member(m, covered) for m in members):
+            return False
+        digest = member_digest([m for m in members if m["kind"] == "raw"], semantic=True)
+        return digest == entry.get("data_hash") == entry.get("validated_data_hash")
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def observe_role_inputs(root: Path, config: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, Any]:
@@ -156,7 +189,7 @@ def observe_role_inputs(root: Path, config: Mapping[str, Any], state: Mapping[st
     stage = config.get("stage")
     project_input = (state.get("preprocessing") or {}).get("decision") == "project_level" and stage != "preprocessing"
     kinds = {role["kind"] for role in roles}
-    if (project_input and ("preprocessing_workbook" not in kinds or "raw" in kinds)
+    if (project_input and "preprocessing_workbook" in kinds and "raw" in kinds
             or not project_input and "preprocessing_workbook" in kinds
             or kinds == {"auxiliary"} or stage == "preprocessing" and kinds != {"raw"}):
         raise ValueError("input roles differ from the approved preprocessing decision and stage")
@@ -182,17 +215,17 @@ def observe_role_inputs(root: Path, config: Mapping[str, Any], state: Mapping[st
     snapshot = capture_roles(roles, dict(zip(paths, files)))
     issues = []
     base, aux = [], []
-    covered = _covered_identities(root, state) if project_input and "auxiliary" in kinds else None
+    covered = _covered_identities(state) if project_input and kinds & {"raw", "auxiliary"} else None
     for member in snapshot.trusted_members:
         member["path"] = paths[member["role"]]
         if member["kind"] == "preprocessing_workbook":
             expected = str((state["preprocessing"]).get("workbook_sha256") or "").lower()
             if member["byte_sha256"] != expected:
                 issues.append("accepted preprocessing workbook bytes have changed")
+        elif covered and _repeats_source(root, snapshot, member, covered):
+            issues.append(f"{member['kind']} role repeats a covered preprocessing source")
         if member["kind"] == "auxiliary":
             aux.append(member)
-            if covered and _repeats_source(root, snapshot, member, covered):
-                issues.append("auxiliary role repeats a covered preprocessing source")
         else:
             base.append(member)
     snapshot.verify_current()

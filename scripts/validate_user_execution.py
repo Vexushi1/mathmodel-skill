@@ -39,7 +39,8 @@ from execution_protocol import (
 )
 from execution_scale import inspect_scale_plan, scale_evidence_issues, scale_receipt_issues
 from stage_inputs import (
-    InputUnavailableError, accepted_receipt_observation, input_files, declared_role_paths, observe_inputs,
+    InputUnavailableError, accepted_receipt_observation, declared_role_paths, independent_primary,
+    input_files, observe_inputs, raw_base,
 )
 from artifact_fingerprint import sha256_file
 from execution_provenance import ordinary_action
@@ -555,7 +556,7 @@ def analysis_passed(
 
 
 def validate_execution_evidence(
-    config: dict[str, Any], state: dict[str, Any], entry: dict[str, Any], stage: str
+    config: dict[str, Any], state: dict[str, Any], entry: dict[str, Any], stage: str, *, delivered=None
 ) -> list[str]:
     issues: list[str] = current_format_issues(config, state, receipt=True)
     if config.get("execution_owner") != "user":
@@ -583,8 +584,10 @@ def validate_execution_evidence(
         decision = str(((state.get("preprocessing") or {}).get("decision", "")))
         if decision not in VALID_DECISIONS:
             issues.append("项目状态缺少有效preprocessing.decision")
-        if stage == "primary" and decision == "project_level":
-            preprocessing = state.get("preprocessing") or {}
+        preprocessing = state.get("preprocessing") or {}
+        if (stage == "primary" and decision == "project_level"
+                and not raw_base((delivered or {}).get("input_roles"))
+                and not independent_primary(entry, state)):
             if preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed":
                 issues.append("project_level项目的预处理工作簿尚未accepted/passed")
 
@@ -795,6 +798,7 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
             result["issues"].append(f"{label}无法核验: {exc}")
         return None, None
 
+    independent = independent_primary(entry, state)
     stages = ("primary", "analysis") if stage == "analysis" else (stage,)
     for current in stages:
         holder = (state.get("preprocessing") or {}) if current == "preprocessing" else entry
@@ -853,6 +857,8 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
             result["unavailable"].append(f"{current}实际输入读取未完成: {exc}")
         except (OSError, ValueError, TypeError, KeyError) as exc:
             result["issues"].append(f"{current}实际输入无法核验: {exc}")
+        if current == "primary" and observation.get("trusted_members"):
+            independent = raw_base(observation["trusted_members"]) and not observation["issues"]
         result["issues"].extend(observation.get("issues", []))
         for relative in (*observation.get("paths", []), *observation.get("auxiliary_data_paths", [])):
             observe_file(relative, f"{current}实际输入")
@@ -875,7 +881,7 @@ def _receipt_context(root: Path, state: dict[str, Any], key: str, stage: str, re
             result["events"].add("solution_workbook_changed")
             result["issues"].append("accepted主工作簿当前SHA-256与已验收身份不一致")
     preprocessing = state.get("preprocessing") or {}
-    if stage != "preprocessing" and preprocessing.get("decision") == "project_level":
+    if stage != "preprocessing" and preprocessing.get("decision") == "project_level" and not independent:
         _, actual = observe_file(preprocessing.get("workbook") or "数据预处理/数据预处理结果.xlsx", "accepted预处理工作簿")
         expected = preprocessing.get("workbook_sha256")
         if actual and is_sha256(expected) and actual != str(expected).lower():
@@ -888,8 +894,8 @@ def _invalidate_preprocessing(state, contract):
     preprocessing = state.setdefault("preprocessing", {})
     preprocessing["status"] = "stale"
     preprocessing["quality_status"] = "pending"
-    for question in state.get("subproblems") or {}:
-        STATE_TRANSITIONS.apply_transition(state, event="data_changed", source_question=question, contract=contract)
+    state.setdefault("data", {})["active_source_mode"] = "raw"
+    STATE_TRANSITIONS.apply_preprocessing_change(state, contract, "公共数据失效")
 
 
 def _apply_analysis_events(state, key, events, contract):
@@ -1149,8 +1155,8 @@ def _validate_captured_receipt(
             if not incomplete_context:
                 return list(dict.fromkeys([*issues, *prerequisite_issues]))
             issues.extend(prerequisite_issues)
-    issues.extend(validate_execution_evidence(config, state, entry, stage))
     delivered, delivered_issues = delivered_stage_config(root, state, entry, stage)
+    issues.extend(validate_execution_evidence(config, state, entry, stage, delivered=delivered))
     issues.extend(delivered_issues)
     issues.extend(validate_run_receipt_binding(config, delivered))
     specification = None
@@ -1239,6 +1245,13 @@ def _validate_captured_receipt(
             issues.extend(_execution_read_issues(root, execution_observed))
             preprocessing = state.setdefault("preprocessing", {})
             accepted = not issues and passed
+            previous = preprocessing.get("workbook_sha256")
+            if accepted and previous == workbook_hash:
+                if preprocessing.get("status") == "accepted" and preprocessing.get("quality_status") == "passed":
+                    return []
+                return ["公共数据已失效，请提交本次重跑的候选工作簿"]
+            if accepted and preprocessing.get("status") == "stale":
+                return ["请先登记本次预处理代码，再验收公共工作簿"]
             preprocessing["status"] = "accepted" if accepted else "rejected"
             preprocessing["quality_status"] = "passed" if accepted else "failed"
             if accepted:
@@ -1246,6 +1259,13 @@ def _validate_captured_receipt(
                     preprocessing["input_members"] = role_observation["trusted_members"]
                 preprocessing["workbook"] = workbook.relative_to(root).as_posix()
                 preprocessing["workbook_sha256"] = workbook_hash
+                if previous and previous != workbook_hash:
+                    source = "core/state_transition_contract.yaml"
+                    raw = (Path(SCRIPT_DIR).parent / source).read_bytes()
+                    if conformance_read_set is not None:
+                        CONFORMANCE.merge_read_sets(conformance_read_set, {
+                            "skill": {source: hashlib.sha256(raw).hexdigest()}})
+                    STATE_TRANSITIONS.apply_preprocessing_change(state, yaml.safe_load(raw), "公共工作簿已更新")
                 state.setdefault("data", {})["active_source_mode"] = "preprocessed"
                 state.setdefault("project", {})["current_phase"] = "solve_validate"
         return list(dict.fromkeys(issues))

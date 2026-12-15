@@ -247,6 +247,13 @@ transition_events:
     implementation_binding: retiring analysis outputs while keeping an unaffected primary source current
     own_profile: analysis_result
     emitted_impacts: [data, parameter, result]
+  preprocessing_changed:
+    caller_scope: shared_workbook_consumers_and_their_typed_dependents
+    own_profile: data_result
+    own_status_cap: designed
+    emitted_impacts: [data, parameter, result]
+    dependency_status_caps: {result: designed, parameter: designed, data: designed}
+    dependency_clear: [proposition_refs]
   data_changed:
     own_profile: data_result
     emitted_impacts: [data, parameter, result]
