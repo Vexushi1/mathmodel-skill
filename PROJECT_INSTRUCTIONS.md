@@ -28,7 +28,7 @@
 - Problem Contract 冻结后形成 `proposed_model_spec`，完成独立 Model Reviewer 与 Devil's Advocate，在 `awaiting_model_approval` 等待明确批准；保存当前 `locked_model_spec` 及批准依据后交付代码。同一模型沿用有效批准。
 - 全项目统一 Python/MATLAB 数值后端；项目级预处理使用 Python，`question_local` 变换随本问主求解执行。用户按 full-fidelity 运行题目数值代码；助手生成、静态检查并验收产物。
 - 文件布局按 `core/output_contract.yaml`。Python 主入口为 `问题X求解.py`，需要深化时追加 `问题X结果深化分析.py`；MATLAB 使用对应 `.m` 入口。工作簿、绘图入口和辅助源码按当前阶段合同交付。
-- 主结果按 `core/numerical_verification_contract.yaml` 验收后，判断 Analysis Necessity Gate：`required` 进入 `modules/03_result_analysis.md`，`not_required` 记录理由并继续。
+- 主结果按 `core/numerical_verification_contract.yaml` 验收后，核已批对照、参数影响和不利情景。Analysis Necessity Gate 有待办记 `required`，按 `modules/03_result_analysis.md` 完成检验。答案齐全、适用检验均有证据且重要风险已解决时，按 `not_required` 记录理由。
 - Python/MATLAB 绘图入口按 `modules/04_figure_evidence.md` 读取已核对的实际工作簿；消费 03B 结果时加入对应深化工作簿。
 
 ## 写作与交付

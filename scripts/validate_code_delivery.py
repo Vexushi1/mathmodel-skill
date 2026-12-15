@@ -469,7 +469,8 @@ def validate_script(
 
         entry = state.get("subproblems", {}).get(_question_key(problem), {})
         issues.extend(ordinary_experiment_issues(
-            config, entry.get("analysis_methods"), load_yaml(SKILL_ROOT / "core/workbook_schema.yaml"), require_current=True,
+            config, entry.get("analysis_methods"), load_yaml(SKILL_ROOT / "core/workbook_schema.yaml"),
+            require_current=True, state=state,
         ))
     if stage == "primary":
         specification, quality_issues, _ = PRIMARY_QUALITY.inspect_gate(
@@ -689,8 +690,8 @@ def _accepted_preprocessing_change(root: Path, state: dict[str, Any], observed: 
 
 def _invalidate_preprocessing(state: dict, reason: str) -> list[dict]:
     preprocessing = state["preprocessing"]
-    preprocessing.update(status="awaiting_user_preprocessing", quality_status="pending",
-                         workbook="", workbook_sha256="")
+    # Keep the last official file identity for the next candidate's guarded replacement.
+    preprocessing.update(status="awaiting_user_preprocessing", quality_status="pending")
     state.setdefault("data", {})["active_source_mode"] = "raw"
     state.setdefault("project", {})["current_phase"] = "data_preprocessing"
     transition_reports = []
@@ -897,7 +898,7 @@ def update_state(project_root: Path, config: dict[str, Any], script: Path, *,
             raise ValueError("调用参数中的普通深化实验声明与已交付源码不一致")
         schema_bytes = (SKILL_ROOT / "core/workbook_schema.yaml").read_bytes()
         plan_issues = ordinary_experiment_issues(
-            declared, entry.get("analysis_methods"), yaml.safe_load(schema_bytes), require_current=True,
+            declared, entry.get("analysis_methods"), yaml.safe_load(schema_bytes), require_current=True, state=state,
         )
         if plan_issues:
             raise ValueError("; ".join(plan_issues))

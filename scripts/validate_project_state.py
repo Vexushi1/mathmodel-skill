@@ -1065,6 +1065,7 @@ def validate_state_payload(
                     issues.extend(f"{name}: {item}" for item in current_comparison["issues"])
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 issues.append(f"{name}: comparison validation unavailable: {exc}")
+            issues.extend(f"{name}: {item}" for item in COMPARISON_GATE.plan_impact_issues(payload, state))
         from conformance_gate import stored_issues
         issues.extend(stored_issues(state, str(name)))
         solver_execution = state.get("solver_execution") or {}
@@ -1131,8 +1132,17 @@ def validate_state_payload(
         if analysis_status == "redo_required":
             if state.get("artifacts_stale") is not True:
                 issues.append(f"{name}.artifacts_stale must be true when result_analysis_status is redo_required")
-            if not structured_return_active and phase not in {"model_design", "solve_validate"}:
-                issues.append(f"{name} redo_required must return project.current_phase to model_design or solve_validate")
+            preprocessing = payload.get("preprocessing") or {}
+            shared_data_repair = (phase == "data_preprocessing" and isinstance(preprocessing, Mapping)
+                                  and isinstance(payload.get("next_gate"), Mapping)
+                                  and isinstance(state.get("stale_layers"), list)
+                                  and preprocessing.get("decision") == "project_level"
+                                  and preprocessing.get("status") in ("stale", "awaiting_user_preprocessing")
+                                  and preprocessing.get("quality_status") == "pending"
+                                  and payload["next_gate"].get("module") == phase
+                                  and "data" in state["stale_layers"])
+            if not structured_return_active and phase not in {"model_design", "solve_validate"} and not shared_data_repair:
+                issues.append(f"{name} redo_required must return project.current_phase to model_design or solve_validate or repair shared data")
         if state.get("artifacts_stale") is True:
             any_subproblem_stale = True
             if summary_status == "current":

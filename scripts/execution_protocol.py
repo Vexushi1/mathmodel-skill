@@ -70,6 +70,11 @@ def role_receipt_issues(receipt: Mapping[str, Any], observation: Mapping[str, An
     return issues
 
 
+def requires_frozen_impacts(state: Mapping[str, Any] | None) -> bool:
+    project = (state or {}).get("project")
+    return isinstance(project, Mapping) and project.get("comparison_policy") == "one_per_question"
+
+
 def ordinary_protocol_issues(config: Mapping[str, Any], *, required=False, receipt=None) -> list[str]:
     issues = []
     if required or ORDINARY_ROWS in config:

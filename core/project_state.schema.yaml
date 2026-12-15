@@ -1389,6 +1389,8 @@ $defs:
       kind: {type: string, enum: [model_comparison, algorithm_comparison]}
       requirement: {type: string, enum: [required, exploratory, retired]}
       requirement_source: {type: string, minLength: 1, maxLength: 4096}
+      requirement_ref: {type: string, pattern: '^Q[1-9][0-9]*-REQ-[0-9]{2,}$'}
+      impact_scope: {type: string, enum: [auxiliary_wording, core_answer, model_validity]}
       question: {type: string, minLength: 1, maxLength: 4096}
       target_claim: {type: string, minLength: 1, maxLength: 4096}
       baseline_ref: {type: string, minLength: 1, maxLength: 4096}
@@ -1404,6 +1406,9 @@ $defs:
           reason: {type: string, minLength: 1, maxLength: 4096}
           claim_action: {type: string, enum: [removed_auxiliary_claim, superseded_primary_semantics]}
           source_ref: {type: string, minLength: 1, maxLength: 4096}
+    dependentRequired:
+      impact_scope: [requirement_ref]
+      requirement_ref: [impact_scope]
     allOf:
     - if:
         properties: {requirement: {const: required}}

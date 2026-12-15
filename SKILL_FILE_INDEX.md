@@ -494,6 +494,7 @@
 - `tests/test_module06_preservation.py`
 - `tests/test_numerical_source_retirement.py`
 - `tests/test_optimization_baseline.py`
+- `tests/test_ordinary_impact.py`
 - `tests/test_p3a_core_policy.py`
 - `tests/test_p3b_writing_roles.py`
 - `tests/test_p4_compact_framework.py`

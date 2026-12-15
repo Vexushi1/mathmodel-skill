@@ -146,7 +146,28 @@ def can_consume_accepted_result(entry: Mapping[str, Any], stage: str) -> bool:
     return not (entry.get("artifacts_stale") is True and not stale)
 
 
-def _workbook_config(path: Path | bytes) -> tuple[dict[str, Any], list[str]]:
+def ordinary_action(row: Mapping[str, Any], entry: Mapping[str, Any], *, statuses: tuple[str, ...]):
+    """Bind a changed auxiliary claim to one non-stale action, independently of today's solver."""
+    registered = entry.get("analysis_evidence_dispositions")
+    if not isinstance(registered, list):
+        return None
+    matches = [action for action in registered if isinstance(action, dict)
+               and action.get("id") == row.get("证据处置ID") and action.get("status", "current") != "stale"]
+    if len(matches) != 1:
+        return None
+    action = matches[0]
+    if (action.get("status", "current") in statuses and "return_stage" not in action
+            and action.get("impact_scope") == "auxiliary_wording"
+            and action.get("method_or_source") == row.get("检验ID")
+            and action.get("target_claim") == row.get("核心结论")
+            and action.get("disposition") == row.get("主张处置")
+            and all(isinstance(action.get(key), str) and action[key].strip()
+                    for key in ("id", "key_finding", "required_action"))):
+        return action
+    return None
+
+
+def _workbook_config(path: Path | bytes, *, analysis_entry=None, resolved_actions=None) -> tuple[dict[str, Any], list[str]]:
     if isinstance(path, Path) and not path.is_file():
         return {}, ["accepted workbook is missing"]
     from openpyxl import load_workbook
@@ -176,13 +197,26 @@ def _workbook_config(path: Path | bytes) -> tuple[dict[str, Any], list[str]]:
         version = mapping.get("run_receipt_version")
         if version == CURRENT_RECEIPT_VERSION:
             mapping.setdefault("run_receipt_protocol_version", version)
+        if analysis_entry is not None and "结论稳定性汇总" in book.sheetnames:
+            summaries = book["结论稳定性汇总"].iter_rows(values_only=True)
+            headers = next(summaries, ())
+            if "影响范围" in headers:
+                for values in summaries:
+                    row = dict(zip(headers, values))
+                    if row.get("影响范围") != "auxiliary_wording" or row.get("主张处置") not in ("modify", "reject"):
+                        continue
+                    action = ordinary_action(row, analysis_entry, statuses=("resolved",))
+                    if action is None:
+                        issues.append(f"{row.get('检验ID')} 需按原处置更新图文并标记 resolved 后再引用")
+                    elif resolved_actions is not None:
+                        resolved_actions.append(action)
         return mapping, issues
     finally:
         book.close()
 
 
 def current_workbook_receipt_issues(
-    root: Path, state: Mapping[str, Any], relative: Any, stage: str,
+    root: Path, state: Mapping[str, Any], relative: Any, stage: str, *, analysis_entry=None,
 ) -> list[str]:
     """Read the format and stage of the actual workbook before granting qualification."""
     if not isinstance(relative, str) or not relative.strip():
@@ -192,7 +226,19 @@ def current_workbook_receipt_issues(
     if not path.is_relative_to(root):
         return ["accepted workbook path escapes project root"]
     try:
-        receipt, issues = _workbook_config(path)
+        actions = []
+        receipt, issues = _workbook_config(path, analysis_entry=analysis_entry, resolved_actions=actions)
+        if actions:
+            from analysis_comparison_gate import action_fragment_closure
+
+            question = next((key for key, entry in (state.get("subproblems") or {}).items()
+                             if isinstance(entry, Mapping) and entry.get("result_analysis_workbook") == relative), None)
+            closure = action_fragment_closure(state, {}, additional_actions=actions, question=question)
+            issues.extend(closure["issues"])
+            fragments = (state.get("paper_framework") or {}).get("paper_fragments", [])
+            if not closure["issues"] and any(row["id"] in closure["fragment_ids"] and row.get("status") == "stale"
+                                             for row in fragments):
+                issues.append("实验处置关联图文仍待更新")
         issues.extend(current_format_issues(receipt, state, receipt=True))
         if receipt.get("stage") != stage:
             issues.append(f"{stage} accepted workbook records a different execution stage")
