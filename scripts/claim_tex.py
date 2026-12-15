@@ -128,6 +128,7 @@ SELECTED_LITERAL_BODY_COMMANDS = {
     "frac", "dfrac", "tfrac", "sqrt", "mathrm", "mathbf", "mathit", "mathsf",
     "mathtt", "mathcal", "mathbb", "mathfrak", "operatorname", "text",
     "times", "cdot", "pm", "mp", "leq", "geq", "neq", "approx", "sim",
+    "linewidth", "widehat", "arg", "max", "min", "sum", "forall", "ge", "le",
 }
 SELECTED_LITERAL_ENVIRONMENTS = {
     "document", "abstract", "figure", "figure*", "table", "table*", "center",
@@ -1033,6 +1034,10 @@ def scan_static_latex(project_root: Path, main_tex: Path, *,
                     name = use.group("name")
                     if (name in defined_commands or name.lower() in rendering_names
                             or name in SELECTED_LITERAL_BODY_COMMANDS or name in layout_commands):
+                        continue
+                    # A TeX subscript or decimal operand starts after the control word.
+                    operator = re.fullmatch(r"(?:(max|min|arg|sum)_[A-Za-z0-9]*|(leq?|geq?)[0-9]+)", name)
+                    if operator and (operator[1] or operator[2]) not in defined_commands:
                         continue
                     issue("opaque_macro_in_body", root / segment["path"],
                           use.start(), advisory=True, name=name,

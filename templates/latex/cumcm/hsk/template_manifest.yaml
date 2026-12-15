@@ -57,6 +57,8 @@ paper_skeleton:
   ordered_slots:
     - id: abstract
       source: frontmatter/abstract.tex
+      question_opening: bold
+      answer_before_comparison: true
       required: true
       default_active: true
     - id: problem_statement
@@ -113,6 +115,7 @@ paper_skeleton:
       required: true
       default_active: true
       default_title: 模型的评价与推广
+      extension: {default: true, omit_if: no_transfer_basis}
     - id: ai_disclosure
       source: sections/10_ai_tool_statement.tex
       required: true
@@ -154,6 +157,7 @@ cumcm_question_section:
   title_pattern: "问题{N}模型建立及求解"
   title_locked: true
   internal_structure: adaptive
+  complex_solution: {heading_level: subsubsection, suggested_steps: [2, 4], flexible: true}
   functional_slots:
     - model
     - solve

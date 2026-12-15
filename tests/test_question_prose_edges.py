@@ -12,6 +12,27 @@ class QuestionProseEdges(unittest.TestCase):
     def codes(self, text):
         return [item.code for item in surface.audit_text(text)]
 
+    def test_only_solution_steps_with_prose_count(self):
+        text = r"""\section{问题四模型建立及求解}
+\subsection{调度模型的建立}\subsubsection{约束}每台只能服务一站。
+\subsection{模型求解}
+% \subsubsection{注释}不计入。
+\subsubsection{需求换算}分别向上取整。
+\subsubsection{空节}\label{sec:x}\paragraph{更细一层}这段不计入三级标题。
+\subsubsection{峰值筛选}取三个时段的最大值。
+\subsection{模型求解结果与分析}\subsubsection{成本}最低需要五台。"""
+        row, = surface.solution_steps(text, surface.load_policy())
+        self.assertEqual(row["titles"], ["需求换算", "峰值筛选"])
+        self.assertEqual(row["empty"], ["空节"])
+        self.assertIn("empty_solution_step", self.codes(text))
+        simple = r"\section{问题一模型建立及求解}\subsection{模型求解}两边相加得到总数。"
+        self.assertNotIn("empty_solution_step", self.codes(simple))
+        base = Path(__file__).resolve().parents[1] / "templates/latex/cumcm/hsk/sections"
+        fourth = (base / "08_question3.tex").read_text(encoding="utf-8").replace("问题三", "问题四")
+        rows = surface.solution_steps(fourth, surface.load_policy())
+        self.assertEqual(len(rows[0]["titles"]), 2)
+        self.assertFalse(rows[0]["empty"])
+
     def test_bridge_is_evaluated_for_each_question(self):
         def block(q, sentence):
             return (r"\section{问题" + q + "模型建立及求解}"
