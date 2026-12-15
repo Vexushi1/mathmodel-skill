@@ -19,8 +19,8 @@
     },
     {
       "path": "core/full_reading/volumes/003.md",
-      "bytes": 11538,
-      "sha256": "711d73f0a9033b19774b591ffbd80a4eb656c2245ad77d8d3879e3a436017dd0"
+      "bytes": 11559,
+      "sha256": "c9f19eacc7f18a1d39dd77af8b10c4d48b7e17d2cb32b4f17955e0a190886edc"
     },
     {
       "path": "core/full_reading/volumes/004.md",
@@ -180,19 +180,19 @@
       "path": "modules/03_solve_validate.md",
       "role": "business_core",
       "aliases": [],
-      "bytes": 5356,
-      "sha256": "5ee9b6a4e10980f87314e2a31fb74277f74f61757fd5aa496f593c85e6fc74d3",
-      "git_blob_sha1": "bbcde437cbe3a5582ed5eff4a53df9e874a8342d",
+      "bytes": 5377,
+      "sha256": "77d9f5a9577332705e532753a38ff5fbc3e30204aba30d9b5ddf8b1298186e8b",
+      "git_blob_sha1": "624e2c4cb0b10101f602c97b0f735169c34afe7a",
       "parts": [
         {
           "volume": "core/full_reading/volumes/003.md",
           "start": 0,
-          "end": 5356,
+          "end": 5377,
           "line_start": 1,
           "line_end": 39,
           "volume_start": 6182,
-          "volume_end": 11538,
-          "sha256": "5ee9b6a4e10980f87314e2a31fb74277f74f61757fd5aa496f593c85e6fc74d3"
+          "volume_end": 11559,
+          "sha256": "77d9f5a9577332705e532753a38ff5fbc3e30204aba30d9b5ddf8b1298186e8b"
         }
       ]
     },

@@ -11,7 +11,7 @@ from execution_provenance import approved_primary_quality_issues, current_workbo
 import stage_code as STAGE_CODE
 import analysis_comparison_gate as COMPARISON
 from analysis_comparison import design_active
-from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, observe_inputs
+from stage_inputs import accepted_receipt_observation, auxiliary_identity_issues, independent_primary, observe_inputs
 from execution_protocol import current_format_issues, current_project
 
 
@@ -137,7 +137,7 @@ def primary_issues(root: Path, state: Mapping[str, Any], entry: Mapping[str, Any
     if entry.get("validated_data_hash") and entry.get("data_hash") != entry["validated_data_hash"]:
         issues.append("当前data_hash与已验收主结果数据不一致")
     preprocessing = state.get("preprocessing") or {}
-    if preprocessing.get("decision") == "project_level":
+    if preprocessing.get("decision") == "project_level" and not independent_primary(entry, state):
         if preprocessing.get("status") != "accepted" or preprocessing.get("quality_status") != "passed":
             issues.append("project_level预处理必须current且accepted/passed")
         digest = preprocessing.get("workbook_sha256")

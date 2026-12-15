@@ -140,7 +140,7 @@ code_delivery:
     xlsx_sheet: 显式指定真实工作表名。
     distribution: distributable 声明分发许可，acquisition 记录取得方式。
     binding: 按角色、读取范围、字段类型、单位和行键声明输入；文件位置由运行环境绑定，不写入 RUN_CONFIG。
-    project_level: 基础输入为唯一已验收的 preprocessing_workbook；其他项目使用 raw。
+    project_level: 依赖公共数据的小问只读已验收的 preprocessing_workbook。独立问用 raw，核对实读身份，排除公共簿和已覆盖源。其余项目用 raw。
     actual_identity: RUN_RECEIPT 记录逐角色实读成员和聚合摘要，交付配置不预填数据摘要。
   auxiliary_inputs:
     scope: primary_or_analysis_with_project_level_preprocessing
@@ -252,7 +252,7 @@ three_stage_policy:
     input_by_decision:
       not_needed: 原始数据
       question_local: 原始数据 + 本问语义中已定义的局部变换
-      project_level: 已验收数据预处理结果.xlsx
+      project_level: 按 code_delivery.input_roles 区分公共簿与独立原始输入。
     primary_quality_boundary: 参数敏感性、压力场景、替代算法/结构、多seed/多初值结论稳定性、异质性、误差分解和广义外样本稳定性不属于本阶段
   analysis:
     activation: 主工作簿按result_handoff核对后执行Analysis Necessity Gate；仅Gate=required时激活
@@ -284,7 +284,7 @@ execution_states:
   - redo_required
   rules:
   - preprocessing_decision=not_needed或question_local时，preprocessing为not_applicable或不生成该阶段，primary可继续。
-  - preprocessing_decision=project_level时，preprocessing=accepted且预处理质量门通过后才能进入primary。
+  - project_level 下，使用公共簿的小问在 preprocessing=accepted 且质量检查通过后进入 primary。
   - 代码交付不得把小问status提升为solved或analyzed。
   - primary_execution_status=accepted且主结果质量门及适用主数值证据复核通过后，status才可进入solved。
   - 主工作簿accepted后执行Analysis Necessity Gate；Gate=required才交付Output Authority对应后端的analysis入口并推进analysis_execution_status。
