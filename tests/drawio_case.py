@@ -104,3 +104,41 @@ def base_spec(*, layout_mode: str = "explicit") -> dict:
             "visual_review_status": "pending",
         },
     }
+
+
+def roadmap_spec(entries=None):
+    """One visible step per registered question. Order and IDs need not be contiguous."""
+    if entries is None:
+        entries = {
+            "Q1": {"semantic_revision": 1, "semantic_identity_hash": "1" * 64},
+            "Q3": {"semantic_revision": 2, "semantic_identity_hash": "2" * 64,
+                   "depends_on": [{"question": "Q1", "kind": "model"}]},
+        }
+    spec = base_spec()
+    spec.update(
+        diagram_type="solution_roadmap", figure_id="MF-route", question_id=next(iter(entries)),
+        question_models={q: {key: e[key] for key in ("semantic_revision", "semantic_identity_hash")}
+                         for q, e in entries.items()},
+        core_question="各问如何确定配送方案？", core_conclusion="由配送范围确定分区内的调度方案。",
+        framework_anchor="模型论文框架.md#各问模型与结果", nodes=[], edges=[],
+    )
+    spec["semantic_anchors"] = {key: [] for key in spec["semantic_anchors"]}
+    for i, (q, entry) in enumerate(entries.items()):
+        anchor = f"模型论文框架.md#{q}"
+        spec["semantic_anchors"]["model"].append(anchor)
+        spec["nodes"].append({
+            "id": f"n{q}", "question_id": q, "label": f"问题{q[1:]} 确定配送区域",
+            "semantic_role": "outcome", "symbol_refs": [], "source_anchor": anchor,
+            "group_id": None, "shape": "rect", "emphasis": "secondary" if i else "primary",
+            "geometry": {"x": 60 + (i % 3) * 315, "y": 80 + (i // 3) * 175, "width": 230, "height": 75},
+        })
+        for dep in entry.get("depends_on", []):
+            spec["edges"].append({
+                "id": f"transfer{len(spec['edges'])}", "source": "n" + dep["question"], "target": "n" + q,
+                "direction": "forward", "relation_type": "flows_to", "dependency_kind": dep["kind"],
+                "label": "配送区域边界", "source_anchor": anchor, "formula_refs": [], "waypoints": [],
+            })
+    spec["artifact"].update(spec_source="figures/source/solution_roadmap.mechanism.yaml",
+                            editable_source="figures/source/solution_roadmap.drawio",
+                            final_exports=["figures/solution_roadmap.svg"])
+    return spec

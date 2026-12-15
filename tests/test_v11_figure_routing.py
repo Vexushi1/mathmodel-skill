@@ -14,6 +14,24 @@ import test_runtime_consistency_repairs as fixtures
 
 
 class FigureRoutingTests(unittest.TestCase):
+    def test_roadmap_is_editable_unless_declined_or_using_values(self):
+        for text in ("请画全题技术路线图", "绘制全题路线图"):
+            plan = resolve_runtime(request=text)
+            self.assertIn("editable_mechanism_diagram", plan["intents"])
+            self.assertEqual(plan["delivery_scope"], "mechanism")
+        for text in ("只讲分析，不画图", "只讲分析，不画技术路线图", "只写问题分析，无需全题路线图"):
+            plan = resolve_runtime(request=text)
+            self.assertEqual(plan["intents"], ["problem_analysis"])
+        for text in ("只改图例", "只改图例，不画技术路线图"):
+            plan = resolve_runtime(request=text)
+            self.assertEqual(plan["intents"], ["figures"])
+            self.assertNotIn("templates/figure/mechanism_contract.md",
+                             {row["path"] for row in plan["reading_plan"]["read_now"]})
+        plan = resolve_runtime(request="技术路线图依照工作簿数值着色。")
+        self.assertEqual(plan["delivery_scope"], "figures")
+        plan = resolve_runtime(request="绘制全题技术路线图和误差分布图。")
+        self.assertEqual(plan["figure_composition"]["layout"], "separate")
+
     def test_two_outputs_share_reading_but_not_numerical_qualification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

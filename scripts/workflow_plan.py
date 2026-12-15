@@ -171,6 +171,9 @@ def matched_inference_keywords(request: str, router: dict[str, Any]) -> dict[str
     text = re.sub(r"(python|matlab)\s+(?=绘图)", r"\1 ", text)
     if not text:
         return {}
+    negated = router.get("figure_delivery_policy", {}).get("negated_output")
+    if negated:
+        text = re.sub(negated, "", text, flags=re.IGNORECASE)
     policy = router.get("paper_carrier_disambiguation", {}) or {}
     carrier_keywords = policy.get("explicit_keywords", {}) or {}
     review_text = text

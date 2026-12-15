@@ -78,6 +78,7 @@ paper_skeleton:
         exactly_one_per_question: true
       default_internal_roles:
         - per_question_analysis
+      solution_roadmap: {position: after_last_question_before_assumptions, source: editable, caption: below, default: true}
     - id: assumptions
       source: sections/03_assumptions.tex
       required: true

@@ -24,6 +24,7 @@ DIAGRAM_TYPES = {
     "critical_state",
     "strategy_switch",
     "comparison_boundary",
+    "solution_roadmap",
 }
 LAYOUT_MODES = {"explicit", "layered_lr", "layered_tb"}
 SEMANTIC_ROLES = {
@@ -191,6 +192,11 @@ def canonical_spec_sha256(spec: Mapping[str, Any]) -> str:
     """Hash semantic/render input while excluding mutable artifact lifecycle state."""
     normalized = copy.deepcopy(dict(spec))
     normalized.pop("artifact", None)
+    if normalized.get("diagram_type") == "solution_roadmap" and normalized.get("layout_mode") != "explicit":
+        # Layered layouts accept an omitted geometry; normalization fills it with None.
+        for node in normalized.get("nodes") or []:
+            if isinstance(node, dict) and node.get("geometry") is None:
+                node.pop("geometry", None)
 
     def canonicalize(value: Any, key: str | None = None) -> Any:
         if isinstance(value, Mapping):
@@ -221,6 +227,35 @@ def _reject_unresolved_placeholders(value: Any, field: str = "spec") -> None:
         raise SpecError(f"{field} contains an unresolved REPLACE_* placeholder")
 
 
+def _roadmap_models(value: Any, owner: str) -> dict[str, dict[str, Any]]:
+    models = {}
+    keys = {"semantic_revision", "semantic_identity_hash"}
+    for question, raw in _mapping(value, "question_models").items():
+        if not isinstance(question, str) or not re.fullmatch(r"Q[1-9][0-9]*", question):
+            raise SpecError("question_models keys must be registered question IDs")
+        field = f"question_models.{question}"
+        model = _mapping(raw, field)
+        _only_keys(model, field, keys, keys)
+        revision = model["semantic_revision"]
+        if type(revision) is not int or revision < 1:
+            raise SpecError(f"{field}.semantic_revision must be a positive integer")
+        digest = _text(model["semantic_identity_hash"], f"{field}.semantic_identity_hash")
+        if not SHA256_RE.fullmatch(digest):
+            raise SpecError(f"{field}.semantic_identity_hash must be a lowercase SHA-256 digest")
+        models[question] = {"semantic_revision": revision, "semantic_identity_hash": digest}
+    if owner not in models:
+        raise SpecError("question_id must be one of the roadmap's question_models")
+    return models
+
+
+def _roadmap_labels(items: Sequence[Mapping[str, Any]]) -> None:
+    # Only displayed labels are restricted. Anchors may point to formulas.
+    for item in items:
+        label = re.sub(r"\b([A-Z])\s+(站|区|组|点|线|厂|类)", r"\1\2", item["label"])
+        if re.search(r"[\\$=＝<>≤≥≠≈±×÷∫∑√_^Α-Ωα-ω]|(?<![\w.-])[A-Za-z](?![\w.-])", label):
+            raise SpecError(f"{item['id']}: 路线图标签用具体名称，省去变量和公式")
+
+
 def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
     """Validate and return a normalized v1 mechanism diagram spec."""
     source = _mapping(spec, "spec")
@@ -230,6 +265,9 @@ def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         "core_conclusion", "framework_anchor", "backend", "layout_mode",
         "semantic_anchors", "canvas", "groups", "nodes", "edges", "artifact",
     }
+    roadmap = _text(source.get("diagram_type"), "diagram_type") == "solution_roadmap"
+    if roadmap:
+        top_keys.add("question_models")
     _only_keys(source, "spec", top_keys, top_keys)
     if str(source["spec_version"]) != SPEC_VERSION:
         raise SpecError(f"spec_version must be {SPEC_VERSION}")
@@ -245,6 +283,9 @@ def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
         "backend": _enum(source["backend"], "backend", {"drawio"}),
         "layout_mode": _enum(source["layout_mode"], "layout_mode", LAYOUT_MODES),
     }
+
+    if roadmap:
+        normalized["question_models"] = _roadmap_models(source["question_models"], normalized["question_id"])
 
     anchors = _mapping(source["semantic_anchors"], "semantic_anchors")
     _only_keys(anchors, "semantic_anchors", ANCHOR_KEYS, ANCHOR_KEYS)
@@ -292,6 +333,8 @@ def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
 
     nodes: list[dict[str, Any]] = []
     node_keys = {"id", "label", "semantic_role", "symbol_refs", "source_anchor", "group_id", "shape", "emphasis", "geometry"}
+    if roadmap:
+        node_keys.add("question_id")
     node_required = node_keys - {"geometry"}
     for index, raw in enumerate(_list(source["nodes"], "nodes")):
         item = _mapping(raw, f"nodes[{index}]")
@@ -326,15 +369,23 @@ def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
             "emphasis": _enum(item["emphasis"], f"nodes[{index}].emphasis", EMPHASIS_LEVELS),
             "geometry": geometry,
         })
+        if roadmap:
+            nodes[-1]["question_id"] = _id(item["question_id"], f"nodes[{index}].question_id")
     if not nodes:
         raise SpecError("nodes must not be empty")
+    if roadmap:
+        from state_transitions import VALID_DEPENDENCY_KINDS
+
+        owners = {node["id"]: node["question_id"] for node in nodes}
+        if set(owners.values()) != set(normalized["question_models"]):
+            raise SpecError("路线图节点的题号须覆盖且仅覆盖 question_models")
     node_ids = {item["id"] for item in nodes}
 
     edges: list[dict[str, Any]] = []
     edge_keys = {"id", "source", "target", "relation_type", "direction", "label", "source_anchor", "formula_refs", "waypoints"}
     for index, raw in enumerate(_list(source["edges"], "edges")):
         item = _mapping(raw, f"edges[{index}]")
-        _only_keys(item, f"edges[{index}]", edge_keys, edge_keys)
+        _only_keys(item, f"edges[{index}]", edge_keys | ({"dependency_kind"} if roadmap else set()), edge_keys)
         item_id = _id(item["id"], f"edges[{index}].id")
         if item_id in seen_ids:
             raise SpecError(f"duplicate cell id: {item_id}")
@@ -371,6 +422,17 @@ def validate_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
             "formula_refs": _string_list(item["formula_refs"], f"edges[{index}].formula_refs"),
             "waypoints": waypoints,
         })
+
+        if roadmap and owners[source_id] != owners[target_id]:
+            if direction != "forward" or not label:
+                raise SpecError(f"{item_id}: 跨问箭头须由上游指向下游并标明传递量")
+            edges[-1]["dependency_kind"] = _enum(
+                item.get("dependency_kind"), f"edges[{index}].dependency_kind", VALID_DEPENDENCY_KINDS
+            )
+        elif "dependency_kind" in item:
+            raise SpecError(f"{item_id}: dependency_kind 只用于跨问箭头")
+    if roadmap:
+        _roadmap_labels([*groups, *nodes, *edges])
 
     artifact = _mapping(source["artifact"], "artifact")
     artifact_keys = {
@@ -534,10 +596,13 @@ def _format_number(value: float) -> str:
     return str(int(rounded)) if rounded.is_integer() else f"{rounded:.3f}".rstrip("0").rstrip(".")
 
 
-def _node_style(node: Mapping[str, Any]) -> str:
-    # Formal mechanism figures are monochrome-first. Emphasis is encoded by
-    # grayscale, outline weight and geometry rather than blue/green/red fills.
+def _node_style(node: Mapping[str, Any], *, roadmap: bool = False) -> str:
     palettes = {
+        "primary": ("#D6EAF5", "#164B68", "#102F44", "2.3"),
+        "secondary": ("#FFFFFF", "#405564", "#162D38", "1.5"),
+        "context": ("#F6F8F9", "#77848D", "#36444D", "1.1"),
+        "risk": ("#F8E4C7", "#874710", "#552D10", "2.0"),
+    } if roadmap else {
         "primary": ("#FFFFFF", "#111827", "#111827", "2.0"),
         "secondary": ("#FFFFFF", "#4B5563", "#1F2937", "1.5"),
         "context": ("#F9FAFB", "#9CA3AF", "#4B5563", "1.1"),
@@ -585,6 +650,7 @@ def generate_drawio(spec: Mapping[str, Any]) -> bytes:
     canvas = normalized["canvas"]
     positions = _layout_nodes(normalized)
     spec_hash = canonical_spec_sha256(normalized)
+    roadmap = normalized["diagram_type"] == "solution_roadmap"
 
     mxfile = ET.Element("mxfile", {
         "host": "app.diagrams.net",
@@ -604,7 +670,7 @@ def generate_drawio(spec: Mapping[str, Any]) -> bytes:
         "page": "1", "pageScale": "1",
         "pageWidth": _format_number(canvas["width"]),
         "pageHeight": _format_number(canvas["height"]),
-        "math": "1", "shadow": "0",
+        "math": "0" if roadmap else "1", "shadow": "0",
     })
     root = ET.SubElement(model, "root")
     ET.SubElement(root, "mxCell", {"id": "0"})
@@ -633,7 +699,7 @@ def generate_drawio(spec: Mapping[str, Any]) -> bytes:
         attributes = {
             "id": node["id"],
             "value": node["label"],
-            "style": _node_style(node),
+            "style": _node_style(node, roadmap=roadmap),
             "vertex": "1",
             "parent": "1",
             "hskKind": "node",
@@ -641,6 +707,8 @@ def generate_drawio(spec: Mapping[str, Any]) -> bytes:
             "hskSourceAnchor": node["source_anchor"],
             "hskSymbolRefs": ",".join(node["symbol_refs"]),
         }
+        if roadmap:
+            attributes["hskQuestion"] = node["question_id"]
         if node["group_id"]:
             attributes["hskGroup"] = node["group_id"]
         cell = ET.SubElement(root, "mxCell", attributes)
@@ -668,6 +736,8 @@ def generate_drawio(spec: Mapping[str, Any]) -> bytes:
             "hskSourceAnchor": edge["source_anchor"],
             "hskFormulaRefs": ",".join(edge["formula_refs"]),
         })
+        if "dependency_kind" in edge:
+            cell.set("hskDependencyKind", edge["dependency_kind"])
         geometry = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
         if edge["waypoints"]:
             points = ET.SubElement(geometry, "Array", {"as": "points"})

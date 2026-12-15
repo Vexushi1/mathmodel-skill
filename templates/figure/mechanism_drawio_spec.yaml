@@ -4,6 +4,8 @@ spec_version: 1.0.0
 figure_id: REPLACE_FIGURE_ID
 question_id: REPLACE_QUESTION_ID
 diagram_type: mechanism_relation
+# For solution_roadmap, add question_models keyed by the actual Qn IDs, question_id
+# on each node and dependency_kind on cross-question edges. See mechanism_drawio_patterns.md.
 core_question: REPLACE_WITH_THE_EXACT_PROBLEM_SPECIFIC_QUESTION
 core_conclusion: REPLACE_WITH_ONE_EVIDENCE_CALIBRATED_CONCLUSION
 framework_anchor: REPLACE_WITH_CURRENT_FRAMEWORK_SECTION

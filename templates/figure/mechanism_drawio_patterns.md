@@ -89,7 +89,9 @@ python scripts/validate_drawio_figure.py \
 
 ## 7. 视觉语法
 
-采用黑白线稿与灰度时，Spec 的 emphasis 映射为：
+全题技术路线图用 `diagram_type: solution_roadmap`。`question_id` 取归档题号。用 `question_models` 按实际题号记录 `semantic_revision` 和 `semantic_identity_hash`。每个节点标 `question_id`。跨问箭头用 `direction: forward` 和 `dependency_kind` 对应依赖，标签写具体量，如“截面最高含水率”。独立问并排。用少量颜色配合线型突出关键路径，按栏宽检查彩色和灰阶。
+
+纯机理图用黑白线稿与灰度时，Spec 的 emphasis 映射为：
 
 - `primary`：白底、黑/深灰主轮廓，适度加粗；
 - `secondary`：白底、中深灰轮廓，常规线宽；
