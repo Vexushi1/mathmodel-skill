@@ -12,7 +12,7 @@
 % \subsubsection{模型收束}
 % 三级标题必须服务真实数学对象，不要求固定名称或固定数量。
 
-设决策向量为 $\mathbf{x}$，目标函数为 $f(\mathbf{x})$。则本问优化目标写为
+允许在时段之间改派设备。设 $x_{it}$ 是站点 $i$ 在时段 $t$ 使用的台数，每台当期只服务一个站。记问题一的最低总台数为 $N_1$，可节省的台数为 $f(\mathbf{x})=N_1-\max_t\sum_i x_{it}$。目标为
 \begin{equation}
     \max_{\mathbf{x}} f(\mathbf{x}).
     \label{eq:q2-objective}
@@ -23,9 +23,8 @@
 \text{s.t.}\quad
 \left\{
 \begin{aligned}
-    g_i(\mathbf{x}) &\le 0, \quad i=1,\ldots,m,\\
-    h_j(\mathbf{x}) &= 0, \quad j=1,\ldots,n,\\
-    \mathbf{x} &\in \Omega.
+    c x_{it} &\ge d_{it}, \quad \forall i,t,\\
+    x_{it} &\in \mathbb{Z}_{\ge 0}, \quad \forall i,t .
 \end{aligned}
 \right.
 \label{eq:q2-constraints}
@@ -34,10 +33,15 @@
 % 正式项目必须用真实公式替换示例；目标函数保持在约束大括号外。
 
 \subsection{模型求解}
-% 说明模型结构、搜索空间/非凸性/离散性/耦合约束等实际困难，随后解释 solver 或启发式为何适配。
-% 多阶段算法应说明每一步输入、输出及其如何进入下一步；不写通用算法百科。
+% 复杂题按实际步骤改写下例。交代方法依据、精度、终止条件和输出。简单题可合写。
+\subsubsection{分站需求的换算}
+首先把各站每时段的订单量除以单台处理能力，向上取整。
+
+\subsubsection{设备峰值的确定}
+接着按时段汇总所需台数，取其中的最大值作为最低配置。与固定总台数相减，得到最多可节省的台数。
 
 \subsection{模型求解结果与分析}
+% 首句给出已核答案、单位和条件。完整明细指向指定表。
 % 主结果与核心变量在本问展示，图表之后解释对问题二的含义。
 % 如确有已验收深化分析，说明动机、可比条件、证据变化与结论回收。
 %

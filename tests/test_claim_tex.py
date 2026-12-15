@@ -12,6 +12,18 @@ from claim_tex import scan_static_latex, source_location
 
 
 class ClaimTexTests(unittest.TestCase):
+    def test_width_and_math_operators_preserve_static_prose(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, latex = self.project(temp)
+            main = latex / "main.tex"
+            main.write_text(
+                r"\documentclass{article}\begin{document}\includegraphics[width=\linewidth]{figures/t.pdf}"
+                r"$\widehat{x}=\max_t \sum_i x_{it},\arg\min_c |y-c|, x\ge10, x\le31,\forall i$"
+                r"\maximal{a}\unknown{b}\end{document}", encoding="utf-8")
+            graph = scan_static_latex(root, main, selected_carrier=True)
+            self.assertEqual([row["name"] for row in graph["issues"]
+                              if row["code"] == "opaque_macro_in_body"], ["maximal", "unknown"])
+
     def project(self, directory: str) -> tuple[Path, Path]:
         root = Path(directory)
         latex = root / "final_latex"

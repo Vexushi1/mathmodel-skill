@@ -205,6 +205,27 @@ def audit_question_stage_order(text: str, policy: dict) -> list[Finding]:
     return findings
 
 
+def solution_steps(text: str, policy: dict) -> list[dict]:
+    """Count only level-three headings followed by prose inside the solution."""
+    roles = policy["question_stage_order"]["markers"]
+    skip = [*roles["result"], *roles["validate"]]
+    steps = []
+    for heading, body in question_sections(strip_comments_and_blocks(text)):
+        for title, content in subsection_blocks(body):
+            if any(x in title for x in skip) or not any(x in title for x in roles["solve"]):
+                continue
+            titles, empty = [], []
+            parts = re.split(r"\\subsubsection\*?\s*(?:\[[^]]*\]\s*)?\{([^{}]*)\}", content)
+            for label, fragment in zip(parts[1::2], parts[2::2]):
+                paragraph = re.split(r"\\(?:sub)?paragraph\*?\s*\{", fragment, maxsplit=1)[0]
+                paragraph = re.sub(r"\\(?:begin|end|includegraphics)\*?(?:\[[^]]*\])?\{[^{}]*\}", "", paragraph)
+                visible = " ".join(plain_paragraphs(paragraph))
+                target = titles if label.strip() and re.search(r"[^\W_]", visible) else empty
+                target.append(label.strip())
+            steps.append({"question": heading, "section": title, "titles": titles, "empty": empty})
+    return steps
+
+
 def audit_solver_entry(text: str, policy: dict) -> list[Finding]:
     settings = policy.get("solver_entry", {}) or {}
     subsection_markers = [str(item) for item in settings.get("subsection_markers", [])]
@@ -245,6 +266,12 @@ def audit_text(text: str, policy: dict | None = None) -> list[Finding]:
     findings.extend(audit_result_validation_bridge(text, policy))
     findings.extend(audit_question_stage_order(text, policy))
     findings.extend(audit_solver_entry(text, policy))
+    if "question_stage_order" in policy:
+        for row in solution_steps(text, policy):
+            if row["empty"]:
+                findings.append(Finding("review_required", "empty_solution_step",
+                                        "求解小节缺少正文，请补写计算过程或合并标题。",
+                                        row["question"] + " / " + "、".join(row["empty"])))
     return findings
 
 
@@ -264,6 +291,7 @@ def main() -> int:
     payload = {
         "status": overall_status(findings),
         "findings": [asdict(item) for item in findings],
+        "solution_steps": solution_steps(text, load_policy()),
     }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
