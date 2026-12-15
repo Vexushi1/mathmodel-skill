@@ -548,6 +548,7 @@
 - `tests/test_safe_yaml.py`
 - `tests/test_schemas.py`
 - `tests/test_shared_latex_template.py`
+- `tests/test_solution_roadmap.py`
 - `tests/test_solver_backend_contract_alignment.py`
 - `tests/test_solver_backend_downstream_identity.py`
 - `tests/test_solver_backend_end_to_end.py`
