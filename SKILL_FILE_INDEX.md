@@ -1,6 +1,6 @@
 # HSK Active Skill File Index
 
-当前 Skill 版本：12.0.0
+当前 Skill 版本：12.1.0
 
 正式开场读[公共读本](core/full_reading/README.md)。各来源的用途见[来源登记](core/rule_corpus_sources.yaml)。
 
@@ -141,6 +141,7 @@
 - `scripts/artifact_identity.py`
 - `scripts/audit_latex_project.py`
 - `scripts/audit_paper_prose.py`
+- `scripts/audit_pdf_presentation.py`
 - `scripts/audit_v8_writing_surface.py`
 - `scripts/case_memory.py`
 - `scripts/case_memory_retrieve.py`
@@ -506,6 +507,7 @@
 - `tests/test_p8_infrastructure_measurement.py`
 - `tests/test_p8c_run_config_parser.py`
 - `tests/test_p9_release_closeout.py`
+- `tests/test_pdf_presentation.py`
 - `tests/test_preprocessing_decision_contract.py`
 - `tests/test_project_backend_history_schema.py`
 - `tests/test_project_backend_migrate.py`

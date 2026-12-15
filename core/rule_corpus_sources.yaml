@@ -327,6 +327,7 @@ excluded:
   - scripts/artifact_identity.py
   - scripts/audit_latex_project.py
   - scripts/audit_paper_prose.py
+  - scripts/audit_pdf_presentation.py
   - scripts/audit_v8_writing_surface.py
   - scripts/case_memory.py
   - scripts/case_memory_retrieve.py

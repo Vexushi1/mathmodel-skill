@@ -264,6 +264,19 @@ def audit_paper_fragment_sources(
 
 
 
+def cumcm_ai_use(declaration: str) -> str | None:
+    text = re.sub(r"\s+", "", declaration)
+    if text.count("本参赛队在竞赛过程中") != 1 or text.count("使用了AI工具") > 1:
+        return None
+    unused = "本参赛队在竞赛过程中未使用任何AI工具。" in text
+    if unused and "使用了AI工具" in text:
+        return None
+    used = bool(re.search(r"本参赛队在竞赛过程中使用了AI工具，主要用于.+?，详细使用情况见支撑材料。", text))
+    if unused == used or any(token in text for token in ("【待填写", "【据实填写", "〖", "TODO", "待确认")):
+        return None
+    return "used" if used else "unused"
+
+
 def audit_cumcm_2026_compliance(main_file: Path, flattened: str) -> list[Finding]:
     """Check edition-scoped official structure; never infer actual AI/program use.
 
@@ -327,14 +340,7 @@ def audit_cumcm_2026_compliance(main_file: Path, flattened: str) -> list[Finding
             findings.append(Finding("blocking", "cumcm_2026_ai_order",
                                     "AI工具使用声明必须出现在参考文献之前。"))
         else:
-            text = re.sub(r"\s+", "", flattened[position + len(ai_heading):bibliography])
-            no_use = "本参赛队在竞赛过程中未使用任何AI工具。" in text
-            used = re.search(
-                r"本参赛队在竞赛过程中使用了AI工具，主要用于(.+?)，详细使用情况见支撑材料。",
-                text,
-            )
-            placeholder = any(token in text for token in ("【待填写", "【据实填写", "〖", "TODO", "待确认"))
-            if placeholder or no_use == bool(used):
+            if cumcm_ai_use(flattened[position + len(ai_heading):bibliography]) is None:
                 findings.append(Finding("blocking", "cumcm_2026_ai_unfilled_or_conflicting",
                                         "必须由参赛队据实填写官方 AI 声明两种文本之一，不能提交占位或相互矛盾的声明。"))
     if (flattened.count(appendix_begin) != 1

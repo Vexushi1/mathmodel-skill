@@ -2,15 +2,15 @@
   "schema_version": 1,
   "registry": {
     "path": "core/rule_corpus_sources.yaml",
-    "git_blob_sha1": "ffa185fea69dba6e41cd3277988a7889f9840809",
-    "sha256": "135893c26f1181f8826c9f91a77b3dca44317fcd87a6631bda94202164a09133"
+    "git_blob_sha1": "46d2b8c76950abc9a18442bf2822445833396fd6",
+    "sha256": "6301fcee4f50b5c0007644bc04c42e8cf60ea087cb7499c840316827c4111e02"
   },
   "offsets": "zero-based half-open raw UTF-8 bytes; original file line numbers are one-based",
   "volumes": [
     {
       "path": "core/full_reading/volumes/001.md",
       "bytes": 12129,
-      "sha256": "4b293c59dbbbbe3240af6528a9a2f2e131a070531f7d66d2d2eaaa7ed9743e2d"
+      "sha256": "280ea37922b67bfbe01d7e48b9ab995ff839f03d374325f5a94b4a8f6f6cd781"
     },
     {
       "path": "core/full_reading/volumes/002.md",
@@ -51,8 +51,8 @@
         "skills/mathmodel-skill/SKILL.md"
       ],
       "bytes": 1618,
-      "sha256": "b0f22aa89ebe764446d5d0999bf864a26739d4328da5f5448cffb9f03f2ce5af",
-      "git_blob_sha1": "5f6c9d925fdb6fe498926710783f8b722bde3f7c",
+      "sha256": "b3ba8423c7bec93858ca4c4873be811ec27743c70a1952531d0e11326dfcfdb7",
+      "git_blob_sha1": "0d387393c5bb49d64a70137cc434d1019a170ad5",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -62,7 +62,7 @@
           "line_end": 20,
           "volume_start": 66,
           "volume_end": 1684,
-          "sha256": "b0f22aa89ebe764446d5d0999bf864a26739d4328da5f5448cffb9f03f2ce5af"
+          "sha256": "b3ba8423c7bec93858ca4c4873be811ec27743c70a1952531d0e11326dfcfdb7"
         }
       ]
     },
@@ -70,9 +70,9 @@
       "path": "core/bootstrap.yaml",
       "role": "business_core",
       "aliases": [],
-      "bytes": 4849,
-      "sha256": "91079e8c1af9069882a7e7d8d04391aa353929c723684fad1b459f651f591148",
-      "git_blob_sha1": "cd0a674b2056ae895438f65cc498a7ea3f027405",
+      "bytes": 4916,
+      "sha256": "a491a687ec29beb82a0935eafbb7d40ef7a8f3a2eb6d11073be114be5a10397f",
+      "git_blob_sha1": "75d879c8a69f9a058e4a5f2a28249542e3b17d0f",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -82,7 +82,7 @@
           "line_end": 3,
           "volume_start": 1772,
           "volume_end": 1876,
-          "sha256": "2d0cfee3e1552289230bfdf2ee4b453515eade729d00cf8923b75fd4cd92f0fc"
+          "sha256": "db48abd6c675ea69f68aae8c51952fb87c7d2b3d00b776b6266658b3ee9e351b"
         },
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -101,8 +101,8 @@
       "role": "business_core",
       "aliases": [],
       "bytes": 3709,
-      "sha256": "335205a4e88dc0859dc6966b91d23ea44f84c0970ed4df12bfb3fd9290702abd",
-      "git_blob_sha1": "2be3c83b2dd15561598b8b71f10a4c01476def22",
+      "sha256": "a599d15f84e5011935c47b5ef08ba0f158bc843457b7fe52b1e8a7953a79bb87",
+      "git_blob_sha1": "5ebecf784b78ca71a099e7aa5bfc298fff07fa80",
       "parts": [
         {
           "volume": "core/full_reading/volumes/001.md",
@@ -112,7 +112,7 @@
           "line_end": 31,
           "volume_start": 3222,
           "volume_end": 6931,
-          "sha256": "335205a4e88dc0859dc6966b91d23ea44f84c0970ed4df12bfb3fd9290702abd"
+          "sha256": "a599d15f84e5011935c47b5ef08ba0f158bc843457b7fe52b1e8a7953a79bb87"
         }
       ]
     },

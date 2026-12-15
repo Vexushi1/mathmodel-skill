@@ -426,7 +426,11 @@ def score_submission(
         "evidence": report.get("evidence", {}),
     }
     if matrix is not None:
+        order = {"blocking": 0, "review_required": 1, "warning": 2}
+        repairs = sorted((item for item in matrix["findings"] if item["status"] == "open"),
+                         key=lambda item: order[item["severity"]])
         result.update(
+            priority_repairs=[item["check_id"] for item in repairs[:3]],
             review_schema_version=matrix["review_schema_version"],
             review_context=matrix["review_context"],
             review_status=matrix["review_status"],

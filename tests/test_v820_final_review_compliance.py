@@ -278,6 +278,22 @@ class TestV820FinalReviewCompliance(unittest.TestCase):
         self.assertEqual(result["review_status"], "review_required")
         self.assertEqual(result["hard_fail"], [])
 
+    def test_open_repairs_rank_by_impact_without_double_counting_scores(self):
+        report = self.valid_report()
+        self.set_coverage_status(report, "rendered_page_surface", "findings_present")
+        report["findings"] = [
+            self.finding(check_id="A", severity="warning"),
+            self.finding(check_id="B", severity="review_required"),
+            self.finding(check_id="C", severity="warning"),
+            self.finding(check_id="D", severity="blocking", hard_fail_code="figure_contradicts_result"),
+            self.finding(check_id="E", status="resolved", recheck="重排后已逐页核对"),
+        ]
+        result = self.scorer.score_submission(self.config, report)
+        self.assertEqual(result["priority_repairs"], ["D", "B", "A"])
+        self.assertEqual(result["review_status"], "blocking")
+        self.assertEqual(result["total"], 80.0)
+        self.assertEqual(result["findings"][-1]["recheck"], "重排后已逐页核对")
+
     def test_open_blocking_finding_forces_rejection(self):
         report = self.valid_report()
         report["review_context"].update(

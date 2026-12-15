@@ -1,4 +1,4 @@
-skill_version: 12.0.0
+skill_version: 12.1.0
 bootstrap_schema_version: 2.0.0
 purpose: Pinned startup and authority navigation.
 authoritative_sources:
@@ -78,6 +78,7 @@ entrypoints:
   case_memory_retrieval: python scripts/case_memory_retrieve.py
   case_references: python scripts/case_references.py
   audit_latex_project: python scripts/audit_latex_project.py
+  audit_pdf_presentation: python scripts/audit_pdf_presentation.py
   render_paper: python scripts/render_paper.py
   validate_submission_package: python scripts/validate_submission_package.py
   audit_paper_prose: python scripts/audit_paper_prose.py
