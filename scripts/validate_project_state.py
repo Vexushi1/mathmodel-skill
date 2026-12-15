@@ -1137,7 +1137,7 @@ def validate_state_payload(
                                   and isinstance(payload.get("next_gate"), Mapping)
                                   and isinstance(state.get("stale_layers"), list)
                                   and preprocessing.get("decision") == "project_level"
-                                  and preprocessing.get("status") == "stale"
+                                  and preprocessing.get("status") in ("stale", "awaiting_user_preprocessing")
                                   and preprocessing.get("quality_status") == "pending"
                                   and payload["next_gate"].get("module") == phase
                                   and "data" in state["stale_layers"])

@@ -690,8 +690,8 @@ def _accepted_preprocessing_change(root: Path, state: dict[str, Any], observed: 
 
 def _invalidate_preprocessing(state: dict, reason: str) -> list[dict]:
     preprocessing = state["preprocessing"]
-    preprocessing.update(status="awaiting_user_preprocessing", quality_status="pending",
-                         workbook="", workbook_sha256="")
+    # Keep the last official file identity for the next candidate's guarded replacement.
+    preprocessing.update(status="awaiting_user_preprocessing", quality_status="pending")
     state.setdefault("data", {})["active_source_mode"] = "raw"
     state.setdefault("project", {})["current_phase"] = "data_preprocessing"
     transition_reports = []

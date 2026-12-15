@@ -11,6 +11,8 @@ from tests import test_user_execution_contract as fixture
 from tests import current_receipt_fixture as current
 from tests import current_receipt_smoke as smoke
 from tests import test_analysis_comparison as comparison
+from tests import test_current_receipt as preprocessing
+import validate_project_state
 from templates.code.starter.comparison_numerics import fit_polynomial
 from execution_provenance import current_workbook_receipt_issues
 
@@ -206,6 +208,42 @@ class OrdinaryImpactTests(unittest.TestCase):
         self.assertEqual(state["project"]["current_phase"], "data_preprocessing")
         self.assertEqual(state["preprocessing"]["status"], "stale")
         self.assertEqual(state["subproblems"]["Q1"]["result_analysis_status"], "redo_required")
+
+    def test_shared_data_repair_allows_waiting_for_corrected_run_only_with_pending_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            fixture.UserExecutionContractTests().make_project(root)
+            (root / "data.csv").write_text("id,mass_g\nP1,1250\nP2,3000\n", encoding="utf-8")
+            candidate = preprocessing.run_preprocessing(root, source_relative="data.csv")
+            self.assertEqual(fixture.RECEIPT.promote_candidate(root, candidate, write=True), [])
+            state = current.load_state(root)
+            state["project"]["current_phase"] = "result_analysis"
+            contract = yaml.safe_load((fixture.ROOT / "core/state_transition_contract.yaml").read_bytes())
+            fixture.RECEIPT._apply_analysis_events(state, "Q1", {"analysis_preprocessing_rejected"}, contract)
+            current.save_state(root, state)
+            code = root / state["preprocessing"]["code"]
+            code.write_bytes(code.read_bytes() + b"\n# corrected conversion\n")
+            current.deliver_stage(root, code)
+            state = current.load_state(root)
+            self.assertEqual(state["preprocessing"]["status"], "awaiting_user_preprocessing")
+            self.assertEqual(state["subproblems"]["Q1"]["result_analysis_status"], "redo_required")
+
+            def restart_issues():
+                return [issue for issue in validate_project_state.validate_state_payload(state, project_root=root)
+                        if "redo_required must return" in issue]
+
+            self.assertEqual(restart_issues(), [])
+            self.assertEqual(state["preprocessing"]["workbook_sha256"], current.file_hash(
+                root / state["preprocessing"]["workbook"]))
+            corrected = current.run_python_stage(root, code, {"samples": root / "data.csv"})
+            self.assertEqual(fixture.RECEIPT.promote_candidate(root, corrected, write=True), [])
+            repaired = current.load_state(root)
+            self.assertEqual(repaired["project"]["current_phase"], "solve_validate")
+            self.assertEqual(repaired["preprocessing"]["workbook_sha256"], current.file_hash(corrected))
+            state["preprocessing"]["quality_status"] = "passed"
+            self.assertTrue(restart_issues())
+            state["preprocessing"].update(quality_status="pending", status="accepted")
+            self.assertTrue(restart_issues())
 
     def test_one_claim_cannot_acquire_a_second_impact_or_omit_a_frozen_field(self):
         schema = yaml.safe_load((fixture.ROOT / "core/workbook_schema.yaml").read_bytes())
