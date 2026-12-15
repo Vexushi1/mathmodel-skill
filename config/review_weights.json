@@ -2,7 +2,7 @@
   "version": "6.3.0",
   "status": "active",
   "scale": 100,
-  "principle": "题意与机制、数学闭环、数据验证、结果证据、写作排版、复现交付优先于模型名称和形式创新。",
+  "principle": "优先评价完整解题、数学依据和可复核结果。能解释关键机制、量化改进或找出决策边界的工作，在相应维度体现价值。方法名称和数量不单独计分。",
   "dimensions": {
     "problem_and_mechanism": {"weight": 0.22, "label": "题意与机制"},
     "mathematical_closure": {"weight": 0.20, "label": "数学闭环"},
