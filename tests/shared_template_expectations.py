@@ -428,6 +428,11 @@ def remap_writing_reads(reads, groups):
     return result
 
 
+WRITING_GATES = {
+    "problem_analysis": "每问用自然语言串联困难、思路、方法和产出。按 05A 核对章末全题技术路线图、图题和位置。正文与图中均不写公式。",
+}
+
+
 def expected_review_sequence(stages):
     """Apply the declared question and Figure changes to a verified stage sequence."""
     expected = deepcopy(stages)
@@ -464,7 +469,9 @@ def expected_review_sequence(stages):
             preflight = stage["before_write_preflight"]
             preflight["read_now"] = remap_writing_reads(preflight["read_now"], [["让图表参与论证"]])
             preflight["gate"] = preflight["gate"].replace("Protocol §13.0", "“让图表参与论证”")
-        if "gate" in stage:
+        if stage["id"] in WRITING_GATES:
+            stage["gate"] = WRITING_GATES[stage["id"]]
+        elif "gate" in stage:
             for old, new in (("Protocol §6.3", "“模型假设与符号说明”"), ("Protocol §13.0", "“让图表参与论证”"),
                              ("Protocol §14", "“撰写固定格式摘要”")):
                 stage["gate"] = stage["gate"].replace(old, new)
